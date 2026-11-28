@@ -278,7 +278,7 @@ class GripArcRenderingTest {
                     CartdeckConsoleShell(
                         tokens,
                         glass,
-                        Rect(0f, 0f, 740f, 360f),
+                        Rect(0f, 0f, 780f, 360f),
                         true,
                         (fitted.controls.values + fitted.dock.targets.values)
                             .map { Rect(it.left, it.top, it.right, it.bottom) },
@@ -320,14 +320,28 @@ class GripArcRenderingTest {
             }
             return bitmap
         }
-        // The deck's own background is whatever the console shell paints
-        // at the corner — sample it from the capture itself rather than
-        // assuming it equals the edition bezel token (the shell's
-        // chassis layer covers the root background). All pixel evidence
-        // below is relative to that sampled background.
+
+        // The deck background is sampled from a chassis strip in the
+        // left panel (below the D-pad, above the programmable seats,
+        // clear of the aperture and every control): the dominant
+        // colour of that strip. A single corner pixel is NOT the deck
+        // — the shell's chamfered octagon starts 8dp in, and the
+        // corner pixel proved edition-invariant across two hosted
+        // runs (original bezel #0D1721 vs pink #743D5A cannot both
+        // equal it), so it samples the window, not the deck.
+        fun chassisColour(bitmap: Bitmap): Int {
+            val counts = HashMap<Int, Int>()
+            for (x in 20..160 step 2) {
+                for (y in 284..292 step 2) {
+                    val pixel = bitmap.getPixel(x, y)
+                    counts[pixel] = (counts[pixel] ?: 0) + 1
+                }
+            }
+            return counts.maxBy { it.value }.key
+        }
         val menuBefore = checkNotNull(latestPlacement).controls.getValue("Menu")
         val first = capture()
-        val background = first.getPixel(2, 2)
+        val background = chassisColour(first)
         assertTrue(
             "Utility rail Menu control did not render below the aperture",
             first.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt()) != background,
@@ -339,7 +353,7 @@ class GripArcRenderingTest {
         val otherEdition = CartdeckEditionPreset.values().first { it != CartdeckEditionPreset.ORIGINAL }
         compose.runOnIdle { edition = otherEdition }
         val second = capture()
-        val themedBackground = second.getPixel(2, 2)
+        val themedBackground = chassisColour(second)
         assertTrue("Theme change did not recolour the displayed deck", themedBackground != background)
         val menuThemedPixel = second.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt())
         assertTrue("Utility rail Menu control missing after the theme change", menuThemedPixel != themedBackground)
