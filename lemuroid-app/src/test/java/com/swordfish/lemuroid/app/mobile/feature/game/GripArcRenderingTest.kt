@@ -252,9 +252,14 @@ class GripArcRenderingTest {
         var latestPlacement: GripArcCombinedPlacement? = null
         compose.setContent {
             val tokens = compose.activity.resolveCartdeckEdition(edition)
-            val safe =
-                if (shifted) PivotArcBounds(40f, 8f, 732f, 352f) else fixtureSafe(true)
-            val viewport = fixtureViewport(SystemID.GAMECUBE, true)
+            // Both geometries satisfy the dedicated GameCube resolver:
+            // panels >= 160dp wide and a rail >= 48dp high. The shift
+            // re-measures the aperture 40dp to the right (a different
+            // measured layout), trading panel width between the sides:
+            // left 166 -> 206dp, right 206 -> 166dp.
+            val safe = PivotArcBounds(8f, 8f, 772f, 352f)
+            val viewport =
+                if (shifted) PivotArcBounds(220f, 20f, 600f, 290f) else PivotArcBounds(180f, 20f, 560f, 290f)
             val glass = Rect(viewport.left, viewport.top, viewport.right, viewport.bottom)
             val inventory =
                 checkNotNull(
@@ -269,7 +274,7 @@ class GripArcRenderingTest {
                 LocalDensity provides Density(1f),
                 LocalLemuroidPadTheme provides LemuroidPadTheme(),
             ) {
-                Box(Modifier.requiredSize(740.dp, 360.dp).background(tokens.bezel).testTag("gc-live-deck")) {
+                Box(Modifier.requiredSize(780.dp, 360.dp).background(tokens.bezel).testTag("gc-live-deck")) {
                     CartdeckConsoleShell(
                         tokens,
                         glass,
@@ -307,7 +312,7 @@ class GripArcRenderingTest {
             val rect = compose.onNodeWithTag("gc-live-deck").getUnclippedBoundsInRoot()
             lateinit var bitmap: Bitmap
             compose.runOnIdle {
-                bitmap = Bitmap.createBitmap(740, 360, Bitmap.Config.ARGB_8888)
+                bitmap = Bitmap.createBitmap(780, 360, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
                 canvas.translate(-rect.left.value, -rect.top.value)
                 compose.activity.window.decorView
@@ -336,31 +341,39 @@ class GripArcRenderingTest {
         val second = capture()
         val themedBackground = second.getPixel(2, 2)
         assertTrue("Theme change did not recolour the displayed deck", themedBackground != background)
-        assertTrue(
-            "Utility rail Menu control missing after the theme change",
-            second.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt()) != themedBackground,
-        )
+        val menuThemedPixel = second.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt())
+        assertTrue("Utility rail Menu control missing after the theme change", menuThemedPixel != themedBackground)
         second.recycle()
-        // A live layout change (a measured safe-area inset, as from a
-        // display cutout) moves the displayed controls horizontally:
-        // the analogue stick's old centre is background again, its new
-        // centre is drawn material.
+        // A live layout change (the aperture re-measured 40dp to the
+        // right) moves the displayed controls. The rail Menu is the
+        // pixel witness: it moves the full 40dp, so its old centre is
+        // completely vacated — unlike the analogue cap, whose old and
+        // new positions overlap, the stick is therefore asserted at
+        // resolver level only. The vacated centre must no longer carry
+        // the control's material, and the new centre must carry the
+        // same material the control rendered with before the shift.
         val analogBefore = checkNotNull(latestPlacement).controls.getValue("AnalogL")
         compose.runOnIdle { shifted = true }
-        val analogAfter = checkNotNull(latestPlacement).controls.getValue("AnalogL")
+        val shiftedPlacement = checkNotNull(latestPlacement)
+        val analogAfter = shiftedPlacement.controls.getValue("AnalogL")
+        val menuAfter = shiftedPlacement.controls.getValue("Menu")
         assertTrue(
             "Layout change did not move the displayed analogue stick",
             analogAfter.centerX > analogBefore.centerX + 12f,
         )
-        val third = capture()
-        assertEquals(
-            "Old analogue position still drawn after the layout change",
-            themedBackground,
-            third.getPixel(analogBefore.centerX.toInt(), analogBefore.centerY.toInt()),
-        )
         assertTrue(
-            "Analogue stick did not render at its new position",
-            third.getPixel(analogAfter.centerX.toInt(), analogAfter.centerY.toInt()) != themedBackground,
+            "Layout change did not move the rail Menu by the aperture shift",
+            menuAfter.centerX > menuBefore.centerX + 30f,
+        )
+        val third = capture()
+        assertTrue(
+            "Old rail Menu position still drawn after the layout change",
+            third.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt()) != menuThemedPixel,
+        )
+        assertEquals(
+            "Rail Menu did not render at its new position",
+            menuThemedPixel,
+            third.getPixel(menuAfter.centerX.toInt(), menuAfter.centerY.toInt()),
         )
         third.recycle()
     }

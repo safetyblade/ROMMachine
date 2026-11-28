@@ -551,3 +551,24 @@ The earlier 41-item ledger governs inherited scope.
   the GameCube left panel stays comfortably within its authored
   fit, and the movement assertion is horizontal, matching the
   inset. No production code changed.
+- C07-A verification checkpoint (Claire, 29 Nov 2026): Cassia's
+  review of e99556f7 found the live-render test's shifted fixture
+  invalid — a 40dp safe-area inset leaves the GameCube left panel
+  at 134dp, below the dedicated resolver's 160dp minimum, so the
+  shifted state cannot resolve (Claire's panel arithmetic in the
+  stage return was also wrong: 166 -> 134dp, not 174 -> 140dp).
+  Correction: the shift now re-measures the aperture 40dp to the
+  right instead of squeezing the safe area — left panel
+  166 -> 206dp, right panel 206 -> 166dp, both within the
+  resolver's supported range, verified against the complete
+  resolver requirements (panel containment, independence,
+  aperture clearance, rail) by simulation before implementation.
+  Pixel evidence moves to the utility-rail Menu, which travels
+  the full 40dp so its old centre is genuinely vacated (old
+  centre no longer carries the control's material; new centre
+  carries the same material it rendered with before the shift).
+  The analogue stick, whose old and new cap positions overlap,
+  is asserted at resolver level only. No production geometry
+  changed. The owner directed proceeding without waiting for the
+  e99556f7 hosted run to finish; this checkpoint supersedes it
+  as the cumulative candidate.
