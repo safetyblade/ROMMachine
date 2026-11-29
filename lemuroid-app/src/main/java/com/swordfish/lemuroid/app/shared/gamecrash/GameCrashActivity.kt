@@ -61,7 +61,7 @@ class GameCrashActivity : ComponentActivity() {
         val record = intent.getSerializableExtra(EXTRA_PLAY_RECORD) as? Properties
         val code = intent.getStringExtra(EXTRA_PLAY_CODE)
         val cartridge = intent.getSerializableExtra(EXTRA_GAME) as? Game
-        val game = cartridge?.displayName()
+        val game = cartridge?.displayName() ?: record?.getProperty("title")
         val context = applicationContext
         detail.text = intent.getStringExtra(EXTRA_MESSAGE) ?: playerMessage(game, code, null)
 
@@ -104,7 +104,7 @@ class GameCrashActivity : ComponentActivity() {
                                 }
                             },
                         launchStage = launchStage,
-                        cartridgeId = cartridge?.cartridgeId,
+                        cartridgeId = cartridge?.cartridgeId ?: record?.getProperty("cartridgeId"),
                     )
                 runCatching { SupportReportStore(context).save(value) }
                 if (record != null) {
@@ -148,7 +148,7 @@ class GameCrashActivity : ComponentActivity() {
         val setup = if (biosMissing) Armsx2BiosRecovery.fromSettings(this) else null
         val recovery = Armsx2BiosRecovery.validate(this, intent.getParcelableExtra(EXTRA_BIOS_RECOVERY) ?: setup)
         findViewById<Button>(R.id.retryGame).apply {
-            isVisible = cartridge != null && recovery == null
+            isVisible = cartridge != null && (failedPlay || recovery == null)
             setOnClickListener { cartridge?.let { reopen(it, null) } }
         }
         findViewById<Button>(R.id.tryOtherEngine).apply {
