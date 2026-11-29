@@ -76,7 +76,14 @@ internal fun CartvaultScreen(
             }
         }
         if (BuildConfig.PC_WINE_NATIVE_ENABLED && cartridgeId == null) {
-            PcWineImportSettings(enabled = enabled, onImported = { revision++; selectedFolder = null }, selectedFolder = selectedFolder)
+            PcWineImportSettings(
+                enabled = enabled,
+                onImported = {
+                    revision++
+                    selectedFolder = null
+                },
+                selectedFolder = selectedFolder,
+            )
         }
         if (cartridgeId == null) {
             PcImportSettings(enabled = enabled, onImported = { revision++ })
