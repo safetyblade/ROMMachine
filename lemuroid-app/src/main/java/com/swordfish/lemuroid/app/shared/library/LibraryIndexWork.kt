@@ -17,6 +17,7 @@ import dagger.android.AndroidInjector
 import dagger.multibindings.IntoMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -88,6 +89,19 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                 ),
             )
         } catch (cancelled: CancellationException) {
+            // Room may have committed just before cancellation. Replay the identity
+            // journal from committed rows, never delete imported files or saves.
+            withContext(NonCancellable + Dispatchers.IO) {
+                refreshLock.withLock {
+                    runCatching {
+                        LibraryRefreshJournal(applicationContext).reconcile(
+                            retrogradeDb.gameDao().selectShelfGames().first(),
+                            ShelfStore(applicationContext),
+                            retrogradeDb.retiredCartridgeDao().selectAll(),
+                        )
+                    }.onFailure { Timber.e(it, "Cancelled refresh requires journal recovery") }
+                }
+            }
             throw cancelled
         } catch (error: Exception) {
             Timber.e(error, "ROM folder refresh failed during %s; recovery journal retained if pending", phase)
