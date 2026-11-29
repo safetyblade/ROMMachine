@@ -49,13 +49,19 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
         var phase = "recovery"
         val runId = id.toString()
         val started = android.os.SystemClock.elapsedRealtime()
+        var processed = 0
+        var lastPublish = 0L
 
         fun publish(next: String) {
             phase = next
+            lastPublish = android.os.SystemClock.elapsedRealtime()
             setProgressAsync(
                 workDataOf(
                     "phase" to next,
-                    "elapsedMillis" to (android.os.SystemClock.elapsedRealtime() - started),
+                    "elapsedMillis" to (lastPublish - started),
+                    "started" to started,
+                    "lastProgress" to lastPublish,
+                    "processed" to processed,
                     "runId" to runId,
                 ),
             )
@@ -80,7 +86,15 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                             retrogradeDb.gameDao().selectShelfGames().first(),
                             retrogradeDb.retiredCartridgeDao().selectAll(),
                         )
-                        val report = lemuroidLibrary.indexLibrary { if (phase != it) publish(it) }
+                        val report =
+                            lemuroidLibrary.indexLibrary(
+                                onProgress = { count ->
+                                    processed = count
+                                    if (android.os.SystemClock.elapsedRealtime() - lastPublish >= 1_000L) {
+                                        publish(phase)
+                                    }
+                                },
+                            ) { if (phase != it) publish(it) }
                         publish("shelf_reconciliation")
                         journal.reconcile(
                             retrogradeDb.gameDao().selectShelfGames().first(),
