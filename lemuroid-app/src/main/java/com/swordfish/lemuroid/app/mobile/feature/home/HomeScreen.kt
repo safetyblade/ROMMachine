@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfViewModel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
+import com.swordfish.lemuroid.app.shared.library.PendingOperationsMonitor
 import com.swordfish.lemuroid.app.utils.android.ComposableLifecycle
 import com.swordfish.lemuroid.common.displayDetailsSettingsScreen
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -77,6 +79,9 @@ fun HomeScreen(
         }
 
     val state = viewModel.getViewStates().collectAsState(HomeViewModel.UIState())
+    val scanPhase = remember(applicationContext) {
+        PendingOperationsMonitor(applicationContext).directoryScanPhase()
+    }.collectAsState(null)
     val shelf = shelfViewModel.state.collectAsState().value
     LaunchedEffect(state.value.libraryGames) { shelfViewModel.reconcile(state.value.libraryGames) }
     if (shelf.layout == null) {
@@ -107,6 +112,7 @@ fun HomeScreen(
         { permissionsLauncher.launch(Manifest.permission.RECORD_AUDIO) },
         { viewModel.changeLocalStorageFolder(context) },
         onCancelIndex = { LibraryIndexScheduler.cancelLibrarySync(applicationContext) },
+        scanPhase = scanPhase.value,
         shelfLayout = shelf.layout,
         arrange = arrange,
         onEdit = { shelfViewModel.edit(transform = it) },
@@ -138,6 +144,7 @@ internal fun HomeScreen(
     shelfActions: @Composable () -> Unit = {},
     tools: @Composable () -> Unit = {},
     onCancelIndex: () -> Unit = {},
+    scanPhase: String? = null,
 ) {
     val games =
         state.libraryGames.ifEmpty {
@@ -221,7 +228,14 @@ internal fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            stringResource(R.string.cartdeck_scanning),
+                                            when (scanPhase) {
+                                                "recovery", "shelf_reconciliation" -> "Reconciling library…"
+                                                "permission_enumeration" -> "Reading ROM folders…"
+                                                "disc_identification" -> "Identifying discs…"
+                                                "database", "database_cleanup" -> "Updating cartridge records…"
+                                                "core_scheduling" -> "Finishing import…"
+                                                else -> stringResource(R.string.cartdeck_scanning)
+                                            },
                                             modifier = Modifier.weight(1f),
                                         )
                                         TextButton(onClick = onCancelIndex) { Text("Cancel import") }
