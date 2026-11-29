@@ -46,6 +46,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
@@ -54,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -244,7 +246,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 canResume = !failed && !leaving,
                                 onResume = ::closeMenu,
                                 onReturnToShelf = ::leave,
-                                supportDiagnostic = { Xbox360Reports.read(filesDir) },
+                                supportDiagnostic = ::supportDiagnosticSnapshot,
+                                supportReportFactory = ::supportSnapshot,
                                 onCopyReport = ::copyReport,
                                 performanceCaptureEnabled = xgfxDiagnosticsEnabled,
                                 onTogglePerformanceCapture =
@@ -330,9 +333,11 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         null -> "DISC_OR_EXECUTABLE"
                     }
                 val licenseSource = if (licenseOption != null) "MATCHING_ARCADE_METADATA" else "ENGINE_DEFAULT"
+                launchMediaFormat = staged.file.extension.lowercase().ifBlank { null }
                 launchContentEvidence =
                     "content_class=$contentClass; content_title_id=${packageIdentity?.titleId ?: "UNAVAILABLE"}; " +
-                    "profile_created=${profile.created}; matching_arcade_license=${licenseOption != null}; " +
+                    "profile_created=${profile.created}; profile_selection=${if (profile.created) "CREATED" else "REUSED"}; " +
+                    "native_sign_in=UNVERIFIED; matching_arcade_license=${licenseOption != null}; " +
                     "license_mask_argument=$licenseSource"
                 // System.load uses immutable verified package paths; never use downloaded APK code or a custom driver.
                 System.load(engine.core.absolutePath)
@@ -601,8 +606,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private var launchContentEvidence = "content_class=UNAVAILABLE"
+    private var launchMediaFormat: String? = null
 
-    private fun saveReport(native: String) {
+    private fun saveReport(native: String): String {
         val info =
             if (::engine.isInitialized) {
                 "engine=${engine.id}; revision=${engine.properties.getProperty(
@@ -644,7 +650,45 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                 "content_and_saves=RETAINED; automatic_restart=false; " +
                 "exit=${if (leaving) "USER_REQUESTED" else "NOT_OBSERVED"}\n" +
                 "Startup, JIT compilation and Vulkan presentation do not establish meaningful graphics or gameplay."
-        Xbox360Reports.write(filesDir, report)
+        runCatching { Xbox360Reports.write(filesDir, report) }
+        return report
+    }
+
+    private fun supportDiagnosticSnapshot(): String {
+        val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
+        return if (native != null) {
+            "snapshot=LIVE_REQUEST\n" + saveReport(native)
+        } else {
+            "snapshot=NATIVE_UNAVAILABLE; previous report may be stale\n" + Xbox360Reports.read(filesDir)
+        }
+    }
+
+    private fun supportSnapshot(): SupportReport {
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val diagnostic = supportDiagnosticSnapshot()
+        val session =
+            GameSessionCheckpoint(this).read()?.takeIf {
+                it.getProperty("process") == android.app.Application.getProcessName() &&
+                    game != null && it.getProperty("cartridgeId") == game.cartridgeId &&
+                    it.getProperty("pid")?.toIntOrNull()?.let { pid -> pid == Process.myPid() } != false
+            }?.getProperty("session")
+        return SupportReport.create(
+            source = "gameplay",
+            category = "Game problem",
+            diagnostic = diagnostic,
+            gameTitle = game?.displayName(),
+            system = "Xbox 360",
+            engine = if (::engine.isInitialized) engine.id else null,
+            session = session,
+            cartridgeId = game?.cartridgeId,
+            mediaFormat = launchMediaFormat,
+            launchStage =
+                if (diagnostic.startsWith("snapshot=LIVE_REQUEST")) {
+                    Regex("last_verified_stage=([A-Z_]+)").find(diagnostic)?.groupValues?.get(1)
+                } else {
+                    null
+                },
+        )
     }
 
     private fun queuePipelineAB(mode: Xbox360PipelineAB.Mode) {
@@ -667,13 +711,11 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun copyReport() {
-        val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
-        if (native != null) saveReport(native)
         (
             getSystemService(
                 CLIPBOARD_SERVICE,
             ) as ClipboardManager
-        ).setPrimaryClip(ClipData.newPlainText("CARTDECK Xbox 360", Xbox360Reports.read(filesDir)))
+        ).setPrimaryClip(ClipData.newPlainText("CARTDECK Xbox 360", supportDiagnosticSnapshot()))
     }
 
     private fun leave() {
