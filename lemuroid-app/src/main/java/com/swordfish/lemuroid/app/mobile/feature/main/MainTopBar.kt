@@ -94,6 +94,7 @@ fun LemuroidTopAppBar(
                 MainRoute.HOME -> BrandHeader("CARTDECK", R.drawable.cartdeck_brand_shelf)
                 MainRoute.GEM -> BrandHeader("GEM", R.drawable.cartdeck_brand_gem)
                 MainRoute.SAFESAVE -> BrandHeader("SafeSave", R.drawable.cartdeck_brand_safesave_mark)
+                MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
                 MainRoute.CARTMOD -> BrandHeader("CARTMOD", R.drawable.cartdeck_brand_cartmod)
                 MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
                 else -> Text(text = stringResource(route.titleId))
@@ -107,6 +108,13 @@ fun LemuroidTopAppBar(
                 navigationIconContentColor = materials.sectionText,
                 actionIconContentColor = materials.sectionText,
             ),
+        actions = {
+            if (ProductDestination.isMountedRoot(route) && route != MainRoute.SETTINGS) {
+                IconButton(onClick = { navController.navigateToRoute(MainRoute.SETTINGS) }) {
+                    Icon(painterResource(R.drawable.cartdeck_brand_settings), stringResource(R.string.title_settings))
+                }
+            }
+        },
         navigationIcon = {
             AnimatedVisibility(
                 visible = route.parent != null,
