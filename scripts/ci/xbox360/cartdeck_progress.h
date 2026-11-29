@@ -16,6 +16,11 @@ inline std::atomic<unsigned long long> jit_blocks{0}, guest_swaps{0}, host_prese
 inline std::atomic<unsigned long long> start_host_down{0}, start_host_up{0};
 inline std::atomic<unsigned long long> start_guest_down{0}, start_guest_up{0};
 inline std::atomic<unsigned long long> start_state_observed{0}, input_edge_overflow{0};
+inline std::atomic<unsigned> arcade_mask_queries{0}, arcade_last_mask{0};
+inline void note_arcade_mask(unsigned mask) {
+  arcade_last_mask.store(mask, std::memory_order_relaxed);
+  arcade_mask_queries.fetch_add(1, std::memory_order_release);
+}
 enum Stage { HOST_INIT=1, GPU_READY=2, CONTENT_OPENED=4, GUEST_BOOT=8, AUDIO_INPUT_READY=16 };
 inline void mark(Stage stage) { stages.fetch_or(stage); }
 inline void fail(unsigned code) { error.store(code ? code : 1); }
@@ -38,6 +43,13 @@ inline void report(char* out, size_t size) {
       start_host_down.load(std::memory_order_relaxed), start_host_up.load(std::memory_order_relaxed),
       start_guest_down.load(std::memory_order_relaxed), start_guest_up.load(std::memory_order_relaxed),
       start_state_observed.load(std::memory_order_relaxed), input_edge_overflow.load(std::memory_order_relaxed));
+  }
+  const size_t license_used = std::strlen(out);
+  if (license_used < size) {
+    const auto queries = arcade_mask_queries.load(std::memory_order_acquire);
+    snprintf(out + license_used, size - license_used,
+      "\narcade_mask_queries=%u arcade_last_returned_mask=%u mask_observed=%s",
+      queries, arcade_last_mask.load(std::memory_order_relaxed), queries ? "YES" : "NO");
   }
   perf::append(out, size);
 }
