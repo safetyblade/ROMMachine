@@ -117,41 +117,42 @@ internal fun VaultSourceBrowser(
                 candidates = emptyList()
                 scope.launch {
                     try {
-                        val scan = withContext(Dispatchers.IO) {
-                            val found = mutableListOf<Pair<String, DocumentFile>>()
-                            val visited = mutableSetOf<Uri>()
-                            var nodes = 0
-                            var truncated = false
+                        val scan =
+                            withContext(Dispatchers.IO) {
+                                val found = mutableListOf<Pair<String, DocumentFile>>()
+                                val visited = mutableSetOf<Uri>()
+                                var nodes = 0
+                                var truncated = false
 
-                            fun walk(
-                                folder: DocumentFile,
-                                label: String,
-                                depth: Int,
-                            ) {
-                                coroutineContext.ensureActive()
-                                if (depth > 8 || nodes >= 8192 || found.size >= 128) {
-                                    truncated = true
-                                    return
+                                fun walk(
+                                    folder: DocumentFile,
+                                    label: String,
+                                    depth: Int,
+                                ) {
+                                    coroutineContext.ensureActive()
+                                    if (depth > 8 || nodes >= 8192 || found.size >= 128) {
+                                        truncated = true
+                                        return
+                                    }
+                                    if (!visited.add(folder.uri)) return
+                                    check(folder.canRead())
+                                    val children = folder.listFiles()
+                                    nodes += children.size
+                                    if (nodes > 8192) {
+                                        truncated = true
+                                        return
+                                    }
+                                    if (children.any { it.isFile && it.name?.endsWith(".exe", true) == true }) {
+                                        found += label to folder
+                                    }
+                                    children.filter { it.isDirectory }.forEach { child ->
+                                        walk(child, label + "/" + (child.name ?: "Folder"), depth + 1)
+                                    }
                                 }
-                                if (!visited.add(folder.uri)) return
-                                check(folder.canRead())
-                                val children = folder.listFiles()
-                                nodes += children.size
-                                if (nodes > 8192) {
-                                    truncated = true
-                                    return
-                                }
-                                if (children.any { it.isFile && it.name?.endsWith(".exe", true) == true }) {
-                                    found += label to folder
-                                }
-                                children.filter { it.isDirectory }.forEach { child ->
-                                    walk(child, label + "/" + (child.name ?: "Folder"), depth + 1)
-                                }
+
+                                walk(current, current.name ?: "Folder", 0)
+                                found to truncated
                             }
-
-                            walk(current, current.name ?: "Folder", 0)
-                            found to truncated
-                        }
                         candidates = scan.first
                         message =
                             when {
