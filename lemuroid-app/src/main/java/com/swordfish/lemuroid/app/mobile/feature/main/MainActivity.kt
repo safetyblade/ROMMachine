@@ -720,6 +720,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 onSetCustomCoverUri = { game, uri -> gameInteractor.onSetCustomCoverUri(game, uri) },
                 onClearCustomCoverUri = { game -> gameInteractor.onClearCustomCoverUri(game) },
                 onUseOnlineCover = gameInteractor::useOnlineCover,
+                onOpenVault = { navController.navigateToRoute(MainRoute.CARTVAULT) },
                 onManagePcInstallation = { game ->
                     navController.navigate("cartmod/install/${game.cartridgeId}")
                 },
