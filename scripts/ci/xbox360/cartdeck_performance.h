@@ -44,9 +44,6 @@ struct Window {
     if (before && time >= before) add(time - before);
   }
   std::array<uint64_t, 3> percentiles() const {
-    // The normal one-second report poll must not scan 512 atomic slots
-    // per metric when no samples have ever been collected.
-    if (!count.load(std::memory_order_relaxed)) return {};
     std::array<uint64_t, capacity> copy{};
     size_t n = 0;
     for (const auto& value : samples) {
@@ -69,14 +66,12 @@ inline void capture_finish(Window& window, uint64_t start) {
   if (start) window.add(now() - start);
 }
 enum Metric { GuestSwap, HostPresent, Jit, Shader, Pipeline, Acquire, PresentCall,
-              QueueLock, FrameFence, Submit, XgfxPageRefresh, XgfxPipelineQueueWait,
-              GuestCommandIdle, GuestCommandExecute, MetricCount };
+              QueueLock, FrameFence, Submit, XgfxPageRefresh, XgfxPipelineQueueWait, MetricCount };
 inline std::array<Window, MetricCount> windows;
 inline constexpr const char* names[] = {"guest_swap_interval", "host_present_interval",
   "jit_compile", "shader_translate", "pipeline_compile", "swapchain_acquire",
   "present_call", "present_queue_lock", "frame_fence_wait", "gpu_submit_cpu",
-  "xgfx_page_state_refresh", "xgfx_pipeline_queue_wait",
-  "guest_command_idle", "guest_command_execute"};
+  "xgfx_page_state_refresh", "xgfx_pipeline_queue_wait"};
 struct Scope {
   Metric metric;
   uint64_t start;
