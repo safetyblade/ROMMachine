@@ -12,6 +12,7 @@ object ConsoleAccessPolicy {
         READY,
         PROFILE_DENIED,
         ISOLATION_UNVERIFIED,
+        IDENTITY_UNVERIFIED,
         IDENTITY_CONFLICT,
         STORAGE_UNVERIFIED,
         REQUIREMENTS_UNMET,
@@ -27,6 +28,7 @@ object ConsoleAccessPolicy {
     data class Inspection(
         val requested: Binding,
         val nativeAccountPlayer: UUID?,
+        val nativeAccountRequired: Boolean,
         val saveOwner: UUID?,
         val role: Role,
         val sessionAuthenticated: Boolean,
@@ -44,6 +46,9 @@ object ConsoleAccessPolicy {
             return Readiness.PROFILE_DENIED
         }
         if (!inspection.isolationVerified) return Readiness.ISOLATION_UNVERIFIED
+        if (inspection.nativeAccountRequired && inspection.nativeAccountPlayer == null) {
+            return Readiness.IDENTITY_UNVERIFIED
+        }
         if (inspection.nativeAccountPlayer != null &&
             inspection.nativeAccountPlayer != inspection.requested.player
         ) {
