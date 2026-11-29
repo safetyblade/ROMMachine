@@ -21,7 +21,7 @@ internal class Xbox360ArcadeEvidence(
 
     private fun readBounded(file: File): String? =
         runCatching {
-            if (!file.isFile || file.length() > 131072L) return null
+            if (!file.isFile || file.length() > 131072L) return@runCatching null
             RandomAccessFile(file, "r").use { input ->
                 val bytes = ByteArray(input.length().coerceAtMost(131072L).toInt())
                 input.readFully(bytes)
