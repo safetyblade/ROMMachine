@@ -76,4 +76,25 @@ class Xbox360ProfilesTest {
             root.deleteRecursively()
         }
     }
+    @Test fun matchingArcadeAccountsAreExistingAndNeverCreatedFromMetadata() {
+        val root = Files.createTempDirectory("x360-arcade-profile").toFile()
+        try {
+            val matching = "E030000012345678"
+            val other = "E030000076543210"
+            val missing = "E030000011111111"
+            for (xuid in listOf(matching, other)) {
+                Xbox360Profiles.account(root, xuid).apply {
+                    parentFile!!.mkdirs()
+                    writeBytes(fixture)
+                }
+            }
+            val licensees = setOf(matching.toULong(16), missing.toULong(16))
+            assertEquals(listOf(matching), Xbox360Profiles.matchingExistingProfiles(root, licensees))
+            assertFalse(Xbox360Profiles.account(root, missing).exists())
+            assertArrayEquals(fixture, Xbox360Profiles.account(root, other).readBytes())
+            assertEquals(emptyList<String>(), Xbox360Profiles.matchingExistingProfiles(root, emptySet()))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
