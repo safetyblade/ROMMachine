@@ -597,11 +597,23 @@ class GripArcRenderingTest {
                 val viewport = fixtureViewport(system, landscape)
                 val before =
                     checkNotNull(
-                        StandaloneGripArcLayout.resolveStandaloneBaseline(inventory, safe, viewport, landscape, alternate),
+                        StandaloneGripArcLayout.resolveStandaloneBaseline(
+                            inventory,
+                            safe,
+                            viewport,
+                            landscape,
+                            alternate,
+                        ),
                     )
                 val after =
                     checkNotNull(
-                        StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape, alternate),
+                        StandaloneGripArcLayout.resolveStandalone(
+                            inventory,
+                            safe,
+                            viewport,
+                            landscape,
+                            alternate,
+                        ),
                     )
                 val label = "$system / $controller / landscape=$landscape / alternate=$alternate"
                 if (!GripArcMaximumSize.applies(controller)) {
