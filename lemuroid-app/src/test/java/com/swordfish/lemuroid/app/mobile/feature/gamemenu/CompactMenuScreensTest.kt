@@ -103,7 +103,7 @@ class CompactMenuScreensTest {
             compose.onNodeWithText("Last input: KEYCODE_BUTTON_A").assertDoesNotExist()
             capture("xbox-controls-${width}x$height")
             compose.onNodeWithText("Map a button").performScrollTo().performClick()
-            compose.onNodeWithText("Press and release a physical button").assertIsDisplayed()
+            compose.onNodeWithText("Press and release a physical button").performScrollTo().assertIsDisplayed()
             compose.runOnIdle {
                 for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
                     assertTrue(
@@ -113,9 +113,16 @@ class CompactMenuScreensTest {
                     )
                 }
             }
-            compose.onNodeWithText("Choose an action").assertIsDisplayed()
+            compose.onNodeWithText("Choose an action").performScrollTo().assertIsDisplayed()
             capture("xbox-press-assignment-${width}x$height")
-            compose.onNodeWithText("Cancel assignment").performScrollTo().performClick()
+            if (width == 393) {
+                compose.onNodeWithText("B").performScrollTo().performClick()
+                compose.onNodeWithText("Confirm Swap").performScrollTo().performClick()
+                compose.onNodeWithText("Unsaved mapping changes").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Discard changes").performScrollTo().performClick()
+            } else {
+                compose.onNodeWithText("Cancel assignment").performScrollTo().performClick()
+            }
             compose.onNodeWithText("Map a button").performScrollTo().assertIsDisplayed()
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("Advanced").performScrollTo().performClick()
