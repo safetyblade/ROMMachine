@@ -26,6 +26,7 @@ data class LibretroReportSession(
     val reportedOptions: ArrayList<String> = arrayListOf(),
     val coreVideoTiming: String? = null,
     val sessionId: String? = null,
+    val audioPerformance: String? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -147,6 +148,7 @@ object LibretroEngineReport {
             appendLine("low_latency_audio_requested=${session?.lowLatencyAudioRequested?.toString() ?: UNAVAILABLE}")
             appendLine("skip_duplicate_frames=${session?.skipDuplicateFrames?.toString() ?: UNAVAILABLE}")
             appendLine("performance_counters=${session?.coreVideoTiming?.let(::safeField) ?: "not collected"}")
+            appendLine("host_audio_counters=${session?.audioPerformance?.let(::safeField) ?: "not collected"}")
             if (core.equals("citra", ignoreCase = true)) {
                 appendLine("legacy_package_revision=fee2e824525daa22bcf318f96127fe43fa8a15ad")
                 appendLine("legacy_package_revision_is_not_upstream_source=true")
