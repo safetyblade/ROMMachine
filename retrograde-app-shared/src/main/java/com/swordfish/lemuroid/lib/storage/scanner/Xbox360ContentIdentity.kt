@@ -17,9 +17,31 @@ object Xbox360ContentIdentity {
         val svod: Boolean,
         val titleId: String?,
         val fullArcadeLicensees: Set<ULong>,
+        val arcade: Boolean = false,
     ) {
         fun fullLicenseLaunchOption(xuid: String): String? =
             "--license_mask=1".takeIf { xuid.toULongOrNull(16) in fullArcadeLicensees }
+
+        /** Full-game compatibility mode, not a purchase or cryptographic entitlement check. */
+        fun arcadeMode(
+            xuid: String,
+            choice: String?,
+        ): ArcadeMode =
+            when {
+                !arcade || svod || titleId == null -> ArcadeMode.NOT_APPLICABLE
+                choice == "TRIAL" -> ArcadeMode.TRIAL
+                fullLicenseLaunchOption(xuid) != null -> ArcadeMode.MATCHING_METADATA
+                choice == "OWNED_FULL" -> ArcadeMode.USER_CONFIRMED_FULL
+                else -> ArcadeMode.NEEDS_CHOICE
+            }
+    }
+
+    enum class ArcadeMode(val mask: Int) {
+        NOT_APPLICABLE(0),
+        TRIAL(0),
+        MATCHING_METADATA(1),
+        USER_CONFIRMED_FULL(1),
+        NEEDS_CHOICE(0),
     }
 
     val formats = setOf("iso", "xex", "xcp", "zar")
@@ -119,7 +141,7 @@ object Xbox360ContentIdentity {
                     } else {
                         emptySet()
                     }
-                PackageIdentity(volume == 1, titleId, licensees)
+                PackageIdentity(volume == 1, titleId, licensees, volume == 0 && metadata.getInt(0x344) == 0xD0000)
             } else {
                 null
             }
