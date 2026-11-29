@@ -56,18 +56,20 @@ internal fun XboxGameMenu(
     onQueuePipelineAB: ((Xbox360PipelineAB.Mode) -> Unit)? = null,
     recovery: @Composable () -> Unit = {},
     supportDiagnostic: (() -> String?)? = null,
+    supportReportFactory: (() -> SupportReport)? = null,
     controls: @Composable () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
 
     fun supportReport(): SupportReport =
-        SupportReport.create(
+        supportReportFactory?.invoke() ?: SupportReport.create(
             "gameplay",
             "Game problem",
             runCatching { supportDiagnostic?.invoke() }.getOrNull(),
             gameTitle = playerMenuTitle(title),
             system = console,
             engine = engineInfo,
+            cartridgeId = game?.cartridgeId,
         )
 
     val safeResume = canResume && capabilities.resume
