@@ -45,6 +45,7 @@ import com.swordfish.touchinput.radial.LemuroidPadTheme
 import com.swordfish.touchinput.radial.LocalLemuroidPadTheme
 import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
 import com.swordfish.touchinput.radial.settings.NativeControlInventory
+import com.swordfish.touchinput.radial.settings.NativeControlKind
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import gg.padkit.PadKit
 import gg.padkit.config.HapticFeedbackType
@@ -200,17 +201,20 @@ class GripArcRenderingTest {
         // must not be compact-shrunk below them.
         assertTrue("D-pad below its authored size", placement.controls.getValue("D").width >= 74f)
         assertTrue("Analogue below its authored size", placement.controls.getValue("AnalogL").width >= 78f)
-        // C05-B: thumb caps come from the explicit per-console authored
-        // table — GameCube main stick 0.68, C-stick 0.60 of the target.
+        // C07-C01: larger wells and moving caps retain the distinct C-stick.
         assertEquals(
-            placement.controls.getValue("AnalogL").width * 0.68f,
+            placement.controls.getValue("AnalogL").width * 0.94f,
             placement.visuals.getValue("AnalogL").w,
             0.01f,
         )
         assertEquals(
-            placement.controls.getValue("AnalogR").width * 0.60f,
+            placement.controls.getValue("AnalogR").width * 0.86f,
             placement.visuals.getValue("AnalogR").w,
             0.01f,
+        )
+        assertTrue(
+            GripArcMaximumSize.thumbDiameter(placement, "AnalogL") >
+                GripArcMaximumSize.thumbDiameter(placement, "AnalogR"),
         )
         assertEquals(viewport, placement.standaloneGeometry?.viewport)
     }
@@ -378,14 +382,22 @@ class GripArcRenderingTest {
         // uniformly #1C2430 in the retained full-size render). A single
         // corner pixel is NOT the deck: the shell's chamfered octagon
         // starts 8dp in, so the corner samples the window behind it.
-        fun chassisColour(bitmap: Bitmap): Int {
+        fun chassisColour(
+            bitmap: Bitmap,
+            placement: GripArcCombinedPlacement,
+        ): Int {
             val counts = HashMap<Int, Int>()
+            val occupied = (placement.controls.values + placement.dock.targets.values).map { it.inset(2f) }
+            // Expanded direction seats can enter the old witness strip.
+            // Sample only its exposed panel face in both editions.
             for (x in 20..160 step 2) {
                 for (y in 284..292 step 2) {
+                    if (occupied.any { x.toFloat() in it.left..it.right && y.toFloat() in it.top..it.bottom }) continue
                     val pixel = bitmap.getPixel(x, y)
                     counts[pixel] = (counts[pixel] ?: 0) + 1
                 }
             }
+            check(counts.isNotEmpty()) { "No exposed chassis in the live-deck witness strip" }
             return counts.maxBy { it.value }.key
         }
 
@@ -395,7 +407,7 @@ class GripArcRenderingTest {
         val analogBefore = placementBefore.controls.getValue("AnalogL")
         val tokensBefore = checkNotNull(latestTokens)
         val first = capture("gc-live-original")
-        val background = chassisColour(first)
+        val background = chassisColour(first, placementBefore)
         val menuPixelBefore = first.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt())
 
         // Stage 2: a live theme change. Recomposition must consume the
@@ -405,7 +417,7 @@ class GripArcRenderingTest {
         compose.waitForIdle()
         val tokensThemed = checkNotNull(latestTokens)
         val second = capture("gc-live-recoloured")
-        val themedBackground = chassisColour(second)
+        val themedBackground = chassisColour(second, placementBefore)
         val menuThemedPixel = second.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt())
 
         // Stage 3: a live layout change (the aperture re-measured 40dp
@@ -568,6 +580,73 @@ class GripArcRenderingTest {
                 Triple(SystemID.PSP, TouchControllerID.PSP, true),
                 Triple(SystemID.WII_U, TouchControllerID.WII_CLASSIC, true),
             )
+
+    @Test
+    fun c07MaximumSizingPreservesApprovedSeatsAndIncreasesVisibleControls() {
+        for ((system, controller, alternate) in standaloneModes) {
+            val inventory =
+                checkNotNull(
+                    StandaloneGripArcLayout.inventoryFor(
+                        controller,
+                        system,
+                        wiiuPro = system == SystemID.WII_U && alternate,
+                    ),
+                )
+            for (landscape in listOf(false, true)) {
+                val safe = fixtureSafe(landscape)
+                val viewport = fixtureViewport(system, landscape)
+                val before =
+                    checkNotNull(
+                        StandaloneGripArcLayout.resolveStandaloneBaseline(inventory, safe, viewport, landscape, alternate),
+                    )
+                val after =
+                    checkNotNull(
+                        StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape, alternate),
+                    )
+                val label = "$system / $controller / landscape=$landscape / alternate=$alternate"
+                if (!GripArcMaximumSize.applies(controller)) {
+                    assertEquals(label, before, after)
+                    continue
+                }
+                assertTrue(label, after.complete)
+                assertEquals(label, before.native, after.native)
+                assertEquals(label, before.dock, after.dock)
+                assertEquals(label, before.standaloneGeometry, after.standaloneGeometry)
+                assertEquals(label, before.controls.keys, after.controls.keys)
+                val all = after.controls.values.toList() + after.dock.targets.values
+                assertTrue(label, all.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+                assertTrue(
+                    label,
+                    all.indices.all { index ->
+                        (index + 1 until all.size).none { all[index].intersects(all[it]) }
+                    },
+                )
+                for (spec in inventory.controls) {
+                    val key = spec.key
+                    val old = before.controls.getValue(key)
+                    val target = after.controls.getValue(key)
+                    val oldVisual = before.visuals.getValue(key)
+                    val visual = after.visuals.getValue(key)
+                    assertEquals(label, old.centerX, target.centerX, 0.01f)
+                    assertEquals(label, old.centerY, target.centerY, 0.01f)
+                    assertTrue(label, target.width >= old.width - 0.01f && target.height >= old.height - 0.01f)
+                    assertTrue(label, visual.w >= oldVisual.w - 0.01f && visual.h >= oldVisual.h - 0.01f)
+                    assertTrue(label, visual.w <= target.width + 0.01f && visual.h <= target.height + 0.01f)
+                    when (spec.kind) {
+                        NativeControlKind.ANALOG ->
+                            assertTrue(label, GripArcMaximumSize.thumbDiameter(after, key) > oldVisual.w * 0.52f)
+                        NativeControlKind.DPAD ->
+                            assertTrue(label, visual.w > oldVisual.w)
+                        NativeControlKind.FACE -> Unit
+                        else -> {
+                            assertEquals(label, old, target)
+                            assertEquals(label, oldVisual, visual)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     @Test
     fun reportStandaloneCoverageAgainstLockedDesignManifest() {
