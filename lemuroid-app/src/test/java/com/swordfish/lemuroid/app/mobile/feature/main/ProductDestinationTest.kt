@@ -16,7 +16,7 @@ class ProductDestinationTest {
     @Test
     fun dockContainsOnlyMountedProductsInApprovedOrder() {
         assertEquals(
-            listOf("Shelf", "GEM", "Vault", "CARTMOD", "SafeSave"),
+            listOf("Shelf", "GEM", "Vault", "CARTMOD", "SafeSave", "Settings"),
             ProductDestination.mountedDock().map { it.second },
         )
         assertEquals(MainRoute.CARTVAULT, MainRoute.CARTMOD_INSTALLATION.parent)
