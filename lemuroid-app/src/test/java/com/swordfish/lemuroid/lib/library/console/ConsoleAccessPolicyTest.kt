@@ -48,7 +48,10 @@ class ConsoleAccessPolicyTest {
                 Readiness.ENTITLEMENT_UNVERIFIED,
                 ConsoleAccessPolicy.assess(ready.copy(fullEditionEvidence = evidence)),
             )
-            assertEquals(Readiness.REQUIREMENTS_UNMET, ConsoleAccessPolicy.assess(ready.copy(requirements = listOf(evidence))))
+            assertEquals(
+                Readiness.REQUIREMENTS_UNMET,
+                ConsoleAccessPolicy.assess(ready.copy(requirements = listOf(evidence))),
+            )
         }
         assertEquals(Readiness.READY, ConsoleAccessPolicy.assess(ready.copy(fullEditionEvidence = Evidence.VERIFIED)))
     }
