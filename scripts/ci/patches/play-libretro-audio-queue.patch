@@ -1,0 +1,164 @@
+diff --git a/Source/ui_libretro/SH_LibreAudio.cpp b/Source/ui_libretro/SH_LibreAudio.cpp
+--- a/Source/ui_libretro/SH_LibreAudio.cpp
++++ b/Source/ui_libretro/SH_LibreAudio.cpp
+@@ -1,43 +1,60 @@
+-#include "SH_LibreAudio.h"
+-#include "ext/libretro.h"
+-#include <cstring>
+-#include <mutex>
+-
+-extern retro_audio_sample_batch_t g_set_audio_sample_batch_cb;
+-std::mutex m_buffer_lock;
+-
+-CSoundHandler* CSH_LibreAudio::HandlerFactory()
+-{
+-	return new CSH_LibreAudio();
+-}
+-
+-void CSH_LibreAudio::Write(int16* buffer, unsigned int sampleCount, unsigned int sampleRate)
+-{
+-	std::lock_guard<std::mutex> lock(m_buffer_lock);
+-	m_buffer.resize(sampleCount * sizeof(int16));
+-	memcpy(m_buffer.data(), buffer, sampleCount * sizeof(int16));
+-}
+-
+-void CSH_LibreAudio::ProcessBuffer()
+-{
+-	if(!m_buffer.empty())
+-	{
+-		std::lock_guard<std::mutex> lock(m_buffer_lock);
+-		if(g_set_audio_sample_batch_cb)
+-			g_set_audio_sample_batch_cb(m_buffer.data(), m_buffer.size() / (2 * sizeof(int16)));
+-		m_buffer.clear();
+-	}
+-}
+-
+-bool CSH_LibreAudio::HasFreeBuffers()
+-{
+-	return false;
+-}
+-
+-void CSH_LibreAudio::Reset()
+-{
+-}
+-
+-void CSH_LibreAudio::RecycleBuffers()
+-{
+-}
++#include "SH_LibreAudio.h"
++#include "ext/libretro.h"
++#include <mutex>
++
++extern retro_audio_sample_batch_t g_set_audio_sample_batch_cb;
++
++// Adapted from upstream Play! PR #1626 (d4bb1863), with strict bounds,
++// reusable buffers, reset handling and no frontend callback under the VM lock.
++static constexpr size_t MAX_QUEUED_SAMPLES = 44100;
++
++CSoundHandler* CSH_LibreAudio::HandlerFactory()
++{
++	return new CSH_LibreAudio();
++}
++
++void CSH_LibreAudio::Write(int16* buffer, unsigned int sampleCount, unsigned int sampleRate)
++{
++	// Interleaved stereo. Keep only complete frames.
++	sampleCount -= sampleCount % 2;
++	if(!buffer || !sampleCount) return;
++	if(sampleCount > MAX_QUEUED_SAMPLES)
++	{
++		buffer += sampleCount - MAX_QUEUED_SAMPLES;
++		sampleCount = MAX_QUEUED_SAMPLES;
++	}
++	std::lock_guard<std::mutex> lock(m_buffer_lock);
++	// After a prolonged frontend stall discard stale pending audio rather
++	// than growing unbounded or introducing a persistent playback delay.
++	if(m_buffer.size() + sampleCount > MAX_QUEUED_SAMPLES) m_buffer.clear();
++	m_buffer.insert(m_buffer.end(), buffer, buffer + sampleCount);
++}
++
++void CSH_LibreAudio::ProcessBuffer()
++{
++	{
++		std::lock_guard<std::mutex> lock(m_buffer_lock);
++		m_drainBuffer.swap(m_buffer);
++	}
++	if(!m_drainBuffer.empty() && g_set_audio_sample_batch_cb)
++	{
++		// The Libretro run thread owns this buffer; the VM can continue writing.
++		g_set_audio_sample_batch_cb(m_drainBuffer.data(), m_drainBuffer.size() / 2);
++	}
++	m_drainBuffer.clear();
++}
++
++bool CSH_LibreAudio::HasFreeBuffers()
++{
++	return false;
++}
++
++void CSH_LibreAudio::Reset()
++{
++	std::lock_guard<std::mutex> lock(m_buffer_lock);
++	m_buffer.clear();
++}
++
++void CSH_LibreAudio::RecycleBuffers()
++{
++}
+diff --git a/Source/ui_libretro/SH_LibreAudio.h b/Source/ui_libretro/SH_LibreAudio.h
+--- a/Source/ui_libretro/SH_LibreAudio.h
++++ b/Source/ui_libretro/SH_LibreAudio.h
+@@ -1,26 +1,27 @@
+-#pragma once
+-
+-#include "sound/SoundHandler.h"
+-
+-#include <deque>
+-#include <vector>
+-#include <mutex>
+-
+-class CSH_LibreAudio : public CSoundHandler
+-{
+-public:
+-	CSH_LibreAudio() = default;
+-
+-	static CSoundHandler* HandlerFactory();
+-
+-	void Reset() override;
+-	void Write(int16*, unsigned int, unsigned int) override;
+-	bool HasFreeBuffers() override;
+-	void RecycleBuffers() override;
+-
+-	void ProcessBuffer();
+-
+-private:
+-	std::vector<int16> m_buffer;
+-	std::mutex m_buffer_lock;
+-};
++#pragma once
++
++#include "sound/SoundHandler.h"
++
++#include <deque>
++#include <vector>
++#include <mutex>
++
++class CSH_LibreAudio : public CSoundHandler
++{
++public:
++	CSH_LibreAudio() = default;
++
++	static CSoundHandler* HandlerFactory();
++
++	void Reset() override;
++	void Write(int16*, unsigned int, unsigned int) override;
++	bool HasFreeBuffers() override;
++	void RecycleBuffers() override;
++
++	void ProcessBuffer();
++
++private:
++	std::vector<int16> m_buffer;
++	std::vector<int16> m_drainBuffer; // Owned exclusively by the Libretro run thread.
++	std::mutex m_buffer_lock;
++};
