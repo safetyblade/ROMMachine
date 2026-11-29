@@ -25,6 +25,18 @@ class ControllerMappingDraft(initial: Map<Int, Int>) {
         return true
     }
 
+    /** Source-first editor must explicitly review displacement even for a new physical input. */
+    fun requestAssignment(
+        source: Int,
+        target: Int,
+    ): Boolean {
+        if (bindings[source] != target && bindings.any { (key, value) -> key != source && value == target }) {
+            conflict = source to target
+            return false
+        }
+        return assign(source, target)
+    }
+
     /** Preview a reciprocal move using physical input order. Only confirmation changes the draft. */
     fun requestSwap(
         first: Int,
