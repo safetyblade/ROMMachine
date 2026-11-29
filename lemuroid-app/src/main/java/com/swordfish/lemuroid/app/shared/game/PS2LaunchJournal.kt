@@ -3,6 +3,8 @@ package com.swordfish.lemuroid.app.shared.game
 import android.content.Context
 import android.os.Process
 import android.util.AtomicFile
+import com.swordfish.lemuroid.app.shared.support.SupportReport
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import java.io.File
 import java.util.Properties
 import java.util.UUID
@@ -22,7 +24,7 @@ class PS2LaunchJournal(context: Context) {
 
     private val file = AtomicFile(File(context.filesDir, "native/ps2/launch.properties"))
 
-    fun begin(): String {
+    fun begin(game: Game? = null): String {
         val started = System.currentTimeMillis().toString()
         write(
             Properties().apply {
@@ -30,6 +32,10 @@ class PS2LaunchJournal(context: Context) {
                 setProperty("session", UUID.randomUUID().toString())
                 setProperty("stage", Stage.REQUESTED.name)
                 setProperty("pid", "0")
+                game?.let {
+                    setProperty("cartridgeId", it.cartridgeId)
+                    setProperty("title", SupportReport.sanitise(it.displayName().take(160)))
+                }
             },
         )
         return started
