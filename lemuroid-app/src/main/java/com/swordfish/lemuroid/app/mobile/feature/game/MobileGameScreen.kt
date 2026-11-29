@@ -886,7 +886,8 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 // plus the same safety margin used by the positioning solver.
                                 val systemBottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
-                                (systemBottom / currentDensity.density + 60f).dp
+                                val railReserve = if (standaloneInventory?.controller == TouchControllerID.N64) 66f else 60f
+                                (systemBottom / currentDensity.density + railReserve).dp
                             } else {
                                 0.dp
                             },
@@ -906,6 +907,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 val bottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
                                 (bottom / currentDensity.density + 452f).dp
+                            } else if (standaloneInventory?.controller == TouchControllerID.N64) {
+                                val bottom =
+                                    maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
+                                (bottom / currentDensity.density + 330f).dp
                             } else {
                                 0.dp
                             },
