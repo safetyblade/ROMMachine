@@ -27,6 +27,21 @@ class SmartVisualTest {
         assertTrue(ShaderChooser.getShaderForSystem(2, enhanced.copy(quality = 2), gba) is ShaderConfig.CUT)
     }
 
+    @Test fun explicitProductLooksSelectDistinctRealShaderConfigurations() {
+        val gba = GameSystem.findById(SystemID.GBA.dbname)
+        fun look(mode: ImageQuality, gl: Int = 3) =
+            ShaderChooser.getShaderForSystem(gl, Choices(imageQuality = mode), gba)
+
+        assertEquals(ShaderConfig.Sharp, look(ImageQuality.SHARP_PIXELS))
+        assertEquals(ShaderConfig.CRT, look(ImageQuality.CRT))
+        assertEquals(ShaderConfig.LCD, look(ImageQuality.LCD))
+        assertTrue(look(ImageQuality.ENHANCED_PLUS) is ShaderConfig.CUT3)
+        assertTrue(look(ImageQuality.ENHANCED_PLUS, 2) is ShaderConfig.CUT)
+        assertEquals(ShaderConfig.Default, look(ImageQuality.ENHANCED_PLUS, 1))
+        val explicit = Choices(imageQuality = ImageQuality.ENHANCED_PLUS, quality = 0, filter = "crt")
+        assertTrue(ShaderChooser.getShaderForSystem(3, explicit, gba) is ShaderConfig.CUT3)
+    }
+
     @Test fun conservativeDefaultsUseLCDForHandheldsSharpForPixelsAndPassThroughFor3d() {
         for ((system, expected) in mapOf(
             SystemID.GB to Shader.LCD,
