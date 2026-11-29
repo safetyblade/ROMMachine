@@ -45,12 +45,14 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
      video = nullptr;
  
      Video::RenderingOptions renderingOptions {
-@@ -271,6 +275,8 @@
+@@ -271,6 +275,10 @@
      LOGD("Performing libretrodroid create");
  
      resetGlobalVariables();
 +    coreFrameSignal.reset();
 +    runtimeAvEnabled = soFilePath.find("flycast") != std::string::npos;
++    playAudioBackpressure = soFilePath.find("libplay_modern_libretro_android.so") != std::string::npos;
++    Audio::resetPerformanceCounters();
  
      Environment::getInstance().initialize(systemDir, savesDir, &callback_get_current_framebuffer);
      Environment::getInstance().setLanguage(language);
@@ -88,6 +90,16 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
          }
 +        coreFrameSignal.record(data, width, height);
      }
+ }
+ 
+@@ -547,7 +562,8 @@
+ size_t LibretroDroid::handleAudioCallback(const int16_t *data, size_t frames) {
+     if (audio && audioEnabled) {
+-        audio->write(data, frames);
++        const size_t accepted = audio->write(data, frames);
++        if (playAudioBackpressure) return accepted;
+     }
+     return frames;
  }
  
 @@ -605,9 +619,18 @@
@@ -177,7 +189,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.h b/libretrodroid/src/main
      unsigned int frameSpeed = 1;
      bool audioEnabled = true;
      bool preferLowLatencyAudio = false;
-@@ -173,7 +177,11 @@
+@@ -173,7 +177,12 @@
      bool immersiveModeEnabled = false;
      ImmersiveMode::Config immersiveModeConfig {};
  
@@ -185,6 +197,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.h b/libretrodroid/src/main
 +    cartdeck::AvTiming activeAvTiming;
 +    double initialAudioRate = 0;
 +    bool runtimeAvEnabled = false;
++    bool playAudioBackpressure = false;
 +
 +    float defaultAspectRatio = 1.0;
      bool dirtyVideo = false;
@@ -193,7 +206,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.h b/libretrodroid/src/main
 diff --git a/libretrodroid/src/main/cpp/libretrodroidjni.cpp b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
 --- a/libretrodroid/src/main/cpp/libretrodroidjni.cpp
 +++ b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
-@@ -629,3 +629,10 @@
+@@ -629,3 +629,22 @@
  }
  
  }
@@ -204,12 +217,27 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroidjni.cpp b/libretrodroid/src
 +) {
 +    return static_cast<jlong>(libretrodroid::LibretroDroid::getInstance().coreFrameCount());
 +}
++
++extern "C" JNIEXPORT jlongArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_audioPerformanceCounters(
++    JNIEnv* env,
++    jclass obj
++) {
++    const auto counters = libretrodroid::Audio::performanceCounters();
++    const jlong values[] = {static_cast<jlong>(counters[0]), static_cast<jlong>(counters[1]),
++        static_cast<jlong>(counters[2]), static_cast<jlong>(counters[3])};
++    jlongArray result = env->NewLongArray(4);
++    if (result) env->SetLongArrayRegion(result, 0, 4, values);
++    return result;
++}
 diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt b/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
 --- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
 +++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
-@@ -316,11 +316,19 @@
+@@ -316,11 +316,22 @@
      }
  
++    // Lock-free process-local host counters, read only for explicit diagnostics.
++    fun audioPerformanceCounters(): LongArray = LibretroDroid.audioPerformanceCounters()
++
      inner class Renderer : GLSurfaceView.Renderer {
 +        private var observedCoreFrames = 0L
 +
@@ -240,11 +268,13 @@ diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView
 diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 --- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-@@ -107,6 +107,8 @@
+@@ -107,6 +107,10 @@
  
      public static native void step(GLRetroView retroView);
  
 +    public static native long coreFrameCount();
++
++    public static native long[] audioPerformanceCounters();
 +
      public static native void reset();
  
@@ -332,33 +362,41 @@ diff --git a/libretrodroid/src/main/cpp/environment.cpp b/libretrodroid/src/main
 diff --git a/libretrodroid/src/main/cpp/audio.h b/libretrodroid/src/main/cpp/audio.h
 --- a/libretrodroid/src/main/cpp/audio.h
 +++ b/libretrodroid/src/main/cpp/audio.h
-@@ -18,7 +18,8 @@
+@@ -18,7 +18,9 @@
  #ifndef LIBRETRODROID_AUDIO_H
  #define LIBRETRODROID_AUDIO_H
  
 -#include <array>
 +#include <array>
 +#include <atomic>
++#include <cstdint>
  #include <unistd.h>
  #include <oboe/Oboe.h>
  #include <oboe/FifoBuffer.h>
-@@ -54,7 +55,8 @@
+@@ -54,7 +55,10 @@
  
  public:
-     void write(const int16_t *data, size_t frames);
+-    void write(const int16_t *data, size_t frames);
++    size_t write(const int16_t *data, size_t frames);
++    static void resetPerformanceCounters();
++    static std::array<uint64_t, 4> performanceCounters();
 -    void setPlaybackSpeed(const double newPlaybackSpeed);
 +    void setPlaybackSpeed(const double newPlaybackSpeed);
 +    void setTimingRatio(double ratio);
  
  private:
      static int32_t roundToEven(int32_t x);
-@@ -86,7 +88,8 @@
+@@ -86,7 +88,12 @@
      double framesToSubmit = 0.0;
      double errorIntegral = 0.0;
  
 -    double playbackSpeed = 1.0;
 +    std::atomic<double> playbackSpeed{1.0};
 +    std::atomic<double> timingRatio{1.0};
++    inline static std::atomic<uint64_t> offeredFrames{0};
++    inline static std::atomic<uint64_t> acceptedFrames{0};
++    inline static std::atomic<uint64_t> underrunFrames{0};
++    inline static std::atomic<uint64_t> callbackCount{0};
  
      std::unique_ptr<AudioLatencySettings> audioLatencySettings;
  };
@@ -378,15 +416,33 @@ diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/a
  #include <memory>
  
  namespace libretrodroid {
-@@ -98,30 +100,47 @@
+@@ -98,30 +100,69 @@
  }
  
- void Audio::write(const int16_t *data, size_t frames) {
+-void Audio::write(const int16_t *data, size_t frames) {
 -    fifoBuffer->write(data, frames * 2);
++size_t Audio::write(const int16_t *data, size_t frames) {
++    size_t accepted = 0;
 +    if (fifoBuffer && data) {
 +        const auto capacity = static_cast<size_t>(fifoBuffer->getBufferCapacityInFrames() / 2);
-+        fifoBuffer->write(data, static_cast<int32_t>(std::min(frames, capacity) * 2));
++        const auto written = fifoBuffer->write(data, static_cast<int32_t>(std::min(frames, capacity) * 2));
++        accepted = static_cast<size_t>(std::max(0, written)) / 2;
 +    }
++    offeredFrames.fetch_add(frames, std::memory_order_relaxed);
++    acceptedFrames.fetch_add(accepted, std::memory_order_relaxed);
++    return accepted;
++}
++
++void Audio::resetPerformanceCounters() {
++    offeredFrames.store(0, std::memory_order_relaxed);
++    acceptedFrames.store(0, std::memory_order_relaxed);
++    underrunFrames.store(0, std::memory_order_relaxed);
++    callbackCount.store(0, std::memory_order_relaxed);
++}
++
++std::array<uint64_t, 4> Audio::performanceCounters() {
++    return {offeredFrames.load(std::memory_order_relaxed), acceptedFrames.load(std::memory_order_relaxed),
++        underrunFrames.load(std::memory_order_relaxed), callbackCount.load(std::memory_order_relaxed)};
  }
  
  void Audio::setPlaybackSpeed(const double newPlaybackSpeed) {
@@ -405,6 +461,7 @@ diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/a
 +
 +oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void *audioData, int32_t numFrames) {
 +    if (numFrames <= 0 || !audioData) return oboe::DataCallbackResult::Continue;
++    callbackCount.fetch_add(1, std::memory_order_relaxed);
 +    auto outputArray = reinterpret_cast<int16_t *>(audioData);
 +    if (!fifoBuffer || !temporaryAudioBuffer) {
 +        std::fill_n(outputArray, static_cast<size_t>(numFrames) * 2, 0);
@@ -431,7 +488,11 @@ diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/a
 +        std::fill_n(outputArray, static_cast<size_t>(numFrames) * 2, 0);
 +        return oboe::DataCallbackResult::Continue;
 +    }
-+    fifoBuffer->readNow(temporaryAudioBuffer.get(), currentFramesToSubmit * 2);
++    const int32_t requestedSamples = currentFramesToSubmit * 2;
++    const int32_t read = fifoBuffer->readNow(temporaryAudioBuffer.get(), requestedSamples);
++    if (read < 0) std::fill_n(temporaryAudioBuffer.get(), requestedSamples, 0);
++    const auto missing = requestedSamples - std::clamp(read, 0, requestedSamples);
++    underrunFrames.fetch_add(static_cast<uint64_t>(missing / 2), std::memory_order_relaxed);
      resampler.resample(temporaryAudioBuffer.get(), currentFramesToSubmit, outputArray, numFrames);
  
 -    latencyTuner->tune();
