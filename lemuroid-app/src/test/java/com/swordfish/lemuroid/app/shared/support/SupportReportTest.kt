@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.net.URL
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
@@ -151,6 +152,25 @@ class SupportReportTest {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         SupportTransport.copy(context, report)
         assertEquals(report.text, clipboard.primaryClip?.getItemAt(0)?.text)
+    }
+
+    @Test
+    fun supportSubmissionUsesOnlyDedicatedProductionIntake() {
+        val endpoint = SupportTicketTransport.checkedEndpoint()
+        assertEquals("https://cartdeck-support-intake.vercel.app/api/support/intake", endpoint.toExternalForm())
+        val rejected =
+            listOf(
+                "https://prestwich.dev/api/support/intake",
+                "http://cartdeck-support-intake.vercel.app/api/support/intake",
+                "https://cartdeck-support-intake.vercel.app/other",
+                "https://cartdeck-support-intake.vercel.app:8443/api/support/intake",
+                "https://cartdeck-support-intake.vercel.app/api/support/intake?redirect=true",
+                "https://cartdeck-support-intake.vercel.app/api/support/intake#fragment",
+                "https://cartdeck-support-intake.vercel.app.example.org/api/support/intake",
+            )
+        for (address in rejected) {
+            assertTrue(address, runCatching { SupportTicketTransport.checkedEndpoint(URL(address)) }.isFailure)
+        }
     }
 
     @Test
