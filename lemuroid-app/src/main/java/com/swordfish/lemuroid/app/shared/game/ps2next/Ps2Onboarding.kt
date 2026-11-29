@@ -11,10 +11,13 @@ import androidx.core.view.isVisible
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.support.SupportDesign
+import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
 internal object Ps2Onboarding {
+    private const val SETUP_VERSION = 2
     private var active: AlertDialog? = null
 
     fun showIfNeeded(
@@ -24,28 +27,50 @@ internal object Ps2Onboarding {
         continueLaunch: () -> Unit,
     ): Boolean {
         val prefs = activity.getSharedPreferences("ps2-onboarding", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("seen", false)) return false
-        if (Armsx2Storage.hasUserBios(activity.filesDir) || engines.hasLaunchHistory(game) ||
-            engines.preferred(SystemID.PLAYSTATION_2, game) != null
-        ) {
-            prefs.edit().putBoolean("seen", true).apply()
-            return false
-        }
+        if (prefs.getInt("setupVersion", 0) >= SETUP_VERSION) return false
         if (activity.isFinishing || activity.isDestroyed || active?.isShowing == true) return true
         val enhancedAvailable = Armsx2Engine.engineeringBuild
+        val system = GameSystem.findById(SystemID.PLAYSTATION_2.dbname)
+        val installed = NativeEngineRegistry.engines(system)
+        val play = installed.firstOrNull { it.host == NativeEngineRegistry.Host.LIBRETRO }
+        val enhanced = installed.firstOrNull { it.host == NativeEngineRegistry.Host.ARMSX2_ANDROID }
+        val biosReady = Armsx2Storage.hasUserBios(activity.filesDir)
+        fun acknowledge() {
+            prefs.edit().putInt("setupVersion", SETUP_VERSION).apply()
+        }
         val view = activity.layoutInflater.inflate(R.layout.ps2_first_launch, null)
         val dialog = AlertDialog.Builder(activity).setView(view).create()
         view.findViewById<Button>(R.id.addPs2Bios).apply {
             isVisible = enhancedAvailable
+            text = if (biosReady) "Enhanced Compatibility (BIOS ready)" else "Add PS2 BIOS"
             setOnClickListener {
-                dialog.dismiss()
-                openImport(activity)
+                if (biosReady && enhanced != null) {
+                    if (engines.setPreferred(system, enhanced.id, game)) {
+                        acknowledge()
+                        dialog.dismiss()
+                        continueLaunch()
+                    } else {
+                        Toast.makeText(activity, "Enhanced Compatibility is unavailable.", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    dialog.dismiss()
+                    openImport(activity)
+                }
             }
         }
         view.findViewById<Button>(R.id.openPs2BiosFolder).setOnClickListener { openFolder(activity) }
         view.findViewById<Button>(R.id.learnPs2Bios).setOnClickListener { showHelp(activity, enhancedAvailable) }
         view.findViewById<Button>(R.id.continuePs2WithoutBios).setOnClickListener {
-            prefs.edit().putBoolean("seen", true).apply()
+            if (play != null && engines.choosePs2QuickPlay(game, play.id)) {
+                acknowledge()
+                dialog.dismiss()
+                continueLaunch()
+            } else {
+                Toast.makeText(activity, "Quick Play is unavailable.", Toast.LENGTH_LONG).show()
+            }
+        }
+        view.findViewById<Button>(R.id.keepPs2Selection).setOnClickListener {
+            acknowledge()
             dialog.dismiss()
             continueLaunch()
         }
@@ -59,6 +84,7 @@ internal object Ps2Onboarding {
             R.id.openPs2BiosFolder,
             R.id.learnPs2Bios,
             R.id.continuePs2WithoutBios,
+            R.id.keepPs2Selection,
             R.id.cancelPs2Setup,
         ).forEach { id ->
             SupportDesign.style(
