@@ -1,5 +1,6 @@
 """Pinned Xenia S6b corrections: guest kick completion and bounded scheduler diagnostics."""
 from pathlib import Path
+import shutil
 
 
 def replace_once(text, old, new):
@@ -55,7 +56,42 @@ def report_mask(text):
                         "      cartdeck::note_arcade_mask(static_cast<uint32_t>(cvars::license_mask));")
 
 
-def apply(cpp):
+def repair_container_header(text):
+    text = replace_once(text, '#include "xenia/vfs/file.h"',
+                        '#include "xenia/vfs/file.h"\n#include "cartdeck_content_block_index.h"')
+    return replace_once(text, "  XContentContainerEntry* entry_;",
+                        "  XContentContainerEntry* entry_;\n  const cartdeck::ContentBlockIndex block_index_;")
+
+
+def repair_container_file(text):
+    text = replace_once(text, ": File(file_access, entry), entry_(entry) {}",
+                        ": File(file_access, entry), entry_(entry), block_index_(entry->block_list()) {}")
+    text = replace_once(text, """  if (byte_offset >= entry_->size()) {
+    return X_STATUS_END_OF_FILE;
+  }
+
+  size_t src_offset = 0;""", """  *out_bytes_read = 0;
+  if (!block_index_.valid() || byte_offset >= entry_->size()) {
+    return X_STATUS_END_OF_FILE;
+  }
+  if (buffer.empty()) return X_STATUS_SUCCESS;
+
+  const auto start = block_index_.find(byte_offset);
+  size_t src_offset = start.offset;""")
+    text = replace_once(text, """  *out_bytes_read = 0;
+  for (size_t i = 0; i < entry_->block_list().size(); i++) {""",
+                        """  for (size_t i = start.index; i < entry_->block_list().size(); i++) {""")
+    return replace_once(text, """    *out_bytes_read += num_read;
+    p += num_read;""", """    // Never advance to the next logical block after a short physical read.
+    // That would silently concatenate unrelated bytes and hide a truncated package.
+    *out_bytes_read += num_read;
+    if (num_read != read_length) {
+      return *out_bytes_read ? X_STATUS_SUCCESS : X_STATUS_END_OF_FILE;
+    }
+    p += num_read;""")
+
+
+def apply(cpp, support):
     cpp = Path(cpp)
     root = cpp / "xenia/src/xenia"
     transforms = {
@@ -63,9 +99,13 @@ def apply(cpp):
         root / "apu/xma_decoder.cc": repair_decoder,
         root / "gpu/command_processor.cc": repair_scheduler,
         root / "kernel/xam/xam_content.cc": report_mask,
+        root / "vfs/devices/xcontent_container_file.h": repair_container_header,
+        root / "vfs/devices/xcontent_container_file.cc": repair_container_file,
     }
     changes = {p: fn(p.read_text()) for p, fn in transforms.items()}
+    shutil.copyfile(Path(support) / 'cartdeck_content_block_index.h', cpp / 'cartdeck_content_block_index.h')
     for path, result in changes.items():
         path.write_text(result)
     cmake = cpp / "CMakeLists.txt"
-    cmake.write_text(cmake.read_text() + '\ntarget_include_directories(xenia-kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")\n')
+    cmake.write_text(cmake.read_text() + '\ntarget_include_directories(xenia-kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")\n' +
+                     'target_include_directories(xenia-vfs PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")\n')
