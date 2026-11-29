@@ -91,6 +91,24 @@ def repair_container_file(text):
     p += num_read;""")
 
 
+def repair_primitive_callbacks(text, implementation):
+    # Every assignment in the pinned switch is a static constexpr function
+    # with this exact signature. Avoid type-erased callback copies in the
+    # primitive conversion path; no change to topology, counts or cache keys.
+    old = "std::function<uint32_t(uint32_t)> single_primitive_guest_to_host_count"
+    new = "uint32_t (*single_primitive_guest_to_host_count)(uint32_t)"
+    if text.count(old) != 2:
+        raise ValueError("Pinned primitive callback anchors drifted")
+    text = text.replace(old, new)
+    if implementation:
+        for name in ("TriangleFanList", "LineLoopStrip", "QuadListTriangleList", "TriangleStripList"):
+            if text.count("host_index_count_getter = Get" + name + "IndexCount;") != 1:
+                raise ValueError("Pinned primitive dispatch drifted: " + name)
+        text = replace_once(text, "std::function<uint32_t(uint32_t)> host_index_count_getter;",
+                            "uint32_t (*host_index_count_getter)(uint32_t);")
+    return text
+
+
 def apply(cpp, support):
     cpp = Path(cpp)
     root = cpp / "xenia/src/xenia"
@@ -101,6 +119,8 @@ def apply(cpp, support):
         root / "kernel/xam/xam_content.cc": report_mask,
         root / "vfs/devices/xcontent_container_file.h": repair_container_header,
         root / "vfs/devices/xcontent_container_file.cc": repair_container_file,
+        root / "gpu/primitive_processor.h": lambda text: repair_primitive_callbacks(text, False),
+        root / "gpu/primitive_processor.cc": lambda text: repair_primitive_callbacks(text, True),
     }
     changes = {p: fn(p.read_text()) for p, fn in transforms.items()}
     shutil.copyfile(Path(support) / 'cartdeck_content_block_index.h', cpp / 'cartdeck_content_block_index.h')
