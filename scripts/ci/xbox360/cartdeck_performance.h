@@ -44,6 +44,9 @@ struct Window {
     if (before && time >= before) add(time - before);
   }
   std::array<uint64_t, 3> percentiles() const {
+    // The normal one-second report poll must not scan 512 atomic slots
+    // per metric when no samples have ever been collected.
+    if (!count.load(std::memory_order_relaxed)) return {};
     std::array<uint64_t, capacity> copy{};
     size_t n = 0;
     for (const auto& value : samples) {
