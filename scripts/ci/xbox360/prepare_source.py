@@ -134,3 +134,5 @@ int register_xendroid_Emulator(JNIEnv* env)''')
     # Upstream Xendroid+ #123: don't yield on every guest audio change-bit query.
     from remove_audio_stub_yield import apply as remove_audio_yield
     remove_audio_yield(cpp)
+    from repair_remaining_runtime import apply as repair_runtime
+    repair_runtime(cpp)
