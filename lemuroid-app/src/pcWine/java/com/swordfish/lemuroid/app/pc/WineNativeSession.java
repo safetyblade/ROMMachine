@@ -229,10 +229,11 @@ public final class WineNativeSession {
             env.put("WINEDEBUG","-all,err+all"); env.put("WINEDLLOVERRIDES","mscoree,mshtml=");
             env.put("WINEDEBUGLOG",new File(wineRoot,"wine-session.log").getPath());
             env.put("LANG","C.UTF-8");
-            // Android's public Os facade does not expose chdir(). Keep the
-            // absolute Wine executable path and verified working directory;
-            // the native host must establish process cwd before entering Wine.
+            // Native Wine JNI establishes the Unix cwd before initialisation.
+            // Explorer also passes the explicit DOS cwd to CreateProcessW.
             env.put("PWD",working.getPath());
+            env.put("CARTDECK_GAME_CWD_UNIX",working.getPath());
+            env.put("CARTDECK_GAME_CWD","Z:"+working.getPath().replace('/','\\'));
             String winPath="Z:"+executable.getAbsolutePath().replace('/','\\');
             String[] argv={loader.getPath(),"c:\\windows\\system32\\explorer.exe","/desktop=shell,,android",winPath};
             return new WineNativeSession(game,ntdll,argv,env,server,prefix,working);
