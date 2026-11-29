@@ -108,13 +108,6 @@ fun LemuroidTopAppBar(
                 navigationIconContentColor = materials.sectionText,
                 actionIconContentColor = materials.sectionText,
             ),
-        actions = {
-            if (ProductDestination.isMountedRoot(route) && route != MainRoute.SETTINGS) {
-                IconButton(onClick = { navController.navigateToRoute(MainRoute.SETTINGS) }) {
-                    Icon(painterResource(R.drawable.cartdeck_brand_settings), stringResource(R.string.title_settings))
-                }
-            }
-        },
         navigationIcon = {
             AnimatedVisibility(
                 visible = route.parent != null,
