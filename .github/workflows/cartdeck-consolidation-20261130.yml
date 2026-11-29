@@ -19,7 +19,8 @@ jobs:
       - name: Native input and lifecycle regression
         run: |
           set -euo pipefail
-          python3 scripts/ci/test_x360_input_edges.py
+          python3 -m unittest discover -s scripts/ci -p 'test_x360_performance.py' -v
+          python3 -m unittest discover -s scripts/ci -p 'test_x360_shared_memory.py' -v
           python3 -m unittest discover -s scripts/ci -p 'test_xbox360_native.py' -v
           c++ -std=c++17 -pthread -Wall -Wextra -Werror -I spikes/wiiu/vulkan-host spikes/wiiu/vulkan-host/tests/WiiuInputLatchTest.cpp -o /tmp/wiiu-input-test
           /tmp/wiiu-input-test
@@ -30,6 +31,7 @@ jobs:
     uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
     with:
       engine: xenia
+      xenia_grid_baseline: true
     secrets: inherit
   patched-cemu:
     needs: source-tests
