@@ -144,6 +144,95 @@ int main() {
 }
 '''
 
+# Extract the actual patched writer and reader: the fake FIFO reproduces Oboe's
+# accepted-sample count and zero-fill contract, not Android's physical output.
+AUDIO_FIXTURE = r'''
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <vector>
+namespace oboe {
+struct AudioStream {};
+enum class DataCallbackResult { Continue };
+}
+namespace cartdeck {
+int32_t boundedStereoFrames(double requested, uint32_t capacity) {
+    return static_cast<int32_t>(std::clamp(requested, 0.0, capacity / 2.0));
+}
+}
+struct Fifo {
+    int32_t available = 6;
+    int32_t readable = 2;
+    uint32_t getBufferCapacityInFrames() const { return 8; }
+    int32_t write(const int16_t*, int32_t samples) {
+        return std::min(samples, available);
+    }
+    int32_t readNow(int16_t* dest, int32_t samples) {
+        const auto count = std::min(samples, readable);
+        std::fill_n(dest, count, 17);
+        std::fill_n(dest + count, samples - count, 0);
+        return count;
+    }
+};
+struct Resampler {
+    void resample(const int16_t* input, int32_t count, int16_t* output, int32_t frames) {
+        assert(count == frames);
+        std::copy_n(input, count * 2, output);
+    }
+};
+struct Tuner { void tune() {} };
+struct Audio {
+    std::unique_ptr<Fifo> fifoBuffer = std::make_unique<Fifo>();
+    std::unique_ptr<int16_t[]> temporaryAudioBuffer = std::make_unique<int16_t[]>(8);
+    Resampler resampler;
+    std::unique_ptr<Tuner> latencyTuner;
+    double baseConversionFactor = 1.0, framesToSubmit = 0.0;
+    std::atomic<double> playbackSpeed{1.0}, timingRatio{1.0};
+    inline static std::atomic<uint64_t> offeredFrames{0}, acceptedFrames{0},
+        underrunFrames{0}, callbackCount{0};
+    double computeDynamicBufferConversionFactor(double) { return 1.0; }
+    size_t write(const int16_t* data, size_t frames);
+    static void resetPerformanceCounters();
+    static std::array<uint64_t, 4> performanceCounters();
+    void setPlaybackSpeed(double speed);
+    void setTimingRatio(double ratio);
+    oboe::DataCallbackResult onAudioReady(oboe::AudioStream*, void*, int32_t);
+};
+struct LibretroDroid {
+    Audio* audio;
+    bool audioEnabled = true, playAudioBackpressure = false;
+    size_t handleAudioCallback(const int16_t*, size_t);
+};
+'''
+
+AUDIO_ASSERTIONS = r'''
+int main() {
+    Audio audio;
+    Audio::resetPerformanceCounters();
+    int16_t samples[12] = {};
+    LibretroDroid host{&audio};
+    // Existing cores preserve their frontend callback semantics.
+    assert(host.handleAudioCallback(samples, 6) == 6);
+    host.playAudioBackpressure = true;
+    assert(host.handleAudioCallback(samples, 6) == 3);
+    audio.fifoBuffer->available = 0;
+    assert(host.handleAudioCallback(samples, 6) == 0);
+    host.audioEnabled = false;
+    assert(host.handleAudioCallback(samples, 6) == 6);
+    int16_t output[8] = {};
+    audio.onAudioReady(nullptr, output, 4);
+    assert(output[0] == 17 && output[1] == 17 && output[2] == 0);
+    assert((Audio::performanceCounters() == std::array<uint64_t, 4>{18, 6, 3, 1}));
+    Audio::resetPerformanceCounters();
+    assert((Audio::performanceCounters() == std::array<uint64_t, 4>{0, 0, 0, 0}));
+}
+'''
+
+
 def main(source):
     cpp = pathlib.Path(source) / "libretrodroid/src/main/cpp"
     with tempfile.TemporaryDirectory(prefix="cartdeck-perf03-") as tmp:
@@ -167,7 +256,20 @@ def main(source):
             cwd=work, check=True, timeout=120,
         )
         subprocess.run([str(work / "shader-fixture")], check=True, timeout=15)
-        print("PERF-03 patched scheduler, resampler, frame signal and shader fallback contracts PASS")
+        audio = (cpp / "audio.cpp").read_text()
+        audio_methods = audio[audio.index("size_t Audio::write("):
+                              audio.index("// To prevent audio buffer overruns")]
+        host = (cpp / "libretrodroid.cpp").read_text()
+        host_callback = host[host.index("size_t LibretroDroid::handleAudioCallback("):
+                             host.index("int16_t LibretroDroid::handleSetInputState(")]
+        (work / "audio-fixture.cpp").write_text(AUDIO_FIXTURE + audio_methods + host_callback + AUDIO_ASSERTIONS)
+        subprocess.run(
+            ["c++", "-std=c++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror",
+             "audio-fixture.cpp", "-o", "audio-fixture"],
+            cwd=work, check=True, timeout=120,
+        )
+        subprocess.run([str(work / "audio-fixture")], check=True, timeout=15)
+        print("PERF-03 patched scheduler, resampler, frame signal, shader and audio contracts PASS")
 
 
 if __name__ == "__main__":
