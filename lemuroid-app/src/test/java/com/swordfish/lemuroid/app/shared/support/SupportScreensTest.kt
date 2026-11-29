@@ -88,9 +88,10 @@ class SupportScreensTest {
         val preferences = EngineSelectionPreferences(host)
         val onboardingPrefs = host.getSharedPreferences("ps2-onboarding", android.content.Context.MODE_PRIVATE)
         onboardingPrefs.edit().putBoolean("seen", true).commit()
-        val play = com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry.engines(
-            com.swordfish.lemuroid.lib.library.GameSystem.findById(game.systemId),
-        ).first { it.host == com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry.Host.LIBRETRO }
+        val play =
+            com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry.engines(
+                com.swordfish.lemuroid.lib.library.GameSystem.findById(game.systemId),
+            ).first { it.host == com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry.Host.LIBRETRO }
         assertTrue(preferences.choosePs2QuickPlay(game, play.id))
         var continued = false
         assertTrue(Ps2Onboarding.showIfNeeded(host, game, preferences) { continued = true })
