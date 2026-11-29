@@ -13,20 +13,21 @@ internal enum class ProductDestination(
 ) {
     SHELF("Shelf", MainRoute.HOME, R.drawable.cartdeck_brand_shelf),
     GEM("GEM", MainRoute.GEM, R.drawable.cartdeck_brand_gem),
-    SAFESAVE("SafeSave", MainRoute.SAFESAVE, R.drawable.cartdeck_brand_safesave_mark),
+    CARTVAULT("Vault", MainRoute.CARTVAULT, R.drawable.cartdeck_brand_cartvault),
     CARTMOD("CARTMOD", MainRoute.CARTMOD, R.drawable.cartdeck_brand_cartmod),
+    SAFESAVE("SafeSave", MainRoute.SAFESAVE, R.drawable.cartdeck_brand_safesave_mark),
     SETTINGS("Settings", MainRoute.SETTINGS, R.drawable.cartdeck_brand_settings),
     ;
 
     companion object {
         fun mountedDock() =
-            values().mapNotNull { destination ->
+            values().filterNot { it == SETTINGS }.mapNotNull { destination ->
                 val route = destination.route ?: return@mapNotNull null
                 val mark = destination.mark ?: return@mapNotNull null
                 Triple(route, destination.title, mark)
             }
 
-        fun isMountedRoot(route: MainRoute?): Boolean = route != null && mountedDock().any { it.first == route }
+        fun isMountedRoot(route: MainRoute?): Boolean = route == MainRoute.SETTINGS || mountedDock().any { it.first == route }
     }
 }
 
