@@ -117,6 +117,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private var arcadeProfileStatus by mutableStateOf<String?>(null)
     private var arcadeProfileOverride by mutableStateOf(false)
     private var arcadeModeKey: String? = null
+    private var arcadeEvidence: Xbox360ArcadeEvidence? = null
+    private var observedArcadeEdition by mutableStateOf("UNVERIFIED")
     private val arcadeModePreferences by lazy {
         getSharedPreferences("x360-arcade-mode", MODE_PRIVATE)
     }
@@ -142,6 +144,15 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             continuation.invokeOnCancellation { main.post { dialog.dismiss() } }
             dialog.show()
         }
+
+    private fun recordArcadeEdition() {
+        val choices = listOf("Full game", "Trial", "Unable to determine")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("What does the game report?")
+            .setItems(choices.toTypedArray()) { _, index ->
+                observedArcadeEdition = listOf("FULL_GAME", "TRIAL", "UNVERIFIED")[index]
+            }.setNegativeButton("Cancel", null).show()
+    }
 
     private fun resetArcadeMode() {
         val key = arcadeModeKey ?: return
@@ -343,6 +354,11 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 recovery = {
                                     arcadeProfileStatus?.let { androidx.compose.material3.Text(it) }
                                     if (arcadeModeKey != null) {
+                                        androidx.compose.material3.Text("Guest edition observed: $observedArcadeEdition")
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Record edition shown by the game",
+                                            onClick = ::recordArcadeEdition,
+                                        )
                                         com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
                                             "Change XBLA edition on next open",
                                             onClick = ::resetArcadeMode,
@@ -484,10 +500,14 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     mode = packageIdentity?.arcadeMode(profile.xuid, choice)
                 }
                 val licenseOption = "--license_mask=${mode?.mask ?: 0}"
+                if (packageIdentity?.arcade == true && !packageIdentity.svod) {
+                    arcadeEvidence =
+                        Xbox360ArcadeEvidence(Xbox360Engine.data(filesDir), profile.xuid, mode?.mask ?: 0)
+                }
                 val metadataMatch = packageIdentity?.fullLicenseLaunchOption(profile.xuid) != null
                 val arcadeEntitlement =
                     when {
-                        packageIdentity == null || packageIdentity.svod -> "NOT_APPLICABLE"
+                        packageIdentity == null || packageIdentity.svod || !packageIdentity.arcade -> "NOT_APPLICABLE"
                         metadataMatch -> "ACTIVE_PROFILE_MATCH"
                         arcadeProfiles.isNotEmpty() -> "OTHER_EXISTING_PROFILE_MATCH"
                         packageIdentity.fullArcadeLicensees.isNotEmpty() -> "MATCHING_PROFILE_NOT_AVAILABLE"
@@ -847,7 +867,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private fun supportDiagnosticSnapshot(): String {
         val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
         return if (native != null) {
-            "snapshot=LIVE_REQUEST\n" + saveReport(native)
+            val evidence = arcadeEvidence?.let { "\n${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition" }.orEmpty()
+            "snapshot=LIVE_REQUEST\n" + saveReport(native) + evidence
         } else {
             "snapshot=NATIVE_UNAVAILABLE; previous report may be stale\n" + Xbox360Reports.read(filesDir)
         }
