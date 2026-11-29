@@ -66,6 +66,29 @@ class EngineSelectionPreferences(private val context: Context) {
         return committed
     }
 
+    // An explicit Quick Play choice may be saved even before core provisioning.
+    // The normal launch selection still enforces binary/hardware/media eligibility.
+    internal fun choosePs2QuickPlay(
+        game: Game,
+        engineId: String,
+    ): Boolean {
+        if (game.systemId != SystemID.PLAYSTATION_2.dbname) return false
+        val system = GameSystem.findById(game.systemId)
+        if (
+            NativeEngineRegistry.engines(system).none {
+                it.id == engineId && it.host == NativeEngineRegistry.Host.LIBRETRO
+            }
+        ) {
+            return false
+        }
+        if (!preferences.edit().putString(gameKey(game), engineId).commit()) return false
+        val event = outcome(game)
+        event.remove("failed.$engineId")
+        if (event.getProperty("lastSelected") == engineId) event.remove("failureStage")
+        writeOutcome(game, event)
+        return true
+    }
+
     internal fun retrySelectedEngine(game: Game) {
         val event = outcome(game)
         val engine = event.getProperty("lastSelected") ?: return

@@ -35,7 +35,9 @@ SPECS = {
             "libplay_modern_libretro_android.so", "PLAY_LICENSE.txt",
             "play-modern",
             ["scripts/ci/patches/play-android-private-storage-gles.patch",
-             "scripts/ci/patches/play-java-vm-host-bridge.patch"],
+             "scripts/ci/patches/play-java-vm-host-bridge.patch",
+             "scripts/ci/patches/play-libretro-audio-queue.patch",
+             "scripts/ci/test_play_libretro_audio.sh"],
             "Play!;android-28;16KB"),
 }
 

@@ -39,7 +39,8 @@ class PS2RecoveryActivity : ComponentActivity() {
                 finish()
                 return
             }
-            journalStarted = runCatching { journal.begin() }.getOrNull()
+            val game = target.getSerializableExtra(BaseGameActivity.EXTRA_GAME) as? Game
+            journalStarted = runCatching { journal.begin(game) }.getOrNull()
             if (runCatching { startActivityForResult(target, REQUEST_ENGINE) }.isFailure) {
                 showFailure("ACTIVITY_START_FAILED")
                 return
@@ -126,7 +127,10 @@ class PS2RecoveryActivity : ComponentActivity() {
         const val EXTRA_TARGET = "PS2_TARGET"
         const val RECOVERY_DISPLAYED = "support.playRecoveryDisplayed"
 
-        suspend fun restoreInterruptedLaunch(activity: Activity): Boolean {
+        suspend fun restoreInterruptedLaunch(
+            activity: Activity,
+            resolveCartridge: suspend (String) -> Game? = { null },
+        ): Boolean {
             val context = activity.applicationContext
             val record =
                 withContext(Dispatchers.IO) {
@@ -144,7 +148,9 @@ class PS2RecoveryActivity : ComponentActivity() {
                     }
                 } ?: return false
             if (activity.isFinishing || activity.isDestroyed) return false
-            GameCrashActivity.launchPlayFailure(activity, record, "ENGINE_PROCESS_ENDED", null)
+            val game = record.getProperty("cartridgeId")?.let { resolveCartridge(it) }
+            if (activity.isFinishing || activity.isDestroyed) return false
+            GameCrashActivity.launchPlayFailure(activity, record, "ENGINE_PROCESS_ENDED", game)
             return true
         }
 

@@ -77,6 +77,14 @@
             android:textColor="@color/cartdeck_launcher_background" />
 
         <Button
+            android:id="@+id/keepPs2Selection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Keep current engine / Automatic"
+            android:layout_marginBottom="5dp"
+            android:textAllCaps="false" />
+
+        <Button
             android:id="@+id/cancelPs2Setup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

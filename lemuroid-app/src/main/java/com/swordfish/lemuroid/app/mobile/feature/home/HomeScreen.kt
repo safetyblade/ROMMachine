@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.mobile.feature.home
 
 import android.Manifest
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -22,6 +23,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,9 +41,14 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfSection
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfViewModel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
+import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
+import com.swordfish.lemuroid.app.shared.library.PendingOperationsMonitor
+import com.swordfish.lemuroid.app.shared.support.SupportActivity
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.app.utils.android.ComposableLifecycle
 import com.swordfish.lemuroid.common.displayDetailsSettingsScreen
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -76,6 +84,19 @@ fun HomeScreen(
         }
 
     val state = viewModel.getViewStates().collectAsState(HomeViewModel.UIState())
+    val scanStatus =
+        remember(applicationContext) {
+            PendingOperationsMonitor(applicationContext).directoryScanStatus()
+        }.collectAsState(null).value
+    val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(scanStatus?.id) {
+        while (scanStatus != null) {
+            now.longValue = SystemClock.elapsedRealtime()
+            delay(5_000)
+        }
+    }
+    val elapsed = scanStatus?.started?.let { (now.longValue - it).coerceAtLeast(0L) / 1_000L }
+    val stalled = scanStatus?.lastProgress?.let { now.longValue - it >= 120_000L } == true
     val shelf = shelfViewModel.state.collectAsState().value
     LaunchedEffect(state.value.libraryGames) { shelfViewModel.reconcile(state.value.libraryGames) }
     if (shelf.layout == null) {
@@ -105,6 +126,35 @@ fun HomeScreen(
         },
         { permissionsLauncher.launch(Manifest.permission.RECORD_AUDIO) },
         { viewModel.changeLocalStorageFolder(context) },
+        onCancelIndex = { LibraryIndexScheduler.cancelLibrarySync(applicationContext) },
+        scanPhase = scanStatus?.phase,
+        scanDetail =
+            listOfNotNull(
+                scanStatus?.processed?.let { "$it items inspected" },
+                elapsed?.let { "${it / 60}m ${it % 60}s elapsed" },
+            ).joinToString(" · "),
+        scanStalled = stalled,
+        onReportImport = {
+            val report =
+                SupportReport.create(
+                    source = "library import",
+                    category = "Application problem",
+                    diagnostic =
+                        buildString {
+                            appendLine("operation=library import")
+                            appendLine("runId=${scanStatus?.id ?: SupportReport.NOT_CAPTURED}")
+                            appendLine("state=${scanStatus?.state ?: SupportReport.NOT_CAPTURED}")
+                            appendLine("phase=${scanStatus?.phase ?: SupportReport.NOT_CAPTURED}")
+                            appendLine("processed=${scanStatus?.processed ?: SupportReport.NOT_CAPTURED}")
+                            appendLine("elapsedSeconds=${elapsed ?: SupportReport.NOT_CAPTURED}")
+                            appendLine("noProgressForTwoMinutes=$stalled")
+                        },
+                    engine = SupportReport.NOT_APPLICABLE,
+                    session = SupportReport.NOT_APPLICABLE,
+                    launchStage = scanStatus?.phase,
+                )
+            context.startActivity(SupportActivity.intent(context, report))
+        },
         shelfLayout = shelf.layout,
         arrange = arrange,
         onEdit = { shelfViewModel.edit(transform = it) },
@@ -135,6 +185,11 @@ internal fun HomeScreen(
     onSectionEdit: (ShelfSection) -> Unit = {},
     shelfActions: @Composable () -> Unit = {},
     tools: @Composable () -> Unit = {},
+    onCancelIndex: () -> Unit = {},
+    scanPhase: String? = null,
+    scanDetail: String = "",
+    scanStalled: Boolean = false,
+    onReportImport: () -> Unit = {},
 ) {
     val games =
         state.libraryGames.ifEmpty {
@@ -213,10 +268,36 @@ internal fun HomeScreen(
                                     LinearProgressIndicator(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                     )
-                                    Text(
-                                        stringResource(R.string.cartdeck_scanning),
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            when (scanPhase) {
+                                                "recovery", "shelf_reconciliation" -> "Reconciling library…"
+                                                "permission_enumeration" -> "Reading ROM folders…"
+                                                "disc_identification" -> "Identifying discs…"
+                                                "database", "database_cleanup" -> "Updating cartridge records…"
+                                                "core_scheduling" -> "Finishing import…"
+                                                else -> stringResource(R.string.cartdeck_scanning)
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = onCancelIndex) { Text("Cancel import") }
+                                    }
+                                    if (scanDetail.isNotBlank()) {
+                                        Text(scanDetail, modifier = Modifier.padding(horizontal = 16.dp))
+                                    }
+                                    if (scanStalled) {
+                                        Text(
+                                            "No progress reported for two minutes. Large ROMs can take longer.",
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = onReportImport,
                                         modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
+                                    ) { Text("Report import problem") }
                                 }
                                 AnimatedVisibility(state.showNoNotificationPermissionCard) {
                                     HomeNotification(
