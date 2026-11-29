@@ -1093,6 +1093,17 @@ internal object StandaloneGripArcLayout {
         viewport: PivotArcBounds,
         landscape: Boolean,
         pspAnalogPrimary: Boolean = false,
+    ): GripArcCombinedPlacement? =
+        resolveStandaloneBaseline(native, safe, viewport, landscape, pspAnalogPrimary)
+            ?.let { GripArcMaximumSize.apply(it, landscape) }
+
+    /** The approved C07-A fit is the lower bound; sizing never trades away a working target. */
+    internal fun resolveStandaloneBaseline(
+        native: NativeControlInventory,
+        safe: PivotArcBounds,
+        viewport: PivotArcBounds,
+        landscape: Boolean,
+        pspAnalogPrimary: Boolean = false,
     ): GripArcCombinedPlacement? {
         if (!supports(native.controller) || !safe.isFiniteArea() || !viewport.isFiniteArea()) return null
         val panel =
