@@ -45,6 +45,19 @@ def instrument(cpp, support):
     gpu = root / 'gpu/vulkan/vulkan_command_processor.cc'
     edit(gpu, 'xe::RecordGuestPresent(); ++cartdeck::guest_swaps;',
          'xe::RecordGuestPresent(); ++cartdeck::guest_swaps; cartdeck::perf::windows[cartdeck::perf::GuestSwap].tick();')
+    # BR-008: measure the existing command processor work and idle boundaries.
+    # CPU monotonic intervals include any nested waits; not GPU execution time.
+    command = root / 'gpu/command_processor.cc'
+    edit(command, 'const uint64_t fs_stall_begin = FrameStatsBegin();',
+         'const auto cd_idle = cartdeck::perf::capture_start();\n      const uint64_t fs_stall_begin = FrameStatsBegin();')
+    edit(command, 'ReturnFromWait();\n      if (fs_stall_begin)',
+         'ReturnFromWait();\n      cartdeck::perf::capture_finish(cartdeck::perf::windows[cartdeck::perf::GuestCommandIdle], cd_idle);\n      if (fs_stall_begin)')
+    edit(command, 'const uint64_t fs_exec_begin = FrameStatsBegin();',
+         'const auto cd_exec = cartdeck::perf::capture_start();\n    const uint64_t fs_exec_begin = FrameStatsBegin();')
+    edit(command, 'read_ptr_index_ = ExecutePrimaryBuffer(read_ptr_index_, write_ptr_index);\n    if (fs_exec_begin)',
+         'read_ptr_index_ = ExecutePrimaryBuffer(read_ptr_index_, write_ptr_index);\n    cartdeck::perf::capture_finish(cartdeck::perf::windows[cartdeck::perf::GuestCommandExecute], cd_exec);\n    if (fs_exec_begin)')
+    edit(command, '#include "xenia/gpu/command_processor.h"',
+         '#include "xenia/gpu/command_processor.h"\n#include "cartdeck_performance.h"')
     # XGFX-03A: compare the actual frame options and optional shared-memory
     # refresh time against XGFX-01/-02 owner results. No cvar mutations.
     edit(gpu, '''  if (is_closing_frame) {

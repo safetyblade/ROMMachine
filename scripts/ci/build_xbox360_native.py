@@ -89,6 +89,7 @@ def main():
         raise ValueError('Unverified submodule revisions')
     sys.path.insert(0, str(ROOT / 'scripts/ci/xbox360'))
     from prepare_source import prepare
+    run(sys.executable, ROOT / 'scripts/ci/test_x360_input_edges.py')
     prepare(source, ROOT / 'scripts/ci/xbox360')
     sdk = pathlib.Path(os.environ['ANDROID_HOME'])
     (source / 'local.properties').write_text(f'sdk.dir={sdk}\ncmake.dir={sdk}/cmake/3.30.3\n')

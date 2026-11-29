@@ -40,4 +40,25 @@ class Xbox360PadTest {
         hardware.clear()
         assertArrayEquals(IntArray(24), Xbox360Pad.merged(hardware, touch))
     }
+
+    @Test fun dispatchSendsOnlyChangesAndResynchronizesAfterReset() {
+        val dispatch = Xbox360Pad.Dispatch()
+        val values = IntArray(24)
+        val events = mutableListOf<Pair<Int, Int>>()
+        val submit: (Int, Int) -> Unit = { index, value -> events.add(index to value) }
+        dispatch.send(values, submit)
+        assertEquals(24, events.size)
+        events.clear()
+        dispatch.send(values, submit)
+        assertEquals(emptyList<Pair<Int, Int>>(), events)
+        values[9] = 1
+        dispatch.send(values, submit)
+        values[9] = 0
+        dispatch.send(values, submit)
+        assertEquals(listOf(9 to 1, 9 to 0), events)
+        events.clear()
+        dispatch.invalidate()
+        dispatch.send(values, submit)
+        assertEquals(24, events.size)
+    }
 }

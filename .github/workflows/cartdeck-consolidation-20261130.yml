@@ -1,0 +1,50 @@
+name: CARTDECK consolidation exact native APK
+on:
+  pull_request:
+    branches: [master]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: cartdeck-consolidated-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-tests:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'engineering/consolidation-20261130'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native input and lifecycle regression
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/test_x360_input_edges.py
+          python3 -m unittest discover -s scripts/ci -p 'test_xbox360_native.py' -v
+          c++ -std=c++17 -pthread -Wall -Wextra -Werror -I spikes/wiiu/vulkan-host spikes/wiiu/vulkan-host/tests/WiiuInputLatchTest.cpp -o /tmp/wiiu-input-test
+          /tmp/wiiu-input-test
+          c++ -std=c++17 -pthread -I spikes/wiiu/vulkan-host spikes/wiiu/vulkan-host/tests/SessionControlTest.cpp -o /tmp/wiiu-session-test
+          /tmp/wiiu-session-test
+  patched-xenia:
+    needs: source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: xenia
+    secrets: inherit
+  patched-cemu:
+    needs: source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: cemu
+    secrets: inherit
+  candidate-apk:
+    needs: [patched-xenia, patched-cemu]
+    uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
+    with:
+      use_ci01_all_native: true
+      xenia_native_run_id: ${{ format('{0}', github.run_id) }}
+      cemu_native_run_id: ${{ format('{0}', github.run_id) }}
+      include_ps3: false
+      distribution_licensing_cleared: false
+      publish_apk: true
+    secrets: inherit

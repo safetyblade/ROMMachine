@@ -36,6 +36,18 @@ class ControllerMappingDraftTest {
         assertEquals(original, draft.bindings)
     }
 
+    @Test fun sourceFirstAssignmentReviewsAnOccupiedTargetEvenForANewInput() {
+        val draft = ControllerMappingDraft(mapOf(96 to 96, 97 to 97))
+        assertFalse(draft.requestAssignment(100, 97))
+        assertEquals(mapOf(96 to 96, 97 to 97), draft.bindings)
+        assertEquals(100 to 97, draft.conflict)
+        draft.resolveConflict()
+        assertEquals(mapOf(96 to 96, 100 to 97), draft.bindings)
+        assertTrue(draft.dirty)
+        draft.undo()
+        assertEquals(mapOf(96 to 96, 97 to 97), draft.bindings)
+    }
+
     @Test fun undoResetAndSaveFormSingleDeviceTransaction() {
         val draft = ControllerMappingDraft(mapOf(96 to 96))
         assertTrue(draft.assign(100, 99))

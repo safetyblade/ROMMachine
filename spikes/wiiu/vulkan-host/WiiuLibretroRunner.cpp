@@ -19,6 +19,7 @@
 #include <chrono>
 #include <mutex>
 #include <thread>
+#include "WiiuInputLatch.h"
 #include <cstdarg>
 #include <cstdio>
 #include <unistd.h>
@@ -31,7 +32,7 @@
 namespace {
 std::atomic<bool> stop_requested{false};
 SessionControl session_control;
-std::atomic<uint32_t> pressed_buttons{0};
+WiiuInputLatch input_latch;
 std::atomic<unsigned> frame_count{0};
 std::atomic<unsigned> image_width{0}, image_height{0};
 std::atomic<uint64_t> submitted_audio{0};
@@ -230,6 +231,8 @@ bool environment(unsigned command, void* data) {
         case RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE:
         case RETRO_ENVIRONMENT_GET_VFS_INTERFACE:
             return false;  // Never fabricate capabilities.
+        case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
+            return true;
         case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
         case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
@@ -291,7 +294,7 @@ void audio(int16_t left, int16_t right) {
     const int16_t stereo[] = {left, right};
     audioBatch(stereo, 1);
 }
-void inputPoll() {}
+void inputPoll() { input_latch.poll(); }
 int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port) return 0;
     if (device == RETRO_DEVICE_KEYBOARD && !index && id == RETROK_TAB) return tab_down.load();
@@ -303,8 +306,9 @@ int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
         if (id == RETRO_DEVICE_ID_POINTER_Y) return pointer_y.load();
         if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return pointer_down.load();
     }
-    if (index || device != RETRO_DEVICE_JOYPAD || id >= 32) return 0;
-    return (pressed_buttons.load() & (1u << id)) ? 1 : 0;
+    const auto applied = applied_controller.load();
+    if (index || (device != RETRO_DEVICE_JOYPAD && device != applied)) return 0;
+    return static_cast<int16_t>(input_latch.read(id, id == RETRO_DEVICE_ID_JOYPAD_MASK));
 }
 std::string jstringValue(JNIEnv* env, jstring str) {
     if (!str) return {};
@@ -336,9 +340,6 @@ std::string run(ANativeWindow* window, const std::string& root,
     session.disc = disc;
     if (stop_requested.load()) return "WIIU_CANCELLED_BEFORE_START";
     frame_count.store(0);
-    pressed_buttons.store(0);
-    for (auto& axis : axes) axis.store(0);
-    pointer_down.store(false);
     if (!window) return "WIIU_BLOCKED_NO_SURFACE";
     // The user must independently supply a lawful test image, keys and any
     // missing resources. Strict app-private staging; never arbitrary SAF access.
@@ -452,6 +453,7 @@ std::string run(ANativeWindow* window, const std::string& root,
             WiiuMetrics::run_started_us.store(runStart);
             const auto videoBefore = WiiuMetrics::video_callback_us.load();
             const auto audioBefore = WiiuMetrics::audio_callback_us.load();
+            input_latch.beginFrame();
             session.core.run();
             const auto elapsed = WiiuMetrics::nowUs() - runStart;
             WiiuMetrics::last_run_us.store(elapsed);
@@ -530,10 +532,10 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeStop(
 extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeButton(
     JNIEnv*, jobject, jint id, jboolean pressed) {
-    if (id < 0 || id >= 32) return;
-    const uint32_t bit = 1u << static_cast<unsigned>(id);
-    if (pressed) pressed_buttons.fetch_or(bit);
-    else pressed_buttons.fetch_and(~bit);
+    // ABI-compatible cancellation sentinel; old rollback hosts ignore it.
+    if (id == -1) { input_latch.clear(); return; }
+    if (id < 0 || frontend_paused.load() || stop_requested.load()) return;
+    input_latch.button(static_cast<unsigned>(id), pressed);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -556,6 +558,9 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     JNIEnv*, jobject) {
     // UI prepares before starting the VM thread. A subsequent stop must never
     // be erased by a late-starting nativeRun after Surface destruction/pause.
+    input_latch.clear();
+    for (auto& axis : axes) axis.store(0);
+    pointer_down.store(false);
     session_control.prepare();
     stop_requested.store(false);
     frontend_paused.store(false);
@@ -587,6 +592,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePause
     JNIEnv*, jobject, jboolean paused) {
         session_control.pause(paused);
         frontend_paused.store(paused);
+        if (paused) input_latch.clear();
         WiiuMetrics::audio_paused.store(paused);
     }
 
@@ -595,6 +601,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeContr
     JNIEnv*, jobject, jboolean pro) {
     // Pinned Cemu RETRO_DEVICE_PRO = RETRO_DEVICE_SUBCLASS(JOYPAD, 1).
     pointer_down.store(false);
+    input_latch.clear();
     requested_controller.store(pro ? 513u : RETRO_DEVICE_JOYPAD);
 }
 
@@ -616,6 +623,9 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeRepor
         "\npresented_image_callbacks=" + std::to_string(frame_count.load()) +
         "\naudio_submitted_frames=" + std::to_string(submitted_audio.load()) +
         "\ncontroller_device_requested=" + std::to_string(applied_controller.load()) +
+        "\ncontroller_device_pending=" + std::to_string(requested_controller.load()) +
+        "\ncontroller_device_applied=" + std::to_string(applied_controller.load()) +
+        input_latch.report() +
         "\nhost_paused=" + std::to_string(frontend_paused.load()) +
         "\nnative_error=" + native_error + session_control.report() + WiiuMetrics::report() + "\n" + gpu_diagnostics + "\ngameplay=UNVERIFIED";
     return env->NewStringUTF(out.c_str());
@@ -626,5 +636,6 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeSurfa
     JNIEnv* env, jobject, jobject surface) {
     ANativeWindow* next = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
     surfaces.update(next);
+    if (!next) input_latch.clear();
     session_control.surface(next != nullptr);
 }
