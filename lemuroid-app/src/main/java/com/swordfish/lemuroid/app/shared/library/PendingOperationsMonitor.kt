@@ -30,6 +30,13 @@ class PendingOperationsMonitor(private val appContext: Context) {
         return operationsInProgress(Operation.LIBRARY_INDEX, Operation.CORE_UPDATE)
     }
 
+    fun directoryScanPhase(): Flow<String?> =
+        WorkManager.getInstance(appContext)
+            .getWorkInfosForUniqueWorkFlow(Operation.LIBRARY_INDEX.uniqueId)
+            .map { jobs ->
+                jobs.firstOrNull { it.state == WorkInfo.State.RUNNING }?.progress?.getString("phase")
+            }
+
     fun isDirectoryScanInProgress(): Flow<Boolean> {
         return operationsInProgress(Operation.LIBRARY_INDEX)
     }
