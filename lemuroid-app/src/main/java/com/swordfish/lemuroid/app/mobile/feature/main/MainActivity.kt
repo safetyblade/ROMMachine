@@ -457,9 +457,16 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                         )
                     }
                     composable(MainRoute.CARTMOD) {
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodScreen(
+                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.CARTVAULT) {
+                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
+                            onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
+                            onRefreshSources = onRefreshLibrary,
                             games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = {
@@ -470,7 +477,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
                         val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
                         val games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodScreen(
+                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
                             games = games,
