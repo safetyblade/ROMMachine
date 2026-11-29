@@ -76,6 +76,7 @@ class Xbox360ProfilesTest {
             root.deleteRecursively()
         }
     }
+
     @Test fun matchingArcadeAccountsAreExistingAndNeverCreatedFromMetadata() {
         val root = Files.createTempDirectory("x360-arcade-profile").toFile()
         try {
