@@ -64,6 +64,10 @@ enum class MainRoute(
         route = "safesave",
         titleId = R.string.cartdeck_safesave_title,
     ),
+    CARTVAULT(
+        route = "cartvault",
+        titleId = R.string.cartdeck_cartvault_title,
+    ),
     CARTMOD(
         route = "cartmod",
         titleId = R.string.cartdeck_cartmod_title,
@@ -71,7 +75,7 @@ enum class MainRoute(
     CARTMOD_INSTALLATION(
         route = "cartmod/install/{cartridgeId}",
         titleId = R.string.cartdeck_cartmod_installation,
-        parent = CARTMOD,
+        parent = CARTVAULT,
         arguments = listOf(navArgument("cartridgeId") { type = NavType.StringType }),
         showBottomNavigation = false,
     ),
