@@ -31,7 +31,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
-import com.swordfish.lemuroid.app.mobile.feature.product.GemWebsiteSearchScreen
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
@@ -53,13 +52,6 @@ internal fun CartvaultScreen(
     var page by rememberSaveable { mutableStateOf("home") }
     val materials = LocalShelfMaterials.current
     BackHandler(enabled = cartridgeId == null && page != "home") { page = "home" }
-    if (cartridgeId == null && page == "search") {
-        Column(modifier) {
-            TextButton(onClick = { page = "home" }) { Text("Back to CARTVAULT") }
-            GemWebsiteSearchScreen(Modifier.weight(1f))
-        }
-        return
-    }
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -76,11 +68,6 @@ internal fun CartvaultScreen(
             if (visibility != null) {
                 VaultDestinationRow(
                     VaultDestination("Recovery", "Hidden and deleted", R.drawable.cartdeck_action_refresh, "recovery"),
-                    VaultDestination("Game Search", "Homebrew sources", R.drawable.cartdeck_brand_gem, "search"),
-                ) { page = it }
-            } else {
-                VaultDestinationRow(
-                    VaultDestination("Game Search", "Homebrew sources", R.drawable.cartdeck_brand_gem, "search"),
                     null,
                 ) { page = it }
             }
