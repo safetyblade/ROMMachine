@@ -33,6 +33,35 @@ edit_file(loader, '    if (!(build_dir = remove_tail( ntdll_dir, "/dlls/ntdll" )
     else
 #endif
     if (!(build_dir = remove_tail( ntdll_dir, "/dlls/ntdll" )))''')
+# The JNI entry runs in CARTDECK's isolated :pc_wine process. PWD is
+# informational only: set the actual Unix cwd before Wine builds its environment.
+edit_file(loader,
+          '    java_object = (*env)->NewGlobalRef( env, obj );',
+'''    {
+        const char *cwd = getenv( "CARTDECK_GAME_CWD_UNIX" );
+        if (!cwd || cwd[0] != '/' || chdir( cwd ) == -1)
+            return (*env)->NewStringUTF( env, "CARTDECK: native working directory unavailable" );
+    }
+
+    java_object = (*env)->NewGlobalRef( env, obj );''')
+# Explorer's CreateProcessW normally inherits its own directory. Explicitly
+# supply the selected game's DOS directory so relative DLL/assets/save paths work.
+edit_file(root / "programs/explorer/desktop.c",
+          '        if (CreateProcessW( NULL, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi ))',
+'''        WCHAR cwd[32768];
+        DWORD cwd_len = GetEnvironmentVariableW( L"CARTDECK_GAME_CWD", cwd, ARRAY_SIZE(cwd) );
+        const WCHAR *directory = NULL;
+        if (cwd_len)
+        {
+            if (cwd_len >= ARRAY_SIZE(cwd) || GetFileAttributesW( cwd ) == INVALID_FILE_ATTRIBUTES ||
+                !(GetFileAttributesW( cwd ) & FILE_ATTRIBUTE_DIRECTORY))
+            {
+                ERR( "CARTDECK game working directory unavailable\\n" );
+                ExitProcess( 1 );
+            }
+            directory = cwd;
+        }
+        if (CreateProcessW( NULL, cmdline, NULL, NULL, FALSE, 0, NULL, directory, &si, &pi ))''')
 edit_file(root / "dlls/wow64/syscall.c",
           'native_machine == IMAGE_FILE_MACHINE_ARM64 ? L"xtajit.dll" : L"wow64cpu.dll"',
           'native_machine == IMAGE_FILE_MACHINE_ARM64 ? L"wowbox64.dll" : L"wow64cpu.dll"')
