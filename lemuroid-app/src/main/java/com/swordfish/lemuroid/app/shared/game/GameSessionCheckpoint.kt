@@ -34,6 +34,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("title", SupportReport.sanitise(game.displayName().take(160)))
                 setProperty("system", game.systemId)
+                setProperty("cartridgeId", game.cartridgeId)
                 requestedEngine?.let { setProperty("requestedEngine", it.take(100)) }
             },
         )
@@ -89,6 +90,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
             gameTitle = record.getProperty("title"),
             system = record.getProperty("system"),
             session = record.getProperty("session"),
+            cartridgeId = record.getProperty("cartridgeId"),
         )
     }
 
