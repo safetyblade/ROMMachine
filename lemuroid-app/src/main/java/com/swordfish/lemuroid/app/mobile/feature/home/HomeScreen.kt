@@ -79,9 +79,10 @@ fun HomeScreen(
         }
 
     val state = viewModel.getViewStates().collectAsState(HomeViewModel.UIState())
-    val scanPhase = remember(applicationContext) {
-        PendingOperationsMonitor(applicationContext).directoryScanPhase()
-    }.collectAsState(null)
+    val scanPhase =
+        remember(applicationContext) {
+            PendingOperationsMonitor(applicationContext).directoryScanPhase()
+        }.collectAsState(null)
     val shelf = shelfViewModel.state.collectAsState().value
     LaunchedEffect(state.value.libraryGames) { shelfViewModel.reconcile(state.value.libraryGames) }
     if (shelf.layout == null) {
