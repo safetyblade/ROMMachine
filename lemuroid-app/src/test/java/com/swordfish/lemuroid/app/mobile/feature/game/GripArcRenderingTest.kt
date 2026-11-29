@@ -17,12 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.game.viewmodel.dispatchPadKitDirection
@@ -237,21 +240,35 @@ class GripArcRenderingTest {
     }
 
     /**
-     * C06-A: the standalone GameCube deck is rendered from live state,
-     * not a cached calculation. Changing the edition (theme) recolours
-     * the displayed deck, and changing the measured safe area moves the
-     * displayed utility-rail controls — both proven against captured
-     * pixels of the actual composed deck, with the rail controls
-     * (Menu/Start) rendered below the aperture.
+     * C06-A, harness corrected under C07-A: the standalone GameCube deck
+     * is rendered from live state, not a cached calculation. Changing the
+     * edition (theme) recolours the displayed deck, and changing the
+     * measured safe area moves the displayed utility-rail controls — both
+     * proven against captured pixels of the actual composed deck, with
+     * the rail controls (Menu/Start) rendered below the aperture.
+     *
+     * The method-level landscape qualifier replaces the class-level
+     * portrait phone configuration for this fixture (780x360 root). Each
+     * capture is taken from the deck semantics node after idle, which
+     * forces a fresh render of the recomposed deck; the earlier manual
+     * window draw replayed the frame recorded before a state change, so
+     * two different edition-painted surfaces (bezel background, panel
+     * secondary) both appeared invariant across two hosted runs. All
+     * three captures are saved under build/reports/gc01-live-deck/
+     * before any assertion is evaluated, and assertion messages carry
+     * the resolved palette values and measured colours.
      */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [28], application = Application::class, qualifiers = "w780dp-h360dp-mdpi")
     fun gameCubeStandaloneDeckAppliesLiveThemeAndLayoutChanges() {
         var edition by mutableStateOf(CartdeckEditionPreset.ORIGINAL)
         var shifted by mutableStateOf(false)
         var latestPlacement: GripArcCombinedPlacement? = null
+        var latestTokens: CartdeckEditionTokens? = null
         compose.setContent {
             val tokens = compose.activity.resolveCartdeckEdition(edition)
+            latestTokens = tokens
             // Both geometries satisfy the dedicated GameCube resolver:
             // panels >= 160dp wide and a rail >= 48dp high. The shift
             // re-measures the aperture 40dp to the right (a different
@@ -308,15 +325,46 @@ class GripArcRenderingTest {
             }
         }
 
-        fun capture(): Bitmap {
-            val rect = compose.onNodeWithTag("gc-live-deck").getUnclippedBoundsInRoot()
-            lateinit var bitmap: Bitmap
-            compose.runOnIdle {
-                bitmap = Bitmap.createBitmap(780, 360, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bitmap)
-                canvas.translate(-rect.left.value, -rect.top.value)
-                compose.activity.window.decorView
-                    .draw(canvas)
+        fun hex(argb: Int): String = String.format("#%06X", 0xFFFFFF and argb)
+
+        // Node capture forces a fresh render of the recomposed deck.
+        // The capture is saved before any assertion reads it, so a
+        // failure retains the actual pixels alongside the message.
+        fun capture(name: String): Bitmap {
+            compose.waitForIdle()
+            val node = compose.onNodeWithTag("gc-live-deck")
+            val bounds = node.getUnclippedBoundsInRoot()
+            val bitmap =
+                try {
+                    node.captureToImage().asAndroidBitmap()
+                } catch (failure: Throwable) {
+                    // Node capture unsupported in this environment:
+                    // force a fresh traversal, then draw the window.
+                    compose.runOnIdle {
+                        compose.activity.window.decorView
+                            .requestLayout()
+                        compose.activity.window.decorView
+                            .invalidate()
+                    }
+                    compose.mainClock.advanceByFrame()
+                    compose.waitForIdle()
+                    lateinit var drawn: Bitmap
+                    compose.runOnIdle {
+                        drawn = Bitmap.createBitmap(780, 360, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(drawn)
+                        canvas.translate(-bounds.left.value, -bounds.top.value)
+                        compose.activity.window.decorView
+                            .draw(canvas)
+                    }
+                    drawn
+                }
+            val folder = File("build/reports/gc01-live-deck")
+            folder.mkdirs()
+            File(folder, "$name.png").outputStream().use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            }
+            check(bitmap.width == 780 && bitmap.height == 360) {
+                "Unexpected capture size ${bitmap.width}x${bitmap.height} for $name (node bounds $bounds)"
             }
             return bitmap
         }
@@ -324,11 +372,12 @@ class GripArcRenderingTest {
         // The deck background is sampled from a chassis strip in the
         // left panel (below the D-pad, above the programmable seats,
         // clear of the aperture and every control): the dominant
-        // colour of that strip. A single corner pixel is NOT the deck
-        // — the shell's chamfered octagon starts 8dp in, and the
-        // corner pixel proved edition-invariant across two hosted
-        // runs (original bezel #0D1721 vs pink #743D5A cannot both
-        // equal it), so it samples the window, not the deck.
+        // colour of that strip. The strip is the panel face, which the
+        // console shell paints with the edition's secondary colour
+        // (ORIGINAL #1C2430, PINK #C873A0, GREEN #446F5C — measured
+        // uniformly #1C2430 in the retained full-size render). A single
+        // corner pixel is NOT the deck: the shell's chamfered octagon
+        // starts 8dp in, so the corner samples the window behind it.
         fun chassisColour(bitmap: Bitmap): Int {
             val counts = HashMap<Int, Int>()
             for (x in 20..160 step 2) {
@@ -339,38 +388,63 @@ class GripArcRenderingTest {
             }
             return counts.maxBy { it.value }.key
         }
-        val menuBefore = checkNotNull(latestPlacement).controls.getValue("Menu")
-        val first = capture()
+
+        // Stage 1: the original edition, captured and saved first.
+        val placementBefore = checkNotNull(latestPlacement)
+        val menuBefore = placementBefore.controls.getValue("Menu")
+        val analogBefore = placementBefore.controls.getValue("AnalogL")
+        val tokensBefore = checkNotNull(latestTokens)
+        val first = capture("gc-live-original")
         val background = chassisColour(first)
-        assertTrue(
-            "Utility rail Menu control did not render below the aperture",
-            first.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt()) != background,
-        )
-        first.recycle()
-        // A live theme change recolours the displayed deck: the sampled
-        // background changes with the edition, and the rail control is
-        // still drawn against it.
+        val menuPixelBefore = first.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt())
+
+        // Stage 2: a live theme change. Recomposition must consume the
+        // new edition's tokens before the recoloured capture is taken.
         val otherEdition = CartdeckEditionPreset.values().first { it != CartdeckEditionPreset.ORIGINAL }
         compose.runOnIdle { edition = otherEdition }
-        val second = capture()
+        compose.waitForIdle()
+        val tokensThemed = checkNotNull(latestTokens)
+        val second = capture("gc-live-recoloured")
         val themedBackground = chassisColour(second)
-        assertTrue("Theme change did not recolour the displayed deck", themedBackground != background)
         val menuThemedPixel = second.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt())
-        assertTrue("Utility rail Menu control missing after the theme change", menuThemedPixel != themedBackground)
-        second.recycle()
-        // A live layout change (the aperture re-measured 40dp to the
-        // right) moves the displayed controls. The rail Menu is the
-        // pixel witness: it moves the full 40dp, so its old centre is
-        // completely vacated — unlike the analogue cap, whose old and
-        // new positions overlap, the stick is therefore asserted at
-        // resolver level only. The vacated centre must no longer carry
-        // the control's material, and the new centre must carry the
-        // same material the control rendered with before the shift.
-        val analogBefore = checkNotNull(latestPlacement).controls.getValue("AnalogL")
+
+        // Stage 3: a live layout change (the aperture re-measured 40dp
+        // to the right) moves the displayed controls. The rail Menu is
+        // the pixel witness: it moves the full 40dp, so its old centre
+        // is completely vacated — unlike the analogue cap, whose old
+        // and new positions overlap, the stick is therefore asserted at
+        // resolver level only.
         compose.runOnIdle { shifted = true }
+        compose.waitForIdle()
         val shiftedPlacement = checkNotNull(latestPlacement)
         val analogAfter = shiftedPlacement.controls.getValue("AnalogL")
         val menuAfter = shiftedPlacement.controls.getValue("Menu")
+        val third = capture("gc-live-shifted")
+        val vacatedPixel = third.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt())
+        val menuNewPixel = third.getPixel(menuAfter.centerX.toInt(), menuAfter.centerY.toInt())
+
+        // All three captures are saved; assertions evaluate them now.
+        assertTrue(
+            "Utility rail Menu control did not render below the aperture",
+            menuPixelBefore != background,
+        )
+        assertTrue(
+            "Recomposition did not consume the new edition tokens: " +
+                "secondary stayed ${hex(tokensBefore.secondary.toArgb())} for $otherEdition",
+            tokensThemed.secondary != tokensBefore.secondary,
+        )
+        assertTrue(
+            "Theme change did not recolour the displayed deck: " +
+                "ORIGINAL secondary ${hex(tokensBefore.secondary.toArgb())} -> " +
+                "$otherEdition secondary ${hex(tokensThemed.secondary.toArgb())}, " +
+                "measured strip ${hex(background)} -> ${hex(themedBackground)}, " +
+                "captures in build/reports/gc01-live-deck",
+            themedBackground != background,
+        )
+        assertTrue(
+            "Utility rail Menu control missing after the theme change",
+            menuThemedPixel != themedBackground,
+        )
         assertTrue(
             "Layout change did not move the displayed analogue stick",
             analogAfter.centerX > analogBefore.centerX + 12f,
@@ -379,16 +453,17 @@ class GripArcRenderingTest {
             "Layout change did not move the rail Menu by the aperture shift",
             menuAfter.centerX > menuBefore.centerX + 30f,
         )
-        val third = capture()
         assertTrue(
             "Old rail Menu position still drawn after the layout change",
-            third.getPixel(menuBefore.centerX.toInt(), menuBefore.centerY.toInt()) != menuThemedPixel,
+            vacatedPixel != menuThemedPixel,
         )
         assertEquals(
             "Rail Menu did not render at its new position",
             menuThemedPixel,
-            third.getPixel(menuAfter.centerX.toInt(), menuAfter.centerY.toInt()),
+            menuNewPixel,
         )
+        first.recycle()
+        second.recycle()
         third.recycle()
     }
 
