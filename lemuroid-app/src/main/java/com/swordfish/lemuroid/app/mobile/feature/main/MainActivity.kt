@@ -109,6 +109,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
@@ -232,6 +233,9 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
         val shelfState = shelfViewModel.state.collectAsState().value
         val refreshMessages = remember { SnackbarHostState() }
         val refreshScope = rememberCoroutineScope()
+        val vaultVisibility = remember { com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility(applicationContext) }
+        val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
+        val removeCandidate = remember { mutableStateOf<Game?>(null) }
         val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val navBackStackEntry = navController.currentBackStackEntryAsState()
@@ -416,6 +420,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             onGameClick = onGameClick,
                             onGameLongClick = onGameLongClick,
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
+                            hiddenCartridges = hiddenCartridges,
                             arrange = arrangingShelf.value,
                             onSectionEdit = { editingSection.value = it },
                             shelfActions = {
@@ -467,6 +472,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             enabled = !mainUIState.operationInProgress,
                             onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
                             onRefreshSources = onRefreshLibrary,
+                            visibility = vaultVisibility,
                             games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = {
@@ -721,10 +727,68 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 onClearCustomCoverUri = { game -> gameInteractor.onClearCustomCoverUri(game) },
                 onUseOnlineCover = gameInteractor::useOnlineCover,
                 onOpenVault = { navController.navigateToRoute(MainRoute.CARTVAULT) },
+                onHideFromShelf = { game ->
+                    refreshScope.launch {
+                        if (vaultVisibility.setHidden(game.cartridgeId, true)) {
+                            if (refreshMessages.showSnackbar("Hidden from Shelf", actionLabel = "Undo") == SnackbarResult.ActionPerformed) {
+                                vaultVisibility.setHidden(game.cartridgeId, false)
+                            }
+                        } else {
+                            refreshMessages.showSnackbar("Could not hide cartridge.")
+                        }
+                    }
+                },
+                onRemoveManagedMedia = if (mainUIState.operationInProgress) null else ({ game -> removeCandidate.value = game }),
                 onManagePcInstallation = { game ->
                     navController.navigate("cartmod/install/${game.cartridgeId}")
                 },
             )
+
+            removeCandidate.value?.let { game ->
+                AlertDialog(
+                    onDismissRequest = { removeCandidate.value = null },
+                    title = { androidx.compose.material3.Text("Delete managed game files?") },
+                    text = {
+                        androidx.compose.material3.Text(
+                            game.displayName() + " will move to Recently deleted. Its installed environment and saves stay intact. " +
+                                "This reversible removal does not free storage.",
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            removeCandidate.value = null
+                            refreshScope.launch {
+                                val result = runCatching {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.swordfish.lemuroid.app.shared.library.LibraryIndexWork.refreshLock.withLock {
+                                            check(com.swordfish.lemuroid.app.shared.game.GameProcessLock.withIdleAccess(applicationContext) {
+                                                val store = com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore(filesDir)
+                                                val uri = android.net.Uri.parse(game.fileUri)
+                                                check(uri.scheme == "file")
+                                                val entry = checkNotNull(store.resolve(java.io.File(checkNotNull(uri.path))))
+                                                check(entry.id.toString() == game.cartridgeId)
+                                                store.removeMedia(entry)
+                                            }) { "Close the running game first" }
+                                        }
+                                    }
+                                }
+                                if (result.isSuccess) {
+                                    vaultVisibility.setHidden(game.cartridgeId, true)
+                                    onRefreshLibrary()
+                                    refreshMessages.showSnackbar("Moved to Recently deleted in CARTVAULT")
+                                } else {
+                                    refreshMessages.showSnackbar("Could not remove game media. Existing data retained.")
+                                }
+                            }
+                        }) { androidx.compose.material3.Text("Move to recovery") }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { removeCandidate.value = null }) {
+                            androidx.compose.material3.Text("Cancel")
+                        }
+                    },
+                )
+            }
 
             if (infoDialogDisplayed.value) {
                 val message =
