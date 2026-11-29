@@ -572,3 +572,19 @@ The earlier 41-item ledger governs inherited scope.
   changed. The owner directed proceeding without waiting for the
   e99556f7 hosted run to finish; this checkpoint supersedes it
   as the cumulative candidate.
+- C07-A targeted verification (Claire, 29 Nov 2026): the
+  e99556f7 hosted run failed the live-render test at the theme
+  assertion — the sampled corner pixel did not change with the
+  edition. Established from source: the edition colours differ
+  decisively (design/cartdeck-v03: original bezel #0D1721 /
+  chassis #303B49 vs pink #743D5A / #F2A9C9), and the console
+  shell paints its chassis as a chamfered octagon inset 8dp from
+  the canvas edges, so the corner pixel samples the window
+  background, not the deck — it is edition-invariant by
+  construction. Correction: the deck background is now the
+  dominant colour of a chassis strip in the left panel (below
+  the D-pad, above the programmable seats, clear of the
+  aperture and every control), sampled per capture; all pixel
+  assertions are relative to it. The shell's root rectangle in
+  the fixture is also reconciled to the 780dp root (was 740dp).
+  No production code changed.
