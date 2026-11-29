@@ -135,4 +135,4 @@ int register_xendroid_Emulator(JNIEnv* env)''')
     from remove_audio_stub_yield import apply as remove_audio_yield
     remove_audio_yield(cpp)
     from repair_remaining_runtime import apply as repair_runtime
-    repair_runtime(cpp)
+    repair_runtime(cpp, support)
