@@ -96,7 +96,11 @@ internal fun VaultSourceBrowser(
         }
     }
 
-    WorkshopPanel("Browse & discover", "Read-only source folders · no automatic imports") {
+    WorkshopPanel(
+        "Browse & discover",
+        "Read-only source folders · no automatic imports",
+        initiallyExpanded = true,
+    ) {
         OutlinedButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled && !busy,
