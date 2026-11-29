@@ -61,6 +61,7 @@ fun HomeScreen(
     arrange: Boolean = false,
     onSectionEdit: (ShelfSection) -> Unit = {},
     shelfActions: @Composable () -> Unit = {},
+    hiddenCartridges: Set<String> = emptySet(),
 ) {
     val context = LocalContext.current
     val applicationContext = context.applicationContext
@@ -155,6 +156,7 @@ fun HomeScreen(
                 )
             context.startActivity(SupportActivity.intent(context, report))
         },
+        hiddenCartridges = hiddenCartridges,
         shelfLayout = shelf.layout,
         arrange = arrange,
         onEdit = { shelfViewModel.edit(transform = it) },
@@ -190,11 +192,12 @@ internal fun HomeScreen(
     scanDetail: String = "",
     scanStalled: Boolean = false,
     onReportImport: () -> Unit = {},
+    hiddenCartridges: Set<String> = emptySet(),
 ) {
     val games =
         state.libraryGames.ifEmpty {
             (state.recentGames + state.favoritesGames + state.discoveryGames).distinctBy { it.id }
-        }
+        }.filterNot { !arrange && it.cartridgeId in hiddenCartridges }
     val layout =
         shelfLayout ?: ShelfLayout().reconcile(
             games.associate {
@@ -203,7 +206,14 @@ internal fun HomeScreen(
         )
     val shelfStates = rememberSaveableStateHolder()
     UnifiedShelfChrome(modifier, games, arrange) { query, shelfModifier ->
-        val projection = projectShelf(layout, games, query)
+        val hiddenKeys = state.libraryGames.filter { it.cartridgeId in hiddenCartridges }
+            .map { shelfGameKey(it.systemId, it.fileUri) }.toSet()
+        val visibleLayout = if (arrange) layout else layout.copy(
+            sections = layout.sections.map { section ->
+                section.copy(cells = section.cells.filterNot { it.gameKey in hiddenKeys })
+            },
+        )
+        val projection = projectShelf(visibleLayout, games, query)
         BoxWithConstraints(shelfModifier) {
             val sizing = CartridgeViewport.shelf(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale, false)
             ShelfRoomBackdrop(layout.appearance)
