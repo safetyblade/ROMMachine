@@ -337,7 +337,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 canResume = !failed && !leaving,
                                 onResume = ::closeMenu,
                                 onReturnToShelf = ::leave,
-                                supportDiagnostic = { report + "\n" + viewportAudit.summary() },
+                                supportDiagnostic = {
+                                    if (loaded && started) report = engineReport(nativeReport())
+                                    report + "\n" + viewportAudit.summary()
+                                },
                                 onCopyReport = ::copyReport,
                                 onProbe = {},
                                 onPreviousEngine = { if (WiiuEngine.store(filesDir).rollback()) leave() },
@@ -539,9 +542,11 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         ) {
             return
         }
-        started = true
         nativePrepare()
         nativeController(proController)
+        started = true
+        // Publish state after native preparation, before the VM can sample it.
+        sendInput()
         vmThread =
             Thread({
                 val result =
@@ -573,6 +578,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         if (!event.pressed && !proController) switchScreen()
                     } else if (!pivotGate.setSource(event.id, "native-touch", event.pressed)) {
                         touch.key(WiiuPad.touchKey(event.id), event.pressed)
+                        // A batch may contain both edges of a short tap.
+                        sendInput()
                     }
                 is InputEvent.DiscreteDirection -> touch.direction(event.id, event.direction.x, event.direction.y)
                 is InputEvent.ContinuousDirection -> touch.direction(event.id, event.direction.x, event.direction.y)
@@ -600,7 +607,11 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         grip.clear()
         gripSlots.clear()
         clearGamePadPointer()
-        if (loaded) sendInput()
+        if (loaded && started) {
+            sendInput()
+            // Reset pending native pulses; the older host ignores this sentinel.
+            nativeButton(-1, false)
+        }
     }
 
     private fun switchScreen() {
