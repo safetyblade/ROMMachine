@@ -21,6 +21,9 @@ on:
       engine:
         type: string
         required: true
+      xenia_grid_baseline:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       engine:
@@ -112,6 +115,33 @@ jobs:
           retries: 3
           script: |
             const prefix = 'native-ci01-${{ inputs.engine }}-';
+            if ('${{ inputs.xenia_grid_baseline }}' === 'true') {
+              const fullName = context.repo.owner + '/' + context.repo.repo;
+              if ('${{ inputs.engine }}' !== 'xenia' ||
+                  context.eventName !== 'pull_request' ||
+                  context.payload.pull_request?.head?.repo?.full_name !== fullName ||
+                  context.payload.pull_request?.head?.ref !== 'engineering/consolidation-20261130') {
+                throw new Error('GRID baseline restore restricted to trusted consolidation PR');
+              }
+              const runId = 45246698038;
+              const run = (await github.rest.actions.getWorkflowRun({...context.repo, run_id:runId})).data;
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
+                {...context.repo, run_id:runId, per_page:100});
+              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
+                {...context.repo, run_id:runId, per_page:100});
+              const exact = artifacts.find(a => a.id === 14855321292 && !a.expired &&
+                a.name === 'native-ci01-xenia-d4a693057d41ec19e0a600be6311bd0b370e3b9c' &&
+                a.digest === 'sha256:fc9a53ad744f40e612dd3f4b57e839b4abd2b6e2ae52e87828c5692f973f3139');
+              if (!exact || run.head_repository?.full_name !== fullName ||
+                  run.head_sha !== 'd4a693057d41ec19e0a600be6311bd0b370e3b9c' ||
+                  run.path !== '.github/workflows/cartdeck-ci01-native-engine.yml' ||
+                  run.conclusion !== 'success' ||
+                  !jobs.some(j => j.name === 'Verify and retain one genuine native component' &&
+                    j.conclusion === 'success')) {
+                throw new Error('Exact verified GRID baseline artifact unavailable; no fallback');
+              }
+              core.setOutput('id',String(exact.id)); core.setOutput('run',String(runId)); return;
+            }
             let artifacts;
             try {
               artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {...context.repo, per_page:100});
@@ -175,6 +205,10 @@ jobs:
                 if ! python3 -c 'import sys,json;sys.path.insert(0,"scripts/ci");from wiiu_cemu_contract import require_guest_atomic64, require_visible_drc_guard;proof=json.load(open("work/verified-reuse/native-evidence.json"));require_guest_atomic64(proof);require_visible_drc_guard(proof)'; then valid=false; fi
               fi
             fi
+          fi
+          if [[ '${{ inputs.xenia_grid_baseline }}' == true ]]; then
+            test "$valid" = true
+            echo 'c52120d5f73a2e3e1e326d43fd1996007c5e6a701cfe046f0d4a5cf58334fca8  work/verified-reuse/libcartdeck_xenia.so' | sha256sum -c -
           fi
           if [[ "$valid" == true ]]; then
             mkdir -p 'work/ci01-reusable/${{ inputs.engine }}'
