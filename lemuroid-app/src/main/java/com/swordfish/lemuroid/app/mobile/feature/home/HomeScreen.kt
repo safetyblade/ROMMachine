@@ -38,6 +38,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfSection
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfViewModel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
+import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.utils.android.ComposableLifecycle
 import com.swordfish.lemuroid.common.displayDetailsSettingsScreen
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -105,6 +106,7 @@ fun HomeScreen(
         },
         { permissionsLauncher.launch(Manifest.permission.RECORD_AUDIO) },
         { viewModel.changeLocalStorageFolder(context) },
+        onCancelIndex = { LibraryIndexScheduler.cancelLibrarySync(applicationContext) },
         shelfLayout = shelf.layout,
         arrange = arrange,
         onEdit = { shelfViewModel.edit(transform = it) },
@@ -135,6 +137,7 @@ internal fun HomeScreen(
     onSectionEdit: (ShelfSection) -> Unit = {},
     shelfActions: @Composable () -> Unit = {},
     tools: @Composable () -> Unit = {},
+    onCancelIndex: () -> Unit = {},
 ) {
     val games =
         state.libraryGames.ifEmpty {
@@ -213,10 +216,16 @@ internal fun HomeScreen(
                                     LinearProgressIndicator(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                     )
-                                    Text(
-                                        stringResource(R.string.cartdeck_scanning),
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.cartdeck_scanning),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = onCancelIndex) { Text("Cancel import") }
+                                    }
                                 }
                                 AnimatedVisibility(state.showNoNotificationPermissionCard) {
                                     HomeNotification(
