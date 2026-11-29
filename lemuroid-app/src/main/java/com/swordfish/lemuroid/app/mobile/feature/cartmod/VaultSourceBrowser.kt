@@ -59,10 +59,11 @@ internal fun VaultSourceBrowser(
     LaunchedEffect(source) {
         val uri = source ?: return@LaunchedEffect
         try {
-            val root = withContext(Dispatchers.IO) {
-                check(context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
-                checkNotNull(DocumentFile.fromTreeUri(context, uri)).also { check(it.isDirectory && it.canRead()) }
-            }
+            val root =
+                withContext(Dispatchers.IO) {
+                    check(context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+                    checkNotNull(DocumentFile.fromTreeUri(context, uri)).also { check(it.isDirectory && it.canRead()) }
+                }
             trail = listOf(root)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -79,10 +80,12 @@ internal fun VaultSourceBrowser(
         val directory = current ?: return@LaunchedEffect
         busy = true
         try {
-            entries = withContext(Dispatchers.IO) {
-                check(directory.canRead())
-                directory.listFiles().sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name })
-            }
+            entries =
+                withContext(Dispatchers.IO) {
+                    check(directory.canRead())
+                    val ordering = compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name }
+                    directory.listFiles().sortedWith(ordering)
+                }
             message = if (entries.isEmpty()) "No visible files in this folder." else ""
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -114,12 +117,17 @@ internal fun VaultSourceBrowser(
                 candidates = emptyList()
                 scope.launch {
                     try {
-                        candidates = withContext(Dispatchers.IO) {
+                        val scan = withContext(Dispatchers.IO) {
                             val found = mutableListOf<Pair<String, DocumentFile>>()
                             val visited = mutableSetOf<Uri>()
                             var nodes = 0
                             var truncated = false
-                            fun walk(folder: DocumentFile, label: String, depth: Int) {
+
+                            fun walk(
+                                folder: DocumentFile,
+                                label: String,
+                                depth: Int,
+                            ) {
                                 coroutineContext.ensureActive()
                                 if (depth > 8 || nodes >= 8192 || found.size >= 128) {
                                     truncated = true
@@ -140,13 +148,17 @@ internal fun VaultSourceBrowser(
                                     walk(child, label + "/" + (child.name ?: "Folder"), depth + 1)
                                 }
                             }
+
                             walk(current, current.name ?: "Folder", 0)
                             found to truncated
-                        }.let { (found, truncated) ->
-                            message = if (truncated) "Discovery limit reached. Scan a smaller folder." else
-                                if (found.isEmpty()) "No executable candidates found." else "Review the candidate folders."
-                            found
                         }
+                        candidates = scan.first
+                        message =
+                            when {
+                                scan.second -> "Discovery limit reached. Scan a smaller folder."
+                                candidates.isEmpty() -> "No executable candidates found."
+                                else -> "Review the candidate folders."
+                            }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
