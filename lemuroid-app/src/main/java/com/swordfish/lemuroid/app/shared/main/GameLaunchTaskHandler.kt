@@ -17,6 +17,7 @@ import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 class GameLaunchTaskHandler(
@@ -70,6 +71,9 @@ class GameLaunchTaskHandler(
             }
         if (report != null) {
             val game = data?.getSerializableExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME) as? Game
+                ?: retrogradeDb.gameDao().selectShelfGames().first().firstOrNull {
+                    it.cartridgeId == report["cartridgeId"]
+                }
             GameCrashActivity.launchReport(activity, report, Armsx2BiosRecovery.fromResult(activity, data), game)
             return
         }
@@ -100,7 +104,10 @@ class GameLaunchTaskHandler(
     }
 
     suspend fun recoverInterruptedGame(activity: Activity) {
-        if (PS2RecoveryActivity.restoreInterruptedLaunch(activity)) return
+        if (PS2RecoveryActivity.restoreInterruptedLaunch(activity) { id ->
+                retrogradeDb.gameDao().selectShelfGames().first().firstOrNull { it.cartridgeId == id }
+            }
+        ) return
         val report =
             withContext(Dispatchers.IO) {
                 val context = activity.applicationContext
@@ -115,7 +122,10 @@ class GameLaunchTaskHandler(
                 }.getOrNull()
             } ?: return
         if (!activity.isFinishing && !activity.isDestroyed) {
-            GameCrashActivity.launchReport(activity, report)
+            val game = retrogradeDb.gameDao().selectShelfGames().first().firstOrNull {
+                it.cartridgeId == report["cartridgeId"]
+            }
+            GameCrashActivity.launchReport(activity, report, cartridge = game)
         }
     }
 
