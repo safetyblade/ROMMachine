@@ -40,6 +40,7 @@ class Xbox360PadTest {
         hardware.clear()
         assertArrayEquals(IntArray(24), Xbox360Pad.merged(hardware, touch))
     }
+
     @Test fun dispatchSendsOnlyChangesAndResynchronizesAfterReset() {
         val dispatch = Xbox360Pad.Dispatch()
         val values = IntArray(24)
