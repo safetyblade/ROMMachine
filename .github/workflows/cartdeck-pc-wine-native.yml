@@ -116,7 +116,7 @@ jobs:
           mkdir -p work/pc-integration/jniLibs/arm64-v8a work/delivery
           cp work/pc-core/libdosbox_pure_libretro_android.so work/pc-integration/jniLibs/arm64-v8a/libcartdeckpc_dosbox.so
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-35' 'build-tools;34.0.0'
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --install 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0'
           bash scripts/ci/bootstrap_gradle.sh
           gradle_bin="$(sed -n 's/^GRADLE_BIN=//p' "$GITHUB_ENV" | tail -n 1)"
           version_code=$(bash scripts/ci/engineering_version_code.sh)
@@ -138,6 +138,25 @@ jobs:
             work/pc-console-host/maven/com/github/Swordfish90/LibretroDroid/0.14.0-cartdeck3/LibretroDroid-0.14.0-cartdeck3.aar \
             work/pc-integration/jniLibs/arm64-v8a/libcartdeckpc_dosbox.so
           python3 spikes/pc/wine-android/verify_native_apk.py "$apk" work/pc-wine
+          "$sdk/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk" > work/delivery/zipalign.txt
+          python3 - "$apk" <<'PY' > work/delivery/apk-size.txt
+          import sys, zipfile, os
+          from collections import defaultdict
+          apk = sys.argv[1]
+          totals = defaultdict(lambda: [0, 0])
+          with zipfile.ZipFile(apk) as z:
+              for entry in z.infolist():
+                  name = entry.filename
+                  group = ("Wine native" if name.startswith("lib/arm64-v8a/libcartdeckwine_")
+                           else "Wine data" if name.startswith("assets/cartdeck-wine/")
+                           else "Other native" if name.startswith("lib/")
+                           else "Other APK")
+                  totals[group][0] += entry.compress_size
+                  totals[group][1] += entry.file_size
+          print("APK bytes:", os.path.getsize(apk))
+          for name, (compressed, raw) in sorted(totals.items()):
+              print(f"{name}: compressed={compressed} uncompressed={raw}")
+          PY
           cp "$apk" work/delivery/CARTDECK-PC-WINE-INTEGRATION.apk
           cp work/pc-wine/provenance.txt work/delivery/
           sha256sum work/delivery/*.apk > work/delivery/apk.sha256
