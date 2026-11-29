@@ -137,4 +137,27 @@ class Xbox360ContentTest {
         )
         assertTrue(identity.infer("game.iso", "/ROMs/game.iso", ids) == null)
     }
+
+    @Test fun arcadeCompatibilityModeIsTitleScopedAndPreservesTrialChoice() {
+        val xuid = "E030000012345678"
+        val arcade = Xbox360ContentIdentity.PackageIdentity(false, "58410ACB", emptySet(), arcade = true)
+        assertEquals(Xbox360ContentIdentity.ArcadeMode.NEEDS_CHOICE, arcade.arcadeMode(xuid, null))
+        assertEquals(Xbox360ContentIdentity.ArcadeMode.USER_CONFIRMED_FULL, arcade.arcadeMode(xuid, "OWNED_FULL"))
+        assertEquals(Xbox360ContentIdentity.ArcadeMode.TRIAL, arcade.arcadeMode(xuid, "TRIAL"))
+        val matched = arcade.copy(fullArcadeLicensees = setOf(xuid.toULong(16)))
+        assertEquals(Xbox360ContentIdentity.ArcadeMode.MATCHING_METADATA, matched.arcadeMode(xuid, null))
+        assertEquals(Xbox360ContentIdentity.ArcadeMode.TRIAL, matched.arcadeMode(xuid, "TRIAL"))
+        assertEquals(
+            Xbox360ContentIdentity.ArcadeMode.NOT_APPLICABLE,
+            arcade.copy(svod = true).arcadeMode(xuid, "OWNED_FULL"),
+        )
+        assertEquals(
+            Xbox360ContentIdentity.ArcadeMode.NOT_APPLICABLE,
+            arcade.copy(arcade = false).arcadeMode(xuid, "OWNED_FULL"),
+        )
+        assertEquals(
+            Xbox360ContentIdentity.ArcadeMode.NOT_APPLICABLE,
+            arcade.copy(titleId = null).arcadeMode(xuid, "OWNED_FULL"),
+        )
+    }
 }
