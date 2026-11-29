@@ -148,6 +148,7 @@ private fun BrandHeader(
                 "GEM" -> R.drawable.cartdeck_brand_gem_wordmark
                 "SafeSave" -> R.drawable.cartdeck_brand_safesave_wordmark
                 "CARTMOD" -> R.drawable.cartdeck_brand_cartmod_wordmark
+                "CARTVAULT" -> R.drawable.cartdeck_brand_cartvault_wordmark
                 else -> null
             }
         if (wordmark != null) {
