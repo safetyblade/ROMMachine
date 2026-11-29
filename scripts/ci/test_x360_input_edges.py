@@ -53,5 +53,84 @@ int main() {
             subprocess.run([str(exe)], check=True, timeout=10)
 
 
+class RuntimeRemainderTest(unittest.TestCase):
+    def test_exact_transforms_and_drift(self):
+        from repair_remaining_runtime import (
+            repair_context_header, repair_decoder, repair_scheduler, report_mask,
+        )
+        header = "  // Worker, after the decoded context data has been written back."
+        self.assertIn("ConsumeKick();", repair_context_header(header))
+        self.assertIn("std::lock_guard<xe_mutex> lock(lock_);", repair_context_header(header))
+        decoder = """      if (!worked && contexts_[n]->is_enabled() &&
+          !contexts_[n]->is_allocated()) {
+        // Consume a kick on an unallocated context so its kicker is released.
+        contexts_[n]->set_is_enabled(false);
+        worked = true;
+      }
+        if (context.Work()) {
+          context.CompleteConsumedKick();
+        }"""
+        fixed = repair_decoder(decoder)
+        self.assertIn("worked = contexts_[n]->ConsumeUnallocatedKick()", fixed)
+        self.assertIn("context.Work() || context.ConsumeUnallocatedKick()", fixed)
+        self.assertNotIn("set_is_enabled(false)", fixed)
+        self.assertEqual(repair_scheduler("if (loop_count > cvars::gpu_stall_spin_iterations)"),
+                         "if (loop_count >= cvars::gpu_stall_spin_iterations)")
+        self.assertIn("note_arcade_mask", report_mask('#include "xenia/base/logging.h"\n'
+                     '*mask_ptr = static_cast<uint32_t>(cvars::license_mask);'))
+        for fn in (repair_context_header, repair_decoder, repair_scheduler, report_mask):
+            with self.assertRaises(ValueError):
+                fn("unexpected source")
+
+    def test_sparse_block_lookup_and_actual_mask_report(self):
+        source = r'''
+#include "cartdeck_content_block_index.h"
+#include "cartdeck_progress.h"
+#include <cassert>
+#include <cstring>
+#include <vector>
+struct Record { size_t length; };
+int main() {
+    std::vector<Record> blocks;
+    size_t total = 0;
+    for (size_t i = 0; i < 1500; ++i) {
+        const size_t len = (i % 9) ? (i % 37) + 1 : 0;
+        blocks.push_back({len});
+        total += len;
+    }
+    const cartdeck::ContentBlockIndex index(blocks);
+    assert(index.valid());
+    size_t expected = 0, start = 0;
+    for (size_t off = 0; off < total; ++off) {
+        while (start + blocks[expected].length <= off) {
+            start += blocks[expected++].length;
+        }
+        auto actual = index.find(off);
+        assert(actual.index <= expected);
+        assert(expected - actual.index < index.stride);
+        while (actual.offset + blocks[actual.index].length <= off) {
+            actual.offset += blocks[actual.index++].length;
+        }
+        assert(actual.index == expected && actual.offset == start);
+    }
+    assert(!cartdeck::ContentBlockIndex(
+        std::vector<Record>{{std::numeric_limits<size_t>::max()}, {1}}).valid());
+    char report[16384]{};
+    cartdeck::report(report, sizeof(report));
+    assert(std::strstr(report, "mask_observed=NO"));
+    cartdeck::note_arcade_mask(1);
+    cartdeck::report(report, sizeof(report));
+    assert(std::strstr(report, "arcade_mask_queries=1 arcade_last_returned_mask=1 mask_observed=YES"));
+}
+'''
+        with tempfile.TemporaryDirectory() as d:
+            src = pathlib.Path(d) / 'runtime.cpp'
+            exe = pathlib.Path(d) / 'runtime'
+            src.write_text(source)
+            subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
+                            '-I', str(HERE / 'xbox360'), str(src), '-o', str(exe)], check=True)
+            subprocess.run([str(exe)], check=True, timeout=10)
+
+
 if __name__ == '__main__':
     unittest.main()
