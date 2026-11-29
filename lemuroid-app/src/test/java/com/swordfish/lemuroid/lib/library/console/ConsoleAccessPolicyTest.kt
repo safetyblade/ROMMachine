@@ -14,6 +14,7 @@ class ConsoleAccessPolicyTest {
         ConsoleAccessPolicy.Inspection(
             requested = ConsoleAccessPolicy.Binding(player, UUID.randomUUID(), "test"),
             nativeAccountPlayer = player,
+            nativeAccountRequired = true,
             saveOwner = player,
             role = Role.STANDARD,
             sessionAuthenticated = true,
@@ -35,6 +36,14 @@ class ConsoleAccessPolicyTest {
         assertEquals(
             Readiness.ISOLATION_UNVERIFIED,
             ConsoleAccessPolicy.assess(ready.copy(isolationVerified = false)),
+        )
+        assertEquals(
+            Readiness.IDENTITY_UNVERIFIED,
+            ConsoleAccessPolicy.assess(ready.copy(nativeAccountPlayer = null)),
+        )
+        assertEquals(
+            Readiness.READY,
+            ConsoleAccessPolicy.assess(ready.copy(nativeAccountPlayer = null, nativeAccountRequired = false)),
         )
         assertEquals(Readiness.IDENTITY_CONFLICT, ConsoleAccessPolicy.assess(ready.copy(nativeAccountPlayer = other)))
         assertEquals(Readiness.STORAGE_UNVERIFIED, ConsoleAccessPolicy.assess(ready.copy(saveOwner = other)))
