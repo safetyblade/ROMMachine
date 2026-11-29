@@ -59,6 +59,20 @@ object Xbox360Profiles {
                     account(data, xuid).let { it.isFile && it.length() >= 0x194 }
             }.sorted()
 
+    /** Auto-select only an unambiguous existing account for a title without
+     * existing data under the default account. Never derive an account from metadata. */
+    internal fun automaticArcadeProfile(
+        data: File,
+        current: String,
+        titleId: String?,
+        matching: List<String>,
+    ): String? {
+        if (current in matching || titleId == null || !Regex("[0-9A-F]{8}").matches(titleId)) return null
+        val titleData = File(data, "content/$current/$titleId")
+        if (titleData.exists()) return null
+        return matching.singleOrNull()
+    }
+
     internal fun provision(
         data: File,
         template: ByteArray,
@@ -84,7 +98,16 @@ object Xbox360Profiles {
             }
             return Selection(xuid, created)
         }
-        // Respect an existing explicit native profile selection; never edit its config or account.
+        // Once bound, CARTDECK owns the default. Native Login saves slot zero
+        // to xenia.config.toml, including cartridge-specific selections.
+        val saved = runCatching { marker.openRead().bufferedReader().use { it.readText().trim() } }.getOrNull()
+        if (saved != null) {
+            check(xuidPattern.matches(saved) && valid(saved)) {
+                "Xbox 360 player profile is missing; restore its Account file before reopening"
+            }
+            return Selection(saved, false)
+        }
+        // Adopt an existing native configuration only on initial binding.
         val config = File(data, "config/xenia.config.toml")
         val configured =
             if (config.isFile) {
@@ -98,13 +121,6 @@ object Xbox360Profiles {
                 valid(configured),
             ) { "Configured Xbox 360 profile is missing; restore its Account file before reopening" }
             return bind(configured, false)
-        }
-        val saved = runCatching { marker.openRead().bufferedReader().use { it.readText().trim() } }.getOrNull()
-        if (saved != null) {
-            check(xuidPattern.matches(saved) && valid(saved)) {
-                "Xbox 360 player profile is missing; restore its Account file before reopening"
-            }
-            return Selection(saved, false)
         }
         val existing =
             content.listFiles().orEmpty().filter { it.isDirectory && xuidPattern.matches(it.name) }
