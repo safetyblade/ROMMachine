@@ -867,7 +867,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private fun supportDiagnosticSnapshot(): String {
         val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
         return if (native != null) {
-            val evidence = arcadeEvidence?.let { "\n${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition" }.orEmpty()
+            val evidence =
+                arcadeEvidence?.let {
+                    "\n${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition"
+                }.orEmpty()
             "snapshot=LIVE_REQUEST\n" + saveReport(native) + evidence
         } else {
             "snapshot=NATIVE_UNAVAILABLE; previous report may be stale\n" + Xbox360Reports.read(filesDir)
