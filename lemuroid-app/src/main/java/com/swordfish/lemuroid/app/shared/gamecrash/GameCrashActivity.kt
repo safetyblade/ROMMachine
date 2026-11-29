@@ -143,8 +143,9 @@ class GameCrashActivity : ComponentActivity() {
                         NativeEngineRegistry.eligibility(this, it).eligible
                 }
             }
-        val biosMissing = failedPlay && !Armsx2Storage.hasUserBios(filesDir) &&
-            com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Engine.engineeringBuild
+        val biosMissing =
+            failedPlay && !Armsx2Storage.hasUserBios(filesDir) &&
+                com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Engine.engineeringBuild
         val setup = if (biosMissing) Armsx2BiosRecovery.fromSettings(this) else null
         val recovery = Armsx2BiosRecovery.validate(this, intent.getParcelableExtra(EXTRA_BIOS_RECOVERY) ?: setup)
         findViewById<Button>(R.id.retryGame).apply {
