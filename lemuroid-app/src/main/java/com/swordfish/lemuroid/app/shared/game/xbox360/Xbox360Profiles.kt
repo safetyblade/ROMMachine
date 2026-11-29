@@ -44,6 +44,21 @@ object Xbox360Profiles {
         return profile
     }
 
+    /** Only already-present local profiles; package metadata never creates an account. */
+    internal fun matchingExistingProfiles(
+        data: File,
+        licensees: Set<ULong>,
+    ): List<String> =
+        File(data, "content").listFiles().orEmpty()
+            .filter { it.isDirectory && xuidPattern.matches(it.name) }
+            .map { it.name }
+            .filter { xuid ->
+                xuid.toULongOrNull(16) in licensees &&
+                    xuid != "0000000000000000" &&
+                    xuid != "FFFFFFFFFFFFFFFF" &&
+                    account(data, xuid).let { it.isFile && it.length() >= 0x194 }
+            }.sorted()
+
     internal fun provision(
         data: File,
         template: ByteArray,
