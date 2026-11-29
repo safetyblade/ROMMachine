@@ -82,6 +82,20 @@ class RuntimeRemainderTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fn("unexpected source")
 
+    def test_primitive_callback_transform_preserves_exact_dispatch(self):
+        from repair_remaining_runtime import repair_primitive_callbacks
+        sig = "std::function<uint32_t(uint32_t)> single_primitive_guest_to_host_count"
+        source = sig + "\n" + sig + "\n"
+        source += "std::function<uint32_t(uint32_t)> host_index_count_getter;\n"
+        for name in ("TriangleFanList", "LineLoopStrip", "QuadListTriangleList", "TriangleStripList"):
+            source += "host_index_count_getter = Get" + name + "IndexCount;\n"
+        transformed = repair_primitive_callbacks(source, True)
+        self.assertNotIn("std::function", transformed)
+        self.assertIn("uint32_t (*host_index_count_getter)(uint32_t);", transformed)
+        self.assertIn("host_index_count_getter = GetTriangleStripListIndexCount;", transformed)
+        with self.assertRaises(ValueError):
+            repair_primitive_callbacks(sig, False)
+
     def test_sparse_block_lookup_and_actual_mask_report(self):
         source = r'''
 #include "cartdeck_content_block_index.h"
