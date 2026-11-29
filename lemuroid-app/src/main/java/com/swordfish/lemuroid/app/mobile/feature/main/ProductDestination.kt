@@ -38,5 +38,5 @@ internal enum class NestedProduct(
     val logicalRoute: String,
 ) {
     MODERN("Modern", ProductDestination.SETTINGS, "settings/controllers/modern"),
-    VAULT("Vault", ProductDestination.SAFESAVE, "safesave/vault"),
+    BACKUP_ARCHIVE("Backup Archive", ProductDestination.SAFESAVE, "safesave/backup-archive"),
 }
