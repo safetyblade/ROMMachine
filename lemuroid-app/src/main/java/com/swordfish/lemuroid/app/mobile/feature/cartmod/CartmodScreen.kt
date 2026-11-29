@@ -35,8 +35,10 @@ internal fun CartvaultScreen(
     cartridgeId: String? = null,
     onChooseSource: () -> Unit = {},
     onRefreshSources: () -> Unit = {},
+    visibility: VaultVisibility? = null,
 ) {
     var revision by remember { mutableStateOf(0) }
+    var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
     var searchWebsites by rememberSaveable { mutableStateOf(false) }
     if (cartridgeId == null && searchWebsites) {
         BackHandler { searchWebsites = false }
@@ -60,6 +62,11 @@ internal fun CartvaultScreen(
                     Text("Refresh library")
                 }
             }
+            VaultSourceBrowser(
+                enabled = enabled,
+                onPrepare = if (BuildConfig.PC_WINE_NATIVE_ENABLED) ({ folder -> selectedFolder = folder }) else null,
+            )
+            visibility?.let { VaultRecoveryPanel(games, it, enabled, onRefreshSources) }
             Text("PC Games", style = MaterialTheme.typography.titleLarge)
             if (!BuildConfig.PC_WINE_NATIVE_ENABLED) {
                 Text("Direct Windows game preparation is not included in this build.")
@@ -69,7 +76,7 @@ internal fun CartvaultScreen(
             }
         }
         if (BuildConfig.PC_WINE_NATIVE_ENABLED && cartridgeId == null) {
-            PcWineImportSettings(enabled = enabled, onImported = { revision++ })
+            PcWineImportSettings(enabled = enabled, onImported = { revision++; selectedFolder = null }, selectedFolder = selectedFolder)
         }
         if (cartridgeId == null) {
             PcImportSettings(enabled = enabled, onImported = { revision++ })
