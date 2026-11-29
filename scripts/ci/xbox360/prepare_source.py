@@ -119,6 +119,8 @@ int register_xendroid_Emulator(JNIEnv* env)''')
     assert 'out_caps->gamepad.left_trigger = 0xFF;' in text
     assert 'out_caps->gamepad.right_trigger = 0xFF;' in text
     driver.write_text(text)
+    from repair_input_edges import apply as repair_input_edges
+    repair_input_edges(cpp, support)
     for marker in ('j_cartdeck_report', 'cartdeck::HOST_INIT'):
         assert marker in jni.read_text(), marker
     assert 'cartdeck::GPU_READY' in host.read_text()
