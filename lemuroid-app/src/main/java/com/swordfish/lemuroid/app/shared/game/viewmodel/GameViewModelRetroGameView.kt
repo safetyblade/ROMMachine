@@ -103,26 +103,39 @@ class GameViewModelRetroGameView(
     @Volatile
     private var reportCoreFrameObserved = false
 
-    private var wiiTimingCount = 0
-    private var wiiTimingFirst = 0L
-    private var wiiTimingLast = 0L
-    private var wiiTimingLongestGap = 0L
-    private var resetWiiTiming = true
+    private var timingCount = 0
+    private var timingFirst = 0L
+    private var timingLast = 0L
+    private var timingLongestGap = 0L
+    private var resetTiming = true
+    private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
 
-    /** Snapshot only on menu invocation. The Wii timing observer keeps four bounded counters. */
+    /** Snapshot only on menu invocation. Counters describe host delivery, not guest speed or display presentation. */
     fun engineReportSession(options: List<CoreVariable>): LibretroReportSession? =
         reportSession?.copy(
             coreFrameObserved = reportCoreFrameObserved,
             graphics = reportGraphics,
             reportedOptions = LibretroEngineReport.safeOptions(options.map { it.key to it.value }),
             coreVideoTiming =
-                if (wiiTimingCount > 1) {
-                    "Wii core video events: $wiiTimingCount over ${wiiTimingLast - wiiTimingFirst} ms, " +
-                        "longest gap $wiiTimingLongestGap ms; audio underruns unavailable"
+                if (timingCount > 1) {
+                    "Core video events: $timingCount over ${timingLast - timingFirst} ms, " +
+                        "longest gap $timingLongestGap ms (host events, not guest speed)"
                 } else {
                     null
                 },
+            audioPerformance = if (observesPerformance) audioPerformanceSnapshot() else null,
         )
+
+    private fun audioPerformanceSnapshot(): String? {
+        val view = retroGameView ?: return null
+        // An older isolated host may not expose the new diagnostics interface.
+        val counters =
+            runCatching { view.javaClass.getMethod("audioPerformanceCounters").invoke(view) as? LongArray }
+                .getOrNull() ?: return null
+        if (counters.size != 4 || counters.any { it < 0L } || counters[3] == 0L) return null
+        return "offered=${counters[0]}, accepted=${counters[1]}, FIFO missing stereo frames=${counters[2]}, " +
+            "callbacks=${counters[3]} (session totals; device xruns unavailable)"
+    }
 
     private val wiiPointerMode = MutableStateFlow("2")
     val activeWiiPointerMode: StateFlow<String> = wiiPointerMode
@@ -308,10 +321,11 @@ class GameViewModelRetroGameView(
 
         reportGraphics = null
         reportCoreFrameObserved = false
-        wiiTimingCount = 0
-        wiiTimingFirst = 0L
-        wiiTimingLast = 0L
-        wiiTimingLongestGap = 0L
+        timingCount = 0
+        timingFirst = 0L
+        timingLast = 0L
+        timingLongestGap = 0L
+        resetTiming = true
         reportSession =
             LibretroReportSession(
                 coreFilePath = currentState.gameData.coreLibrary,
@@ -390,8 +404,8 @@ class GameViewModelRetroGameView(
             }
             launchedGame?.let { runCatching { EngineSelectionPreferences(appContext).recordSuccess(it) } }
         }
-        if (system.id == SystemID.WII) {
-            // Use the verified host's existing event. It does not expose audio delivery or guest speed.
+        if (observesPerformance) {
+            // Existing host events are delivery observations, not guest speed or presentation timing.
             scope.launch(Dispatchers.Main.immediate) {
                 result.getGLRetroEvents()
                     .filter { it.javaClass.simpleName == "CoreFrameRendered" }
@@ -400,18 +414,18 @@ class GameViewModelRetroGameView(
                             return@collect
                         }
                         val now = android.os.SystemClock.elapsedRealtime()
-                        if (resetWiiTiming || now - wiiTimingFirst >= 10_000L) {
-                            resetWiiTiming = false
-                            wiiTimingCount = 0
-                            wiiTimingFirst = now
-                            wiiTimingLast = 0L
-                            wiiTimingLongestGap = 0L
+                        if (resetTiming || now - timingFirst >= 10_000L) {
+                            resetTiming = false
+                            timingCount = 0
+                            timingFirst = now
+                            timingLast = 0L
+                            timingLongestGap = 0L
                         }
-                        if (wiiTimingLast != 0L) {
-                            wiiTimingLongestGap = maxOf(wiiTimingLongestGap, now - wiiTimingLast)
+                        if (timingLast != 0L) {
+                            timingLongestGap = maxOf(timingLongestGap, now - timingLast)
                         }
-                        wiiTimingLast = now
-                        wiiTimingCount++
+                        timingLast = now
+                        timingCount++
                     }
             }
         }
@@ -613,7 +627,7 @@ class GameViewModelRetroGameView(
     }
 
     override fun onPause(owner: LifecycleOwner) {
-        resetWiiTiming = true
+        resetTiming = true
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
         super.onPause(owner)
     }
