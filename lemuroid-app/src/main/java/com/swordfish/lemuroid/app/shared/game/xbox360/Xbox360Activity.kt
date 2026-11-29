@@ -110,6 +110,46 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private var physicalConnected by mutableStateOf(false)
     private val presence by lazy { GameplayControllerPresence(this) }
     private lateinit var profile: Xbox360Profiles.Selection
+    private var arcadeProfiles by mutableStateOf<List<String>>(emptyList())
+    private var arcadeProfileStatus by mutableStateOf<String?>(null)
+    private var arcadeProfileOverride by mutableStateOf(false)
+    private val arcadeProfilePreferences by lazy {
+        getSharedPreferences("x360-cartridge-profile", MODE_PRIVATE)
+    }
+
+    private fun arcadeProfileKey(): String? =
+        (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
+
+    private fun chooseArcadeProfile() {
+        val key = arcadeProfileKey() ?: return
+        val profiles = arcadeProfiles
+        if (profiles.isEmpty()) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Select existing Xbox 360 profile")
+            .setItems(profiles.map { "Existing profile ending ${it.takeLast(4)}" }.toTypedArray()) { _, index ->
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Use this profile for this cartridge?")
+                    .setMessage(
+                        "Your current saves are retained. This profile may have different in-game progress. " +
+                            "The selection applies when you reopen this cartridge.",
+                    )
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Use profile") { _, _ ->
+                        if (arcadeProfilePreferences.edit().putString(key, profiles[index]).commit()) {
+                            arcadeProfileStatus = "Profile selected. Return to Shelf and reopen to apply."
+                            arcadeProfileOverride = true
+                        }
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun clearArcadeProfile() {
+        val key = arcadeProfileKey() ?: return
+        if (arcadeProfilePreferences.edit().remove(key).commit()) {
+            arcadeProfileOverride = false
+            arcadeProfileStatus = "Default profile selected. Return to Shelf and reopen to apply."
+        }
+    }
     private val settings by lazy { TouchControllerSettingsManager(SharedPreferencesHelper.getSharedPreferences(this)) }
     private val poll =
         object : Runnable {
@@ -216,6 +256,12 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                     ::leave,
                                 ) {
                                     androidx.compose.material3.Text(message)
+                                    if (arcadeProfileOverride) {
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Restore default Xbox 360 profile",
+                                            onClick = ::clearArcadeProfile,
+                                        )
+                                    }
                                     com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
                                         "Copy Report",
                                         onClick = ::copyReport,
@@ -257,6 +303,21 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 pipelineABActive = if (BuildConfig.DEBUG) pipelineABActive.description else null,
                                 pipelineABQueued = pipelineABQueued.description,
                                 onQueuePipelineAB = if (BuildConfig.DEBUG) ::queuePipelineAB else null,
+                                recovery = {
+                                    arcadeProfileStatus?.let { androidx.compose.material3.Text(it) }
+                                    if (arcadeProfiles.isNotEmpty()) {
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Choose matching existing Xbox 360 profile",
+                                            onClick = ::chooseArcadeProfile,
+                                        )
+                                    }
+                                    if (arcadeProfileOverride) {
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Restore default Xbox 360 profile",
+                                            onClick = ::clearArcadeProfile,
+                                        )
+                                    }
+                                },
                                 onProbe = {},
                                 onPreviousEngine = { if (Xbox360Engine.store(filesDir).rollback()) leave() },
                                 appearance = null,
@@ -327,7 +388,41 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 if (leaving) return@launch
                 val packageIdentity = staged.packageIdentity
+                val key = arcadeProfileKey()
+                val requestedProfile = key?.let { arcadeProfilePreferences.getString(it, null) }
+                arcadeProfileOverride = requestedProfile != null
+                arcadeProfiles =
+                    withContext(Dispatchers.IO) {
+                        Xbox360Profiles.matchingExistingProfiles(
+                            Xbox360Engine.data(filesDir),
+                            packageIdentity?.fullArcadeLicensees.orEmpty(),
+                        )
+                    }
+                if (leaving) return@launch
+                if (requestedProfile != null) {
+                    check(requestedProfile in arcadeProfiles) {
+                        "Selected Xbox 360 profile or matching package entitlement is unavailable. " +
+                            "Restore the default profile in recovery or restore the original account."
+                    }
+                    profile = Xbox360Profiles.Selection(requestedProfile, false)
+                }
                 val licenseOption = packageIdentity?.fullLicenseLaunchOption(profile.xuid)
+                val arcadeEntitlement =
+                    when {
+                        packageIdentity == null || packageIdentity.svod -> "NOT_APPLICABLE"
+                        licenseOption != null -> "ACTIVE_PROFILE_MATCH"
+                        arcadeProfiles.isNotEmpty() -> "OTHER_EXISTING_PROFILE_MATCH"
+                        packageIdentity.fullArcadeLicensees.isNotEmpty() -> "MATCHING_PROFILE_NOT_AVAILABLE"
+                        else -> "NO_SUPPORTED_FULL_LICENSE_RECORD"
+                    }
+                arcadeProfileStatus =
+                    when (arcadeEntitlement) {
+                        "ACTIVE_PROFILE_MATCH" -> "Matching package license record found. Native sign-in is unverified."
+                        "OTHER_EXISTING_PROFILE_MATCH" -> "A different existing profile matches the package license."
+                        "MATCHING_PROFILE_NOT_AVAILABLE" -> "Restore the original licensed Xbox 360 profile."
+                        "NO_SUPPORTED_FULL_LICENSE_RECORD" -> "No supported full-game license record was found."
+                        else -> null
+                    }
                 val contentClass =
                     when (packageIdentity?.svod) {
                         true -> "SVOD"
@@ -346,6 +441,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     "content_class=$contentClass; content_title_id=${packageIdentity?.titleId ?: "UNAVAILABLE"}; " +
                     "profile_created=${profile.created}; profile_selection=$profileSelection; " +
                     "native_sign_in=UNVERIFIED; matching_arcade_license=${licenseOption != null}; " +
+                    "arcade_entitlement=$arcadeEntitlement; existing_matching_profiles=${arcadeProfiles.size}; " +
                     "license_mask_argument=$licenseSource"
                 // System.load uses immutable verified package paths; never use downloaded APK code or a custom driver.
                 System.load(engine.core.absolutePath)
