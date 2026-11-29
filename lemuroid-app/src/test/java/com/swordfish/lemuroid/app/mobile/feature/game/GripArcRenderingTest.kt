@@ -582,6 +582,42 @@ class GripArcRenderingTest {
             )
 
     @Test
+    fun n64GripArcFitsCompactMeasuredHandsetWithoutDroppingControls() {
+        val inventory =
+            checkNotNull(StandaloneGripArcLayout.inventoryFor(TouchControllerID.N64, SystemID.N64))
+        val fixtures =
+            listOf(
+                Triple(PivotArcBounds(8f, 32f, 352f, 700f), PivotArcBounds(22f, 84f, 338f, 390f), false),
+                Triple(PivotArcBounds(24f, 8f, 656f, 312f), PivotArcBounds(142f, 20f, 538f, 250f), true),
+            )
+        for ((safe, viewport, landscape) in fixtures) {
+            val placement =
+                checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape))
+            assertEquals(StandaloneGripArcLayout.N64_COMPACT_FIT, placement.standaloneGeometry?.fit)
+            assertTrue(placement.complete)
+            assertEquals(inventory.inputIds, placement.observedInputIds)
+            assertEquals(setOf(1, 2, 3, 4), placement.dock.targets.keys)
+            assertEquals(viewport, placement.standaloneGeometry?.viewport)
+            val all = placement.controls.values.toList() + placement.dock.targets.values
+            assertTrue(all.all { it.width >= 48f && it.height >= 48f && it.inside(safe) })
+            assertTrue(all.none { it.intersects(viewport.inset(1.5f)) })
+            assertTrue(
+                all.indices.all { index ->
+                    (index + 1 until all.size).none { all[index].intersects(all[it]) }
+                },
+            )
+            for (key in listOf("D", "AnalogL", "CDirection")) {
+                assertTrue(placement.controls.getValue(key).width >= 56f)
+            }
+            assertTrue(GripArcMaximumSize.thumbDiameter(placement, "AnalogL") >= 37f)
+            assertEquals(
+                3,
+                inventory.controls.filter { it.motionSource != null }.map { it.motionSource }.distinct().size,
+            )
+        }
+    }
+
+    @Test
     fun c07MaximumSizingPreservesApprovedSeatsAndIncreasesVisibleControls() {
         for ((system, controller, alternate) in standaloneModes) {
             val inventory =
