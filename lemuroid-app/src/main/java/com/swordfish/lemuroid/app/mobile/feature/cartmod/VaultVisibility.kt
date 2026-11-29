@@ -11,7 +11,10 @@ internal class VaultVisibility(context: Context) {
     private val mutable = MutableStateFlow(prefs.getStringSet("hidden", emptySet()).orEmpty().toSet())
     val hidden = mutable.asStateFlow()
 
-    fun setHidden(cartridgeId: String, hide: Boolean): Boolean {
+    fun setHidden(
+        cartridgeId: String,
+        hide: Boolean,
+    ): Boolean {
         require(UUID.fromString(cartridgeId).toString() == cartridgeId)
         val next = if (hide) mutable.value + cartridgeId else mutable.value - cartridgeId
         if (!prefs.edit().putStringSet("hidden", next).commit()) return false
