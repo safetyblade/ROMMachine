@@ -129,7 +129,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     val flags = Regex("stages=0x([0-9a-fA-F]+)").find(native)?.groupValues?.get(1)?.toIntOrNull(16) ?: 0
                     if (flags and 2 != 0 && !subsystemsReady) {
                         subsystemsReady = true
+                        inputDispatch.invalidate()
                         syncPause()
+                        if (foreground && !menuOpen && !leaving && !failed) sendInputs()
                     }
                     if (flags and 8 != 0) message = ""
                     if (!failed && reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), flags.toString())) {
@@ -333,10 +335,16 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         null -> "DISC_OR_EXECUTABLE"
                     }
                 val licenseSource = if (licenseOption != null) "MATCHING_ARCADE_METADATA" else "ENGINE_DEFAULT"
-                launchMediaFormat = staged.file.extension.lowercase().ifBlank { null }
+                val profileSelection = if (profile.created) "CREATED" else "REUSED"
+                launchMediaFormat =
+                    when (packageIdentity?.svod) {
+                        true -> "SVOD"
+                        false -> "STFS"
+                        null -> staged.file.extension.lowercase().ifBlank { null }
+                    }
                 launchContentEvidence =
                     "content_class=$contentClass; content_title_id=${packageIdentity?.titleId ?: "UNAVAILABLE"}; " +
-                    "profile_created=${profile.created}; profile_selection=${if (profile.created) "CREATED" else "REUSED"}; " +
+                    "profile_created=${profile.created}; profile_selection=$profileSelection; " +
                     "native_sign_in=UNVERIFIED; matching_arcade_license=${licenseOption != null}; " +
                     "license_mask_argument=$licenseSource"
                 // System.load uses immutable verified package paths; never use downloaded APK code or a custom driver.
@@ -501,17 +509,25 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         saveReport("failure=$reason; gameplay=UNVERIFIED")
     }
 
+    private val inputDispatch = Xbox360Pad.Dispatch()
+
     private fun releaseInputs() {
         pivotGate.clear()
         touch.clear()
         hardware.clear()
+        inputDispatch.invalidate()
         if (booted) sendInputs()
     }
 
     private fun sendInputs() {
         if (!booted) return
-        Xbox360Pad.merged(hardware, touch).forEachIndexed { index, value ->
-            emulator?.key_event(index, value != 0, value)
+        val target = emulator ?: return
+        val values = Xbox360Pad.merged(hardware, touch)
+        // Before the guest input subsystem is ready, JNI may ignore events.
+        // Keep sending full snapshots until readiness is confirmed.
+        if (!subsystemsReady) inputDispatch.invalidate()
+        inputDispatch.send(values) { index, value ->
+            target.key_event(index, value != 0, value)
         }
     }
 
