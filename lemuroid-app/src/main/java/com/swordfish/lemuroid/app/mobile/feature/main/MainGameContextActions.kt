@@ -73,6 +73,8 @@ fun MainGameContextActions(
     onClearCustomCoverUri: (Game) -> Unit,
     onManagePcInstallation: ((Game) -> Unit)? = null,
     onOpenVault: (() -> Unit)? = null,
+    onHideFromShelf: ((Game) -> Unit)? = null,
+    onRemoveManagedMedia: ((Game) -> Unit)? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
     val modalSheetState = rememberModalBottomSheetState(true)
@@ -105,6 +107,8 @@ fun MainGameContextActions(
                 onClearCustomCoverUri = onClearCustomCoverUri,
                 onManagePcInstallation = onManagePcInstallation,
                 onOpenVault = onOpenVault,
+                onHideFromShelf = onHideFromShelf,
+                onRemoveManagedMedia = onRemoveManagedMedia,
                 onUseOnlineCover = onUseOnlineCover,
             )
         }
@@ -126,6 +130,8 @@ private fun ContextActionContent(
     onClearCustomCoverUri: (Game) -> Unit,
     onManagePcInstallation: ((Game) -> Unit)?,
     onOpenVault: (() -> Unit)?,
+    onHideFromShelf: ((Game) -> Unit)?,
+    onRemoveManagedMedia: ((Game) -> Unit)?,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
 ) {
     val context = LocalContext.current
@@ -206,6 +212,27 @@ private fun ContextActionContent(
                 onClick = {
                     selectedGameState.value = null
                     onOpenVault()
+                },
+            )
+        }
+
+        if (onHideFromShelf != null) {
+            ContextActionEntry(
+                label = "Hide from Shelf",
+                icon = R.drawable.cartdeck_action_close,
+                onClick = {
+                    selectedGameState.value = null
+                    onHideFromShelf(selectedGame)
+                },
+            )
+        }
+        if (managedPc && onRemoveManagedMedia != null) {
+            ContextActionEntry(
+                label = "Delete managed game files",
+                icon = R.drawable.cartdeck_action_close,
+                onClick = {
+                    selectedGameState.value = null
+                    onRemoveManagedMedia(selectedGame)
                 },
             )
         }
