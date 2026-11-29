@@ -28,6 +28,6 @@ class ProductDestinationTest {
     @Test
     fun nestedProductsKeepTheirApprovedOwnership() {
         assertEquals(ProductDestination.SETTINGS, NestedProduct.MODERN.parentProduct)
-        assertEquals(ProductDestination.SAFESAVE, NestedProduct.VAULT.parentProduct)
+        assertEquals(ProductDestination.SAFESAVE, NestedProduct.BACKUP_ARCHIVE.parentProduct)
     }
 }
