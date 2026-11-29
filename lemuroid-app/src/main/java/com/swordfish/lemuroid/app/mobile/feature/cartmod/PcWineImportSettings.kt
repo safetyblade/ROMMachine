@@ -159,7 +159,11 @@ internal fun PcWineImportSettings(
         }
     }
 
-    WorkshopPanel("Windows game · Wine", "Experimental native compatibility, no Windows ISO") {
+    WorkshopPanel(
+        "Windows game · Wine",
+        "Experimental native compatibility, no Windows ISO",
+        initiallyExpanded = selectedFolder != null,
+    ) {
         Text(
             "Preferred: select a game folder, choose its EXE and retain DLLs, assets, and subdirectories.",
         )
