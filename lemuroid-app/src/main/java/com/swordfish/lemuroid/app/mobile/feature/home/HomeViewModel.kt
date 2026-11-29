@@ -149,7 +149,7 @@ class HomeViewModel(
     }
 
     private fun indexingInProgress(appContext: Context) =
-        PendingOperationsMonitor(appContext).anyLibraryOperationInProgress()
+        PendingOperationsMonitor(appContext).isDirectoryScanInProgress()
 
     private fun dsGamesCount(retrogradeDb: RetrogradeDatabase): Flow<Int> {
         return retrogradeDb.gameDao().selectSystemsWithCount()
