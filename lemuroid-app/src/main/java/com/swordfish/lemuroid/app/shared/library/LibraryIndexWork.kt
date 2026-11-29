@@ -47,7 +47,19 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
         setForegroundAsync(foregroundInfo)
 
         var phase = "recovery"
-        val runId = java.util.UUID.randomUUID().toString()
+        val runId = id.toString()
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun publish(next: String) {
+            phase = next
+            setProgressAsync(
+                workDataOf(
+                    "phase" to next,
+                    "elapsedMillis" to (android.os.SystemClock.elapsedRealtime() - started),
+                    "runId" to runId,
+                ),
+            )
+        }
+        publish(phase)
         return try {
             val summary =
                 withContext(Dispatchers.IO) {
@@ -62,13 +74,13 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                         if (inputData.getBoolean("recoverOnly", false)) {
                             return@withLock LemuroidLibrary.IndexSummary(0, 0, 0)
                         }
-                        phase = "journal_prepare"
+                        publish("journal_prepare")
                         journal.prepare(
                             retrogradeDb.gameDao().selectShelfGames().first(),
                             retrogradeDb.retiredCartridgeDao().selectAll(),
                         )
-                        val report = lemuroidLibrary.indexLibrary { phase = it }
-                        phase = "shelf_reconciliation"
+                        val report = lemuroidLibrary.indexLibrary { if (phase != it) publish(it) }
+                        publish("shelf_reconciliation")
                         journal.reconcile(
                             retrogradeDb.gameDao().selectShelfGames().first(),
                             shelf,
@@ -78,7 +90,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     }
                 }
 
-            phase = "core_scheduling"
+            publish("core_scheduling")
             LibraryIndexScheduler.scheduleCoreUpdate(applicationContext)
             Result.success(
                 workDataOf(
