@@ -149,6 +149,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             arcadeProfileStatus = "Edition selection cleared. Return to Shelf and reopen to apply."
         }
     }
+
     private val arcadeProfilePreferences by lazy {
         getSharedPreferences("x360-cartridge-profile", MODE_PRIVATE)
     }
