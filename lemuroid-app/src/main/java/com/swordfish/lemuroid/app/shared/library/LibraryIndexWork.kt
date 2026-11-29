@@ -49,6 +49,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
         var phase = "recovery"
         val runId = id.toString()
         val started = android.os.SystemClock.elapsedRealtime()
+
         fun publish(next: String) {
             phase = next
             setProgressAsync(
