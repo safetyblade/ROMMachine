@@ -37,6 +37,8 @@ import com.swordfish.lemuroid.lib.storage.local.LocalStorageProvider
 import com.swordfish.lemuroid.lib.storage.scanner.NextGenDiscIdentity
 import com.swordfish.lemuroid.lib.storage.scanner.SerialScanner
 import dagger.Lazy
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
@@ -64,7 +66,10 @@ class LemuroidLibrary(
      * enumerated successfully. In particular, never prune on an IO/SAF failure
      * or coroutine cancellation: prior games and saves must remain discoverable.
      */
-    suspend fun indexLibrary(onPhase: (String) -> Unit = {}): IndexSummary {
+    suspend fun indexLibrary(
+        onProgress: (Int) -> Unit = {},
+        onPhase: (String) -> Unit = {},
+    ): IndexSummary {
         onPhase("prepare")
         val previousGames = retrogradedb.gameDao().selectShelfGames().first()
         // Two quick refreshes (or a backwards wall-clock adjustment) must not
@@ -79,6 +84,7 @@ class LemuroidLibrary(
                 onPhase("disc_identification")
                 val grouped = StorageFilesMerger.mergeDataFiles(provider, files)
                 for (file in grouped) {
+                    currentCoroutineContext().ensureActive()
                     // Bound metadata memory; overflow fails before touching Room.
                     check(staged.size < 100_000) { "Library scan staging limit exceeded" }
                     val existing = fetchEntriesFromDatabase(file)
@@ -89,6 +95,7 @@ class LemuroidLibrary(
                             existing
                         }
                     staged += provider to entry
+                    onProgress(staged.size)
                 }
                 onPhase("permission_enumeration")
             }
@@ -97,6 +104,7 @@ class LemuroidLibrary(
         val skipped = entries.count { it is ScanEntry.File }
         val discProblems =
             entries.count { it is ScanEntry.File && it.file.primaryFile.extension in setOf("gdi", "cue", "m3u") }
+        currentCoroutineContext().ensureActive()
         onPhase("validate")
         val uris =
             entries.map { entry ->
@@ -112,6 +120,7 @@ class LemuroidLibrary(
         for ((provider, entry) in staged) {
             if (entry is ScanEntry.File) handleUnknownFiles(provider, entry.file.allFiles(), startedAtMs)
         }
+        currentCoroutineContext().ensureActive()
         onPhase("database")
         val relocations =
             retrogradedb.withTransaction {
