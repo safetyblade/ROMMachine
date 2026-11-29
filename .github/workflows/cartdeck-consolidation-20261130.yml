@@ -45,14 +45,21 @@ jobs:
     with:
       engine: ps2
     secrets: inherit
+  patched-host:
+    needs: source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: libretrodroid
+    secrets: inherit
   candidate-apk:
-    needs: [patched-xenia, patched-cemu, patched-play]
+    needs: [patched-xenia, patched-cemu, patched-play, patched-host]
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
       use_ci01_all_native: true
       xenia_native_run_id: ${{ format('{0}', github.run_id) }}
       cemu_native_run_id: ${{ format('{0}', github.run_id) }}
       ps2_native_run_id: ${{ format('{0}', github.run_id) }}
+      pc_host_native_run_id: ${{ format('{0}', github.run_id) }}
       include_ps3: false
       distribution_licensing_cleared: false
       publish_apk: true
