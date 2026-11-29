@@ -85,8 +85,15 @@ class SupportScreensTest {
                 coverFrontUrl = null,
                 lastIndexedAt = 1,
             )
+        val preferences = EngineSelectionPreferences(host)
+        val onboardingPrefs = host.getSharedPreferences("ps2-onboarding", android.content.Context.MODE_PRIVATE)
+        onboardingPrefs.edit().putBoolean("seen", true).commit()
+        val play = com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry.engines(
+            com.swordfish.lemuroid.lib.library.GameSystem.findById(game.systemId),
+        ).first { it.host == com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry.Host.LIBRETRO }
+        assertTrue(preferences.choosePs2QuickPlay(game, play.id))
         var continued = false
-        assertTrue(Ps2Onboarding.showIfNeeded(host, game, EngineSelectionPreferences(host)) { continued = true })
+        assertTrue(Ps2Onboarding.showIfNeeded(host, game, preferences) { continued = true })
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         try {
             val onboarding = checkNotNull(dialog.findViewById<View>(R.id.ps2Onboarding))
@@ -96,6 +103,9 @@ class SupportScreensTest {
             quickPlay.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(continued)
+            assertEquals(play.id, preferences.preferred(SystemID.PLAYSTATION_2, game))
+            assertEquals(2, onboardingPrefs.getInt("setupVersion", 0))
+            assertTrue(!Ps2Onboarding.showIfNeeded(host, game, preferences) { error("Already acknowledged") })
         } finally {
             dialog.dismiss()
         }
