@@ -13,6 +13,8 @@ def repair_context_header(text):
                         """  // Invalid/unallocated kicks still need their own completion sequence.
   // Keep the arm test and consumption under the same lock as Work().
   bool ConsumeUnallocatedKick() {
+    // Avoid taking hundreds of inactive context locks on every scan.
+    if (!is_enabled() || is_allocated()) return false;
     std::lock_guard<xe_mutex> lock(lock_);
     if (!is_enabled() || is_allocated()) return false;
     ConsumeKick();
