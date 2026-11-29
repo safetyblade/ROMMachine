@@ -43,10 +43,11 @@ fun LemuroidButtonForeground(
     shape: CartdeckButtonShape = CartdeckButtonShape.FACE,
     focused: Boolean = false,
     enabled: Boolean = true,
+    largeCap: Boolean = false,
 ) {
     val theme = LocalLemuroidPadTheme.current
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize().padding(theme.foregroundPadding),
+        modifier = modifier.fillMaxSize().padding(if (largeCap) 1.dp else theme.foregroundPadding),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -65,6 +66,7 @@ fun LemuroidButtonForeground(
             when (shape) {
                 CartdeckButtonShape.FACE -> {
                     val radius = size.minDimension * 0.47f
+                    val faceRadius = radius * if (largeCap) 0.90f else 0.82f
                     val centre = Offset(size.width / 2f, size.height / 2f)
                     drawCircle(
                         color = theme.palette.bezel,
@@ -74,12 +76,12 @@ fun LemuroidButtonForeground(
                     val buttonCentre = centre.copy(y = centre.y - 2.dp.toPx() + down)
                     drawCircle(
                         color = surface,
-                        radius = radius * 0.82f,
+                        radius = faceRadius,
                         center = buttonCentre,
                     )
                     drawCircle(
                         color = edge,
-                        radius = radius * 0.82f,
+                        radius = faceRadius,
                         center = buttonCentre,
                         style = Stroke(width = 1.8.dp.toPx()),
                     )
@@ -149,6 +151,7 @@ fun LemuroidButtonForeground(
     shape: CartdeckButtonShape = CartdeckButtonShape.FACE,
     focused: Boolean = false,
     enabled: Boolean = true,
+    largeCap: Boolean = false,
 ) {
     LemuroidButtonForeground(
         modifier = modifier,
@@ -158,6 +161,7 @@ fun LemuroidButtonForeground(
         shape = shape,
         focused = focused,
         enabled = enabled,
+        largeCap = largeCap,
     )
 }
 
