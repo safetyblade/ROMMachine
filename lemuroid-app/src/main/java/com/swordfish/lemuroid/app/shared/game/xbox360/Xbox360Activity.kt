@@ -144,7 +144,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun clearArcadeProfile() {
         val key = arcadeProfileKey() ?: return
-        if (arcadeProfilePreferences.edit().remove(key).commit()) {
+        if (arcadeProfilePreferences.edit().putString(key, "DEFAULT").commit()) {
             arcadeProfileOverride = false
             arcadeProfileStatus = "Default profile selected. Return to Shelf and reopen to apply."
         }
@@ -390,7 +390,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                 val packageIdentity = staged.packageIdentity
                 val key = arcadeProfileKey()
                 val requestedProfile = key?.let { arcadeProfilePreferences.getString(it, null) }
-                arcadeProfileOverride = requestedProfile != null
+                arcadeProfileOverride = requestedProfile != null && requestedProfile != "DEFAULT"
                 arcadeProfiles =
                     withContext(Dispatchers.IO) {
                         Xbox360Profiles.matchingExistingProfiles(
@@ -399,12 +399,28 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         )
                     }
                 if (leaving) return@launch
-                if (requestedProfile != null) {
+                if (requestedProfile != null && requestedProfile != "DEFAULT") {
                     check(requestedProfile in arcadeProfiles) {
                         "Selected Xbox 360 profile or matching package entitlement is unavailable. " +
                             "Restore the default profile in recovery or restore the original account."
                     }
                     profile = Xbox360Profiles.Selection(requestedProfile, false)
+                } else if (requestedProfile == null && key != null) {
+                    val automatic =
+                        withContext(Dispatchers.IO) {
+                            Xbox360Profiles.automaticArcadeProfile(
+                                Xbox360Engine.data(filesDir),
+                                profile.xuid,
+                                packageIdentity?.titleId,
+                                arcadeProfiles,
+                            )
+                        }
+                    if (leaving) return@launch
+                    if (automatic != null) {
+                        check(arcadeProfilePreferences.edit().putString(key, automatic).commit())
+                        profile = Xbox360Profiles.Selection(automatic, false)
+                        arcadeProfileOverride = true
+                    }
                 }
                 val licenseOption = packageIdentity?.fullLicenseLaunchOption(profile.xuid)
                 val arcadeEntitlement =
