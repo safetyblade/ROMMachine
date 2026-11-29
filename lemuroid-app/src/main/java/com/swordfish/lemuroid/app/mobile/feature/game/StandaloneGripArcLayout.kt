@@ -13,6 +13,7 @@ import com.swordfish.touchinput.radial.settings.TouchControllerID
 internal object StandaloneGripArcLayout {
     const val GAMECUBE_LANDSCAPE_FIT = "authored GameCube landscape panels + utility rail"
     const val AUTHORED_LANDSCAPE_FIT = "authored landscape panels + utility rail"
+    const val N64_COMPACT_FIT = "authored N64 compact hardware zones"
 
     private data class Seat(
         val x: Int,
@@ -1367,6 +1368,9 @@ internal object StandaloneGripArcLayout {
             val zoned =
                 resolveAuthoredLandscape(native, nativeSeats, programSeats, safe, viewport, width, height)
             if (zoned != null) return zoned
+            if (native.controller == TouchControllerID.N64) {
+                return resolveN64Compact(native, nativeSeats, programSeats, panel, safe, viewport, true)
+            }
         }
         val program = programSeats.mapKeys { (slot, _) -> "program:$slot" }
         val programTargets = program.mapValues { bounds(it.value) }
@@ -1400,6 +1404,9 @@ internal object StandaloneGripArcLayout {
                 fit = "uniform chassis transform",
             )
         }
+        if (authored == null && native.controller == TouchControllerID.N64) {
+            return resolveN64Compact(native, nativeSeats, programSeats, panel, safe, viewport, false)
+        }
         val regular = authored ?: growTargets(nativeTargets() + programTargets, panel, display)
         val fitted =
             regular ?: growTargets(nativeTargets(compact = true) + programTargets, panel, display)
@@ -1420,6 +1427,110 @@ internal object StandaloneGripArcLayout {
                     regular != null -> "legacy seat projection"
                     else -> "legacy compact directional targets"
                 },
+        )
+    }
+
+    /** C07-C03: an N64-specific measured fit, preserving the approved control topology. */
+    private fun resolveN64Compact(
+        native: NativeControlInventory,
+        nativeSeats: Map<String, Seat>,
+        programSeats: Map<Int, Seat>,
+        panel: PivotArcBounds,
+        safe: PivotArcBounds,
+        viewport: PivotArcBounds,
+        landscape: Boolean,
+    ): GripArcCombinedPlacement? {
+        val fitted = linkedMapOf<String, PivotArcBounds>()
+
+        fun place(
+            key: String,
+            x: Float,
+            y: Float,
+            diameter: Float,
+        ) {
+            val radius = diameter / 2f
+            fitted[key] = PivotArcBounds(x - radius, y - radius, x + radius, y + radius)
+        }
+
+        fun rows(
+            zone: PivotArcBounds,
+            heights: List<Float>,
+        ): List<Float>? {
+            val gap = (zone.height - heights.sum()) / (heights.size + 1)
+            if (gap < 4f) return null
+            var y = zone.top + gap
+            return heights.map { height ->
+                val center = y + height / 2f
+                y += height + gap
+                center
+            }
+        }
+
+        fun x(
+            zone: PivotArcBounds,
+            fraction: Float,
+        ): Float = zone.left + zone.width * fraction
+
+        if (landscape) {
+            val left = PivotArcBounds(safe.left, safe.top, viewport.left - 6f, safe.bottom)
+            val right = PivotArcBounds(viewport.right + 6f, safe.top, safe.right, safe.bottom)
+            val rail = PivotArcBounds(viewport.left, viewport.bottom + 6f, viewport.right, safe.bottom)
+            if (left.width < 112f || right.width < 112f || rail.height < 48f || rail.width < 48f) return null
+            val ly = rows(left, listOf(48f, 56f, 56f, 48f)) ?: return null
+            val ry = rows(right, listOf(48f, 56f, 48f, 48f)) ?: return null
+            place("L", left.left + 26f, ly[0], 48f)
+            place("program:1", left.right - 26f, ly[0], 48f)
+            place("D", left.centerX, ly[1], 56f)
+            place("AnalogL", left.left + 30f, ly[2], 56f)
+            place("Z", left.right - 26f, ly[2], 48f)
+            place("program:2", left.left + 26f, ly[3], 48f)
+            place("program:4", left.right - 26f, ly[3], 48f)
+            place("R", right.centerX, ry[0], 48f)
+            place("CDirection", right.centerX, ry[1], 56f)
+            place("B", right.left + 26f, ry[2], 48f)
+            place("A", right.right - 26f, ry[2], 48f)
+            place("program:3", right.left + 26f, ry[3], 48f)
+            place("Start", right.right - 26f, ry[3], 48f)
+            place("Menu", rail.centerX, rail.centerY, 48f)
+            val leftKeys = setOf("L", "program:1", "D", "AnalogL", "Z", "program:2", "program:4")
+            val rightKeys = setOf("R", "CDirection", "B", "A", "program:3", "Start")
+            if (leftKeys.any { !fitted.getValue(it).inside(left) } ||
+                rightKeys.any { !fitted.getValue(it).inside(right) } ||
+                !fitted.getValue("Menu").inside(rail)
+            ) {
+                return null
+            }
+        } else {
+            if (panel.width < 256f) return null
+            val y = rows(panel, listOf(48f, 56f, 56f, 48f, 48f)) ?: return null
+            place("L", x(panel, 0.17f), y[0], 48f)
+            place("program:1", panel.centerX, y[0], 48f)
+            place("R", x(panel, 0.83f), y[0], 48f)
+            place("D", x(panel, 0.125f), y[1], 56f)
+            place("CDirection", x(panel, 0.77f), y[1], 56f)
+            place("AnalogL", x(panel, 0.125f), y[2], 56f)
+            place("Z", x(panel, 0.375f), y[2], 48f)
+            place("B", x(panel, 0.625f), y[2], 48f)
+            place("A", x(panel, 0.875f), y[2], 48f)
+            place("program:2", x(panel, 0.17f), y[3], 48f)
+            place("program:4", panel.centerX, y[3], 48f)
+            place("program:3", x(panel, 0.83f), y[3], 48f)
+            place("Menu", x(panel, 0.33f), y[4], 48f)
+            place("Start", x(panel, 0.67f), y[4], 48f)
+        }
+        if (fitted.keys != nativeSeats.keys + programSeats.keys.map { "program:$it" }) return null
+        if (!independentTargets(fitted.values.toList(), panel, viewport.inset(1.5f))) return null
+        return placementFromFitted(
+            native,
+            nativeSeats,
+            programSeats,
+            fitted,
+            panel,
+            safe,
+            viewport,
+            if (landscape) 730f else 360f,
+            if (landscape) 390f else 420f,
+            N64_COMPACT_FIT,
         )
     }
 
