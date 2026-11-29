@@ -35,6 +35,23 @@ class DisplaySettingsStoreTest {
         assertEquals(ImageQuality.ENHANCED, reopened.read("one").effective.imageQuality)
     }
 
+    @Test fun smartVisualLooksPersistIndependentlyOfOtherCartridgesAndScreenFit() {
+        val root = temporary.newFolder()
+        val store = DisplaySettingsStore(root)
+        store.set(null, "imageQuality", "ENHANCED_PLUS")
+        store.set("one", "imageQuality", "CRT")
+        store.set("one", "portraitBorder", "OFF")
+        val reopened = DisplaySettingsStore(root)
+        assertEquals(ImageQuality.CRT, reopened.read("one").effective.imageQuality)
+        assertEquals(ImageQuality.ENHANCED_PLUS, reopened.read("two").effective.imageQuality)
+        assertEquals(DisplaySettingsStore.Border.OFF, reopened.read("one").effective.border(false))
+        reopened.set("one", "imageQuality", "SHARP_PIXELS")
+        assertEquals(ImageQuality.SHARP_PIXELS, reopened.read("one").effective.imageQuality)
+        assertEquals(ImageQuality.ENHANCED_PLUS, reopened.read("two").effective.imageQuality)
+        reopened.useGlobal("one")
+        assertEquals(ImageQuality.ENHANCED_PLUS, reopened.read("one").effective.imageQuality)
+    }
+
     @Test fun defaultsOverridesAndResetSurviveReopenWithoutTouchingOtherCartridges() {
         val root = temporary.newFolder()
         val store = DisplaySettingsStore(root) { DisplaySettingsStore.Choices(filter = "auto", hd = true) }
