@@ -10,8 +10,8 @@ import android.widget.Toast
 import androidx.core.view.isVisible
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
-import com.swordfish.lemuroid.app.shared.support.SupportDesign
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.app.shared.support.SupportDesign
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -35,6 +35,7 @@ internal object Ps2Onboarding {
         val play = installed.firstOrNull { it.host == NativeEngineRegistry.Host.LIBRETRO }
         val enhanced = installed.firstOrNull { it.host == NativeEngineRegistry.Host.ARMSX2_ANDROID }
         val biosReady = Armsx2Storage.hasUserBios(activity.filesDir)
+
         fun acknowledge() {
             prefs.edit().putInt("setupVersion", SETUP_VERSION).apply()
         }
