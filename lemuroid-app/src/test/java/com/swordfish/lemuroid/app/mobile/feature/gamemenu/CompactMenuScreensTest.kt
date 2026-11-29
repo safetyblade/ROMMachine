@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.hardware.input.InputManager
 import android.view.InputDevice
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,6 +92,7 @@ class CompactMenuScreensTest {
             compose.runOnIdle { size.value = width to height }
             capture("xbox-main-${width}x$height")
             compose.onNodeWithText("Controls").performScrollTo().performClick()
+            compose.onNodeWithText("View current mappings").performScrollTo().performClick()
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithText("A ← A").fetchSemanticsNodes().isNotEmpty()
             }
@@ -100,6 +102,21 @@ class CompactMenuScreensTest {
             assertTrue((bounds.bottom - bounds.top).value <= 60f)
             compose.onNodeWithText("Last input: KEYCODE_BUTTON_A").assertDoesNotExist()
             capture("xbox-controls-${width}x$height")
+            compose.onNodeWithText("Map a button").performScrollTo().performClick()
+            compose.onNodeWithText("Press and release a physical button").assertIsDisplayed()
+            compose.runOnIdle {
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                    assertTrue(
+                        session.captureKey(
+                            KeyEvent(100L, 110L, action, KeyEvent.KEYCODE_BUTTON_A, 0, 0, 41, 0, 0, InputDevice.SOURCE_GAMEPAD),
+                        ),
+                    )
+                }
+            }
+            compose.onNodeWithText("Choose an action").assertIsDisplayed()
+            capture("xbox-press-assignment-${width}x$height")
+            compose.onNodeWithText("Cancel assignment").performScrollTo().performClick()
+            compose.onNodeWithText("Map a button").performScrollTo().assertIsDisplayed()
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("Advanced").performScrollTo().performClick()
             compose.onNodeWithText(engine).assertDoesNotExist()
