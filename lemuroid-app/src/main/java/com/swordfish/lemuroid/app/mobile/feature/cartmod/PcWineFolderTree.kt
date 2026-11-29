@@ -18,6 +18,10 @@ internal object PcWineFolderTree {
         uri: Uri,
     ): Selection {
         val root = checkNotNull(DocumentFile.fromTreeUri(context, uri)) { "Folder not accessible" }
+        return scan(context, root)
+    }
+
+    fun scan(context: Context, root: DocumentFile): Selection {
         require(root.isDirectory)
         val candidates = mutableListOf<PcWineFolderBundle.Source>()
         val visited = mutableSetOf<Uri>()
