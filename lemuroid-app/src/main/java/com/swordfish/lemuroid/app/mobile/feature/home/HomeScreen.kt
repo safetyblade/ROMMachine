@@ -206,13 +206,20 @@ internal fun HomeScreen(
         )
     val shelfStates = rememberSaveableStateHolder()
     UnifiedShelfChrome(modifier, games, arrange) { query, shelfModifier ->
-        val hiddenKeys = state.libraryGames.filter { it.cartridgeId in hiddenCartridges }
-            .map { shelfGameKey(it.systemId, it.fileUri) }.toSet()
-        val visibleLayout = if (arrange) layout else layout.copy(
-            sections = layout.sections.map { section ->
-                section.copy(cells = section.cells.filterNot { it.gameKey in hiddenKeys })
-            },
-        )
+        val hiddenKeys =
+            state.libraryGames.filter { it.cartridgeId in hiddenCartridges }
+                .map { shelfGameKey(it.systemId, it.fileUri) }.toSet()
+        val visibleLayout =
+            if (arrange) {
+                layout
+            } else {
+                layout.copy(
+                    sections =
+                        layout.sections.map { section ->
+                            section.copy(cells = section.cells.filterNot { it.gameKey in hiddenKeys })
+                        },
+                )
+            }
         val projection = projectShelf(visibleLayout, games, query)
         BoxWithConstraints(shelfModifier) {
             val sizing = CartridgeViewport.shelf(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale, false)
