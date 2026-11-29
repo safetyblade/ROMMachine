@@ -21,14 +21,13 @@ internal enum class ProductDestination(
 
     companion object {
         fun mountedDock() =
-            values().filterNot { it == SETTINGS }.mapNotNull { destination ->
+            values().mapNotNull { destination ->
                 val route = destination.route ?: return@mapNotNull null
                 val mark = destination.mark ?: return@mapNotNull null
                 Triple(route, destination.title, mark)
             }
 
-        fun isMountedRoot(route: MainRoute?): Boolean =
-            route == MainRoute.SETTINGS || mountedDock().any { it.first == route }
+        fun isMountedRoot(route: MainRoute?): Boolean = route != null && mountedDock().any { it.first == route }
     }
 }
 
