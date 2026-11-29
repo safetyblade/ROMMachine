@@ -61,6 +61,33 @@ class PcWineFolderBundleTest {
     }
 
     @Test
+    fun recoverableMediaRemovalPreservesWorkspaceAndIdentity() {
+        val root = Files.createTempDirectory("pc-vault-recovery").toFile()
+        try {
+            val store = PcCartridgeStore(root)
+            val entry = PcWineFolderBundle.importFolder(
+                root,
+                "Recovery test",
+                listOf(source("Game.exe", exe()), source("data/asset.dat", byteArrayOf(1))),
+                "Game.exe",
+            )
+            val workspace = store.workspace(entry)
+            PcWineCartridges.prepareExecutable(entry, workspace)
+            val save = File(workspace.runtime, "content/save.dat").apply { writeText("progress") }
+            store.removeMedia(entry)
+            assertTrue(store.entries().isEmpty())
+            assertEquals(entry.id, store.removedMedia().single().id)
+            assertEquals("progress", save.readText())
+            store.restoreMedia(entry.id)
+            assertEquals(entry, store.entries().single())
+            assertTrue(store.removedMedia().isEmpty())
+            assertEquals("progress", save.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectTraversalCaseCollisionsUnsupportedPEAndCancellationWithoutPublishing() {
         val root = Files.createTempDirectory("pc-wine-denial").toFile()
         try {
