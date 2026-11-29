@@ -127,20 +127,29 @@ class GameCrashActivity : ComponentActivity() {
             cartridge?.takeIf {
                 it.systemId == com.swordfish.lemuroid.lib.library.SystemID.PLAYSTATION_2.dbname
             }
-        val failedPlay = record != null
+        val selectedId = intent.getStringExtra(EXTRA_ENGINE) ?: snapshot?.get("engine")
+        val failedPlay =
+            record != null || ps2?.let { current ->
+                NativeEngineRegistry.engines(GameSystem.findById(current.systemId)).any {
+                    it.host == NativeEngineRegistry.Host.LIBRETRO && it.id == selectedId
+                }
+            } == true
+        val failedEnhanced = selectedId == "armsx2-android" || selectedId == "ARMSX2"
         val alternative =
             ps2?.let { current ->
                 NativeEngineRegistry.engines(GameSystem.findById(current.systemId)).firstOrNull {
                     val isEnhanced = it.host == NativeEngineRegistry.Host.ARMSX2_ANDROID
-                    isEnhanced == failedPlay && NativeEngineRegistry.eligibility(this, it).eligible
+                    ((failedPlay && isEnhanced) || (failedEnhanced && !isEnhanced)) &&
+                        NativeEngineRegistry.eligibility(this, it).eligible
                 }
             }
-        val biosMissing = failedPlay && alternative != null && !Armsx2Storage.hasUserBios(filesDir)
+        val biosMissing = failedPlay && !Armsx2Storage.hasUserBios(filesDir) &&
+            com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Engine.engineeringBuild
         val setup = if (biosMissing) Armsx2BiosRecovery.fromSettings(this) else null
         val recovery = Armsx2BiosRecovery.validate(this, intent.getParcelableExtra(EXTRA_BIOS_RECOVERY) ?: setup)
         findViewById<Button>(R.id.retryGame).apply {
-            isVisible = ps2 != null && (failedPlay || recovery == null)
-            setOnClickListener { ps2?.let { reopen(it, null) } }
+            isVisible = cartridge != null && recovery == null
+            setOnClickListener { cartridge?.let { reopen(it, null) } }
         }
         findViewById<Button>(R.id.tryOtherEngine).apply {
             val label = if (failedPlay) "Try Enhanced Compatibility" else "Try Quick Play"
