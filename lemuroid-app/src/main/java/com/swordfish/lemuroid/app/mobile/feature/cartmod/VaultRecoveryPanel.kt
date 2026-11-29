@@ -70,16 +70,22 @@ internal fun VaultRecoveryPanel(
                         try {
                             withContext(Dispatchers.IO) {
                                 LibraryIndexWork.refreshLock.withLock {
-                                    check(GameProcessLock.withIdleAccess(context.applicationContext) {
-                                        PcCartridgeStore(context.filesDir).restoreMedia(item.id)
-                                    })
+                                    check(
+                                        GameProcessLock.withIdleAccess(context.applicationContext) {
+                                            PcCartridgeStore(context.filesDir).restoreMedia(item.id)
+                                        },
+                                    )
                                 }
                             }
                             val shown = visibility.setHidden(item.id.toString(), false)
                             onRefresh()
                             revision++
-                            message = if (shown) "Media restored. Refreshing Shelf." else
-                                "Media restored. Use Hidden cartridges to show it after refresh."
+                            message =
+                                if (shown) {
+                                    "Media restored. Refreshing Shelf."
+                                } else {
+                                    "Media restored. Use Hidden cartridges to show it after refresh."
+                                }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
@@ -91,7 +97,9 @@ internal fun VaultRecoveryPanel(
                 },
             ) { Text("Restore · " + item.title) }
         }
-        Text("Recently deleted retains the original media and does not reclaim space. Permanent purge is not available.")
+        Text(
+            "Recently deleted retains the original media and does not reclaim space. Permanent purge is not available.",
+        )
         if (message.isNotBlank()) Text(message)
     }
 }
