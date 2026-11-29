@@ -26,20 +26,22 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 
 /** Preparation remains separate from normal Shelf gameplay and runtime ownership. */
 @Composable
-internal fun CartmodScreen(
+internal fun CartvaultScreen(
     modifier: Modifier = Modifier,
     enabled: Boolean,
     games: List<Game>,
     onOpenGuest: (Game) -> Unit,
     onOpenShelf: () -> Unit,
     cartridgeId: String? = null,
+    onChooseSource: () -> Unit = {},
+    onRefreshSources: () -> Unit = {},
 ) {
     var revision by remember { mutableStateOf(0) }
     var searchWebsites by rememberSaveable { mutableStateOf(false) }
     if (cartridgeId == null && searchWebsites) {
         BackHandler { searchWebsites = false }
         Column(modifier) {
-            TextButton(onClick = { searchWebsites = false }) { Text("Back to CARTMOD") }
+            TextButton(onClick = { searchWebsites = false }) { Text("Back to CARTVAULT") }
             GemWebsiteSearchScreen(Modifier.weight(1f))
         }
         return
@@ -49,16 +51,28 @@ internal fun CartmodScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (cartridgeId == null) {
-            OutlinedButton(onClick = { searchWebsites = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Search websites")
+            Text("Your games. Your files. Your collection.", style = MaterialTheme.typography.titleMedium)
+            WorkshopPanel("ROM Library & sources", "Manage the existing library folder and refresh") {
+                OutlinedButton(onClick = onChooseSource, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                    Text("Choose library folder")
+                }
+                OutlinedButton(onClick = onRefreshSources, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                    Text("Refresh library")
+                }
             }
-            PcImportSettings(
-                enabled = enabled,
-                onImported = { revision++ },
-            )
+            Text("PC Games", style = MaterialTheme.typography.titleLarge)
+            if (!BuildConfig.PC_WINE_NATIVE_ENABLED) {
+                Text("Direct Windows game preparation is not included in this build.")
+            }
+            OutlinedButton(onClick = { searchWebsites = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Search game sources")
+            }
         }
         if (BuildConfig.PC_WINE_NATIVE_ENABLED && cartridgeId == null) {
             PcWineImportSettings(enabled = enabled, onImported = { revision++ })
+        }
+        if (cartridgeId == null) {
+            PcImportSettings(enabled = enabled, onImported = { revision++ })
         }
         PcWindowsSetupSettings(
             enabled = enabled,
