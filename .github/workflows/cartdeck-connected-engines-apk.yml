@@ -252,8 +252,8 @@ jobs:
                 if (ps2Run !== String(context.runId) ||
                     context.eventName !== 'pull_request' ||
                     context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                    context.payload.pull_request?.head?.ref !== 'perf-hot-01-recovery-ps2-import') {
-                  throw new Error('PS2 same-run candidate requires the trusted HOT pull request');
+                    !['perf-hot-01-recovery-ps2-import', 'engineering/consolidation-20261130'].includes(context.payload.pull_request?.head?.ref)) {
+                  throw new Error('PS2 same-run candidate requires a trusted HOT or consolidation pull request');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...context.repo, run_id: context.runId, per_page: 100
