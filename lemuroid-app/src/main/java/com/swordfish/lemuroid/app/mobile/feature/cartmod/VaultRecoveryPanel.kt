@@ -46,7 +46,11 @@ internal fun VaultRecoveryPanel(
             message = "Recovery list could not be read. No files changed."
         }
     }
-    WorkshopPanel("Hidden cartridges & Recently deleted", "Restore without deleting saved progress") {
+    WorkshopPanel(
+        "Hidden cartridges & Recently deleted",
+        "Restore without deleting saved progress",
+        initiallyExpanded = true,
+    ) {
         val removedIds = removed.map { it.id.toString() }.toSet()
         val hiddenGames = games.filter { it.cartridgeId in hidden && it.cartridgeId !in removedIds }
         if (hiddenGames.isEmpty()) Text("No hidden cartridges.")
