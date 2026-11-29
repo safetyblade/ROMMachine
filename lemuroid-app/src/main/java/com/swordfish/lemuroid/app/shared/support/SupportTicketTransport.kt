@@ -5,10 +5,12 @@ import java.io.File
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-/** Client contract for the future private CARTDECK intake. Credentials belong to the server. */
+/** Submit only to the dedicated CARTDECK intake. Credentials and storage remain server-side. */
 internal object SupportTicketTransport {
     // Configured SUP-06 intake endpoint. Only a validated receipt confirms delivery.
-    private const val INTAKE_ENDPOINT = "https://prestwich.dev/api/support/intake"
+    private const val INTAKE_HOST = "cartdeck-support-intake.vercel.app"
+    private const val INTAKE_PATH = "/api/support/intake"
+    private const val INTAKE_ENDPOINT = "https://$INTAKE_HOST$INTAKE_PATH"
     private const val MAX_UPLOAD_BYTES = 4_000_000L
     private const val MAX_RECEIPT_BYTES = 4096
     val enabled: Boolean get() = INTAKE_ENDPOINT.isNotBlank()
@@ -18,11 +20,7 @@ internal object SupportTicketTransport {
         archive: File,
     ): String {
         check(enabled)
-        val endpoint = URL(INTAKE_ENDPOINT)
-        require(
-            endpoint.protocol == "https" && endpoint.host == "prestwich.dev" &&
-                endpoint.userInfo == null && endpoint.ref == null && endpoint.query == null,
-        )
+        val endpoint = checkedEndpoint()
         val length = archive.length()
         require(length in 1..MAX_UPLOAD_BYTES && archive.name == report.packageName)
         val connection = endpoint.openConnection() as HttpsURLConnection
@@ -56,6 +54,16 @@ internal object SupportTicketTransport {
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** The production project alias is stable; never send to preview, redirect or studio hosts. */
+    internal fun checkedEndpoint(endpoint: URL = URL(INTAKE_ENDPOINT)): URL {
+        require(
+            endpoint.protocol == "https" && endpoint.host == INTAKE_HOST &&
+                endpoint.path == INTAKE_PATH && endpoint.port in setOf(-1, 443) &&
+                endpoint.userInfo == null && endpoint.ref == null && endpoint.query == null,
+        ) { "Invalid CARTDECK support intake endpoint." }
+        return endpoint
     }
 
     internal fun validateReceipt(
