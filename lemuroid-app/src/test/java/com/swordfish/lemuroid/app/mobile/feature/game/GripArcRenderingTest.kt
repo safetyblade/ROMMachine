@@ -599,7 +599,15 @@ class GripArcRenderingTest {
             assertEquals(setOf(1, 2, 3, 4), placement.dock.targets.keys)
             assertEquals(viewport, placement.standaloneGeometry?.viewport)
             val all = placement.controls.values.toList() + placement.dock.targets.values
-            assertTrue(all.all { it.width >= 48f && it.height >= 48f && it.inside(safe) })
+            // Float subtraction at fractional row centres can produce 47.999996dp for a nominal 48dp target.
+            val tolerance = 0.001f
+            val namedTargets = placement.controls + placement.dock.targets.mapKeys { "program:${it.key}" }
+            for ((key, target) in namedTargets) {
+                assertTrue(
+                    "landscape=$landscape $key: ${target.width} x ${target.height}dp, safe=$safe, target=$target",
+                    target.width >= 48f - tolerance && target.height >= 48f - tolerance && target.inside(safe),
+                )
+            }
             assertTrue(all.none { it.intersects(viewport.inset(1.5f)) })
             assertTrue(
                 all.indices.all { index ->
@@ -607,7 +615,11 @@ class GripArcRenderingTest {
                 },
             )
             for (key in listOf("D", "AnalogL", "CDirection")) {
-                assertTrue(placement.controls.getValue(key).width >= 56f)
+                val target = placement.controls.getValue(key)
+                assertTrue(
+                    "landscape=$landscape $key: ${target.width} x ${target.height}dp",
+                    target.width >= 56f - tolerance && target.height >= 56f - tolerance,
+                )
             }
             assertTrue(GripArcMaximumSize.thumbDiameter(placement, "AnalogL") >= 37f)
             assertEquals(
