@@ -72,6 +72,7 @@ fun MainGameContextActions(
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
     onManagePcInstallation: ((Game) -> Unit)? = null,
+    onOpenVault: (() -> Unit)? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
     val modalSheetState = rememberModalBottomSheetState(true)
@@ -103,6 +104,7 @@ fun MainGameContextActions(
                 onSetCustomCoverUri = onSetCustomCoverUri,
                 onClearCustomCoverUri = onClearCustomCoverUri,
                 onManagePcInstallation = onManagePcInstallation,
+                onOpenVault = onOpenVault,
                 onUseOnlineCover = onUseOnlineCover,
             )
         }
@@ -123,6 +125,7 @@ private fun ContextActionContent(
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
     onManagePcInstallation: ((Game) -> Unit)?,
+    onOpenVault: (() -> Unit)?,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
 ) {
     val context = LocalContext.current
@@ -195,6 +198,17 @@ private fun ContextActionContent(
                 )
             },
         )
+
+        if (onOpenVault != null) {
+            ContextActionEntry(
+                label = "Manage in CARTVAULT",
+                icon = R.drawable.cartdeck_brand_cartvault,
+                onClick = {
+                    selectedGameState.value = null
+                    onOpenVault()
+                },
+            )
+        }
 
         if (managedPc && onManagePcInstallation != null) {
             ContextActionEntry(
