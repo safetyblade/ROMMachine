@@ -16,6 +16,7 @@ internal object GripArcMaximumSize {
             TouchControllerID.GENESIS_3,
             TouchControllerID.GENESIS_6,
             TouchControllerID.PSP,
+            TouchControllerID.N64,
             TouchControllerID.ARCADE_2,
             TouchControllerID.ARCADE_3,
             TouchControllerID.ARCADE_4,
