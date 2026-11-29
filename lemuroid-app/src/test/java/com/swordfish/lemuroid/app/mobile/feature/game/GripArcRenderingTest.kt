@@ -254,7 +254,7 @@ class GripArcRenderingTest {
      * window draw replayed the frame recorded before a state change, so
      * two different edition-painted surfaces (bezel background, panel
      * secondary) both appeared invariant across two hosted runs. All
-     * three captures are saved under build/reports/gc01-live-deck/
+     * three captures are saved under build/reports/gc01-menu-screens/griparc/live-deck/
      * before any assertion is evaluated, and assertion messages carry
      * the resolved palette values and measured colours.
      */
@@ -346,7 +346,7 @@ class GripArcRenderingTest {
                         compose.activity.window.decorView
                             .invalidate()
                     }
-                    compose.mainClock.advanceByFrame()
+                    compose.mainClock.advanceTimeBy(32L)
                     compose.waitForIdle()
                     lateinit var drawn: Bitmap
                     compose.runOnIdle {
@@ -358,7 +358,7 @@ class GripArcRenderingTest {
                     }
                     drawn
                 }
-            val folder = File("build/reports/gc01-live-deck")
+            val folder = File("build/reports/gc01-menu-screens/griparc/live-deck")
             folder.mkdirs()
             File(folder, "$name.png").outputStream().use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
@@ -438,7 +438,7 @@ class GripArcRenderingTest {
                 "ORIGINAL secondary ${hex(tokensBefore.secondary.toArgb())} -> " +
                 "$otherEdition secondary ${hex(tokensThemed.secondary.toArgb())}, " +
                 "measured strip ${hex(background)} -> ${hex(themedBackground)}, " +
-                "captures in build/reports/gc01-live-deck",
+                "captures in build/reports/gc01-menu-screens/griparc/live-deck",
             themedBackground != background,
         )
         assertTrue(
