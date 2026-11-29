@@ -60,7 +60,6 @@ class CartdeckChromeTest {
             }
         }
         compose.onNodeWithContentDescription("CARTDECK").assertExists()
-        compose.onNodeWithContentDescription("Settings").assertExists()
         compose.onNodeWithText("LIBRARY").assertDoesNotExist()
         compose.onNodeWithText("Home").assertDoesNotExist()
         compose.onNodeWithText("Arrange shelf").assertDoesNotExist()
@@ -131,6 +130,7 @@ class CartdeckChromeTest {
         compose.onNodeWithText("CARTMOD").assertExists()
         compose.onNodeWithText("GEM").assertExists()
         compose.onNodeWithText("Vault").assertExists()
+        compose.onNodeWithText("Settings").assertExists()
         compose.onNodeWithText("SafeSave").assertExists()
     }
 }
