@@ -198,6 +198,24 @@ internal fun PhysicalControllerMappingPanel(
             }
             return@Column
         }
+        draft?.conflict?.let { (replacement, requested) ->
+            val original = draft.bindings.entries.firstOrNull { it.value == requested }?.key
+            val displaced = draft.bindings[replacement]
+            Text("${physicalName(replacement)} → ${targetName(requested)}")
+            if (original != null) {
+                if (displaced == null) {
+                    Text("${physicalName(original)} will be unassigned.")
+                } else {
+                    Text("${physicalName(original)} → ${targetName(displaced)}")
+                }
+                val triggers = setOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
+                if ((original in triggers) != (replacement in triggers)) {
+                    Text("A digital button sends a full press. Variable trigger pressure may be lost.")
+                }
+            }
+            GameMenuLink(if (displaced == null) "Confirm reassignment" else "Confirm Swap", onClick = onResolveConflict)
+            GameMenuLink("Cancel swap", onClick = onCancel)
+        }
         if (draft?.conflict == null) {
             Button(
                 onClick = {
@@ -513,24 +531,6 @@ internal fun PhysicalControllerMappingPanel(
         } else if (onStartSwap != null && draft != null && draft.conflict == null && captureTarget == null) {
             GameMenuLink("Swap two buttons", onClick = onStartSwap)
         }
-        draft?.conflict?.let { (replacement, requested) ->
-            val original = draft.bindings.entries.firstOrNull { it.value == requested }?.key
-            val displaced = draft.bindings[replacement]
-            Text("${physicalName(replacement)} → ${targetName(requested)}")
-            if (original != null) {
-                if (displaced == null) {
-                    Text("${physicalName(original)} will be unassigned.")
-                } else {
-                    Text("${physicalName(original)} → ${targetName(displaced)}")
-                }
-                val triggers = setOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
-                if ((original in triggers) != (replacement in triggers)) {
-                    Text("A digital button sends a full press. Variable trigger pressure may be lost.")
-                }
-            }
-            GameMenuLink(if (displaced == null) "Confirm reassignment" else "Confirm Swap", onClick = onResolveConflict)
-            GameMenuLink("Cancel swap", onClick = onCancel)
-        }
         message?.let { Text(it) }
         GameMenuLink(if (showMappings) "Hide current mappings" else "View current mappings", enabled = !capturing) {
             showMappings = !showMappings
@@ -539,12 +539,12 @@ internal fun PhysicalControllerMappingPanel(
             Text("Current mappings", style = MaterialTheme.typography.titleMedium)
         }
         val step = guidedIndex
-        if (step == null) {
+        if (step == null && showMappings) {
             GameMenuLink("Start guided mapping", enabled = !editing && mappingKeys.isNotEmpty()) {
                 guidedIndex = 0
                 onCapture(selected.id, mappingKeys.first().keyCode)
             }
-        } else {
+        } else if (step != null) {
             Text("Mapping ${step + 1} of ${mappingKeys.size}")
             GameMenuLink(
                 if (step + 1 < mappingKeys.size) "Next button" else "Finish guided mapping",
