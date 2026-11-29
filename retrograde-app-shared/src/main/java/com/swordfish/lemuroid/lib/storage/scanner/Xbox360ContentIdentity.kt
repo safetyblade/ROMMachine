@@ -30,6 +30,7 @@ object Xbox360ContentIdentity {
             when {
                 !arcade || svod || titleId == null -> ArcadeMode.NOT_APPLICABLE
                 choice == "TRIAL" -> ArcadeMode.TRIAL
+                choice == "ASK" -> ArcadeMode.NEEDS_CHOICE
                 fullLicenseLaunchOption(xuid) != null -> ArcadeMode.MATCHING_METADATA
                 choice == "OWNED_FULL" -> ArcadeMode.USER_CONFIRMED_FULL
                 else -> ArcadeMode.NEEDS_CHOICE
