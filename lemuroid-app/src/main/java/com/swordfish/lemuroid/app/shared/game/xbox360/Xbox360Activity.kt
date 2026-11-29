@@ -117,8 +117,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         getSharedPreferences("x360-cartridge-profile", MODE_PRIVATE)
     }
 
-    private fun arcadeProfileKey(): String? =
-        (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
+    private fun arcadeProfileKey(): String? = (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
 
     private fun chooseArcadeProfile() {
         val key = arcadeProfileKey() ?: return
@@ -150,6 +149,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             arcadeProfileStatus = "Default profile selected. Return to Shelf and reopen to apply."
         }
     }
+
     private val settings by lazy { TouchControllerSettingsManager(SharedPreferencesHelper.getSharedPreferences(this)) }
     private val poll =
         object : Runnable {
