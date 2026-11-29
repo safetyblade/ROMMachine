@@ -121,7 +121,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         getSharedPreferences("x360-arcade-mode", MODE_PRIVATE)
     }
 
-    private suspend fun chooseInitialArcadeMode(key: String): String =
+    private suspend fun chooseInitialArcadeMode(): String =
         suspendCancellableCoroutine { continuation ->
             val dialog =
                 android.app.AlertDialog.Builder(this)
@@ -145,7 +145,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun resetArcadeMode() {
         val key = arcadeModeKey ?: return
-        if (arcadeModePreferences.edit().remove(key).commit()) {
+        if (arcadeModePreferences.edit().putString(key, "ASK").commit()) {
             arcadeProfileStatus = "Edition selection cleared. Return to Shelf and reopen to apply."
         }
     }
@@ -472,13 +472,14 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                 var choice = modeKey?.let { arcadeModePreferences.getString(it, null) }
                 var mode = packageIdentity?.arcadeMode(profile.xuid, choice)
                 if (mode == Xbox360ContentIdentity.ArcadeMode.NEEDS_CHOICE && modeKey != null) {
-                    choice = chooseInitialArcadeMode(modeKey)
+                    val selectedEdition = chooseInitialArcadeMode()
+                    choice = selectedEdition
                     if (leaving) return@launch
-                    if (choice.isEmpty()) {
+                    if (selectedEdition.isEmpty()) {
                         leave()
                         return@launch
                     }
-                    check(arcadeModePreferences.edit().putString(modeKey, choice).commit())
+                    check(arcadeModePreferences.edit().putString(modeKey, selectedEdition).commit())
                     mode = packageIdentity?.arcadeMode(profile.xuid, choice)
                 }
                 val licenseOption = "--license_mask=${mode?.mask ?: 0}"
