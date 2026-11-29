@@ -21,7 +21,10 @@ internal object PcWineFolderTree {
         return scan(context, root)
     }
 
-    fun scan(context: Context, root: DocumentFile): Selection {
+    fun scan(
+        context: Context,
+        root: DocumentFile,
+    ): Selection {
         require(root.isDirectory)
         val candidates = mutableListOf<PcWineFolderBundle.Source>()
         val visited = mutableSetOf<Uri>()
