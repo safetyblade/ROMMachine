@@ -65,12 +65,13 @@ class PcWineFolderBundleTest {
         val root = Files.createTempDirectory("pc-vault-recovery").toFile()
         try {
             val store = PcCartridgeStore(root)
-            val entry = PcWineFolderBundle.importFolder(
-                root,
-                "Recovery test",
-                listOf(source("Game.exe", exe()), source("data/asset.dat", byteArrayOf(1))),
-                "Game.exe",
-            )
+            val entry =
+                PcWineFolderBundle.importFolder(
+                    root,
+                    "Recovery test",
+                    listOf(source("Game.exe", exe()), source("data/asset.dat", byteArrayOf(1))),
+                    "Game.exe",
+                )
             val workspace = store.workspace(entry)
             PcWineCartridges.prepareExecutable(entry, workspace)
             val save = File(workspace.runtime, "content/save.dat").apply { writeText("progress") }
