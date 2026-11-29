@@ -35,8 +35,8 @@ internal fun CartmodHelpSettings(onOpenHelp: () -> Unit) {
     var guide by rememberSaveable { mutableStateOf<String?>(null) }
     LemuroidCardSettingsGroup(title = { Text("Help & guides") }) {
         LemuroidSettingsMenuLink(
-            title = { Text("How to use CARTMOD") },
-            onClick = { guide = "How to use CARTMOD" },
+            title = { Text("How to use CARTVAULT") },
+            onClick = { guide = "How to use CARTVAULT" },
         )
         LemuroidSettingsMenuLink(
             title = { Text("Install Windows and a PC game") },
@@ -53,7 +53,7 @@ internal fun CartmodHelpSettings(onOpenHelp: () -> Unit) {
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (title == "How to use CARTMOD") {
+                    if (title == "How to use CARTVAULT") {
                         Text("Choose an available preparation task and select game media you have permission to use.")
                         Text("Review the setup, then return to Shelf. Importing a game does not verify playability.")
                     } else {
