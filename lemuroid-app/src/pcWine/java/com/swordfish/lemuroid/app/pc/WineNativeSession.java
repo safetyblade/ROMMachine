@@ -139,7 +139,12 @@ public final class WineNativeSession {
     }
     private static File installRuntime(Activity activity,Map<String,Item> items,byte[] bytes) throws Exception {
         File base=directory(new File(activity.getFilesDir(),"pc-wine-native"));
-        String version=hex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        // The runtime tree contains absolute links to APK-owned native libraries.
+        // Android may relocate that directory on install-over without changing the
+        // manifest. Bind the cache key to both inputs; do not repair old links in
+        // place or touch the per-cartridge workspace/prefix.
+        String version=WineRuntimeInstallKey.compute(bytes,
+                new File(activity.getApplicationInfo().nativeLibraryDir).getCanonicalPath());
         File root=inside(base,version);
         if(root.exists()){checkTree(activity,root,items);return root;}
         File stage=inside(base,".stage-"+UUID.randomUUID());
