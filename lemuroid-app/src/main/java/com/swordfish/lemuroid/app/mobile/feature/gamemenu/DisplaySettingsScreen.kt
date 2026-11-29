@@ -186,8 +186,9 @@ fun DisplaySettingsScreen(
                 Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
                 Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
             )
-            val activeStyle = current in styles.map { it.first }
-            val looks = qualityLooks + if (stylesOpen || activeStyle) styles else emptyList()
+            val activeStyle = styles.firstOrNull { it.first == current }
+            if (!stylesOpen && activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
+            val looks = qualityLooks + if (stylesOpen) styles else emptyList()
             for ((quality, label, detail) in looks) {
                 val active = current == quality
                 Card(
