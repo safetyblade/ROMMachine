@@ -478,7 +478,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         effectiveArcMode == ArcControlMode.STANDARD_GRIPARC &&
                             supportsStandaloneGripActions(viewModel.systemId)
                     }
-                    ?.let { StandaloneGripArcLayout.inventoryFor(it, viewModel.systemId) }
+                    ?.let {
+                        StandaloneGripArcLayout.inventoryFor(it, viewModel.systemId, wiiPointerStick = wiiPointerStick)
+                    }
             val standaloneGripSelected = standaloneInventory != null
             val gripResolution: GripArcFit? =
                 if (
