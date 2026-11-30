@@ -244,22 +244,39 @@ class SupportActivity : ComponentActivity() {
         }
     }
 
-    private fun showReport(report: SupportReport) {
-        currentReport = report
-        navigateBack = ::showHome
-        val column = screen("Report a problem", "Review your report before you share it.")
-        cartridge(column, report)
+    private fun evidenceSummary(column: LinearLayout, report: SupportReport) {
         val quick = column.card()
+        val isSession = report["source"] in setOf("gameplay", "failure recovery")
+        val unknown = setOf(SupportReport.NOT_CAPTURED, SupportReport.UNKNOWN, SupportReport.NOT_SUPPORTED, SupportReport.NOT_APPLICABLE)
+        val actual = report.diagnosticValue("actualEngine")
+        val stage = report.diagnosticValue("lastVerifiedStage", "stage", "launchStage")
+        val version = report.diagnosticValue("selectedEngineVersion")
         quick.label(
-            if (report["diagnostic"] == SupportReport.NOT_CAPTURED) {
-                "App and device information ready"
-            } else {
-                "Engine diagnostics collected"
+            when {
+                !isSession -> "App and device information ready"
+                actual !in unknown && stage !in unknown && version !in unknown -> "Engine evidence available"
+                else -> "Partial engine evidence"
             },
             16,
             SupportDesign.cyan,
             bold = true,
         )
+        if (isSession) {
+            quick.label("Requested engine: ${report.diagnosticValue("requestedEngine")}")
+            quick.label("Observed engine: $actual")
+            quick.label("Engine version: $version")
+            quick.label("Last verified stage: $stage")
+            quick.label("Save status: ${report.diagnosticValue("saveWrite")}")
+            quick.label("Unknown or missing evidence is retained as such.", color = SupportDesign.muted)
+        }
+    }
+
+    private fun showReport(report: SupportReport) {
+        currentReport = report
+        navigateBack = ::showHome
+        val column = screen("Report a problem", "Review your report before you share it.")
+        cartridge(column, report)
+        evidenceSummary(column, report)
 
         val details = column.card()
         details.label("What went wrong?", 19, bold = true)
@@ -456,6 +473,7 @@ class SupportActivity : ComponentActivity() {
         navigateBack = if (saved) ({ showHistory() }) else ({ showReport(report) })
         column.action("Back", onClick = navigateBack)
         cartridge(column, report)
+        evidenceSummary(column, report)
         val draft = report.id !in activeSubmissions && submissions.load(report.id).state == SupportSubmissionState.DRAFT
         if (report.screenshotDigest == null) {
             if (draft) {
