@@ -72,7 +72,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
             val record = read() ?: return@synchronized
             if (record.getProperty("pid") != Process.myPid().toString()) return@synchronized
             if (expectedSession != null && record.getProperty("session") != expectedSession) return@synchronized
-            if (stage != null) {
+            if (stage != null && stage != record.getProperty("stage")) {
                 record.setProperty("stage", stage)
                 record.setProperty("stageTime", System.currentTimeMillis().toString())
             }
@@ -144,7 +144,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
 
     companion object {
         private val writerLock = Any()
-        private val evidenceKeys = setOf("actualEngine", "selectedEngineVersion", "host", "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "mediaRoute", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "frameProgress", "renderer")
+        private val evidenceKeys = setOf("actualEngine", "selectedEngineVersion", "host", "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "mediaRoute", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "frameProgress", "renderer", "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "saveWriteAt", "saveScope")
         fun launch(
             activity: Activity,
             target: Intent,
