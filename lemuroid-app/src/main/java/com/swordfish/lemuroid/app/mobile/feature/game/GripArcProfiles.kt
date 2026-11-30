@@ -137,7 +137,7 @@ object GripArcInputCatalog {
 }
 
 /** The legacy integer lists are retained as the native guest identities for all four slots. */
-enum class GripArcBehavior { MOMENTARY, HOLD, TURBO, MENU }
+enum class GripArcBehavior { MOMENTARY, HOLD, TURBO, MENU, AIM_FIRE }
 
 sealed interface GripArcAction {
     data object OpenMenu : GripArcAction
@@ -145,6 +145,8 @@ sealed interface GripArcAction {
     data class Native(val keys: Set<Int>) : GripArcAction
 
     data class Hold(val key: Int) : GripArcAction
+
+    data class AimFire(val key: Int) : GripArcAction
 
     data class Turbo(val key: Int, val rate: Int = 10) : GripArcAction
 }
@@ -170,6 +172,7 @@ data class GripArcProfile(
             GripArcBehavior.HOLD -> GripArcAction.Hold(key)
             GripArcBehavior.TURBO -> GripArcAction.Turbo(key, turboRate.coerceIn(3, 15))
             GripArcBehavior.MENU -> GripArcAction.OpenMenu
+            GripArcBehavior.AIM_FIRE -> GripArcAction.AimFire(key)
         }
     }
 
@@ -182,6 +185,8 @@ data class GripArcProfile(
             GripArcAction.OpenMenu -> action
             is GripArcAction.Native -> action.takeIf { allowed.containsAll(it.keys) }
             is GripArcAction.Hold -> action.takeIf { it.key in allowed }
+            is GripArcAction.AimFire ->
+                action.takeIf { it.key in allowed && it.key in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) }
             is GripArcAction.Turbo -> action.takeIf { it.key in allowed }
         }
     }
@@ -194,6 +199,7 @@ data class GripArcProfile(
             GripArcAction.OpenMenu -> "Game menu"
             is GripArcAction.Native -> action.keys.mapNotNull(labels::get).joinToString("+")
             is GripArcAction.Hold -> labels[action.key]?.let { "Hold $it" }.orEmpty()
+            is GripArcAction.AimFire -> labels[action.key]?.let { "Aim & Fire $it" }.orEmpty()
             is GripArcAction.Turbo -> labels[action.key]?.let { "Turbo $it" }.orEmpty()
         }
 
@@ -249,7 +255,7 @@ internal fun standaloneGripFactory(
             TouchControllerID.WII_NUNCHUK ->
                 GripArcProfile(
                     mappings = listOf(listOf(a), listOf(b), listOf(KeyEvent.KEYCODE_BUTTON_Y), listOf(b)),
-                    behaviors = List(4) { GripArcBehavior.HOLD },
+                    behaviors = List(3) { GripArcBehavior.HOLD } + GripArcBehavior.AIM_FIRE,
                 )
             else ->
                 GripArcProfile(
