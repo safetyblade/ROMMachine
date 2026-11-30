@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.lib.saves.safesave
 import android.content.Context
 import android.util.AtomicFile
 import com.swordfish.lemuroid.lib.mods.ModFiles
+import com.swordfish.lemuroid.lib.saves.ProfileSaveStorage
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -133,7 +134,10 @@ class BoundSaveRestore(context: Context) {
         val roots = listOf(stores.getSavesDirectory(), stores.getStatesDirectory(), stores.getStatesPreviewDirectory())
         require(file.isAbsolute && file == file.canonicalFile)
         val managed = roots.any { file.path.startsWith(File(it.canonicalFile, "cartridges").path + File.separator) }
-        require(managed || Armsx2FileCards.isPrivateCardPath(filesDir, file))
+        require(
+            managed || Armsx2FileCards.isPrivateCardPath(filesDir, file) ||
+                ProfileSaveStorage.isPrivateArtifact(filesDir, file),
+        )
         require(file.parentFile?.isDirectory == true && (!file.exists() || file.isFile))
         return file
     }

@@ -108,6 +108,41 @@ class ProfileSaveStorage(
         return artifacts
     }
 
+    /** Archive metadata cannot name a destination path. Resolve only typed slots. */
+    fun destination(
+        game: Game,
+        kind: CartSaveArchive.Kind,
+        slot: String?,
+        create: Boolean = false,
+    ): File {
+        requireGame(game)
+        val manual = slot?.toIntOrNull()?.takeIf { it in 1..StatesManager.MAX_STATES && it.toString() == slot }
+        return when (kind) {
+            CartSaveArchive.Kind.GAME_SAVE -> {
+                require(slot == null)
+                path("ram", "battery.srm", create)
+            }
+            CartSaveArchive.Kind.AUTOSAVE -> {
+                require(slot == "auto")
+                path("states", "auto.state", create)
+            }
+            CartSaveArchive.Kind.MANUAL_STATE -> path("states", "slot${requireNotNull(manual)}.state", create)
+            CartSaveArchive.Kind.STATE_METADATA -> {
+                val name = if (slot == "auto") "auto.state.metadata" else "slot${requireNotNull(manual)}.state.metadata"
+                path("states", name, create)
+            }
+            CartSaveArchive.Kind.STATE_PREVIEW -> path("previews", "slot${requireNotNull(manual)}.jpg", create)
+            else -> error("Unsupported handheld save artifact")
+        }
+    }
+
+    /** Writable native paths are separate from exported artifacts and legacy system directories. */
+    fun nativeDirectory(name: String): File {
+        require(name == "system" || name == "save")
+        val marker = path("native-$name", "directory-anchor", true)
+        return requireNotNull(marker.parentFile)
+    }
+
     private fun requireGame(game: Game) {
         require(game.cartridgeId == cartridgeId && game.systemId == systemId.dbname)
     }
@@ -142,6 +177,25 @@ class ProfileSaveStorage(
                 SystemID.GBA -> core == CoreID.MGBA
                 else -> false
             }
+
+        /** Narrow recovery whitelist; never treat an arbitrary private file as a save. */
+        fun isPrivateArtifact(
+            privateFiles: File,
+            file: File,
+        ): Boolean {
+            val prefix = File(privateFiles.canonicalFile, "cartdeck/player-saves-v1").path + File.separator
+            if (file != file.canonicalFile || !file.path.startsWith(prefix)) return false
+            val parts = file.path.removePrefix(prefix).split(File.separatorChar)
+            if (parts.size != 5 || !canonicalUuid(parts[0]) || !canonicalUuid(parts[1])) return false
+            if (parts[0] == PlayerProfile.LEGACY_OWNER_ID || parts[2] !in setOf("gambatte", "mgba")) return false
+            val name = parts[4]
+            return when (parts[3]) {
+                "ram" -> name == "battery.srm"
+                "states" -> Regex("(auto|slot[1-4])\\.state(\\.metadata)?").matches(name)
+                "previews" -> Regex("slot[1-4]\\.jpg").matches(name)
+                else -> false
+            }
+        }
 
         /** No engine is promoted on source evidence alone. */
         fun coverage(
