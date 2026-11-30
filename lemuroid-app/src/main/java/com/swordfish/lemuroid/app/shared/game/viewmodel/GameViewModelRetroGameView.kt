@@ -413,6 +413,7 @@ class GameViewModelRetroGameView(
             )
 
         val checkpoint = GameSessionCheckpoint(appContext)
+        val checkpointSession = checkpoint.read()?.getProperty("session")
         val selectedVersion = java.io.File(currentState.gameData.coreLibrary).parentFile?.name
             ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) }
         checkpoint.observe(
@@ -477,7 +478,7 @@ class GameViewModelRetroGameView(
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
             reportCoreFrameObserved = true
-            checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName))
+            checkpointSession?.let { checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it) }
             // One GL-thread snapshot after the existing core-frame event. No per-frame sampling.
             result.queueEvent {
                 reportGraphics =
@@ -488,7 +489,7 @@ class GameViewModelRetroGameView(
                             GLES20.glGetString(GLES20.GL_VERSION),
                         ).joinToString(" | ") { it ?: "unavailable" }
                     }.getOrNull()
-                reportGraphics?.let { checkpoint.observe(fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES")) }
+                if (checkpointSession != null) reportGraphics?.let { checkpoint.observe(fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES"), expectedSession = checkpointSession) }
             }
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                 PS2LaunchJournal(appContext).stage(PS2LaunchJournal.Stage.CORE_FRAME)
@@ -507,7 +508,7 @@ class GameViewModelRetroGameView(
                     if (now - lastPersisted >= 10_000L) {
                         lastPersisted = now
                         val at = System.currentTimeMillis().toString()
-                        checkpoint.observe(fields = mapOf("coreFrameCount" to count.toString(), "lastCoreFrameAt" to at))
+                        checkpointSession?.let { checkpoint.observe(fields = mapOf("coreFrameCount" to count.toString(), "lastCoreFrameAt" to at), expectedSession = it) }
                         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                             PS2LaunchJournal(appContext).progress(count, at)
                         }
