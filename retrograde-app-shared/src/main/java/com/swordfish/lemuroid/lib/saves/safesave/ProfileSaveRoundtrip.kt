@@ -29,6 +29,7 @@ class ProfileSaveRoundtrip(
     private val engineVersion = "sha256:${runtime.engineSha256}"
 
     fun export(destination: File): CartSaveArchive.Manifest {
+        storage.requireEngineVersion(runtime.engineSha256)
         val files = storage.inspect(game)
         require(files.isNotEmpty()) { "No supported artifacts found" }
         val artifacts = files.map { CartSaveArchive.artifact(it.kind, it.file, slot = it.slot) }
@@ -71,6 +72,7 @@ class ProfileSaveRoundtrip(
     }
 
     fun preview(archive: File): Preview {
+        storage.requireEngineVersion(runtime.engineSha256)
         val hash = ModFiles.sha256(archive)
         val manifest = CartSaveArchive.inspect(archive)
         val group = checkedGroup(manifest)

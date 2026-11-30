@@ -56,6 +56,8 @@ class ProfileSaveRoundtripTest {
             val archive = File(staging, "fixture.cartsave")
             val service = ProfileSaveRoundtrip(context, a, game)
             try {
+                a.storage.bindEngineVersion(a.engineSha256)
+                b.storage.bindEngineVersion(b.engineSha256)
                 a.ram.setSaveRAM(game, byteArrayOf(1, 2), CoreID.GAMBATTE)
                 b.ram.setSaveRAM(game, byteArrayOf(9), CoreID.GAMBATTE)
                 val metadata = SaveState.Metadata(diskIndex = 1, version = 7)

@@ -32,5 +32,6 @@ class ProfileRuntimeSaves(
     fun verifyEngine(binary: File) {
         require(binary.isFile)
         require(com.swordfish.lemuroid.lib.mods.ModFiles.sha256(binary) == engineSha256)
+        storage.bindEngineVersion(engineSha256)
     }
 }

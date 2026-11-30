@@ -143,6 +143,42 @@ class ProfileSaveStorage(
         return requireNotNull(marker.parentFile)
     }
 
+    /** Called under the game/storage fence. Refuse silent upgrades or adoption of unversioned data. */
+    fun bindEngineVersion(hash: String) {
+        require(Regex("[a-f0-9]{64}").matches(hash))
+        val receipt = path("binding", "engine.sha256", true)
+        val atomic = android.util.AtomicFile(receipt)
+        if (receipt.exists() || File(receipt.path + ".bak").exists()) {
+            requireEngineVersion(hash)
+            return
+        }
+        val root = requireNotNull(receipt.parentFile?.parentFile)
+        require(root.listFiles()?.all { it.name == "binding" } == true) {
+            "Unversioned save storage requires explicit recovery"
+        }
+        val stream = atomic.startWrite()
+        try {
+            stream.write(hash.toByteArray(Charsets.US_ASCII))
+            atomic.finishWrite(stream)
+        } catch (failure: Throwable) {
+            atomic.failWrite(stream)
+            throw failure
+        }
+    }
+
+    fun requireEngineVersion(hash: String) {
+        require(Regex("[a-f0-9]{64}").matches(hash))
+        val receipt = path("binding", "engine.sha256", false)
+        val stored =
+            android.util.AtomicFile(receipt).openRead().use { stream ->
+                val bytes = ByteArray(64)
+                java.io.DataInputStream(stream).readFully(bytes)
+                require(stream.read() == -1)
+                bytes.toString(Charsets.US_ASCII)
+            }
+        require(stored == hash) { "Engine version changed; explicit compatibility review required" }
+    }
+
     private fun requireGame(game: Game) {
         require(game.cartridgeId == cartridgeId && game.systemId == systemId.dbname)
     }
