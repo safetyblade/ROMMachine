@@ -182,7 +182,11 @@ fun DisplaySettingsScreen(
                 ),
             )
             val styles = listOf(
-                Triple(ImageQuality.SHARP_PIXELS, "Sharp Pixels", "Defined pixel edges without enhancement smoothing."),
+                Triple(
+                    ImageQuality.SHARP_PIXELS,
+                    "Sharp Pixels",
+                    "Defined pixel edges without enhancement smoothing.",
+                ),
                 Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
                 Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
             )

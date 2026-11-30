@@ -129,7 +129,12 @@ class GameCrashActivity : ComponentActivity() {
             }
         val selectedId = intent.getStringExtra(EXTRA_ENGINE)
             ?: snapshot?.diagnosticValue("requestedEngine")?.takeUnless {
-                it in setOf(SupportReport.NOT_CAPTURED, SupportReport.UNKNOWN, SupportReport.NOT_APPLICABLE, SupportReport.NOT_SUPPORTED)
+                it in setOf(
+                    SupportReport.NOT_CAPTURED,
+                    SupportReport.UNKNOWN,
+                    SupportReport.NOT_APPLICABLE,
+                    SupportReport.NOT_SUPPORTED,
+                )
             }
             ?: snapshot?.get("engine")
         val failedPlay =

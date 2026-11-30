@@ -186,7 +186,9 @@ data class GripArcProfile(
             is GripArcAction.Native -> action.takeIf { allowed.containsAll(it.keys) }
             is GripArcAction.Hold -> action.takeIf { it.key in allowed }
             is GripArcAction.AimFire ->
-                action.takeIf { it.key in allowed && it.key in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) }
+                action.takeIf {
+                    it.key in allowed && it.key in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)
+                }
             is GripArcAction.Turbo -> action.takeIf { it.key in allowed }
         }
     }
