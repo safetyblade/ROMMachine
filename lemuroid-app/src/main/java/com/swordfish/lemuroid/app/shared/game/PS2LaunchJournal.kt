@@ -104,6 +104,16 @@ class PS2LaunchJournal(context: Context) {
         })
     }
 
+    fun saveResult(result: String, scope: String, at: String) = synchronized(writerLock) {
+        val record = read()
+        if (record.getProperty("pid") != Process.myPid().toString()) return@synchronized
+        writeUpdate(record.apply {
+            setProperty("saveWrite", result)
+            setProperty("saveScope", scope)
+            setProperty("saveWriteAt", at)
+        })
+    }
+
     fun failure(code: String) =
         synchronized(writerLock) {
             val record = read()
