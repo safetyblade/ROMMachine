@@ -5,9 +5,9 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
-import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.common.graphics.GraphicsUtils
 import com.swordfish.lemuroid.common.graphics.takeScreenshot
+import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -42,10 +42,15 @@ class GameViewModelSaves(
         val autoSave: SaveState?,
     )
 
-    private suspend fun recordSave(result: String, scope: String) {
+    private suspend fun recordSave(
+        result: String,
+        scope: String,
+    ) {
         withContext(Dispatchers.IO) {
             val at = System.currentTimeMillis().toString()
-            GameSessionCheckpoint(appContext).observe(fields = mapOf("saveWrite" to result, "saveWriteAt" to at, "saveScope" to scope))
+            GameSessionCheckpoint(
+                appContext,
+            ).observe(fields = mapOf("saveWrite" to result, "saveWriteAt" to at, "saveScope" to scope))
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                 PS2LaunchJournal(appContext).saveResult(result, scope, at)
             }

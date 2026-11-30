@@ -364,7 +364,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 recovery = {
                                     arcadeProfileStatus?.let { androidx.compose.material3.Text(it) }
                                     if (arcadeModeKey != null) {
-                                        androidx.compose.material3.Text("Guest edition observed: $observedArcadeEdition")
+                                        androidx.compose.material3.Text(
+                                            "Guest edition observed: $observedArcadeEdition",
+                                        )
                                         com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
                                             "Record edition shown by the game",
                                             onClick = ::recordArcadeEdition,

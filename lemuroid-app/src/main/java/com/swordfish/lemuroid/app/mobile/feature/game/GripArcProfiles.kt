@@ -603,8 +603,10 @@ class GripArcProfileStore(context: Context) {
                 )
             SystemID.WII.dbname -> {
                 listOf(
-                    TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_CLASSIC,
-                    TouchControllerID.WII_NUNCHUK, TouchControllerID.GAMECUBE,
+                    TouchControllerID.WII_SIDEWAYS,
+                    TouchControllerID.WII_CLASSIC,
+                    TouchControllerID.WII_NUNCHUK,
+                    TouchControllerID.GAMECUBE,
                 )
                     .mapNotNull { StandaloneGripArcLayout.inventoryFor(it, SystemID.WII) }
                     .forEach { existing.addAll(StandaloneGripArcLayout.actionLabels(it).keys) }

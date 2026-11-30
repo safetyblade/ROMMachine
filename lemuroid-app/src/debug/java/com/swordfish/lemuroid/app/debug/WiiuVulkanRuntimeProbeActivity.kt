@@ -532,7 +532,15 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         }
                     }
                     // Release the opaque loader before the first bounded WSI acquire wait.
-                    delay(if (showLoadingScreen) 50 else if (presentedScreens == 0) 100 else 1000)
+                    delay(
+                        if (showLoadingScreen) {
+                            50
+                        } else if (presentedScreens == 0) {
+                            100
+                        } else {
+                            1000
+                        },
+                    )
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
