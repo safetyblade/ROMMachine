@@ -63,10 +63,15 @@ internal class GameSessionCheckpoint(private val context: Context) {
     }
 
     /** Only the bound private process may advance its own record. Never persist raw paths. */
-    fun observe(stage: String? = null, fields: Map<String, String> = emptyMap()) =
+    fun observe(
+        stage: String? = null,
+        fields: Map<String, String> = emptyMap(),
+        expectedSession: String? = null,
+    ) =
         synchronized(writerLock) {
             val record = read() ?: return@synchronized
             if (record.getProperty("pid") != Process.myPid().toString()) return@synchronized
+            if (expectedSession != null && record.getProperty("session") != expectedSession) return@synchronized
             if (stage != null) {
                 record.setProperty("stage", stage)
                 record.setProperty("stageTime", System.currentTimeMillis().toString())
@@ -109,13 +114,15 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     appendLine("stageTime=${record.getProperty("stageTime", SupportReport.NOT_CAPTURED)}")
                     appendLine("failure=${if (stoppedResponding) "ANDROID_ANR" else if (exitReason != null) "PROCESS_EXIT" else "REPORTED_FAILURE"}")
                     appendLine("startupRecovery=$restart")
+                    appendLine("sessionStarted=$started")
+                    appendLine("pid=$pid")
                     evidenceKeys.forEach { key -> record.getProperty(key)?.let { appendLine("$key=$it") } }
                     if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
-                    appendLine(exitDetails ?: "androidProcessExit=${SupportReport.NOT_CAPTURED}")
+                    appendLine(exitDetails ?: "androidProcessExit=${if (Build.VERSION.SDK_INT < 30) SupportReport.NOT_SUPPORTED else SupportReport.UNKNOWN}")
                     details?.let { append(it) }
                 },
             gameTitle = record.getProperty("title"),
-            engine = record.getProperty("actualEngine"),
+            engine = record.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
             mediaFormat = record.getProperty("mediaFormat"),
             launchStage = record.getProperty("stage"),
             system = record.getProperty("system"),
