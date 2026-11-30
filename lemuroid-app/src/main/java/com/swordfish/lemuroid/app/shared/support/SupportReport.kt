@@ -139,7 +139,7 @@ class SupportReport private constructor(private val data: JSONObject) {
             "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "renderer", "graphics",
             "lastVerifiedStage", "stage", "stageTime", "failure", "androidProcessExit",
             "startupRecovery", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "mediaRoute",
-            "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState",
+            "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "frameProgress",
             "saveWriteAt", "saveScope", "sessionStarted", "pid",
         )
 
