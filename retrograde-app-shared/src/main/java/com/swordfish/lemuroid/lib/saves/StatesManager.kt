@@ -16,6 +16,7 @@ import java.io.File
 class StatesManager(
     private val directoriesManager: DirectoriesManager,
     private val binding: CartridgeSaveBinding? = null,
+    private val profileStorage: ProfileSaveStorage? = null,
 ) {
     suspend fun getSlotSave(
         game: Game,
@@ -140,6 +141,7 @@ class StatesManager(
         fileName: String,
         coreName: String,
     ): File {
+        profileStorage?.let { return it.stateFile(game, coreName, fileName) }
         val directory =
             binding?.stateDirectory(game, coreName)
                 ?: File(directoriesManager.getStatesDirectory(), coreName).apply { mkdirs() }

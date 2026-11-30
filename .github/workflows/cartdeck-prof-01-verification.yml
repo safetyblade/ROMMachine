@@ -46,6 +46,7 @@ jobs:
           "$GRADLE_BIN" :lemuroid-app:testFreeBundleDebugUnitTest \
             --tests '*ProfileSessionCoordinatorTest' \
             --tests '*PlayerPresentationTest' \
+            --tests '*ProfileSaveStorageTest' \
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
             --tests '*SearchMigrationTest' \

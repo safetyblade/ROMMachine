@@ -1,0 +1,157 @@
+package com.swordfish.lemuroid.lib.saves
+
+import com.swordfish.lemuroid.lib.library.CoreID
+import com.swordfish.lemuroid.lib.library.SystemID
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
+import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
+import java.io.File
+import java.util.UUID
+
+/**
+ * Explicit, immutable secondary-player binding. This is a storage adapter, not a launch permit.
+ * Keep it outside legacy external save roots and legacy Google Drive sync.
+ */
+class ProfileSaveStorage(
+    private val privateFiles: File,
+    val playerId: String,
+    val cartridgeId: String,
+    val systemId: SystemID,
+    val core: CoreID,
+) {
+    init {
+        require(canonicalUuid(playerId) && canonicalUuid(cartridgeId))
+        require(playerId != PlayerProfile.LEGACY_OWNER_ID) { "Legacy Owner retains existing save bindings" }
+        require(supportsCandidate(systemId, core)) { "This engine has no isolated save adapter" }
+    }
+
+    enum class Coverage { CANDIDATE_UNVERIFIED, UNSUPPORTED }
+
+    data class Artifact(
+        val file: File,
+        val kind: CartSaveArchive.Kind,
+        val slot: String? = null,
+    )
+
+    fun sramFile(
+        game: Game,
+        requestedCore: CoreID?,
+    ): File {
+        requireGame(game)
+        require(requestedCore == null || requestedCore == core)
+        return path("ram", "battery.srm", true)
+    }
+
+    fun stateFile(
+        game: Game,
+        namespace: String,
+        fileName: String,
+    ): File {
+        requireGame(game)
+        require(namespace == core.coreName)
+        return path("states", stateName(game, fileName), true)
+    }
+
+    fun previewFile(
+        game: Game,
+        namespace: String,
+        fileName: String,
+    ): File {
+        requireGame(game)
+        require(namespace == core.coreName)
+        val slot =
+            (1..StatesManager.MAX_STATES).firstOrNull {
+                fileName == "${game.saveFileName()}.slot$it.jpg"
+            } ?: error("Unknown preview slot")
+        return path("previews", "slot$slot.jpg", true)
+    }
+
+    private fun stateName(
+        game: Game,
+        requested: String,
+    ): String {
+        val base = game.saveFileName()
+        for (slot in 0..StatesManager.MAX_STATES) {
+            val legacy = if (slot == 0) "$base.state" else "$base.slot$slot"
+            val canonical = if (slot == 0) "auto.state" else "slot$slot.state"
+            if (requested == legacy) return canonical
+            if (requested == "$legacy.metadata") return "$canonical.metadata"
+        }
+        error("Unknown state slot")
+    }
+
+    /** Inspect only known artifact paths. No mkdir, migration, scanning arbitrary trees or export claim. */
+    fun inspect(game: Game): List<Artifact> {
+        requireGame(game)
+        val artifacts = mutableListOf<Artifact>()
+        fun add(
+            dir: String,
+            name: String,
+            kind: CartSaveArchive.Kind,
+            slot: String? = null,
+        ): Boolean {
+            val file = path(dir, name, false)
+            if (!file.isFile) return false
+            artifacts += Artifact(file, kind, slot)
+            return true
+        }
+        add("ram", "battery.srm", CartSaveArchive.Kind.GAME_SAVE)
+        for (slot in 0..StatesManager.MAX_STATES) {
+            val key = if (slot == 0) "auto" else slot.toString()
+            val name = if (slot == 0) "auto.state" else "slot$slot.state"
+            val kind = if (slot == 0) CartSaveArchive.Kind.AUTOSAVE else CartSaveArchive.Kind.MANUAL_STATE
+            if (add("states", name, kind, key)) {
+                add("states", "$name.metadata", CartSaveArchive.Kind.STATE_METADATA, key)
+                if (slot > 0) add("previews", "slot$slot.jpg", CartSaveArchive.Kind.STATE_PREVIEW, key)
+            }
+        }
+        return artifacts
+    }
+
+    private fun requireGame(game: Game) {
+        require(game.cartridgeId == cartridgeId && game.systemId == systemId.dbname)
+    }
+
+    private fun path(
+        directory: String,
+        name: String,
+        create: Boolean,
+    ): File {
+        // Resolve relative to the canonical app-private root; never follow an unexpected alias.
+        val root = privateFiles.canonicalFile
+        val parent = File(root, "cartdeck/player-saves-v1/$playerId/$cartridgeId/${core.coreName}/$directory")
+        val target = File(parent, name)
+        require(target.absoluteFile == target.canonicalFile) { "Unexpected save path alias" }
+        if (create) {
+            check(parent.mkdirs() || parent.isDirectory) { "Cannot prepare player save storage" }
+            require(target.absoluteFile == target.canonicalFile)
+        }
+        return target
+    }
+
+    companion object {
+        private fun canonicalUuid(value: String): Boolean =
+            runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
+
+        fun supportsCandidate(
+            system: SystemID,
+            core: CoreID,
+        ): Boolean =
+            when (system) {
+                SystemID.GB, SystemID.GBC -> core == CoreID.GAMBATTE || core == CoreID.MGBA
+                SystemID.GBA -> core == CoreID.MGBA
+                else -> false
+            }
+
+        /** No engine is promoted on source evidence alone. */
+        fun coverage(
+            system: SystemID,
+            core: CoreID?,
+        ): Coverage =
+            if (core != null && supportsCandidate(system, core)) {
+                Coverage.CANDIDATE_UNVERIFIED
+            } else {
+                Coverage.UNSUPPORTED
+            }
+    }
+}
