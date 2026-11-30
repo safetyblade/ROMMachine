@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.game.viewmodel
 import android.content.Context
 import android.content.pm.PackageManager
 import android.opengl.GLES20
+import android.view.MotionEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -135,6 +136,70 @@ class GameViewModelRetroGameView(
         if (counters.size != 4 || counters.any { it < 0L } || counters[3] == 0L) return null
         return "offered=${counters[0]}, accepted=${counters[1]}, FIFO missing stereo frames=${counters[2]}, " +
             "callbacks=${counters[3]} (session totals; device xruns unavailable)"
+    }
+
+    private var wiiTouchContact: ((Boolean) -> Unit)? = null
+    private var wiiTouchId: Int? = null
+
+    internal fun configureWiiTouchPointer(contact: ((Boolean) -> Unit)?) {
+        if (wiiTouchId != null) {
+            retroGameView?.let { view ->
+                val up = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_UP, 0f, 0f, 0)
+                try {
+                    view.onTouchEvent(up)
+                } finally {
+                    up.recycle()
+                }
+            }
+            wiiTouchContact?.invoke(false)
+            wiiTouchId = null
+        }
+        wiiTouchContact = contact
+    }
+
+    private fun routeWiiTouch(
+        view: GLRetroView,
+        event: MotionEvent,
+    ): Boolean {
+        val contact = wiiTouchContact ?: return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val area = view.viewport
+            if (view.width <= 0 || view.height <= 0 ||
+                !area.contains(event.x / view.width, event.y / view.height)
+            ) return true
+            wiiTouchId = event.getPointerId(0)
+            view.onTouchEvent(event)
+            contact(true)
+            return true
+        }
+        val id = wiiTouchId ?: return true
+        val index = event.findPointerIndex(id)
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL || index < 0 ||
+            (event.actionMasked in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
+                event.getPointerId(event.actionIndex) == id)
+        ) {
+            val up = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_UP }
+            try {
+                view.onTouchEvent(up)
+            } finally {
+                up.recycle()
+            }
+            wiiTouchId = null
+            contact(false)
+        } else if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+            val area = view.viewport
+            if (!area.contains(event.getX(index) / view.width, event.getY(index) / view.height)) {
+                configureWiiTouchPointer(contact)
+            } else {
+                val move = event.split(1 shl id)
+                try {
+                    view.onTouchEvent(move)
+                } finally {
+                    move.recycle()
+                }
+            }
+        }
+        return true
     }
 
     private val wiiPointerMode = MutableStateFlow("2")
@@ -354,7 +419,9 @@ class GameViewModelRetroGameView(
         } else if (system.id == SystemID.WII) {
             // Touch mode uses GLRetroView's viewport-relative native pointer.
             // Both stick modes own the right analogue axes, including relative movement in Dolphin.
-            result.setOnTouchListener { _, _ -> wiiPointerMode.value != "2" }
+            result.setOnTouchListener { _, event ->
+                wiiPointerMode.value != "2" || routeWiiTouch(result, event)
+            }
         }
 
         lifecycle.lifecycle.addObserver(result)
