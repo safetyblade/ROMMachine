@@ -37,6 +37,14 @@ class EnginePerformanceConfigurationTest {
             val shaders = config.exposedAdvancedSettings.single { it.key == "dolphin_shader_compilation_mode" }
             assertEquals(listOf("0", "1", "2"), shaders.values.map { it.key })
             assertTrue(config.defaultSettings.any { it.key == "dolphin_renderer" && it.value == "Hardware" })
+            val defaults = config.defaultSettings.associate { it.key to it.value }
+            if (system.id == SystemID.WII) {
+                assertEquals("1", defaults["dolphin_efb_scale"])
+                assertEquals("2", defaults["dolphin_shader_compilation_mode"])
+            } else {
+                assertFalse(defaults.containsKey("dolphin_shader_compilation_mode"))
+            }
+            assertFalse(config.skipDuplicateFrames)
         }
     }
 }

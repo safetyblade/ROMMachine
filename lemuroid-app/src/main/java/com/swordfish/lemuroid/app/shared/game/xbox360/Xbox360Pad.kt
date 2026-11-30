@@ -4,6 +4,31 @@ import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 
 /** Exact pinned AndroidInputDriver 24-entry ABI. Opposing stick directions keep signed values. */
 internal object Xbox360Pad {
+    /** Cache only submissions that completed; invalidate on lifecycle/input reset. */
+    class Dispatch {
+        private val sent = IntArray(24)
+        private var valid = false
+
+        fun invalidate() {
+            valid = false
+        }
+
+        fun send(
+            values: IntArray,
+            submit: (Int, Int) -> Unit,
+        ) {
+            require(values.size == sent.size)
+            for (index in values.indices) {
+                val value = values[index]
+                if (!valid || value != sent[index]) {
+                    submit(index, value)
+                    sent[index] = value
+                }
+            }
+            valid = true
+        }
+    }
+
     fun values(pad: XboxPadState): IntArray {
         val result = IntArray(24)
         listOf(4, 1, 8, 2).forEachIndexed { i, mask -> result[i] = if (pad.buttons and mask != 0) 1 else 0 }

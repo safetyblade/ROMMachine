@@ -75,5 +75,26 @@ class LibretroEngineReportTest {
         assertTrue(result.contains("selected_core_file_sha256=unavailable"))
         assertTrue(result.contains("core_video_callback_observed=false"))
         assertTrue(result.contains("performance_counters=not collected"))
+        assertTrue(result.contains("host_audio_counters=not collected"))
+    }
+
+    @Test
+    fun measuredAudioEvidenceIsReportedSeparatelyFromCoreVideoEvents() {
+        val session =
+            LibretroReportSession(
+                coreFilePath = "/private/libfixture.so",
+                mediaRoute = "standard file path",
+                lowLatencyAudioRequested = false,
+                skipDuplicateFrames = false,
+                coreVideoTiming = "Core video events: 500 over 10000 ms",
+                audioPerformance = "offered=1000, accepted=900, FIFO missing stereo frames=20, callbacks=10",
+            )
+        val result =
+            LibretroEngineReport.render(
+                "test", "ps2", "Fixture", "play_modern", "test", "iso", session, null, null, 35, "test",
+            )
+        assertTrue(result.contains("performance_counters=Core video events: 500 over 10000 ms"))
+        assertTrue(result.contains("host_audio_counters=offered=1000, accepted=900, FIFO missing stereo frames=20"))
+        assertTrue(result.contains("gameplay_acceptance=not established by this report"))
     }
 }

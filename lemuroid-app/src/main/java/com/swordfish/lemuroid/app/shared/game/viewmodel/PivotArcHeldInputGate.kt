@@ -26,6 +26,8 @@ class PivotArcHeldInputGate(
     private val mutableHolds = MutableStateFlow<Set<Int>>(emptySet())
     val holds: StateFlow<Set<Int>> = mutableHolds
 
+    internal var onNeutralized: (() -> Unit)? = null
+    private var wiiPointerEnabled = false
     private var pivotEnabled = false
     private var gripEnabled = false
     private var trayKeys = emptySet<Int>()
@@ -47,6 +49,13 @@ class PivotArcHeldInputGate(
         pivotEnabled = value
         pivotFaceKeys = faceKeys
         pivotCursorKeys = cursorKeys
+    }
+
+    @Synchronized
+    internal fun setWiiPointerEnabled(value: Boolean) {
+        if (wiiPointerEnabled == value) return
+        clear()
+        wiiPointerEnabled = value
     }
 
     @Synchronized
@@ -76,7 +85,8 @@ class PivotArcHeldInputGate(
         pressed: Boolean,
     ): Boolean {
         val owns =
-            (gripEnabled && keyCode in MANAGED_KEYS) ||
+            (wiiPointerEnabled && keyCode in WiiPointerFireSession.FIRE_KEYS) ||
+                (gripEnabled && keyCode in MANAGED_KEYS) ||
                 (pivotEnabled && (keyCode in pivotFaceKeys || keyCode in pivotCursorKeys)) || keyCode in trayKeys
         if (!owns) return false
         val wasDown = sources[keyCode]?.isNotEmpty() == true
@@ -133,7 +143,7 @@ class PivotArcHeldInputGate(
         if (slot !in 1..4) return
         if (!gripEnabled) return
         when (action) {
-            GripArcAction.OpenMenu -> return
+            GripArcAction.OpenMenu, is GripArcAction.AimFire -> return
             is GripArcAction.Native -> setGripSlot(slot, pressed, action.keys)
             is GripArcAction.Hold ->
                 if (pressed) {
@@ -181,6 +191,7 @@ class PivotArcHeldInputGate(
             send(KeyEvent.ACTION_UP, key)
         }
         sources.clear()
+        onNeutralized?.invoke()
         pressedGripSlots.clear()
         mutableHolds.value = emptySet()
     }

@@ -6,6 +6,12 @@ on:
       recovery_native_run_id:
         type: string
         default: ""
+      cemu_native_run_id:
+        type: string
+        default: ""
+      xenia_native_run_id:
+        type: string
+        default: ""
       ps2_native_run_id:
         type: string
         default: ""
@@ -246,8 +252,8 @@ jobs:
                 if (ps2Run !== String(context.runId) ||
                     context.eventName !== 'pull_request' ||
                     context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                    context.payload.pull_request?.head?.ref !== 'perf-hot-01-recovery-ps2-import') {
-                  throw new Error('PS2 same-run candidate requires the trusted HOT pull request');
+                    !['perf-hot-01-recovery-ps2-import', 'engineering/consolidation-20261130'].includes(context.payload.pull_request?.head?.ref)) {
+                  throw new Error('PS2 same-run candidate requires a trusted HOT or consolidation pull request');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...context.repo, run_id: context.runId, per_page: 100
@@ -356,9 +362,67 @@ jobs:
               let chosen = null;
               const recoveryRun = '${{ inputs.recovery_native_run_id }}';
               const pcHostRun = '${{ inputs.pc_host_native_run_id }}';
+              const xeniaRun = '${{ inputs.xenia_native_run_id }}';
+              if (engine === 'xenia' && xeniaRun !== '') {
+                const fullName = context.repo.owner + '/' + context.repo.repo;
+                if (xeniaRun !== String(context.runId) || context.eventName !== 'pull_request' ||
+                    context.payload.pull_request?.head?.repo?.full_name !== fullName ||
+                    !['engineering/perf-x360-br007-input-progression', 'engineering/consolidation-20261130'].includes(context.payload.pull_request?.head?.ref)) {
+                  throw new Error('Xenia same-run override requires the trusted X360 improvement PR');
+                }
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id: context.runId, per_page: 100
+                });
+                if (!jobs.some(j => j.name === 'patched-xenia / Verify and retain one genuine native component' &&
+                    j.conclusion === 'success')) {
+                  throw new Error('Xenia native producer did not pass');
+                }
+                const sameRun = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                  ...context.repo, run_id: context.runId, per_page: 100
+                });
+                const exact = sameRun.find(a => !a.expired && a.name === prefix + context.sha);
+                if (!exact) throw new Error('Missing exact same-run Xenia artifact');
+                core.setOutput(engine + '_run', xeniaRun);
+                core.setOutput(engine + '_name', exact.name);
+                continue;
+              }
+              const cemuRun = '${{ inputs.cemu_native_run_id }}';
+              if (engine === 'cemu' && cemuRun !== '') {
+                if (cemuRun !== String(context.runId) ||
+                    context.eventName !== 'pull_request' ||
+                    context.payload.pull_request?.head?.repo?.full_name !== context.repo.owner + '/' + context.repo.repo ||
+                    !['engineering/perf-wiiu-br010-input-lifecycle', 'engineering/consolidation-20261130'].includes(context.payload.pull_request?.head?.ref)) {
+                  throw new Error('Cemu candidate requires the trusted current BR-010 pull request');
+                }
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id: context.runId, per_page: 100
+                });
+                if (!jobs.some(j => j.name === 'patched-cemu / Verify and retain one genuine native component' &&
+                    j.conclusion === 'success')) {
+                  throw new Error('Same-run Cemu receipt producer did not pass');
+                }
+                const exact = all.find(a => !a.expired && String(a.workflow_run?.id) === cemuRun &&
+                    a.name === prefix + context.sha);
+                if (!exact) throw new Error('Missing exact same-run Cemu artifact');
+                core.setOutput(engine + '_run', cemuRun);
+                core.setOutput(engine + '_name', exact.name);
+                continue;
+              }
               const exactRun = engine === 'libretrodroid' ? pcHostRun :
                 (['cemu','xenia'].includes(engine) ? recoveryRun : '');
               if (exactRun) {
+                if (engine === 'libretrodroid' && context.payload.pull_request?.head?.ref === 'engineering/consolidation-20261130') {
+                  const fullName = context.repo.owner + '/' + context.repo.repo;
+                  if (context.eventName !== 'pull_request' || context.payload.pull_request?.head?.repo?.full_name !== fullName) {
+                    throw new Error('Consolidation host receipt requires trusted same-repository PR');
+                  }
+                  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                    ...context.repo, run_id: context.runId, per_page: 100
+                  });
+                  if (!jobs.some(j => j.name === 'patched-host / Verify and retain one genuine native component' && j.conclusion === 'success')) {
+                    throw new Error('Same-run LibretroDroid producer did not pass');
+                  }
+                }
                 if (exactRun !== String(context.runId)) {
                   core.setFailed('Recovery override must be the current dependency-ordered run'); return;
                 }
@@ -743,10 +807,24 @@ jobs:
           cp work/connected/armsx2/native-evidence.json "$CARTDECK_OUTPUT/evidence/armsx2-native-source.json"
       - name: Verify both complete PS3 engines in the connected APK
         if: inputs.include_ps3
+        shell: bash
         run: |
+          set -euo pipefail
           python3 scripts/ps3/verify_apk.py dist/connected/CARTDECK_STANDALONE_ARM64_DEBUG.apk \
             | tee dist/connected/evidence/ps3-native-apk.json
           cp work/connected/bundle/ps3-engineering-evidence.json dist/connected/evidence/
+      - name: Retain PS3 compile-only packaging receipts (no APK or native payload)
+        if: inputs.include_ps3 && inputs.ps3_development_integration && !inputs.publish_apk && !inputs.ps3_owner_test
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps3-compile-only-packaging-evidence
+          path: |
+            dist/connected/evidence/ps3-native-apk.json
+            dist/connected/evidence/ps3-engineering-evidence.json
+            dist/connected/evidence/app-source-sha.txt
+            dist/connected/evidence/sha256.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain exact APK engine performance baseline
         run: |
           python3 scripts/ci/perf03_inventory.py \
@@ -756,7 +834,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.ps3_owner_test && 'ps3-owner-unit-ui-evidence' || 'gc01-abc-unit-ui-evidence' }}
+          name: ${{ inputs.ps3_owner_test && 'ps3-owner-unit-ui-evidence' || inputs.include_ps3 && 'ps3-integration-unit-ui-evidence' || 'gc01-abc-unit-ui-evidence' }}
           path: |
             lemuroid-app/build/test-results/testFreeBundleDebugUnitTest/
             lemuroid-app/build/reports/gc01-menu-screens/
@@ -811,7 +889,7 @@ jobs:
       - name: Retain exact ARMSX2 and Xenia crash symbols
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.ps3_owner_test && 'ps3-owner-connected-native-symbols' || 'connected-emulator-native-symbols' }}
+          name: ${{ inputs.ps3_owner_test && 'ps3-owner-connected-native-symbols' || inputs.include_ps3 && 'ps3-integration-connected-native-symbols' || 'connected-emulator-native-symbols' }}
           path: |
             work/connected/armsx2/verified/page-4096/libemucore_4k.so
             work/connected/armsx2/verified/page-16384/libemucore_16k.so
@@ -825,7 +903,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.ps3_owner_test && 'ps3-owner-apk-failure' || 'connected-apk-failure' }}
+          name: ${{ inputs.ps3_owner_test && 'ps3-owner-apk-failure' || inputs.include_ps3 && 'ps3-integration-apk-failure' || 'connected-apk-failure' }}
           path: |
             lemuroid-app/build/reports/ktlint/
             lemuroid-app/build/test-results/

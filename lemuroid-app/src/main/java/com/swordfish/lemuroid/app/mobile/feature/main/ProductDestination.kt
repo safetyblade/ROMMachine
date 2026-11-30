@@ -13,8 +13,9 @@ internal enum class ProductDestination(
 ) {
     SHELF("Shelf", MainRoute.HOME, R.drawable.cartdeck_brand_shelf),
     GEM("GEM", MainRoute.GEM, R.drawable.cartdeck_brand_gem),
-    SAFESAVE("SafeSave", MainRoute.SAFESAVE, R.drawable.cartdeck_brand_safesave_mark),
+    CARTVAULT("Vault", MainRoute.CARTVAULT, R.drawable.cartdeck_brand_cartvault),
     CARTMOD("CARTMOD", MainRoute.CARTMOD, R.drawable.cartdeck_brand_cartmod),
+    SAFESAVE("SafeSave", MainRoute.SAFESAVE, R.drawable.cartdeck_brand_safesave_mark),
     SETTINGS("Settings", MainRoute.SETTINGS, R.drawable.cartdeck_brand_settings),
     ;
 
@@ -37,5 +38,5 @@ internal enum class NestedProduct(
     val logicalRoute: String,
 ) {
     MODERN("Modern", ProductDestination.SETTINGS, "settings/controllers/modern"),
-    VAULT("Vault", ProductDestination.SAFESAVE, "safesave/vault"),
+    BACKUP_ARCHIVE("Backup Archive", ProductDestination.SAFESAVE, "safesave/backup-archive"),
 }

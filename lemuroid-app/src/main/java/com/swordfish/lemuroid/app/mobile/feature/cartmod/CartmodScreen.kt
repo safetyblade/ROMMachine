@@ -1,15 +1,23 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartmod
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,58 +27,163 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.BuildConfig
-import com.swordfish.lemuroid.app.mobile.feature.product.GemWebsiteSearchScreen
+import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
 /** Preparation remains separate from normal Shelf gameplay and runtime ownership. */
 @Composable
-internal fun CartmodScreen(
+internal fun CartvaultScreen(
     modifier: Modifier = Modifier,
     enabled: Boolean,
     games: List<Game>,
     onOpenGuest: (Game) -> Unit,
     onOpenShelf: () -> Unit,
     cartridgeId: String? = null,
+    onChooseSource: () -> Unit = {},
+    onRefreshSources: () -> Unit = {},
+    visibility: VaultVisibility? = null,
 ) {
     var revision by remember { mutableStateOf(0) }
-    var searchWebsites by rememberSaveable { mutableStateOf(false) }
-    if (cartridgeId == null && searchWebsites) {
-        BackHandler { searchWebsites = false }
-        Column(modifier) {
-            TextButton(onClick = { searchWebsites = false }) { Text("Back to CARTMOD") }
-            GemWebsiteSearchScreen(Modifier.weight(1f))
-        }
-        return
-    }
+    var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
+    var page by rememberSaveable { mutableStateOf("home") }
+    val materials = LocalShelfMaterials.current
+    BackHandler(enabled = cartridgeId == null && page != "home") { page = "home" }
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (cartridgeId == null) {
-            OutlinedButton(onClick = { searchWebsites = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Search websites")
+        if (cartridgeId == null && page == "home") {
+            VaultDestinationRow(
+                VaultDestination("ROM Library", "Folder and refresh", R.drawable.cartdeck_brand_shelf, "library"),
+                VaultDestination("PC Games", "Prepare and install", R.drawable.cartdeck_action_controller, "pc"),
+            ) { page = it }
+            VaultDestinationRow(
+                VaultDestination("Disc Media", "Import PC ISO", R.drawable.cartdeck_brand_cartvault, "disc"),
+                VaultDestination("Sources", "Browse and discover", R.drawable.cartdeck_action_search, "sources"),
+            ) { page = it }
+            if (visibility != null) {
+                VaultDestinationRow(
+                    VaultDestination("Recovery", "Hidden and deleted", R.drawable.cartdeck_action_refresh, "recovery"),
+                    null,
+                ) { page = it }
             }
-            PcImportSettings(
-                enabled = enabled,
-                onImported = { revision++ },
+        } else {
+            if (cartridgeId == null) {
+                TextButton(onClick = { page = "home" }) { Text("Back to CARTVAULT") }
+            }
+            when {
+                cartridgeId != null || page == "pc" -> {
+                    Text("PC Games", style = MaterialTheme.typography.titleLarge, color = materials.sectionText)
+                    if (cartridgeId == null) {
+                        if (BuildConfig.PC_WINE_NATIVE_ENABLED) {
+                            PcWineImportSettings(
+                                enabled = enabled,
+                                onImported = {
+                                    revision++
+                                    selectedFolder = null
+                                },
+                                selectedFolder = selectedFolder,
+                            )
+                        } else {
+                            Text("Direct Windows game preparation is not included in this build.")
+                        }
+                        OutlinedButton(onClick = { page = "disc" }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Import PC disc media")
+                        }
+                    }
+                    PcWindowsSetupSettings(
+                        enabled = enabled,
+                        revision = revision,
+                        cartridgeId = cartridgeId,
+                        games = games,
+                        onOpenGuest = onOpenGuest,
+                    )
+                    OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
+                        Text("Return to Shelf")
+                    }
+                    CartmodFaq()
+                }
+                page == "library" -> {
+                    Text("ROM Library", style = MaterialTheme.typography.titleLarge)
+                    OutlinedButton(onClick = onChooseSource, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                        Text("Choose library folder")
+                    }
+                    OutlinedButton(onClick = onRefreshSources, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                        Text("Refresh library")
+                    }
+                }
+                page == "sources" -> {
+                    VaultSourceBrowser(
+                        enabled = enabled,
+                        onPrepare =
+                            if (BuildConfig.PC_WINE_NATIVE_ENABLED) {
+                                { folder ->
+                                    selectedFolder = folder
+                                    page = "pc"
+                                }
+                            } else {
+                                null
+                            },
+                    )
+                }
+                page == "disc" -> {
+                    Text("Disc Media", style = MaterialTheme.typography.titleLarge)
+                    PcImportSettings(enabled = enabled, onImported = { revision++ })
+                }
+                page == "recovery" -> {
+                    visibility?.let { VaultRecoveryPanel(games, it, enabled, onRefreshSources) }
+                }
+            }
+        }
+    }
+}
+
+private data class VaultDestination(val title: String, val description: String, val icon: Int, val page: String)
+
+@Composable
+private fun VaultDestinationRow(
+    first: VaultDestination,
+    second: VaultDestination?,
+    onOpen: (String) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VaultDestinationTile(first, Modifier.weight(1f), onOpen)
+        if (second != null) {
+            VaultDestinationTile(second, Modifier.weight(1f), onOpen)
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun VaultDestinationTile(
+    destination: VaultDestination,
+    modifier: Modifier,
+    onOpen: (String) -> Unit,
+) {
+    val materials = LocalShelfMaterials.current
+    Surface(
+        modifier = modifier.heightIn(min = 112.dp),
+        onClick = { onOpen(destination.page) },
+        shape = RoundedCornerShape(12.dp),
+        color = materials.shelfBackboard,
+        border = BorderStroke(1.dp, materials.edgeHighlight.copy(alpha = 0.4f)),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Icon(
+                painterResource(destination.icon),
+                contentDescription = null,
+                tint = materials.interactionAccent,
+                modifier = Modifier.size(28.dp),
             )
+            Text(destination.title, style = MaterialTheme.typography.titleMedium, color = materials.sectionText)
+            Text(destination.description, style = MaterialTheme.typography.bodySmall, color = materials.sectionText)
         }
-        if (BuildConfig.PC_WINE_NATIVE_ENABLED && cartridgeId == null) {
-            PcWineImportSettings(enabled = enabled, onImported = { revision++ })
-        }
-        PcWindowsSetupSettings(
-            enabled = enabled,
-            revision = revision,
-            cartridgeId = cartridgeId,
-            games = games,
-            onOpenGuest = onOpenGuest,
-        )
-        OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
-            Text("Return to Shelf")
-        }
-        CartmodFaq()
     }
 }
 
@@ -78,9 +191,10 @@ internal fun CartmodScreen(
 internal fun WorkshopPanel(
     title: String,
     subtitle: String,
+    initiallyExpanded: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)

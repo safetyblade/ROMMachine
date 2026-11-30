@@ -76,4 +76,65 @@ class Xbox360ProfilesTest {
             root.deleteRecursively()
         }
     }
+
+    @Test fun matchingArcadeAccountsAreExistingAndNeverCreatedFromMetadata() {
+        val root = Files.createTempDirectory("x360-arcade-profile").toFile()
+        try {
+            val matching = "E030000012345678"
+            val other = "E030000076543210"
+            val missing = "E030000011111111"
+            for (xuid in listOf(matching, other)) {
+                Xbox360Profiles.account(root, xuid).apply {
+                    parentFile!!.mkdirs()
+                    writeBytes(fixture)
+                }
+            }
+            val licensees = setOf(matching.toULong(16), missing.toULong(16))
+            assertEquals(listOf(matching), Xbox360Profiles.matchingExistingProfiles(root, licensees))
+            assertFalse(Xbox360Profiles.account(root, missing).exists())
+            assertArrayEquals(fixture, Xbox360Profiles.account(root, other).readBytes())
+            assertEquals(emptyList<String>(), Xbox360Profiles.matchingExistingProfiles(root, emptySet()))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun automaticProfileSelectionIsUnambiguousAndPreservesTitleData() {
+        val root = Files.createTempDirectory("x360-auto-profile").toFile()
+        try {
+            val current = "E030000012345678"
+            val matching = "E030000076543210"
+            val titleId = "58410ACB"
+            assertEquals(
+                matching,
+                Xbox360Profiles.automaticArcadeProfile(root, current, titleId, listOf(matching)),
+            )
+            assertEquals(null, Xbox360Profiles.automaticArcadeProfile(root, current, titleId, listOf(current)))
+            assertEquals(null, Xbox360Profiles.automaticArcadeProfile(root, current, titleId, emptyList()))
+            val title = File(root, "content/$current/$titleId")
+            assertTrue(title.mkdirs())
+            assertEquals(null, Xbox360Profiles.automaticArcadeProfile(root, current, titleId, listOf(matching)))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun nativeLoginConfigDoesNotReplaceBoundDefaultProfile() {
+        val root = Files.createTempDirectory("x360-default-profile").toFile()
+        try {
+            val first = Xbox360Profiles.provision(root, fixture, Xbox360Profiles.hash(fixture))
+            val other = "E030000076543210"
+            Xbox360Profiles.account(root, other).apply {
+                parentFile!!.mkdirs()
+                writeBytes(fixture)
+            }
+            File(root, "config/xenia.config.toml").apply {
+                parentFile!!.mkdirs()
+                writeText("[Profiles]\nlogged_profile_slot_0_xuid = \"$other\"\n")
+            }
+            assertEquals(first.xuid, Xbox360Profiles.provision(root, fixture, Xbox360Profiles.hash(fixture)).xuid)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

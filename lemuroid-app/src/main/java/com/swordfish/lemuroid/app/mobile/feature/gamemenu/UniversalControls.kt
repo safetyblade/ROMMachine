@@ -212,6 +212,26 @@ internal fun UniversalControls(
             } else {
                 "2"
             }
+        if (controller == TouchControllerID.WII_NUNCHUK && game != null) {
+            val firePreferences = remember(context) {
+                context.getSharedPreferences("cartdeck_wii_pointer_fire", android.content.Context.MODE_PRIVATE)
+            }
+            var fireKey by remember(game.cartridgeId) {
+                mutableStateOf(firePreferences.getInt(game.cartridgeId, android.view.KeyEvent.KEYCODE_BUTTON_B))
+            }
+            Text("Aim & Fire", style = MaterialTheme.typography.titleMedium)
+            Text("Starts in Aim Only. Arm during gameplay; fire releases with the pointer.")
+            if (pointerMode == "0") Text("Relative IR coupling is not yet verified.")
+            for ((code, name) in listOf(
+                android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
+                android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
+            )) {
+                GameMenuLink("Fire button $name" + if (fireKey == code) " · Selected" else "") {
+                    firePreferences.edit().putInt(game.cartridgeId, code).apply()
+                    fireKey = code
+                }
+            }
+        }
         Text("Preview orientation", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!previewLandscape, { previewLandscape = false }, { Text("Preview portrait") })
@@ -496,7 +516,7 @@ internal fun ControlsLayoutPreview(
             StandaloneGripArcLayout.supports(controller)
         ) {
             val safe = if (landscape) PivotArcBounds(8f, 8f, 732f, 352f) else PivotArcBounds(8f, 32f, 385f, 820f)
-            StandaloneGripArcLayout.inventoryFor(controller, system, wiiuPro)?.let {
+            StandaloneGripArcLayout.inventoryFor(controller, system, wiiuPro, wiiPointerStick = pointerMode != "2")?.let {
                 StandaloneGripArcLayout.resolveStandalone(it, safe, viewport, landscape, settings.pspAnalogPrimary)
             }
         } else {

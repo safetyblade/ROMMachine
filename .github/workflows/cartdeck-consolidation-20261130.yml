@@ -1,0 +1,116 @@
+name: CARTDECK consolidation exact native APK
+on:
+  pull_request:
+    branches: [master]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: cartdeck-consolidated-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-tests:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'engineering/consolidation-20261130'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native input and lifecycle regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts/ci -p 'test_x360_performance.py' -v
+          python3 -m unittest discover -s scripts/ci -p 'test_x360_shared_memory.py' -v
+          python3 -m unittest discover -s scripts/ci -p 'test_xbox360_native.py' -v
+          c++ -std=c++17 -pthread -Wall -Wextra -Werror -I spikes/wiiu/vulkan-host spikes/wiiu/vulkan-host/tests/WiiuInputLatchTest.cpp -o /tmp/wiiu-input-test
+          /tmp/wiiu-input-test
+          c++ -std=c++17 -pthread -I spikes/wiiu/vulkan-host spikes/wiiu/vulkan-host/tests/SessionControlTest.cpp -o /tmp/wiiu-session-test
+          /tmp/wiiu-session-test
+  patched-xenia:
+    needs: source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: xenia
+      xenia_grid_baseline: true
+    secrets: inherit
+  patched-cemu:
+    needs: source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: cemu
+    secrets: inherit
+  patched-play:
+    needs: source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: ps2
+    secrets: inherit
+  patched-host:
+    needs: source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: libretrodroid
+    secrets: inherit
+  candidate-apk:
+    needs: [patched-xenia, patched-cemu, patched-play, patched-host]
+    uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
+    with:
+      use_ci01_all_native: true
+      xenia_native_run_id: ${{ format('{0}', github.run_id) }}
+      cemu_native_run_id: ${{ format('{0}', github.run_id) }}
+      ps2_native_run_id: ${{ format('{0}', github.run_id) }}
+      pc_host_native_run_id: ${{ format('{0}', github.run_id) }}
+      include_ps3: false
+      distribution_licensing_cleared: false
+      publish_apk: true
+    secrets: inherit
+
+  ps3-inputs:
+    name: Resolve verified PS3 source inputs
+    needs: source-tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.sources.outputs.run }}
+    steps:
+      - name: Select both unexpired source-verified engine artifacts
+        id: sources
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const names = ['PS3_ENGINE_armsx3', 'PS3_ENGINE_rpcs3-libretro'];
+            const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+              ...context.repo, workflow_id: 'cartdeck-ps3-source.yml',
+              status: 'success', per_page: 50
+            });
+            for (const run of runs) {
+              if (run.head_repository?.full_name !== context.repo.owner + '/' + context.repo.repo) continue;
+              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                ...context.repo, run_id: run.id, per_page: 100
+              });
+              if (names.every(name => artifacts.filter(a => a.name === name && !a.expired).length === 1)) {
+                core.setOutput('run', String(run.id));
+                core.info('Verified PS3 source run: ' + run.id);
+                return;
+              }
+            }
+            core.setFailed('Refresh PS3 source inputs; no successful run with both unexpired artifacts.');
+
+  ps3-compile-only:
+    name: Verify consolidated PS3 packaging without distribution
+    needs: [candidate-apk, ps3-inputs]
+    uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
+    with:
+      use_ci01_all_native: true
+      xenia_native_run_id: ${{ format('{0}', github.run_id) }}
+      cemu_native_run_id: ${{ format('{0}', github.run_id) }}
+      ps2_native_run_id: ${{ format('{0}', github.run_id) }}
+      pc_host_native_run_id: ${{ format('{0}', github.run_id) }}
+      include_ps3: true
+      ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
+      ps3_development_integration: true
+      ps3_owner_test: false
+      distribution_licensing_cleared: false
+      publish_apk: false

@@ -53,6 +53,11 @@ class GameViewModelTouchControls(
     private val hapticFeedbackMode = MutableStateFlow(HapticFeedbackMode.NONE)
 
     private var loadingMenuJob: Job? = null
+    internal val wiiPointerFire = WiiPointerFireSession(pivotArcHoldGate)
+
+    init {
+        pivotArcHoldGate.onNeutralized = wiiPointerFire::gateCleared
+    }
 
     override fun onCreate(owner: LifecycleOwner) {
         owner.launchOnState(Lifecycle.State.CREATED) {
@@ -116,6 +121,7 @@ class GameViewModelTouchControls(
     }
 
     fun updateScreenOrientation(orientation: TouchControllerSettingsManager.Orientation) {
+        if (screenOrientation.value != orientation) wiiPointerFire.neutralize()
         screenOrientation.value = orientation
     }
 
@@ -151,6 +157,12 @@ class GameViewModelTouchControls(
 
                 is InputEvent.ContinuousDirection -> {
                     dispatchPadKitDirection(event.id, event.direction, ::handleVirtualInputDirection)
+                    if (touchControlId.value == TouchControllerID.WII_NUNCHUK &&
+                        retroGameView.activeWiiPointerMode.value == "1" &&
+                        event.id == ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                    ) {
+                        if (event.direction == Offset.Unspecified) wiiPointerFire.end() else wiiPointerFire.begin()
+                    }
                 }
             }
         }

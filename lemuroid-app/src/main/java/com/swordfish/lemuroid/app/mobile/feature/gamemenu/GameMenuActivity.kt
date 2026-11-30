@@ -42,6 +42,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerHatEdges
 import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
+import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.InputKey
 import com.swordfish.lemuroid.app.shared.input.RetroKey
@@ -70,6 +71,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
     private var mappingDraft by mutableStateOf<ControllerMappingDraft?>(null)
     private var mappingDevice: InputDevice? = null
     private val captureEdge = ControllerMenuEdge()
+    private val pressAssignment = ControllerPressAssignment()
     private val probe = ControllerInputProbe()
     private val hatEdges = ControllerHatEdges()
     private var probeRevision by mutableStateOf(0)
@@ -84,6 +86,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
     }
 
     private fun cancelCapture() {
+        pressAssignment.clear()
         pendingBinding = null
         captureEdge.clear()
         probe.clear()
@@ -116,7 +119,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.deviceId == mappingDevice?.id) {
-            val capturing = pendingBinding != null
+            val capturing = pendingBinding != null || pressAssignment.waiting
             probe.motion(event, inputDeviceManager.calibration(event.device))
             event.device?.motionRanges?.forEach { probe.axis(it.axis, event.getAxisValue(it.axis)) }
             hatEdges.update(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
@@ -131,6 +134,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                             ),
                         )
                     }
+                    if (pressAssignment.waiting) pressAssignment.captureHat(event.deviceId, code, down)
                     val capture = pendingBinding
                     if (capture?.first == event.deviceId && captureEdge.handle(event.deviceId, code, down)) {
                         mappingDraft?.assign(code, capture.second)
@@ -140,7 +144,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                 }
             probeRevision++
         }
-        return pendingBinding != null ||
+        return pressAssignment.waiting || pendingBinding != null ||
             (event.deviceId == mappingDevice?.id && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) ||
             super.dispatchGenericMotionEvent(event)
     }
@@ -159,7 +163,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_MENU || event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
             if (menuEdge.handle(event)) {
-                pendingBinding = null
+                cancelCapture()
                 finish()
             }
             return true
@@ -177,6 +181,11 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                 probeRevision++
             }
         }
+        if (pressAssignment.active && event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (menuEdge.handle(event)) cancelCapture()
+            return true
+        }
+        if (pressAssignment.capture(event)) return true
         val capture = pendingBinding
         if (capture != null) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -435,6 +444,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                                                 )
                                             }
                                         },
+                                    pressAssignment = pressAssignment,
                                     captureTarget = pendingBinding?.second,
                                     mappingRevision = mappingRevision,
                                     generation = mappingGeneration,

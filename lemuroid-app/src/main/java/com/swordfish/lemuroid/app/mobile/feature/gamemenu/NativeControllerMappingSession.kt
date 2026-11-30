@@ -15,6 +15,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerHatEdges
 import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
+import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.InputKey
 import com.swordfish.lemuroid.app.shared.input.NativeControllerKeyMapping
@@ -71,6 +72,7 @@ internal class NativeControllerMappingSession(
     private var message by mutableStateOf<String?>(null)
     private val probe = ControllerInputProbe()
     private val captureEdge = ControllerMenuEdge()
+    private val pressAssignment = ControllerPressAssignment()
     private val backEdge = ControllerMenuEdge()
     private val hats = ControllerHatEdges()
     private val chord = ControllerChordGate()
@@ -82,7 +84,8 @@ internal class NativeControllerMappingSession(
         invoke: () -> Unit,
         replay: (KeyEvent) -> Boolean,
     ): Boolean {
-        if (replaying || event.device?.let(ControllerHardwareProfile::isGameplayPad) != true) return false
+        val gameplayPad = event.device?.let(ControllerHardwareProfile::isGameplayPad) == true
+        if (pressAssignment.waiting || replaying || !gameplayPad) return false
         val keys =
             shortcuts[event.device]?.firstOrNull {
                 it.type == GameShortcutType.MENU
@@ -128,6 +131,7 @@ internal class NativeControllerMappingSession(
                     shortcuts = combos
                     liveBindings = bindings
                     enabledIds = ids
+                    if (selected != null && selected?.id !in ids) select(null)
                 }
             }
     }
@@ -199,6 +203,7 @@ internal class NativeControllerMappingSession(
     }
 
     private fun cancelCapture() {
+        pressAssignment.clear()
         pending = null
         guidedSwap = false
         swapFirst = null
@@ -249,7 +254,7 @@ internal class NativeControllerMappingSession(
             cancelCapture()
             return true
         }
-        if ((pending != null || guidedSwap) && event.keyCode == KeyEvent.KEYCODE_BACK) {
+        if ((pending != null || guidedSwap || pressAssignment.active) && event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (backEdge.handle(event)) cancelCapture()
             return true
         }
@@ -258,6 +263,7 @@ internal class NativeControllerMappingSession(
                 probe.key(event.keyCode, event.action == KeyEvent.ACTION_DOWN)
                 probeRevision++
             }
+            if (pressAssignment.capture(event)) return true
             if (guidedSwap && managerKey(event.keyCode) && captureEdge.handle(event)) {
                 val first = swapFirst
                 if (first == null) {
@@ -284,7 +290,7 @@ internal class NativeControllerMappingSession(
                 return true
             }
         }
-        return pending != null || guidedSwap
+        return pressAssignment.capture(event) || pending != null || guidedSwap
     }
 
     private val navigationHats = mutableMapOf<Int, ControllerHatEdges>()
@@ -300,7 +306,7 @@ internal class NativeControllerMappingSession(
         navigationHats.getOrPut(event.deviceId) { ControllerHatEdges() }
             .update(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
             .forEach { (code, down) ->
-                if (pending == null) {
+                if (pending == null && !guidedSwap && !pressAssignment.waiting) {
                     (context as? android.app.Activity)?.currentFocus?.dispatchKeyEvent(
                         KeyEvent(
                             event.downTime, event.eventTime,
@@ -365,6 +371,7 @@ internal class NativeControllerMappingSession(
             },
             runtimePort = if (runtime) playerPort else null,
             captureHatBindings = false,
+            pressAssignment = pressAssignment,
             captureTarget = pending,
             guidedSwapPrompt =
                 if (guidedSwap) {

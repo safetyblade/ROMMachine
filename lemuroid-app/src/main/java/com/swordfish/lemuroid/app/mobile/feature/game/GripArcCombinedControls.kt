@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,6 +39,7 @@ internal fun PadKitScope.GripArcCombinedControls(
     standalone: Boolean = false,
 ) {
     require(placement.complete) { "Incomplete native controller placement" }
+    val largeCap = standalone && GripArcMaximumSize.applies(placement.native.controller)
     Box(Modifier.fillMaxSize()) {
         placement.native.controls.forEach { spec ->
             val key = spec.key
@@ -112,7 +114,7 @@ internal fun PadKitScope.GripArcCombinedControls(
                     )
                 NativeControlKind.ANALOG ->
                     ControlAnalog(
-                        modifier = position,
+                        modifier = if (largeCap) position.clipToBounds() else position,
                         id = Id.ContinuousDirection(spec.motionSource!!),
                         analogPressId = spec.pressCode?.let { Id.Key(it) },
                         background = {
@@ -134,9 +136,9 @@ internal fun PadKitScope.GripArcCombinedControls(
                         },
                         foreground = { pressed ->
                             if (standalone) {
-                                val diameter = (visual.w * 0.52f).dp
+                                val diameter = GripArcMaximumSize.thumbDiameter(placement, key).dp
                                 Box(Modifier.requiredSize(diameter), contentAlignment = Alignment.Center) {
-                                    LemuroidButtonForeground(pressed = pressed)
+                                    LemuroidButtonForeground(pressed = pressed, largeCap = largeCap)
                                 }
                             } else {
                                 LemuroidButtonForeground(pressed = pressed)
@@ -179,6 +181,7 @@ internal fun PadKitScope.GripArcCombinedControls(
                                         pressed = pressed,
                                         label = spec.label.takeIf { icon == null },
                                         icon = icon,
+                                        largeCap = largeCap && spec.kind == NativeControlKind.FACE,
                                         shape =
                                             when {
                                                 shoulder -> CartdeckButtonShape.SHOULDER
@@ -212,7 +215,7 @@ private fun CartdeckDigitalBallTop(direction: Offset) {
                 center = light,
                 radius = radius * 0.93f,
             ),
-            radius * 0.56f,
+            radius * 0.72f,
             shaft,
         )
         if (direction != Offset.Zero) {

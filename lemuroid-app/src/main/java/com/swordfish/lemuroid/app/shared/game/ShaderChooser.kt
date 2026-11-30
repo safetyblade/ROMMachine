@@ -19,6 +19,7 @@ object ShaderChooser {
             SmartVisual.Shader.NATIVE, SmartVisual.Shader.UNFILTERED -> ShaderConfig.Default
             SmartVisual.Shader.SHARP -> ShaderConfig.Sharp
             SmartVisual.Shader.LCD -> ShaderConfig.LCD
+            SmartVisual.Shader.CRT -> ShaderConfig.CRT
             SmartVisual.Shader.CUT -> getHDShaderForSystem(system, selection.tier)
             SmartVisual.Shader.LEGACY_FILTER ->
                 when (choices.filter) {

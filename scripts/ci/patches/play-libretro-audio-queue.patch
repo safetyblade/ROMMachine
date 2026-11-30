@@ -1,11 +1,12 @@
 diff --git a/Source/ui_libretro/SH_LibreAudio.cpp b/Source/ui_libretro/SH_LibreAudio.cpp
 --- a/Source/ui_libretro/SH_LibreAudio.cpp
 +++ b/Source/ui_libretro/SH_LibreAudio.cpp
-@@ -1,43 +1,60 @@
+@@ -1,43 +1,80 @@
  #include "SH_LibreAudio.h"
  #include "ext/libretro.h"
 -#include <cstring>
  #include <mutex>
++#include <algorithm>
  
  extern retro_audio_sample_batch_t g_set_audio_sample_batch_cb;
 -std::mutex m_buffer_lock;
@@ -34,24 +35,42 @@ diff --git a/Source/ui_libretro/SH_LibreAudio.cpp b/Source/ui_libretro/SH_LibreA
 -	memcpy(m_buffer.data(), buffer, sampleCount * sizeof(int16));
 +	// After a prolonged frontend stall discard stale pending audio rather
 +	// than growing unbounded or introducing a persistent playback delay.
-+	if(m_buffer.size() + sampleCount > MAX_QUEUED_SAMPLES) m_buffer.clear();
++	const size_t excess = m_buffer.size() + sampleCount > MAX_QUEUED_SAMPLES
++	    ? m_buffer.size() + sampleCount - MAX_QUEUED_SAMPLES : 0;
++	if(excess) m_buffer.erase(m_buffer.begin(), m_buffer.begin() + excess);
 +	m_buffer.insert(m_buffer.end(), buffer, buffer + sampleCount);
  }
  
  void CSH_LibreAudio::ProcessBuffer()
  {
 -	if(!m_buffer.empty())
++	unsigned int generation;
  	{
  		std::lock_guard<std::mutex> lock(m_buffer_lock);
 -		if(g_set_audio_sample_batch_cb)
 -			g_set_audio_sample_batch_cb(m_buffer.data(), m_buffer.size() / (2 * sizeof(int16)));
 -		m_buffer.clear();
 +		m_drainBuffer.swap(m_buffer);
++		generation = m_resetGeneration;
  	}
 +	if(!m_drainBuffer.empty() && g_set_audio_sample_batch_cb)
 +	{
-+		// The Libretro run thread owns this buffer; the VM can continue writing.
-+		g_set_audio_sample_batch_cb(m_drainBuffer.data(), m_drainBuffer.size() / 2);
++		// The callback returns accepted stereo frames, not samples.
++		// Keep a partially accepted tail in order, ahead of newer VM audio.
++		const size_t offered = m_drainBuffer.size() / 2;
++		const size_t accepted = std::min(offered, g_set_audio_sample_batch_cb(m_drainBuffer.data(), offered));
++		if(accepted < offered)
++		{
++			std::lock_guard<std::mutex> lock(m_buffer_lock);
++			// A reset during the callback must never resurrect pre-reset audio.
++			if(generation == m_resetGeneration)
++			{
++				const size_t available = MAX_QUEUED_SAMPLES - m_buffer.size();
++				const size_t tail = std::min(available, (offered - accepted) * 2);
++				// On sustained backpressure retain the newest complete frames.
++				m_buffer.insert(m_buffer.begin(), m_drainBuffer.end() - tail, m_drainBuffer.end());
++			}
++		}
 +	}
 +	m_drainBuffer.clear();
  }
@@ -64,6 +83,7 @@ diff --git a/Source/ui_libretro/SH_LibreAudio.cpp b/Source/ui_libretro/SH_LibreA
  void CSH_LibreAudio::Reset()
  {
 +	std::lock_guard<std::mutex> lock(m_buffer_lock);
++	++m_resetGeneration;
 +	m_buffer.clear();
  }
  
@@ -73,7 +93,7 @@ diff --git a/Source/ui_libretro/SH_LibreAudio.cpp b/Source/ui_libretro/SH_LibreA
 diff --git a/Source/ui_libretro/SH_LibreAudio.h b/Source/ui_libretro/SH_LibreAudio.h
 --- a/Source/ui_libretro/SH_LibreAudio.h
 +++ b/Source/ui_libretro/SH_LibreAudio.h
-@@ -1,26 +1,27 @@
+@@ -1,26 +1,28 @@
  #pragma once
  
  #include "sound/SoundHandler.h"
@@ -100,4 +120,5 @@ diff --git a/Source/ui_libretro/SH_LibreAudio.h b/Source/ui_libretro/SH_LibreAud
  	std::vector<int16> m_buffer;
 +	std::vector<int16> m_drainBuffer; // Owned exclusively by the Libretro run thread.
  	std::mutex m_buffer_lock;
++	unsigned int m_resetGeneration = 0;
  };

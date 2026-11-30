@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
 import android.graphics.RectF
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -326,6 +328,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val selectedPivot = effectiveArcMode.hasPivot
             val wiiPointerMode = viewModel.retroGameView.activeWiiPointerMode.collectAsState().value
             val wiiPointerStick = wiiPointerMode == "1" || wiiPointerMode == "0"
+            val nunchuk = currentControllerConfig?.touchControllerID == TouchControllerID.WII_NUNCHUK
+            val wiiFireAvailable =
+                nunchuk && wiiPointerMode in setOf("1", "2") && !isLoading && isResumed.value &&
+                    touchControlsVisibleState.value
+            val wiiFireArmed = viewModel.wiiFireArmed().collectAsState().value
+            val wiiFireTarget = viewModel.wiiFireTarget().collectAsState().value
+            DisposableEffect(
+                viewModel, wiiFireAvailable, wiiPointerMode, effectiveArcMode, effectiveArcSide, isLandscape,
+            ) {
+                viewModel.configureWiiPointer(wiiFireAvailable, wiiPointerMode)
+                onDispose { viewModel.configureWiiPointer(false, wiiPointerMode) }
+            }
             val standardWiiProfile =
                 if (currentControllerConfig?.touchControllerID == TouchControllerID.WII_NUNCHUK &&
                     !effectiveArcMode.hasGrip && !isLandscape
@@ -478,7 +492,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         effectiveArcMode == ArcControlMode.STANDARD_GRIPARC &&
                             supportsStandaloneGripActions(viewModel.systemId)
                     }
-                    ?.let { StandaloneGripArcLayout.inventoryFor(it, viewModel.systemId) }
+                    ?.let {
+                        StandaloneGripArcLayout.inventoryFor(it, viewModel.systemId, wiiPointerStick = wiiPointerStick)
+                    }
             val standaloneGripSelected = standaloneInventory != null
             val gripResolution: GripArcFit? =
                 if (
@@ -886,7 +902,15 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 // plus the same safety margin used by the positioning solver.
                                 val systemBottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
-                                (systemBottom / currentDensity.density + 60f).dp
+                                val railReserve =
+                                    if (standaloneInventory?.controller in
+                                        setOf(TouchControllerID.N64, TouchControllerID.WII_NUNCHUK)
+                                    ) {
+                                        66f
+                                    } else {
+                                        60f
+                                    }
+                                (systemBottom / currentDensity.density + railReserve).dp
                             } else {
                                 0.dp
                             },
@@ -906,6 +930,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 val bottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
                                 (bottom / currentDensity.density + 452f).dp
+                            } else if (standaloneInventory?.controller == TouchControllerID.N64) {
+                                val bottom =
+                                    maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
+                                (bottom / currentDensity.density + 330f).dp
                             } else {
                                 0.dp
                             },
@@ -1054,7 +1082,13 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 fullscreenWithGamepad = fullscreenWithGamepad,
                 isLoading = isLoading,
                 typedActions = standaloneInventory != null,
-                latchedSlots = viewModel.gripArcLatches().collectAsState().value,
+                latchedSlots =
+                    viewModel.gripArcLatches().collectAsState().value +
+                        if (wiiFireArmed && nunchuk) {
+                            (1..4).filter { arcProfile.actionFor(it) is GripArcAction.AimFire }.toSet()
+                        } else {
+                            emptySet()
+                        },
                 inputLabels =
                     standaloneInventory?.let(StandaloneGripArcLayout::actionLabels)
                         ?: GripArcInputCatalog.forSystem(viewModel.systemId).associate { it.code to it.label },
@@ -1066,6 +1100,27 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 highContrast = appearance.highContrast,
                 feedbackStrength = reactiveLightStrength,
             )
+            if (wiiFireAvailable && safeBounds != null && viewportBounds != null) {
+                val fireSlot = standaloneGrip != null &&
+                    (1..arcProfile.count).any { arcProfile.actionFor(it) is GripArcAction.AimFire }
+                if (!fireSlot) {
+                    val occupied =
+                        fittedControls.orEmpty().values + gripPlacement?.targets.orEmpty().values +
+                            individualInputs.values.map {
+                                PivotArcBounds(it.left / scale, it.top / scale, it.right / scale, it.bottom / scale)
+                            } + viewportBounds
+                    val quick = wiiPointerQuickSeat(safeBounds, occupied)
+                    if (quick != null) {
+                        val key = if (wiiFireTarget == KeyEvent.KEYCODE_BUTTON_A) "A" else "B"
+                        TextButton(
+                            onClick = { viewModel.toggleWiiFire() },
+                            modifier = Modifier.offset(quick.left.dp, quick.top.dp).size(quick.width.dp, quick.height.dp),
+                        ) {
+                            Text(if (wiiFireArmed) "Aim & Fire $key" else "Aim only")
+                        }
+                    }
+                }
+            }
             val pivotError = pivotResolution as? PivotArcResolution.Unavailable
             val gripError = gripResolution as? GripArcFit.Unavailable
             val layoutError = gripError?.reason ?: pivotError?.reason
@@ -1339,4 +1394,25 @@ private fun MenuEditTouchControlRow(
         )
         slider()
     }
+}
+
+
+/** Never cover a native control or the gameplay aperture to make room for a quick action. */
+internal fun wiiPointerQuickSeat(
+    safe: PivotArcBounds,
+    occupied: Collection<PivotArcBounds>,
+): PivotArcBounds? {
+    val width = 128f
+    val height = 48f
+    if (safe.width < width || safe.height < height) return null
+    val xs = listOf(safe.left, safe.centerX - width / 2f, safe.right - width)
+    var y = safe.top
+    while (y + height <= safe.bottom) {
+        for (x in xs) {
+            val candidate = PivotArcBounds(x, y, x + width, y + height)
+            if (occupied.none(candidate::intersects)) return candidate
+        }
+        y += 8f
+    }
+    return null
 }

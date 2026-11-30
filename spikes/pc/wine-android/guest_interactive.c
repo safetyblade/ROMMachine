@@ -3,9 +3,11 @@
 #include <mmsystem.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <wchar.h>
 
 static unsigned int count, clicks, keys;
 static int sound = -1;
+static BOOL cwd_ok;
 static WAVEHDR header;
 static HWAVEOUT wave;
 static short samples[8000];
@@ -24,7 +26,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_KEYDOWN){
         if(w=='K'){keys++;InvalidateRect(hwnd,NULL,TRUE);}
         if(w=='A'){test_sound();InvalidateRect(hwnd,NULL,TRUE);}
-        if(w=='S'&&clicks&&keys){
+        if(w=='S'&&clicks&&keys&&cwd_ok){
             FILE *file=fopen("wine-progress.txt","w");
             if(file){fprintf(file,"%u\n",++count);fclose(file);clicks=keys=0;InvalidateRect(hwnd,NULL,TRUE);}
         }
@@ -36,7 +38,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
           "Press S to save; close and reopen to verify count.","Press A for one-second audio test."};
         for(int i=0;i<4;i++)TextOutA(dc,15,15+28*i,lines[i],lstrlenA(lines[i]));
         char status[180];snprintf(status,sizeof(status),"Saved count: %u | clicks: %u | keys: %u | audio result: %d",count,clicks,keys,sound);
-        TextOutA(dc,15,145,status,lstrlenA(status));EndPaint(hwnd,&paint);return 0;
+        TextOutA(dc,15,145,status,lstrlenA(status));
+        const char *cwd_status=cwd_ok?"Working directory: PASS":"Working directory: FAIL";
+        TextOutA(dc,15,173,cwd_status,lstrlenA(cwd_status));EndPaint(hwnd,&paint);return 0;
     }
     if(msg==WM_DESTROY){
         if(wave){waveOutReset(wave);waveOutUnprepareHeader(wave,&header,sizeof(header));waveOutClose(wave);}
@@ -45,7 +49,14 @@ static LRESULT CALLBACK window_proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     return DefWindowProcA(hwnd,msg,w,l);
 }
 int main(void){
-    FILE *file=fopen("wine-progress.txt","r");if(file){fscanf(file,"%u",&count);fclose(file);}
+    WCHAR exe[32768], cwd[32768];
+    DWORD exe_len=GetModuleFileNameW(NULL,exe,ARRAYSIZE(exe));
+    DWORD cwd_len=GetCurrentDirectoryW(ARRAYSIZE(cwd),cwd);
+    if(exe_len&&exe_len<ARRAYSIZE(exe)&&cwd_len&&cwd_len<ARRAYSIZE(cwd)){
+        WCHAR *last=wcsrchr(exe,L'\\');
+        if(last){*last=0;cwd_ok=CompareStringOrdinal(exe,-1,cwd,-1,TRUE)==CSTR_EQUAL;}
+    }
+    FILE *file=cwd_ok?fopen("wine-progress.txt","r"):NULL;if(file){fscanf(file,"%u",&count);fclose(file);}
     WNDCLASSA cls={0};cls.lpfnWndProc=window_proc;cls.hInstance=GetModuleHandleA(NULL);
     cls.lpszClassName="CartdeckWineProbe";cls.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);cls.hCursor=LoadCursor(NULL,IDC_ARROW);
     if(!RegisterClassA(&cls))return 10;

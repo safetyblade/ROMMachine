@@ -7,10 +7,12 @@ import android.view.MotionEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +35,7 @@ import com.swordfish.lemuroid.app.mobile.feature.input.GamePadShortcutBindingAct
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
+import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.input.ShortcutBindingUpdater
@@ -58,6 +61,7 @@ internal fun PhysicalControllerMappingPanel(
     onScope: (Boolean) -> Unit = {},
     onUseDevice: () -> Unit = {},
     captureHatBindings: Boolean = true,
+    pressAssignment: ControllerPressAssignment,
     captureTarget: Int?,
     mappingRevision: Int,
     generation: Int,
@@ -96,6 +100,7 @@ internal fun PhysicalControllerMappingPanel(
     var choosePort by remember { mutableStateOf(false) }
     var pendingPort by remember(selected?.id) { mutableStateOf<Int?>(null) }
     var helpOpen by remember(selected?.id) { mutableStateOf(false) }
+    var showMappings by remember(selected?.id, perCartridge) { mutableStateOf(false) }
     var guidedIndex by remember(selected?.id, perCartridge) { mutableStateOf<Int?>(null) }
 
     fun physicalName(code: Int): String =
@@ -148,7 +153,7 @@ internal fun PhysicalControllerMappingPanel(
 
     Column {
         Text(
-            "Physical controller — Map and test",
+            "Physical controllers",
             Modifier.padding(top = 12.dp),
             style = MaterialTheme.typography.titleMedium,
         )
@@ -158,10 +163,84 @@ internal fun PhysicalControllerMappingPanel(
         }
         val actualPort = if (runtimePort != null) runtimePort(selected) else ports(selected)
         val portLabel = actualPort?.let { "Player ${it + 1}" } ?: "Unassigned player port"
-        val capturing = captureTarget != null || guidedSwapPrompt != null
+        val capturing = captureTarget != null || guidedSwapPrompt != null || pressAssignment.active
         val editing = draft?.dirty == true || draft?.conflict != null || capturing
         Text(selected.name, style = MaterialTheme.typography.titleMedium)
         Text("$portLabel · ${devices.size} connected", style = MaterialTheme.typography.bodySmall)
+        Text(
+            if (perCartridge) "Mapping: This cartridge" else "Mapping: Device default",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (pressAssignment.waiting) {
+            Text("Press and release a physical button", style = MaterialTheme.typography.titleLarge)
+            Text("Listening to ${selected.name}. Menu and Guide remain reserved.")
+            if (!captureHatBindings) Text("Digital hat axes are test-only on this host.")
+            GameMenuLink("Cancel capture", onClick = onCancel)
+            return@Column
+        }
+        val detected = pressAssignment.source
+        if (detected != null) {
+            Text("Detected: ${physicalName(detected)}", style = MaterialTheme.typography.titleLarge)
+            Text("Current action: ${bindings[detected]?.let(::targetName) ?: "Unassigned"}")
+            Text("Choose an action", style = MaterialTheme.typography.titleMedium)
+            GameMenuLink("Press another button") {
+                onCancel()
+                pressAssignment.start(selected.id)
+            }
+            GameMenuLink("Cancel assignment", onClick = onCancel)
+            mappingKeys.forEach { action ->
+                val current = bindings[detected] == action.keyCode
+                GameMenuLink(targetName(action.keyCode) + if (current) " · Current" else "") {
+                    draft?.requestAssignment(detected, action.keyCode)
+                    pressAssignment.clear()
+                    onDraftChanged()
+                }
+            }
+            return@Column
+        }
+        draft?.conflict?.let { (replacement, requested) ->
+            val original = draft.bindings.entries.firstOrNull { it.value == requested }?.key
+            val displaced = draft.bindings[replacement]
+            Text("${physicalName(replacement)} → ${targetName(requested)}")
+            if (original != null) {
+                if (displaced == null) {
+                    Text("${physicalName(original)} will be unassigned.")
+                } else {
+                    Text("${physicalName(original)} → ${targetName(displaced)}")
+                }
+                val triggers = setOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
+                if ((original in triggers) != (replacement in triggers)) {
+                    Text("A digital button sends a full press. Variable trigger pressure may be lost.")
+                }
+            }
+            GameMenuLink(if (displaced == null) "Confirm reassignment" else "Confirm Swap", onClick = onResolveConflict)
+            GameMenuLink("Cancel swap", onClick = onCancel)
+        }
+        if (draft?.conflict == null) {
+            Button(
+                onClick = {
+                    onCancel()
+                    guidedIndex = null
+                    pressAssignment.start(selected.id)
+                },
+                enabled = draft != null && !capturing && mappingKeys.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Map a button") }
+            Text("Press a physical button, then choose what it does.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (draft?.dirty == true && draft.conflict == null) {
+            Text("Unsaved mapping changes", style = MaterialTheme.typography.titleMedium)
+            val saved = draft.savedBindings
+            val changes = (saved.keys + bindings.keys).filter { saved[it] != bindings[it] }
+            for (key in changes) {
+                Text("${physicalName(key)} → ${bindings[key]?.let(::targetName) ?: "Unassigned"}")
+            }
+            Button(onClick = onSave, enabled = !capturing, modifier = Modifier.fillMaxWidth()) {
+                Text("Save mappings")
+            }
+            GameMenuLink("Undo", enabled = !capturing && draft.canUndo, onClick = onUndo)
+            GameMenuLink("Discard changes", enabled = !capturing, onClick = onDiscard)
+        }
         GameMenuLink("Choose controller (${devices.size} connected)", enabled = !editing) {
             chooseDevice = true
         }
@@ -360,7 +439,7 @@ internal fun PhysicalControllerMappingPanel(
                     "Use two stick, shoulder, Start or Select buttons. Guide delivery depends on Android.",
             )
             Text("Console Authentic preserves the original console controls.")
-            Text("Choose a console button, then press and release the physical button you want to use.")
+            Text("Select Map a button, press and release it, then choose its console action.")
         }
         if (testing) {
             ControllerCalibrationPanel(inputDeviceManager, selected, probe)
@@ -452,33 +531,20 @@ internal fun PhysicalControllerMappingPanel(
         } else if (onStartSwap != null && draft != null && draft.conflict == null && captureTarget == null) {
             GameMenuLink("Swap two buttons", onClick = onStartSwap)
         }
-        draft?.conflict?.let { (replacement, requested) ->
-            val original = draft.bindings.entries.firstOrNull { it.value == requested }?.key
-            val displaced = draft.bindings[replacement]
-            Text("${physicalName(replacement)} → ${targetName(requested)}")
-            if (original != null) {
-                if (displaced == null) {
-                    Text("${physicalName(original)} will be unassigned.")
-                } else {
-                    Text("${physicalName(original)} → ${targetName(displaced)}")
-                }
-                val triggers = setOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
-                if ((original in triggers) != (replacement in triggers)) {
-                    Text("A digital button sends a full press. Variable trigger pressure may be lost.")
-                }
-            }
-            GameMenuLink("Confirm Swap", onClick = onResolveConflict)
-            GameMenuLink("Cancel swap", onClick = onCancel)
-        }
         message?.let { Text(it) }
-        Text("Map buttons", style = MaterialTheme.typography.titleMedium)
+        GameMenuLink(if (showMappings) "Hide current mappings" else "View current mappings", enabled = !capturing) {
+            showMappings = !showMappings
+        }
+        if (showMappings) {
+            Text("Current mappings", style = MaterialTheme.typography.titleMedium)
+        }
         val step = guidedIndex
-        if (step == null) {
+        if (step == null && showMappings) {
             GameMenuLink("Start guided mapping", enabled = !editing && mappingKeys.isNotEmpty()) {
                 guidedIndex = 0
                 onCapture(selected.id, mappingKeys.first().keyCode)
             }
-        } else {
+        } else if (step != null) {
             Text("Mapping ${step + 1} of ${mappingKeys.size}")
             GameMenuLink(
                 if (step + 1 < mappingKeys.size) "Next button" else "Finish guided mapping",
@@ -512,18 +578,20 @@ internal fun PhysicalControllerMappingPanel(
                 guidedIndex = null
             }
         }
-        mappingKeys.forEach { original ->
-            val source = bindings.entries.firstOrNull { it.value == original.keyCode }?.key
-            GameMenuLink(
-                "${targetName(original.keyCode)} ← ${source?.let(::physicalName) ?: "Unassigned"}" +
-                    if (source in held) " ● pressed" else "",
-            ) {
-                onCapture(selected.id, original.keyCode)
+        if (showMappings) {
+            mappingKeys.forEach { original ->
+                val source = bindings.entries.firstOrNull { it.value == original.keyCode }?.key
+                GameMenuLink(
+                    "${targetName(original.keyCode)} ← ${source?.let(::physicalName) ?: "Unassigned"}" +
+                        if (source in held) " ● pressed" else "",
+                    enabled = !capturing && draft?.conflict == null,
+                ) {
+                    onCapture(selected.id, original.keyCode)
+                }
             }
         }
-        Text("Review changes", style = MaterialTheme.typography.titleMedium)
-        if (draft?.canUndo == true) GameMenuLink("Undo", onClick = onUndo)
-        GameMenuLink("Preview automatic mapping") {
+        Text("Profile tools", style = MaterialTheme.typography.titleMedium)
+        GameMenuLink("Preview automatic mapping", enabled = !capturing && draft?.conflict == null) {
             val proposal =
                 defaults.filter { (source, target) ->
                     (source in hardware.keys || source in observed) &&
@@ -531,7 +599,6 @@ internal fun PhysicalControllerMappingPanel(
                 }
             onReset(bindings + proposal)
         }
-        if (draft?.dirty == true && draft.conflict == null) GameMenuLink("Save mappings", onClick = onSave)
         GameMenuLink("Restore saved profile / discard edits", onClick = onDiscard)
     }
 }

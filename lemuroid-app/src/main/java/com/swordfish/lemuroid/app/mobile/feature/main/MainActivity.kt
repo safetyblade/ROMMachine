@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -22,6 +23,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,6 +46,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.fredporciuncula.flow.preferences.FlowSharedPreferences
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesScreen
@@ -80,9 +84,11 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCartridgeGeometr
 import com.swordfish.lemuroid.app.shared.GameInteractor
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.GameLauncher
+import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
+import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.main.BusyActivity
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
 import com.swordfish.lemuroid.app.shared.settings.SettingsInteractor
@@ -97,6 +103,7 @@ import com.swordfish.lemuroid.lib.library.MetaSystemID
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
@@ -104,11 +111,15 @@ import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import dagger.Provides
 import de.charlex.compose.material3.HtmlText
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
@@ -232,6 +243,9 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
         val shelfState = shelfViewModel.state.collectAsState().value
         val refreshMessages = remember { SnackbarHostState() }
         val refreshScope = rememberCoroutineScope()
+        val vaultVisibility = remember { VaultVisibility(applicationContext) }
+        val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
+        val removeCandidate = remember { mutableStateOf<Game?>(null) }
         val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val navBackStackEntry = navController.currentBackStackEntryAsState()
@@ -416,6 +430,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             onGameClick = onGameClick,
                             onGameLongClick = onGameLongClick,
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
+                            hiddenCartridges = hiddenCartridges,
                             arrange = arrangingShelf.value,
                             onSectionEdit = { editingSection.value = it },
                             shelfActions = {
@@ -457,9 +472,17 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                         )
                     }
                     composable(MainRoute.CARTMOD) {
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodScreen(
+                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.CARTVAULT) {
+                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
+                            onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
+                            onRefreshSources = onRefreshLibrary,
+                            visibility = vaultVisibility,
                             games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = {
@@ -470,7 +493,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
                         val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
                         val games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodScreen(
+                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
                             games = games,
@@ -713,10 +736,80 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 onSetCustomCoverUri = { game, uri -> gameInteractor.onSetCustomCoverUri(game, uri) },
                 onClearCustomCoverUri = { game -> gameInteractor.onClearCustomCoverUri(game) },
                 onUseOnlineCover = gameInteractor::useOnlineCover,
+                onOpenVault = { navController.navigateToRoute(MainRoute.CARTVAULT) },
+                onHideFromShelf = { game ->
+                    refreshScope.launch {
+                        if (vaultVisibility.setHidden(game.cartridgeId, true)) {
+                            val undo = refreshMessages.showSnackbar("Hidden from Shelf", actionLabel = "Undo")
+                            if (undo == SnackbarResult.ActionPerformed) {
+                                vaultVisibility.setHidden(game.cartridgeId, false)
+                            }
+                        } else {
+                            refreshMessages.showSnackbar("Could not hide cartridge.")
+                        }
+                    }
+                },
+                onRemoveManagedMedia =
+                    if (mainUIState.operationInProgress) {
+                        null
+                    } else {
+                        { game -> removeCandidate.value = game }
+                    },
                 onManagePcInstallation = { game ->
                     navController.navigate("cartmod/install/${game.cartridgeId}")
                 },
             )
+
+            removeCandidate.value?.let { game ->
+                AlertDialog(
+                    onDismissRequest = { removeCandidate.value = null },
+                    title = { Text("Delete managed game files?") },
+                    text = {
+                        Text(
+                            game.displayName() + " will move to Recently deleted. " +
+                                "Its installed environment and saves stay intact. " +
+                                "This reversible removal does not free storage.",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            removeCandidate.value = null
+                            refreshScope.launch {
+                                val result =
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            LibraryIndexWork.refreshLock.withLock {
+                                                check(
+                                                    GameProcessLock.withIdleAccess(applicationContext) {
+                                                        val store = PcCartridgeStore(filesDir)
+                                                        val uri = Uri.parse(game.fileUri)
+                                                        check(uri.scheme == "file")
+                                                        val source = File(checkNotNull(uri.path))
+                                                        val entry = checkNotNull(store.resolve(source))
+                                                        check(entry.id.toString() == game.cartridgeId)
+                                                        store.removeMedia(entry)
+                                                    },
+                                                ) { "Close the running game first" }
+                                            }
+                                        }
+                                    }
+                                if (result.isSuccess) {
+                                    vaultVisibility.setHidden(game.cartridgeId, true)
+                                    onRefreshLibrary()
+                                    refreshMessages.showSnackbar("Moved to Recently deleted in CARTVAULT")
+                                } else {
+                                    refreshMessages.showSnackbar("Could not remove media. Existing data retained.")
+                                }
+                            }
+                        }) { Text("Move to recovery") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { removeCandidate.value = null }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
 
             if (infoDialogDisplayed.value) {
                 val message =

@@ -41,6 +41,54 @@ class PcCartridgeStore(private val filesRoot: File) {
         return entry
     }
 
+    data class RemovedMedia(val id: UUID, val title: String)
+
+    // Same-filesystem quarantine; the scanner ignores this non-UUID directory.
+    // The entire owned source family moves atomically; no workspace is touched.
+    private fun recoveryRoot(): File {
+        check(root.isDirectory || root.mkdirs())
+        val recovery = File(root, ".recently-deleted")
+        check(recovery.isDirectory || recovery.mkdir())
+        check(!java.nio.file.Files.isSymbolicLink(recovery.toPath()))
+        check(recovery.canonicalFile == File(root.canonicalFile, recovery.name))
+        return recovery
+    }
+
+    @Synchronized
+    fun removeMedia(entry: Entry) {
+        check(resolve(entry.content) == entry)
+        val directory = entry.content.parentFile
+        check(!java.nio.file.Files.isSymbolicLink(directory.toPath()))
+        val destination = File(recoveryRoot(), entry.id.toString())
+        check(!destination.exists() && !java.nio.file.Files.isSymbolicLink(destination.toPath()))
+        java.nio.file.Files.move(directory.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    fun removedMedia(): List<RemovedMedia> {
+        val recovery = File(root, ".recently-deleted")
+        if (!recovery.exists()) return emptyList()
+        return checkNotNull(recoveryRoot().listFiles()).mapNotNull { directory ->
+            val id = runCatching { UUID.fromString(directory.name) }.getOrNull() ?: return@mapNotNull null
+            val title = File(directory, "title.txt")
+            check(directory.canonicalFile == File(recovery.canonicalFile, id.toString()))
+            check(title.canonicalFile == File(directory.canonicalFile, "title.txt") && title.length() in 1..512)
+            RemovedMedia(id, title.readText(Charsets.UTF_8))
+        }.sortedBy { it.title }
+    }
+
+    @Synchronized
+    fun restoreMedia(id: UUID) {
+        val recovery = recoveryRoot()
+        val directory = File(recovery, id.toString())
+        val destination = File(root, id.toString())
+        check(directory.isDirectory && directory.canonicalFile == File(recovery.canonicalFile, id.toString()))
+        check(!destination.exists() && !java.nio.file.Files.isSymbolicLink(destination.toPath()))
+        val archive = File(directory, "$id.dosz")
+        check(archive.isFile && archive.canonicalFile == File(directory.canonicalFile, archive.name))
+        check(removedMedia().any { it.id == id })
+        java.nio.file.Files.move(directory.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
+
     fun workspace(entry: Entry): PcWorkspace = PcWorkspace(filesRoot, LOCAL_PLAYER, entry.id)
 
     fun workspace(

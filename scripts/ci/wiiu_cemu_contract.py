@@ -49,12 +49,22 @@ def patch_android_manifest_features(root):
 
 TOUCHSCREEN_PATH = "src/libretro/CemuLibretro.cpp"
 TOUCHSCREEN_SOURCE_SHA256 = "2857e8f6cfae1b74258bad79814f9cd06d8e6a74724bf8d5629b385a7f37db7a"
-TOUCHSCREEN_PATCHED_SHA256 = "cb61040dd9a5023396a44eb0ec1e4aa8b5e4b538de914ab5f2e4c9048b0ff98e"
+TOUCHSCREEN_PATCHED_SHA256 = "3bbb2d994b194f7408d4495e661761634d09bd6b85efb21427dccff6aafc1021"
 TOUCHSCREEN_GUARD = b"if (!s_input_state.touch_pressed)\n\t\treturn false;"
 TOUCHSCREEN_GUARD_FIXED = (
     b"if (!s_input_state.touch_pressed || !LibretroDRC_ShouldRenderScreen(true))"
     b"\n\t\treturn false;"
 )
+
+
+SCREEN_VISIBILITY_EXPORT = b"""
+// CARTDECK: query the core layout on the retro_run/video callback thread.
+extern "C" __attribute__((visibility("default"))) unsigned cartdeck_screen_visibility()
+{
+\treturn (LibretroDRC_ShouldRenderScreen(false) ? 1u : 0u) |
+\t\t(LibretroDRC_ShouldRenderScreen(true) ? 2u : 0u);
+}
+"""
 
 
 def patch_touchscreen_visible_drc(root):
@@ -65,11 +75,13 @@ def patch_touchscreen_visible_drc(root):
         raise ValueError("Pinned Cemu touchscreen source drift")
     if before.count(TOUCHSCREEN_GUARD) != 1:
         raise ValueError("Pinned Cemu touchscreen guard missing or duplicated")
-    after = before.replace(TOUCHSCREEN_GUARD, TOUCHSCREEN_GUARD_FIXED)
+    after = before.replace(TOUCHSCREEN_GUARD, TOUCHSCREEN_GUARD_FIXED) + SCREEN_VISIBILITY_EXPORT
+    if hashlib.sha256(after).hexdigest() != TOUCHSCREEN_PATCHED_SHA256:
+        raise ValueError("Cemu visibility export patch identity mismatch")
     path.write_bytes(after)
     return {"path": TOUCHSCREEN_PATH, "before_sha256": TOUCHSCREEN_SOURCE_SHA256,
             "after_sha256": hashlib.sha256(after).hexdigest(),
-            "purpose": "Only accept touch when the active display renders the GamePad"}
+            "purpose": "Guard GamePad touch and expose core screen visibility to the presenter"}
 
 
 def require_visible_drc_guard(proof):

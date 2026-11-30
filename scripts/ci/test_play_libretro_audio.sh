@@ -29,19 +29,30 @@ cat > "$tmp/test.cpp" <<'EOF'
 #include "SH_LibreAudio.h"
 #include "ext/libretro.h"
 #include <cassert>
+#include <algorithm>
+#include <limits>
 #include <vector>
 
 static CSH_LibreAudio core;
 static std::vector<int16> received;
 static bool reenter;
+static bool resetDuringCallback;
+static size_t acceptanceLimit = std::numeric_limits<size_t>::max();
 static size_t receive(const int16* samples, size_t frames) {
-    received.insert(received.end(), samples, samples + frames * 2);
+    const size_t accepted = std::min(frames, acceptanceLimit);
+    received.insert(received.end(), samples, samples + accepted * 2);
     if(reenter) {
         reenter = false;
         int16 next[] = {9, 10};
         core.Write(next, 2, 44100); // Would deadlock if callback held the lock.
     }
-    return frames;
+    if(resetDuringCallback) {
+        resetDuringCallback = false;
+        core.Reset();
+        int16 next[] = {11, 12};
+        core.Write(next, 2, 44100);
+    }
+    return accepted;
 }
 retro_audio_sample_batch_t g_set_audio_sample_batch_cb = receive;
 int main() {
@@ -69,7 +80,39 @@ int main() {
     core.Write(oversized.data(), oversized.size(), 44100);
     core.Write(b, 4, 44100);
     core.ProcessBuffer();
-    assert((received == std::vector<int16>{5,6,7,8}));
+    assert(received.size() == 44100);
+    assert((std::vector<int16>(received.end()-4, received.end()) == std::vector<int16>{5,6,7,8}));
+    assert(received.front() == 12);
+    received.clear();
+    acceptanceLimit = 1;
+    core.Write(a, 4, 44100);
+    core.Write(b, 4, 44100);
+    reenter = true;
+    core.ProcessBuffer();
+    assert((received == std::vector<int16>{1,2}));
+    acceptanceLimit = 0;
+    core.ProcessBuffer();
+    assert(received.size() == 2);
+    acceptanceLimit = std::numeric_limits<size_t>::max();
+    core.ProcessBuffer();
+    assert((received == std::vector<int16>{1,2,3,4,5,6,7,8,9,10}));
+    received.clear();
+    acceptanceLimit = 0;
+    core.Write(a, 4, 44100);
+    resetDuringCallback = true;
+    core.ProcessBuffer();
+    acceptanceLimit = std::numeric_limits<size_t>::max();
+    core.ProcessBuffer();
+    assert((received == std::vector<int16>{11,12}));
+    received.clear();
+    core.Write(a, 4, 44100);
+    acceptanceLimit = 0;
+    core.ProcessBuffer();
+    core.Write(oversized.data(), oversized.size(), 44100);
+    acceptanceLimit = std::numeric_limits<size_t>::max();
+    core.ProcessBuffer();
+    assert(received.size() == 44100);
+    assert(std::all_of(received.begin(), received.end(), [](int16 v) { return v == 12; }));
 }
 EOF
 c++ -std=c++17 -pthread -I "$tmp" -I "$src/Source/ui_libretro" \

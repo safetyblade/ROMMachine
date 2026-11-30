@@ -1,0 +1,48 @@
+name: CARTDECK X360 BR-007 candidate
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/cartdeck-perf-x360-br007.yml'
+      - '.github/workflows/cartdeck-connected-engines-apk.yml'
+      - 'scripts/ci/xbox360/**'
+      - 'scripts/ci/build_xbox360_native.py'
+      - 'scripts/ci/test_x360_input_edges.py'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/game/xbox360/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/gamemenu/XboxGameMenu.kt'
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: perf-x360-br007-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  input-source-tests:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'engineering/perf-x360-br007-input-progression'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/ci/test_x360_input_edges.py
+      - run: python3 -m unittest discover -s scripts/ci -p 'test_xbox360_native.py' -v
+
+  patched-xenia:
+    needs: input-source-tests
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: xenia
+
+  candidate-apk:
+    needs: patched-xenia
+    uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
+    with:
+      use_ci01_all_native: true
+      xenia_native_run_id: ${{ format('{0}', github.run_id) }}
+      include_ps3: false
+      distribution_licensing_cleared: false
+      publish_apk: true

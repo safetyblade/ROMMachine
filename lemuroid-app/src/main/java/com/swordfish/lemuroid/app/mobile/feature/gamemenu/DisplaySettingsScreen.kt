@@ -33,7 +33,9 @@ import com.swordfish.lemuroid.app.shared.game.ImageQuality
 import com.swordfish.lemuroid.app.shared.game.SmartVisual
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.app.utils.android.getGLSLVersion
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
+import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
@@ -68,6 +70,7 @@ fun DisplaySettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
+    var stylesOpen by remember { mutableStateOf(false) }
     val selectedEngine =
         remember(game, libretroHost, coreConfig) {
             game?.let { runCatching { EngineSelectionPreferences(context).select(it, null).engine }.getOrNull() }
@@ -131,9 +134,10 @@ fun DisplaySettingsScreen(
                 }
             }
         }
+        Text("SmartVisual", style = MaterialTheme.typography.headlineSmall)
         Text("Image Quality", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Set the mood of your game. Your cartridge keeps its own look when you choose an override.",
+            "Choose how gameplay looks. SmartVisual changes image processing, not game resolution or screen fit.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -145,7 +149,13 @@ fun DisplaySettingsScreen(
                 val detail = if (previous.hd == true) "HD enhancement" else previous.filter ?: "Console default"
                 Text("Custom · existing preference ($detail)")
             }
-            for ((quality, label, detail) in listOf(
+            val glEs = remember(context) { context.getGLSLVersion() }
+            val system = game?.let { GameSystem.findById(it.systemId).id }
+            if (system != null) {
+                val expected = SmartVisual.resolve(snapshot.effective, system, true, glEs)
+                Text("Expected on next open: ${SmartVisual.describe(expected)}")
+            }
+            val qualityLooks = listOf(
                 Triple(
                     ImageQuality.AUTOMATIC,
                     "Automatic (recommended)",
@@ -159,9 +169,27 @@ fun DisplaySettingsScreen(
                 Triple(
                     ImageQuality.ENHANCED,
                     "Enhanced",
-                    "A crisp display treatment when this renderer supports it.",
+                    "Balanced edge refinement. Existing advanced quality preferences are retained.",
                 ),
-            )) {
+                Triple(
+                    ImageQuality.ENHANCED_PLUS,
+                    "Enhanced+",
+                    if (glEs >= 3) {
+                        "Stronger multi-pass enhancement; may require more GPU power."
+                    } else {
+                        "Falls back to balanced enhancement on this device."
+                    },
+                ),
+            )
+            val styles = listOf(
+                Triple(ImageQuality.SHARP_PIXELS, "Sharp Pixels", "Defined pixel edges without enhancement smoothing."),
+                Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
+                Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
+            )
+            val activeStyle = styles.firstOrNull { it.first == current }
+            if (!stylesOpen && activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
+            val looks = qualityLooks + if (stylesOpen) styles else emptyList()
+            for ((quality, label, detail) in looks) {
                 val active = current == quality
                 Card(
                     modifier = Modifier.fillMaxWidth().semantics { selected = active },
@@ -186,7 +214,7 @@ fun DisplaySettingsScreen(
                         )
                         if (active) {
                             Text(
-                                "CURRENT LOOK",
+                                "SAVED LOOK",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -194,6 +222,10 @@ fun DisplaySettingsScreen(
                     }
                 }
             }
+            GameMenuLink(if (stylesOpen) "Hide visual styles" else "Visual styles") {
+                stylesOpen = !stylesOpen
+            }
+            Text("Choose one look; styles replace enhancement rather than stacking filters.")
             Text("Applies when the game is opened again.")
             if (game == null) Text("Applies to supported renderers.")
         } else {
@@ -228,6 +260,15 @@ fun DisplaySettingsScreen(
             GameMenuLink(
                 if (advancedOpen) "Hide advanced display" else "Advanced display",
             ) { advancedOpen = !advancedOpen }
+        }
+        if (libretro && advancedOpen && snapshot.effective.imageQuality == ImageQuality.ENHANCED) {
+            val tier = snapshot.effective.quality ?: 0
+            Text("Enhanced processing strength", style = MaterialTheme.typography.titleMedium)
+            for ((index, label) in listOf("Balanced", "Advanced", "Maximum").withIndex()) {
+                GameMenuLink(label + if (tier == index) " · selected" else "", enabled = editable) {
+                    save("quality", index.toString())
+                }
+            }
         }
         if (libretro && advancedOpen && namespace != null && game != null) {
             if (engineOptions.isEmpty()) Text("Launch this core once to verify its console-specific display options.")
@@ -296,7 +337,7 @@ fun DisplaySettingsScreen(
                 ) {
                     Text("Global defaults apply unless a game has an override.")
                     Text("Original aspect preserves proportions. Border Off does not stretch or crop.")
-                    Text("Original uses unenhanced rendering. Enhanced uses a display shader where supported.")
+                    Text("Original is unenhanced. Enhanced and Enhanced+ use supported display shaders.")
                     Text("Widescreen and other engine options appear only when supported.")
                     Text("Native renderers control their own scaling and positioning.")
                     Text("Border changes apply immediately. Renderer changes may require reopening the game.")

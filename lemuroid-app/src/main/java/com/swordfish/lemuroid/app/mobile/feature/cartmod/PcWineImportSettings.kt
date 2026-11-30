@@ -9,6 +9,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import kotlinx.coroutines.withContext
 internal fun PcWineImportSettings(
     enabled: Boolean,
     onImported: () -> Unit,
+    selectedFolder: androidx.documentfile.provider.DocumentFile? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -65,6 +67,26 @@ internal fun PcWineImportSettings(
                 }
             }
         }
+
+    LaunchedEffect(selectedFolder) {
+        if (selectedFolder != null) {
+            busy = true
+            try {
+                val discovered = withContext(Dispatchers.IO) { PcWineFolderTree.scan(context, selectedFolder) }
+                folder = discovered
+                folderExe = discovered.exePaths.singleOrNull()
+                message = "Select the game EXE. All files in the folder will be copied."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                folder = null
+                folderExe = null
+                message = "Folder cannot be read or contains unsupported file names."
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     fun importFolderGame() {
         val source = folder ?: return
@@ -137,7 +159,11 @@ internal fun PcWineImportSettings(
         }
     }
 
-    WorkshopPanel("Windows game · Wine", "Experimental native compatibility, no Windows ISO") {
+    WorkshopPanel(
+        "Windows game · Wine",
+        "Experimental native compatibility, no Windows ISO",
+        initiallyExpanded = selectedFolder != null,
+    ) {
         Text(
             "Preferred: select a game folder, choose its EXE and retain DLLs, assets, and subdirectories.",
         )

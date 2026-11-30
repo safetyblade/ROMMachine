@@ -46,6 +46,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
@@ -54,16 +55,20 @@ import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import com.swordfish.lemuroid.lib.storage.scanner.Xbox360ContentIdentity
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.coroutines.resume
 import xendroid.compose.Emulator as XeniaEmulator
 
 /** One guest per isolated process. Compose owns only CARTDECK controls and the shared pause menu. */
@@ -108,6 +113,91 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private var physicalConnected by mutableStateOf(false)
     private val presence by lazy { GameplayControllerPresence(this) }
     private lateinit var profile: Xbox360Profiles.Selection
+    private var arcadeProfiles by mutableStateOf<List<String>>(emptyList())
+    private var arcadeProfileStatus by mutableStateOf<String?>(null)
+    private var arcadeProfileOverride by mutableStateOf(false)
+    private var arcadeModeKey: String? = null
+    private var arcadeEvidence: Xbox360ArcadeEvidence? = null
+    private var observedArcadeEdition by mutableStateOf("UNVERIFIED")
+    private val arcadeModePreferences by lazy {
+        getSharedPreferences("x360-arcade-mode", MODE_PRIVATE)
+    }
+
+    private suspend fun chooseInitialArcadeMode(): String =
+        suspendCancellableCoroutine { continuation ->
+            val dialog =
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Xbox Live Arcade")
+                    .setMessage(
+                        "Choose the edition you own. Full-game compatibility uses Xenia's full-game mode. " +
+                            "Trial mode remains available. This choice applies only to this cartridge.",
+                    )
+                    .setPositiveButton("Full game I own") { _, _ ->
+                        if (continuation.isActive) continuation.resume("OWNED_FULL")
+                    }
+                    .setNegativeButton("Trial") { _, _ ->
+                        if (continuation.isActive) continuation.resume("TRIAL")
+                    }
+                    .setOnCancelListener {
+                        if (continuation.isActive) continuation.resume("")
+                    }.create()
+            continuation.invokeOnCancellation { main.post { dialog.dismiss() } }
+            dialog.show()
+        }
+
+    private fun recordArcadeEdition() {
+        val choices = listOf("Full game", "Trial", "Unable to determine")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("What does the game report?")
+            .setItems(choices.toTypedArray()) { _, index ->
+                observedArcadeEdition = listOf("FULL_GAME", "TRIAL", "UNVERIFIED")[index]
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun resetArcadeMode() {
+        val key = arcadeModeKey ?: return
+        if (arcadeModePreferences.edit().putString(key, "ASK").commit()) {
+            arcadeProfileStatus = "Edition selection cleared. Return to Shelf and reopen to apply."
+        }
+    }
+
+    private val arcadeProfilePreferences by lazy {
+        getSharedPreferences("x360-cartridge-profile", MODE_PRIVATE)
+    }
+
+    private fun arcadeProfileKey(): String? = (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
+
+    private fun chooseArcadeProfile() {
+        val key = arcadeProfileKey() ?: return
+        val profiles = arcadeProfiles
+        if (profiles.isEmpty()) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Select existing Xbox 360 profile")
+            .setItems(profiles.map { "Existing profile ending ${it.takeLast(4)}" }.toTypedArray()) { _, index ->
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Use this profile for this cartridge?")
+                    .setMessage(
+                        "Your current saves are retained. This profile may have different in-game progress. " +
+                            "The selection applies when you reopen this cartridge.",
+                    )
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Use profile") { _, _ ->
+                        if (arcadeProfilePreferences.edit().putString(key, profiles[index]).commit()) {
+                            arcadeProfileStatus = "Profile selected. Return to Shelf and reopen to apply."
+                            arcadeProfileOverride = true
+                        }
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun clearArcadeProfile() {
+        val key = arcadeProfileKey() ?: return
+        if (arcadeProfilePreferences.edit().putString(key, "DEFAULT").commit()) {
+            arcadeProfileOverride = false
+            arcadeProfileStatus = "Default profile selected. Return to Shelf and reopen to apply."
+        }
+    }
+
     private val settings by lazy { TouchControllerSettingsManager(SharedPreferencesHelper.getSharedPreferences(this)) }
     private val poll =
         object : Runnable {
@@ -127,7 +217,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     val flags = Regex("stages=0x([0-9a-fA-F]+)").find(native)?.groupValues?.get(1)?.toIntOrNull(16) ?: 0
                     if (flags and 2 != 0 && !subsystemsReady) {
                         subsystemsReady = true
+                        inputDispatch.invalidate()
                         syncPause()
+                        if (foreground && !menuOpen && !leaving && !failed) sendInputs()
                     }
                     if (flags and 8 != 0) message = ""
                     if (!failed && reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), flags.toString())) {
@@ -212,6 +304,12 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                     ::leave,
                                 ) {
                                     androidx.compose.material3.Text(message)
+                                    if (arcadeProfileOverride) {
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Restore default Xbox 360 profile",
+                                            onClick = ::clearArcadeProfile,
+                                        )
+                                    }
                                     com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
                                         "Copy Report",
                                         onClick = ::copyReport,
@@ -244,7 +342,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 canResume = !failed && !leaving,
                                 onResume = ::closeMenu,
                                 onReturnToShelf = ::leave,
-                                supportDiagnostic = { Xbox360Reports.read(filesDir) },
+                                supportDiagnostic = ::supportDiagnosticSnapshot,
+                                supportReportFactory = ::supportSnapshot,
                                 onCopyReport = ::copyReport,
                                 performanceCaptureEnabled = xgfxDiagnosticsEnabled,
                                 onTogglePerformanceCapture =
@@ -252,6 +351,32 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 pipelineABActive = if (BuildConfig.DEBUG) pipelineABActive.description else null,
                                 pipelineABQueued = pipelineABQueued.description,
                                 onQueuePipelineAB = if (BuildConfig.DEBUG) ::queuePipelineAB else null,
+                                recovery = {
+                                    arcadeProfileStatus?.let { androidx.compose.material3.Text(it) }
+                                    if (arcadeModeKey != null) {
+                                        androidx.compose.material3.Text("Guest edition observed: $observedArcadeEdition")
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Record edition shown by the game",
+                                            onClick = ::recordArcadeEdition,
+                                        )
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Change XBLA edition on next open",
+                                            onClick = ::resetArcadeMode,
+                                        )
+                                    }
+                                    if (arcadeProfiles.isNotEmpty()) {
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Choose matching existing Xbox 360 profile",
+                                            onClick = ::chooseArcadeProfile,
+                                        )
+                                    }
+                                    if (arcadeProfileOverride) {
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Restore default Xbox 360 profile",
+                                            onClick = ::clearArcadeProfile,
+                                        )
+                                    }
+                                },
                                 onProbe = {},
                                 onPreviousEngine = { if (Xbox360Engine.store(filesDir).rollback()) leave() },
                                 appearance = null,
@@ -322,18 +447,100 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 if (leaving) return@launch
                 val packageIdentity = staged.packageIdentity
-                val licenseOption = packageIdentity?.fullLicenseLaunchOption(profile.xuid)
+                val key = arcadeProfileKey()
+                val requestedProfile = key?.let { arcadeProfilePreferences.getString(it, null) }
+                arcadeProfileOverride = requestedProfile != null && requestedProfile != "DEFAULT"
+                arcadeProfiles =
+                    withContext(Dispatchers.IO) {
+                        Xbox360Profiles.matchingExistingProfiles(
+                            Xbox360Engine.data(filesDir),
+                            packageIdentity?.fullArcadeLicensees.orEmpty(),
+                        )
+                    }
+                if (leaving) return@launch
+                if (requestedProfile != null && requestedProfile != "DEFAULT") {
+                    check(requestedProfile in arcadeProfiles) {
+                        "Selected Xbox 360 profile or matching package entitlement is unavailable. " +
+                            "Restore the default profile in recovery or restore the original account."
+                    }
+                    profile = Xbox360Profiles.Selection(requestedProfile, false)
+                } else if (requestedProfile == null && key != null) {
+                    val automatic =
+                        withContext(Dispatchers.IO) {
+                            Xbox360Profiles.automaticArcadeProfile(
+                                Xbox360Engine.data(filesDir),
+                                profile.xuid,
+                                packageIdentity?.titleId,
+                                arcadeProfiles,
+                            )
+                        }
+                    if (leaving) return@launch
+                    if (automatic != null) {
+                        check(arcadeProfilePreferences.edit().putString(key, automatic).commit())
+                        profile = Xbox360Profiles.Selection(automatic, false)
+                        arcadeProfileOverride = true
+                    }
+                }
+                arcadeModeKey =
+                    key?.let { cartridge ->
+                        packageIdentity?.takeIf { it.arcade && !it.svod }?.titleId?.let { "$cartridge:$it" }
+                    }
+                val modeKey = arcadeModeKey
+                var choice = modeKey?.let { arcadeModePreferences.getString(it, null) }
+                var mode = packageIdentity?.arcadeMode(profile.xuid, choice)
+                if (mode == Xbox360ContentIdentity.ArcadeMode.NEEDS_CHOICE && modeKey != null) {
+                    val selectedEdition = chooseInitialArcadeMode()
+                    choice = selectedEdition
+                    if (leaving) return@launch
+                    if (selectedEdition.isEmpty()) {
+                        leave()
+                        return@launch
+                    }
+                    check(arcadeModePreferences.edit().putString(modeKey, selectedEdition).commit())
+                    mode = packageIdentity?.arcadeMode(profile.xuid, choice)
+                }
+                val licenseOption = "--license_mask=${mode?.mask ?: 0}"
+                if (packageIdentity?.arcade == true && !packageIdentity.svod) {
+                    arcadeEvidence =
+                        Xbox360ArcadeEvidence(Xbox360Engine.data(filesDir), profile.xuid, mode?.mask ?: 0)
+                }
+                val metadataMatch = packageIdentity?.fullLicenseLaunchOption(profile.xuid) != null
+                val arcadeEntitlement =
+                    when {
+                        packageIdentity == null || packageIdentity.svod || !packageIdentity.arcade -> "NOT_APPLICABLE"
+                        metadataMatch -> "ACTIVE_PROFILE_MATCH"
+                        arcadeProfiles.isNotEmpty() -> "OTHER_EXISTING_PROFILE_MATCH"
+                        packageIdentity.fullArcadeLicensees.isNotEmpty() -> "MATCHING_PROFILE_NOT_AVAILABLE"
+                        else -> "NO_SUPPORTED_FULL_LICENSE_RECORD"
+                    }
+                arcadeProfileStatus =
+                    when (arcadeEntitlement) {
+                        "ACTIVE_PROFILE_MATCH" -> "Matching package license record found. Native sign-in is unverified."
+                        "OTHER_EXISTING_PROFILE_MATCH" -> "A different existing profile matches the package license."
+                        "MATCHING_PROFILE_NOT_AVAILABLE" -> "Restore the original licensed Xbox 360 profile."
+                        "NO_SUPPORTED_FULL_LICENSE_RECORD" -> "No supported full-game license record was found."
+                        else -> null
+                    }
                 val contentClass =
                     when (packageIdentity?.svod) {
                         true -> "SVOD"
                         false -> "STFS"
                         null -> "DISC_OR_EXECUTABLE"
                     }
-                val licenseSource = if (licenseOption != null) "MATCHING_ARCADE_METADATA" else "ENGINE_DEFAULT"
+                val licenseSource = mode?.name ?: "NOT_APPLICABLE"
+                val profileSelection = if (profile.created) "CREATED" else "REUSED"
+                launchMediaFormat =
+                    when (packageIdentity?.svod) {
+                        true -> "SVOD"
+                        false -> "STFS"
+                        null -> staged.file.extension.lowercase().ifBlank { null }
+                    }
                 launchContentEvidence =
                     "content_class=$contentClass; content_title_id=${packageIdentity?.titleId ?: "UNAVAILABLE"}; " +
-                    "profile_created=${profile.created}; matching_arcade_license=${licenseOption != null}; " +
-                    "license_mask_argument=$licenseSource"
+                    "profile_created=${profile.created}; profile_selection=$profileSelection; " +
+                    "native_sign_in=UNVERIFIED; matching_arcade_license=$metadataMatch; " +
+                    "arcade_entitlement=$arcadeEntitlement; existing_matching_profiles=${arcadeProfiles.size}; " +
+                    "license_mask_argument=$licenseSource; requested_license_mask=${mode?.mask ?: 0}"
                 // System.load uses immutable verified package paths; never use downloaded APK code or a custom driver.
                 System.load(engine.core.absolutePath)
                 emulator =
@@ -496,17 +703,25 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         saveReport("failure=$reason; gameplay=UNVERIFIED")
     }
 
+    private val inputDispatch = Xbox360Pad.Dispatch()
+
     private fun releaseInputs() {
         pivotGate.clear()
         touch.clear()
         hardware.clear()
+        inputDispatch.invalidate()
         if (booted) sendInputs()
     }
 
     private fun sendInputs() {
         if (!booted) return
-        Xbox360Pad.merged(hardware, touch).forEachIndexed { index, value ->
-            emulator?.key_event(index, value != 0, value)
+        val target = emulator ?: return
+        val values = Xbox360Pad.merged(hardware, touch)
+        // Before the guest input subsystem is ready, JNI may ignore events.
+        // Keep sending full snapshots until readiness is confirmed.
+        if (!subsystemsReady) inputDispatch.invalidate()
+        inputDispatch.send(values) { index, value ->
+            target.key_event(index, value != 0, value)
         }
     }
 
@@ -601,8 +816,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private var launchContentEvidence = "content_class=UNAVAILABLE"
+    private var launchMediaFormat: String? = null
 
-    private fun saveReport(native: String) {
+    private fun saveReport(native: String): String {
         val info =
             if (::engine.isInitialized) {
                 "engine=${engine.id}; revision=${engine.properties.getProperty(
@@ -644,7 +860,49 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                 "content_and_saves=RETAINED; automatic_restart=false; " +
                 "exit=${if (leaving) "USER_REQUESTED" else "NOT_OBSERVED"}\n" +
                 "Startup, JIT compilation and Vulkan presentation do not establish meaningful graphics or gameplay."
-        Xbox360Reports.write(filesDir, report)
+        runCatching { Xbox360Reports.write(filesDir, report) }
+        return report
+    }
+
+    private fun supportDiagnosticSnapshot(): String {
+        val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
+        return if (native != null) {
+            val evidence =
+                arcadeEvidence?.let {
+                    "\n${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition"
+                }.orEmpty()
+            "snapshot=LIVE_REQUEST\n" + saveReport(native) + evidence
+        } else {
+            "snapshot=NATIVE_UNAVAILABLE; previous report may be stale\n" + Xbox360Reports.read(filesDir)
+        }
+    }
+
+    private fun supportSnapshot(): SupportReport {
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val diagnostic = supportDiagnosticSnapshot()
+        val session =
+            GameSessionCheckpoint(this).read()?.takeIf {
+                it.getProperty("process") == android.app.Application.getProcessName() &&
+                    game != null && it.getProperty("cartridgeId") == game.cartridgeId &&
+                    it.getProperty("pid")?.toIntOrNull()?.let { pid -> pid == Process.myPid() } != false
+            }?.getProperty("session")
+        return SupportReport.create(
+            source = "gameplay",
+            category = "Game problem",
+            diagnostic = diagnostic,
+            gameTitle = game?.displayName(),
+            system = "Xbox 360",
+            engine = if (::engine.isInitialized) engine.id else null,
+            session = session,
+            cartridgeId = game?.cartridgeId,
+            mediaFormat = launchMediaFormat,
+            launchStage =
+                if (diagnostic.startsWith("snapshot=LIVE_REQUEST")) {
+                    Regex("last_verified_stage=([A-Z_]+)").find(diagnostic)?.groupValues?.get(1)
+                } else {
+                    null
+                },
+        )
     }
 
     private fun queuePipelineAB(mode: Xbox360PipelineAB.Mode) {
@@ -667,13 +925,11 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun copyReport() {
-        val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
-        if (native != null) saveReport(native)
         (
             getSystemService(
                 CLIPBOARD_SERVICE,
             ) as ClipboardManager
-        ).setPrimaryClip(ClipData.newPlainText("CARTDECK Xbox 360", Xbox360Reports.read(filesDir)))
+        ).setPrimaryClip(ClipData.newPlainText("CARTDECK Xbox 360", supportDiagnosticSnapshot()))
     }
 
     private fun leave() {

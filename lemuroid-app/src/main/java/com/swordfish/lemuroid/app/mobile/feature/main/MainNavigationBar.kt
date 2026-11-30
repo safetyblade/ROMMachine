@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
@@ -158,7 +159,7 @@ private fun ProductDock(
                         modifier = Modifier.size(24.dp).testTag("product-dock-mark-${route.route}"),
                     )
                 },
-                label = { Text(title) },
+                label = { Text(title, fontSize = 10.sp, maxLines = 1, softWrap = false) },
                 colors =
                     NavigationBarItemDefaults.colors(
                         selectedIconColor = materials.interactionAccent,
