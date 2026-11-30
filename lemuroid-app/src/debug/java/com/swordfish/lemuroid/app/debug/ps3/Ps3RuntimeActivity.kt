@@ -41,6 +41,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeSessionJournal
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Content
@@ -377,7 +378,18 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     val stage = "$state:${framePeriod > 0 || presented}"
                     if (reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), stage)) {
                         val snapshot = report.take(16384)
-                        withContext(Dispatchers.IO) { File(storage.root, "last-report.txt").writeText(snapshot) }
+                        withContext(Dispatchers.IO) {
+                            File(storage.root, "last-report.txt").writeText(snapshot)
+                            GameSessionCheckpoint(applicationContext).observe(
+                                if (presented) "PRESENTED" else "NATIVE_HOST_OBSERVED",
+                                mapOf(
+                                    "actualEngine" to engine,
+                                    "selectedEngineVersion" to (activeRevision ?: "UNKNOWN"),
+                                    "nativeState" to state.toString(),
+                                    "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                ),
+                            )
+                        }
                     }
                     if (framePeriod > 0 || presented) loading = false
                     if (booting && state == 5) error("PS3 guest entered a frozen state")

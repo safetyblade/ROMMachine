@@ -26,6 +26,7 @@ object NativeSessionJournal {
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("root", root.canonicalPath)
             }
+        GameSessionCheckpoint(context).observe("NATIVE_HOST_START")
         val file = journal(context)
         val output = file.startWrite()
         try {

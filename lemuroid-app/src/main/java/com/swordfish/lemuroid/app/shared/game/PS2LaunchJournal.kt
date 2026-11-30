@@ -92,6 +92,28 @@ class PS2LaunchJournal(context: Context) {
             )
         }
 
+    /** Bounded host observations, including callback absence; never asserts a guest freeze. */
+    fun progress(fields: Map<String, String>) = synchronized(writerLock) {
+        val record = read()
+        if (record.getProperty("pid") != Process.myPid().toString() ||
+            record.getProperty("stage") == Stage.CLEAN_EXIT.name
+        ) return@synchronized
+        writeUpdate(record.apply {
+            fields.filterKeys { it in setOf("coreFrameCount", "lastCoreFrameAt", "frameProgress") }
+                .forEach { (key, value) -> setProperty(key, value) }
+        })
+    }
+
+    fun saveResult(result: String, scope: String, at: String) = synchronized(writerLock) {
+        val record = read()
+        if (record.getProperty("pid") != Process.myPid().toString()) return@synchronized
+        writeUpdate(record.apply {
+            setProperty("saveWrite", result)
+            setProperty("saveScope", scope)
+            setProperty("saveWriteAt", at)
+        })
+    }
+
     fun failure(code: String) =
         synchronized(writerLock) {
             val record = read()

@@ -50,6 +50,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
@@ -474,6 +475,15 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             val snapshot = report.take(16384)
                             withContext(Dispatchers.IO) {
                                 File(requireNotNull(paths).gameRoot, "last-report.txt").writeText(snapshot)
+                                GameSessionCheckpoint(applicationContext).observe(
+                                    stage,
+                                    mapOf(
+                                        "actualEngine" to "ARMSX2",
+                                        "selectedEngineVersion" to (engine?.id ?: "UNKNOWN"),
+                                        "presentedFrameCount" to frames.toString(),
+                                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                    ),
+                                )
                             }
                         }
                         if (frames > 0 && !presentationRecorded) {
