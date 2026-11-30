@@ -423,10 +423,15 @@ class GameViewModelRetroGameView(
         timingLast = 0L
         timingLongestGap = 0L
         resetTiming = true
+        val checkpoint = GameSessionCheckpoint(appContext)
+        val checkpointSession = checkpoint.current()?.getProperty("session")
+        val playJournal =
+            if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) PS2LaunchJournal(appContext) else null
+        val playSession = playJournal?.read()?.getProperty("session")
         reportSession =
             LibretroReportSession(
                 coreFilePath = currentState.gameData.coreLibrary,
-                sessionId = java.util.UUID.randomUUID().toString(),
+                sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
                 mediaRoute =
                     when (currentState.gameData.gameFiles) {
                         is RomFiles.Standard -> "standard file path"
@@ -436,8 +441,6 @@ class GameViewModelRetroGameView(
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )
 
-        val checkpoint = GameSessionCheckpoint(appContext)
-        val checkpointSession = checkpoint.read()?.getProperty("session")
         val selectedVersion =
             java.io.File(currentState.gameData.coreLibrary).parentFile?.name
                 ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) }
@@ -487,13 +490,17 @@ class GameViewModelRetroGameView(
                 result.getGLRetroEvents()
                     .filterIsInstance<GLRetroView.GLRetroEvents.FrameRendered>()
                     .first()
-                PS2LaunchJournal(appContext).stage(PS2LaunchJournal.Stage.FRONTEND_FRAME)
+                playJournal?.stage(PS2LaunchJournal.Stage.FRONTEND_FRAME)
                 result.queueEvent {
-                    PS2LaunchJournal(appContext).graphics(
-                        GLES20.glGetString(GLES20.GL_VENDOR),
-                        GLES20.glGetString(GLES20.GL_RENDERER),
-                        GLES20.glGetString(GLES20.GL_VERSION),
-                    )
+                    val vendor = GLES20.glGetString(GLES20.GL_VENDOR)
+                    val renderer = GLES20.glGetString(GLES20.GL_RENDERER)
+                    val version = GLES20.glGetString(GLES20.GL_VERSION)
+                    // AtomicFile synchronisation belongs on the I/O dispatcher, not the GL thread.
+                    if (playSession != null) {
+                        scope.launch(Dispatchers.IO) {
+                            playJournal?.graphics(vendor, renderer, version, playSession)
+                        }
+                    }
                 }
             }
         }
@@ -504,23 +511,26 @@ class GameViewModelRetroGameView(
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
             reportCoreFrameObserved = true
-            checkpointSession?.let {
-                checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
+            withContext(Dispatchers.IO) {
+                checkpointSession?.let {
+                    checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
+                }
             }
             // One GL-thread snapshot after the existing core-frame event. No per-frame sampling.
             result.queueEvent {
-                reportGraphics =
+                val graphics =
                     runCatching {
-                        listOf(
-                            GLES20.glGetString(GLES20.GL_VENDOR),
-                            GLES20.glGetString(GLES20.GL_RENDERER),
-                            GLES20.glGetString(GLES20.GL_VERSION),
-                        ).joinToString(" | ") { it ?: "unavailable" }
+                        mapOf(
+                            "GL_VENDOR" to (GLES20.glGetString(GLES20.GL_VENDOR) ?: "unavailable"),
+                            "GL_RENDERER" to (GLES20.glGetString(GLES20.GL_RENDERER) ?: "unavailable"),
+                            "GL_VERSION" to (GLES20.glGetString(GLES20.GL_VERSION) ?: "unavailable"),
+                        )
                     }.getOrNull()
-                if (checkpointSession != null) {
-                    reportGraphics?.let {
+                reportGraphics = graphics?.values?.joinToString(" | ")
+                if (checkpointSession != null && graphics != null) {
+                    scope.launch(Dispatchers.IO) {
                         checkpoint.observe(
-                            fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES"),
+                            fields = graphics + ("renderer" to "OpenGL ES"),
                             expectedSession = checkpointSession,
                         )
                     }

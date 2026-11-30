@@ -64,9 +64,18 @@ class PS2LaunchJournal(context: Context) {
         vendor: String?,
         renderer: String?,
         version: String?,
+        expectedSession: String? = null,
     ) = synchronized(writerLock) {
+        val record = read()
+        if (expectedSession != null &&
+            (record.getProperty("session") != expectedSession ||
+                record.getProperty("pid") != Process.myPid().toString() ||
+                record.getProperty("stage") == Stage.CLEAN_EXIT.name)
+        ) {
+            return@synchronized
+        }
         writeUpdate(
-            read().apply {
+            record.apply {
                 setProperty("glVendor", safeGraphicsValue(vendor))
                 setProperty("glRenderer", safeGraphicsValue(renderer))
                 setProperty("glVersion", safeGraphicsValue(version))
