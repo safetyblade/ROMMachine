@@ -92,6 +92,18 @@ class PS2LaunchJournal(context: Context) {
             )
         }
 
+    /** Called at a bounded cadence after a real core callback, not a frontend draw. */
+    fun progress(count: Long, at: String) = synchronized(writerLock) {
+        val record = read()
+        if (record.getProperty("pid") != Process.myPid().toString() ||
+            record.getProperty("stage") == Stage.CLEAN_EXIT.name
+        ) return@synchronized
+        writeUpdate(record.apply {
+            setProperty("coreFrameCount", count.toString())
+            setProperty("lastCoreFrameAt", at)
+        })
+    }
+
     fun failure(code: String) =
         synchronized(writerLock) {
             val record = read()
