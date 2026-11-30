@@ -191,7 +191,26 @@ class GameViewModelRetroGameView(
             if (!area.contains(event.getX(index) / view.width, event.getY(index) / view.height)) {
                 configureWiiTouchPointer(contact)
             } else {
-                val move = event.split(1 shl id)
+                // MotionEvent.split is not a public Android SDK API. Forward only the captured pointer.
+                val properties = MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
+                val coordinates = MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
+                val move =
+                    MotionEvent.obtain(
+                        event.downTime,
+                        event.eventTime,
+                        MotionEvent.ACTION_MOVE,
+                        1,
+                        arrayOf(properties),
+                        arrayOf(coordinates),
+                        event.metaState,
+                        event.buttonState,
+                        event.xPrecision,
+                        event.yPrecision,
+                        event.deviceId,
+                        event.edgeFlags,
+                        event.source,
+                        event.flags,
+                    )
                 try {
                     view.onTouchEvent(move)
                 } finally {
