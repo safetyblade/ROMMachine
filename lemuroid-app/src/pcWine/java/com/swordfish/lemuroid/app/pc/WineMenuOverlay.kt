@@ -14,8 +14,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.SharedGameMenuHome
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.playerMenuTitle
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
-import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.app.shared.support.SupportTransport
 
 object WineMenuOverlay {
@@ -29,13 +29,11 @@ object WineMenuOverlay {
     ): ComposeView =
         ComposeView(context).apply {
             fun report() =
-                SupportReport.create(
-                    "gameplay",
-                    "Game problem",
-                    null,
-                    gameTitle = playerMenuTitle(title),
-                    system = "PC",
-                    engine = "Wine",
+                SessionDiagnostics.report(
+                    context,
+                    playerMenuTitle(title),
+                    "PC",
+                    "Wine",
                 )
 
             setContent {

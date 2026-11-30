@@ -10,6 +10,7 @@ import java.io.File;
 import android.content.Intent;
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity;
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock;
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics;
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline;
 import com.swordfish.lemuroid.app.shared.game.pc.PcManagedSession;
 import com.swordfish.lemuroid.lib.library.db.entity.Game;
@@ -48,6 +49,7 @@ public final class PcIntegratedActivity extends ComponentActivity {
             entry=PcManagedSession.INSTANCE.resolve(this,game);
             if(entry==null)throw new IllegalStateException("Not managed PC media");
             GameProcessLock.INSTANCE.acquireExclusive(getApplicationContext());
+            SessionDiagnostics.stage(this, "PC_PREPARATION", null);
             store=new PcCartridgeStore(getFilesDir());
             workspace=store.workspace(entry);
             workspace.prepareWritableDirectories();
@@ -67,6 +69,7 @@ public final class PcIntegratedActivity extends ComponentActivity {
             }
             view = new GLRetroView(this, data);
             getLifecycle().addObserver(view);
+            SessionDiagnostics.stage(this, "DOSBOX_HOST_CONFIGURED", null);
 
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
