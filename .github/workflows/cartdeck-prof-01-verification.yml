@@ -6,6 +6,8 @@ on:
     paths:
       - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/db/**'
       - 'retrograde-app-shared/schemas/**'
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/saves/**'
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/game/GameLoader.kt'
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/profile/**'
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/profile/**'
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/*MigrationTest.kt'
@@ -49,6 +51,8 @@ jobs:
             --tests '*ProfileSaveStorageTest' \
             --tests '*ProfileSaveInventoryPolicyTest' \
             --tests '*ProfileSaveRoundtripTest' \
+            --tests '*ProfileMultiConsoleSaveTest' \
+            --tests '*ProfileNativeEnvironmentTest' \
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
             --tests '*SearchMigrationTest' \

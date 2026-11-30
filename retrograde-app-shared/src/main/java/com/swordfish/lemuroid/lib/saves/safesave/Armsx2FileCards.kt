@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.lib.saves.safesave
 
+import com.swordfish.lemuroid.lib.library.SystemID
+import com.swordfish.lemuroid.lib.saves.ProfileNativeEnvironment
 import java.io.File
 
 /** File-backed ARMSX2 cards under the native host's private cartridge root. */
@@ -17,7 +19,27 @@ object Armsx2FileCards {
         cartridgeId: String,
         includeMissing: Boolean = false,
     ): List<File> {
-        val directory = directory(filesDir, requireCartridgeUuid(cartridgeId))
+        return discoverDirectory(directory(filesDir, requireCartridgeUuid(cartridgeId)), includeMissing)
+    }
+
+    /** Source-level card inventory only; never falls back to the legacy cartridge directory. */
+    fun discoverProfileCandidate(
+        filesDir: File,
+        playerId: String,
+        cartridgeId: String,
+    ): List<File> {
+        val plan =
+            ProfileNativeEnvironment.plan(
+                filesDir, playerId, cartridgeId, SystemID.PLAYSTATION_2, "armsx2-android",
+            )
+        if (plan.readiness != ProfileNativeEnvironment.Readiness.UNVERIFIED) return emptyList()
+        return discoverDirectory(File(checkNotNull(plan.root), "memcards"), false)
+    }
+
+    private fun discoverDirectory(
+        directory: File,
+        includeMissing: Boolean,
+    ): List<File> {
         if (!directory.isDirectory || directory != directory.canonicalFile) return emptyList()
         val ini = File(directory.parentFile, "PCSX2-Android.ini")
         if (ini.exists() && (ini != ini.canonicalFile || !ini.isFile || ini.length() > 1024 * 1024)) {
