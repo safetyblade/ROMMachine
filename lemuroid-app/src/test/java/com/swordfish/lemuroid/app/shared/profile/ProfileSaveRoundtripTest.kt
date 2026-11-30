@@ -42,7 +42,10 @@ class ProfileSaveRoundtripTest {
                     coverFrontUrl = null,
                     lastIndexedAt = 1,
                 )
-            fun runtime(owner: String, hash: String = "a".repeat(64)) =
+            fun runtime(
+                owner: String,
+                hash: String = "a".repeat(64),
+            ) =
                 ProfileRuntimeSaves(
                     ProfileSaveStorage(context.filesDir, owner, game.cartridgeId, SystemID.GB, CoreID.GAMBATTE),
                     directories,

@@ -68,8 +68,7 @@ internal class ProfileSessionCoordinator(
         return Resolved(player, role)
     }
 
-    private suspend fun valid(session: Session): Boolean =
-        resolve(session.profileId)?.role == session.role
+    private suspend fun valid(session: Session): Boolean = resolve(session.profileId)?.role == session.role
 
     /**
      * Caller supplies only the current epoch and desired ID. Neither roles nor auth results

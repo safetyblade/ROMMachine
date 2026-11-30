@@ -14,8 +14,7 @@ import java.io.RandomAccessFile
  * authority and migration fences. Never writes legacy presentation, ROM or save files.
  */
 internal class PlayerPresentationStore(private val root: File) {
-    fun read(playerId: String): PlayerPresentation? =
-        locked(playerId) { file -> readLocked(file, playerId) }
+    fun read(playerId: String): PlayerPresentation? = locked(playerId) { file -> readLocked(file, playerId) }
 
     fun create(
         playerId: String,
@@ -80,8 +79,7 @@ internal class PlayerPresentationStore(private val root: File) {
         return output.toByteArray()
     }
 
-    private fun ids(array: JSONArray): Set<String> =
-        (0 until array.length()).map { array.getString(it) }.toSet()
+    private fun ids(array: JSONArray): Set<String> = (0 until array.length()).map { array.getString(it) }.toSet()
 
     private fun writeLocked(
         file: File,

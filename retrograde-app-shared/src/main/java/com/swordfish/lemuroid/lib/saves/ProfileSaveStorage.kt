@@ -96,6 +96,7 @@ class ProfileSaveStorage(
             artifacts += Artifact(file, kind, slot)
             return true
         }
+
         val ram = path("ram", "battery.srm", false)
         if (ram.isFile) {
             validateRamFile(ram)

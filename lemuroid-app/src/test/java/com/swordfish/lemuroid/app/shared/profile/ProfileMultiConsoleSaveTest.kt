@@ -72,7 +72,8 @@ class ProfileMultiConsoleSaveTest {
                 val b = runtime(UUID.randomUUID().toString())
                 val staging = File(context.cacheDir, "multi-console-${UUID.randomUUID()}")
                 check(staging.mkdirs())
-                val legacy = File(directories.getSavesDirectory(), game.saveFileName().substringBeforeLast('.') + ".sav")
+                val legacyName = game.saveFileName().substringBeforeLast('.') + ".sav"
+                val legacy = File(directories.getSavesDirectory(), legacyName)
                 legacy.writeBytes(byteArrayOf(99))
                 try {
                     a.storage.bindEngineVersion(a.engineSha256)
