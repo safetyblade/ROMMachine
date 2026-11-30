@@ -141,7 +141,7 @@ class SupportReport private constructor(private val data: JSONObject) {
                 "lastVerifiedStage", "stage", "stageTime", "failure", "androidProcessExit",
                 "startupRecovery", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "mediaRoute",
                 "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "frameProgress",
-                "saveWriteAt", "saveScope", "sessionStarted", "pid",
+                "saveWriteAt", "saveScope", "sessionStarted", "pid", "nativePresentation", "runtimeReceipt",
             )
 
         private fun diagnosticField(

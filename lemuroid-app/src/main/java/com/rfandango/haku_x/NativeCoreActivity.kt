@@ -50,6 +50,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
@@ -157,6 +159,7 @@ class NativeCoreActivity : SDLActivity() {
     private val sessionStartedElapsedMs = android.os.SystemClock.elapsedRealtime()
     private val sessionStartedCpuMs = android.os.Process.getElapsedCpuTime()
     private var presentationRecorded = false
+    private val supportCheckpoint = NativeReportCheckpoint(10_000L)
     private var pixelProbeRequested = false
     private var surfacePixelReport = "surface_pixel_probe=disabled"
     private var controlOverlay: ComposeView? = null
@@ -224,6 +227,18 @@ class NativeCoreActivity : SDLActivity() {
                         runCatching { EngineSelectionPreferences(applicationContext).recordPresentation(game) }
                     }
                     presentationRecorded = true
+                }
+                if (supportCheckpoint.due(now, watchdog.stage)) {
+                    val checkpoint = GameSessionCheckpoint(applicationContext)
+                    val fields =
+                        mutableMapOf(
+                            "selectedEngineVersion" to engine.id,
+                            "nativeState" to bootState.toString(),
+                            "nativePresentation" to if (watchdog.presented) "VERIFIED" else "NOT_OBSERVED",
+                            "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                        )
+                    if (bootState > 0 || watchdog.presented) fields["actualEngine"] = "hakuX"
+                    checkpoint.observe(watchdog.stage, fields)
                 }
                 val fatal = nativeGetFatal() ?: timeout
                 if (fatal != null) {
@@ -332,6 +347,7 @@ class NativeCoreActivity : SDLActivity() {
         }
         mLayout?.setBackgroundColor(Color.BLACK)
         ready = true
+        GameSessionCheckpoint(applicationContext).observe("NATIVE_HOST_START")
         // Observe already-paired and hot-plugged gameplay pads; a TV remote does not qualify.
         gameplayControllers.start { devices ->
             controllerDevices = devices
