@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.dao.GameSearchDao
 import com.swordfish.lemuroid.lib.library.db.dao.Migrations
+import com.swordfish.lemuroid.lib.library.db.dao.PlayerProfileSchema
 import com.swordfish.lemuroid.lib.library.metadata.GameMetadataProvider
 import com.swordfish.lemuroid.lib.migration.DesmumeMigrationHandler
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
@@ -144,6 +145,7 @@ abstract class LemuroidApplicationModule {
         fun retrogradeDb(app: LemuroidApplication) =
             Room.databaseBuilder(app, RetrogradeDatabase::class.java, RetrogradeDatabase.DB_NAME)
                 .addCallback(GameSearchDao.CALLBACK)
+                .addCallback(PlayerProfileSchema.CALLBACK)
                 .addMigrations(
                     GameSearchDao.MIGRATION,
                     Migrations.VERSION_8_9,
@@ -151,6 +153,7 @@ abstract class LemuroidApplicationModule {
                     Migrations.VERSION_10_11,
                     Migrations.VERSION_11_12,
                     Migrations.VERSION_12_13,
+                    Migrations.VERSION_13_14,
                 )
                 .build()
 

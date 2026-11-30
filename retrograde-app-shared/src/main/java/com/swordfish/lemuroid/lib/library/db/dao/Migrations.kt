@@ -4,6 +4,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 object Migrations {
+    val VERSION_13_14: Migration =
+        object : Migration(13, 14) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                PlayerProfileSchema.create(database)
+                PlayerProfileSchema.seedOwner(database)
+            }
+        }
+
     val VERSION_12_13: Migration =
         object : Migration(12, 13) {
             override fun migrate(database: SupportSQLiteDatabase) {
