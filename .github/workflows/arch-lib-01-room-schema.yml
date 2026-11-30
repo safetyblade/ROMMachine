@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   room-schema:
-    name: Generate and verify Room v13 schema
+    name: Generate and verify current Room schema
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -40,30 +40,33 @@ jobs:
         run: |
           set -euo pipefail
           "$GRADLE_BIN" :retrograde-app-shared:kaptDebugKotlin --no-daemon --no-configuration-cache --max-workers=2
-      - name: Require generated Room v13 schema to match approved source
+      - name: Require generated Room v14 schema and preserve historical v13
         shell: bash
         run: |
           set -euo pipefail
-          schema=retrograde-app-shared/schemas/com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase/13.json
+          dir=retrograde-app-shared/schemas/com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+          schema="$dir/14.json"
           test -s "$schema"
-          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["database"]["version"] == 13' "$schema"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["database"]["version"] == 14' "$schema"
+          git diff --exit-code -- "$dir/13.json"
+          git ls-files --error-unmatch "$schema"
           git diff --exit-code -- "$schema"
-      - name: Emit generated v13 schema for exact commit
+      - name: Emit generated v14 schema for exact commit
         if: always()
         shell: bash
         run: |
-          schema=retrograde-app-shared/schemas/com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase/13.json
+          schema=retrograde-app-shared/schemas/com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase/14.json
           if [ -s "$schema" ]; then
-            echo ROOM_SCHEMA_V13_BEGIN
+            echo ROOM_SCHEMA_V14_BEGIN
             cat "$schema"
-            echo ROOM_SCHEMA_V13_END
+            echo ROOM_SCHEMA_V14_END
           else
-            echo "Room 13.json not generated; gate remains blocked"
+            echo "Room 14.json not generated; gate remains blocked"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: room-v13-generated-schema
-          path: retrograde-app-shared/schemas/com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase/13.json
+          name: room-v14-generated-schema
+          path: retrograde-app-shared/schemas/com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase/14.json
           if-no-files-found: error
           retention-days: 14
