@@ -17,11 +17,13 @@ class SupportReport private constructor(private val data: JSONObject) {
     operator fun get(key: String): String = data.optString(key, NOT_CAPTURED)
 
     internal fun diagnosticValue(vararg keys: String): String {
-        val lines = this["diagnostic"].lineSequence().flatMap { it.split("; ").asSequence() }
-        return lines.firstNotNullOfOrNull { line ->
-            val key = line.substringBefore('=')
-            line.substringAfter('=', "").takeIf { key in keys && it.isNotBlank() }
-        } ?: NOT_CAPTURED
+        for (key in keys) {
+            val structured = data.optString(key, "")
+            if (structured.isNotBlank() && structured != NOT_CAPTURED) return structured
+            val legacy = diagnosticField(this["diagnostic"], key)
+            if (legacy != null && legacy != NOT_CAPTURED) return legacy
+        }
+        return NOT_CAPTURED
     }
 
     internal fun withReplyAddress(address: String): SupportReport {
@@ -122,8 +124,30 @@ class SupportReport private constructor(private val data: JSONObject) {
                     .put("abis", Build.SUPPORTED_ABIS.joinToString())
                     .put("description", NOT_CAPTURED)
                     .put("frequency", NOT_CAPTURED)
-                    .put("diagnostic", diagnostic?.let(::sanitise) ?: NOT_CAPTURED),
+                    .put("diagnostic", diagnostic?.let(::sanitise) ?: NOT_CAPTURED)
+                    .apply {
+                        val clean = diagnostic?.let(::sanitise).orEmpty()
+                        evidenceKeys.forEach { key ->
+                            diagnosticField(clean, key)?.let { put(key, it.take(512)) }
+                        }
+                    },
             )
+
+        // Optional flat fields preserve schema-1 compatibility and server-side string redaction.
+        private val evidenceKeys = setOf(
+            "requestedEngine", "actualEngine", "selectedEngineVersion", "host", "host_build",
+            "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "renderer", "graphics",
+            "lastVerifiedStage", "stage", "stageTime", "failure", "androidProcessExit",
+            "startupRecovery", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "mediaRoute",
+        )
+
+        private fun diagnosticField(diagnostic: String, key: String): String? =
+            diagnostic.lineSequence().flatMap { it.split("; ").asSequence() }
+                .firstNotNullOfOrNull { line ->
+                    line.substringAfter('=', "").trim().takeIf {
+                        line.substringBefore('=').trim() == key && it.isNotBlank()
+                    }
+                }
 
         private val UUID_PATTERN = Regex("[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
 
