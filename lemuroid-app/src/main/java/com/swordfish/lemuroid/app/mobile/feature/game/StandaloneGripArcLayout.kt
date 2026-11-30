@@ -741,6 +741,7 @@ internal object StandaloneGripArcLayout {
             TouchControllerID.DOS,
             TouchControllerID.WII_CLASSIC,
             TouchControllerID.WII_SIDEWAYS,
+            TouchControllerID.WII_NUNCHUK,
         )
 
     fun densePortrait(controller: TouchControllerID?): Boolean =
@@ -751,6 +752,7 @@ internal object StandaloneGripArcLayout {
                 TouchControllerID.XBOX,
                 TouchControllerID.XBOX360,
                 TouchControllerID.WII_CLASSIC,
+                TouchControllerID.WII_NUNCHUK,
                 TouchControllerID.DOS,
             )
 
@@ -760,6 +762,7 @@ internal object StandaloneGripArcLayout {
         controller: TouchControllerID,
         system: SystemID? = null,
         wiiuPro: Boolean = false,
+        wiiPointerStick: Boolean = true,
     ): NativeControlInventory? =
         when (controller) {
             TouchControllerID.WII_CLASSIC ->
@@ -769,6 +772,8 @@ internal object StandaloneGripArcLayout {
                     labelledFaces(analogueInventory(SystemID.WII, controller))
                 }
             TouchControllerID.WII_SIDEWAYS -> analogueInventory(SystemID.WII, controller)
+            TouchControllerID.WII_NUNCHUK ->
+                analogueInventory(SystemID.WII, controller, wiiPointerStick)
             TouchControllerID.WS_PORTRAIT, TouchControllerID.WS_LANDSCAPE -> wonderSwanInventory(controller)
             TouchControllerID.ARCADE_4, TouchControllerID.ARCADE_6,
             TouchControllerID.ARCADE_2, TouchControllerID.ARCADE_3,
@@ -1058,10 +1063,11 @@ internal object StandaloneGripArcLayout {
     private fun analogueInventory(
         system: SystemID,
         controller: TouchControllerID,
+        wiiPointerStick: Boolean = true,
     ): NativeControlInventory {
         val profile =
             checkNotNull(
-                PivotArcSoloProfiles.forMode(system, controller)
+                PivotArcSoloProfiles.forMode(system, controller, wiiPointerStick = wiiPointerStick)
                     ?: PivotArcSoloProfiles.forNativeHost(system, controller),
             )
         val controls =
@@ -1119,6 +1125,9 @@ internal object StandaloneGripArcLayout {
                 )
             }
         if (!panel.isFiniteArea()) return null
+        if (native.controller == TouchControllerID.WII_NUNCHUK) {
+            return resolveNunchuk(native, panel, safe, viewport, landscape)
+        }
         // C01: GameCube landscape never falls through to the legacy seat
         // projection or the compact directional fallback below. It either
         // fits its authored panels and utility rail, or it does not fit.
@@ -1427,6 +1436,106 @@ internal object StandaloneGripArcLayout {
                     regular != null -> "legacy seat projection"
                     else -> "legacy compact directional targets"
                 },
+        )
+    }
+
+    /** C07-C08: two independent movement/aim zones, six guest utilities, four stable slots. */
+    private fun resolveNunchuk(
+        native: NativeControlInventory,
+        panel: PivotArcBounds,
+        safe: PivotArcBounds,
+        viewport: PivotArcBounds,
+        landscape: Boolean,
+    ): GripArcCombinedPlacement? {
+        val keys = native.controls.map { it.key }.toSet()
+        val fitted = linkedMapOf<String, PivotArcBounds>()
+
+        fun place(
+            key: String,
+            cx: Float,
+            cy: Float,
+            diameter: Float = 48f,
+        ) {
+            if (key !in keys && !key.startsWith("program:")) return
+            fitted[key] = PivotArcBounds(cx, cy, cx, cy).inset(diameter / 2f)
+        }
+
+        fun rows(
+            zone: PivotArcBounds,
+            heights: List<Float>,
+        ): List<Float>? {
+            val gap = (zone.height - heights.sum()) / (heights.size + 1)
+            if (gap < 4f) return null
+            var top = zone.top + gap
+            return heights.map { height ->
+                val center = top + height / 2f
+                top += height + gap
+                center
+            }
+        }
+
+        val utilities = listOf("Minus", "Plus", "Home", "Start", "Select", "Menu")
+        if (landscape) {
+            val left = PivotArcBounds(safe.left, safe.top, viewport.left - 6f, safe.bottom)
+            val right = PivotArcBounds(viewport.right + 6f, safe.top, safe.right, safe.bottom)
+            val rail = PivotArcBounds(viewport.left, viewport.bottom + 6f, viewport.right, safe.bottom)
+            if (left.width < 108f || right.width < 108f || rail.width < 300f || rail.height < 48f) return null
+            val ly = rows(left, listOf(48f, 60f, 60f, 48f, 48f)) ?: return null
+            val ry = rows(right, listOf(48f, 48f, 48f, 60f, 48f)) ?: return null
+            place("ShakeN", left.centerX, ly[0])
+            place("AnalogL", left.centerX, ly[1], 60f)
+            place("D", left.centerX, ly[2], 60f)
+            place("program:1", left.left + 26f, ly[3])
+            place("program:2", left.right - 26f, ly[3])
+            place("program:3", left.centerX, ly[4])
+            place("Shake", right.centerX, ry[0])
+            place("X", right.left + 26f, ry[1])
+            place("A", right.right - 26f, ry[1])
+            place("Y", right.left + 26f, ry[2])
+            place("B", right.right - 26f, ry[2])
+            place("AnalogR", right.centerX, ry[3], 60f)
+            place("program:4", right.centerX, ry[4])
+            utilities.forEachIndexed { index, key ->
+                place(key, rail.left + rail.width * (index + 0.5f) / utilities.size, rail.centerY)
+            }
+        } else {
+            if (panel.width < 300f) return null
+            val y = rows(panel, listOf(48f, 64f, 64f, 64f, 48f, 48f)) ?: return null
+            fun x(fraction: Float) = panel.left + panel.width * fraction
+            place("ShakeN", x(0.20f), y[0])
+            place("Shake", x(0.80f), y[0])
+            place("AnalogL", x(0.16f), y[1], 64f)
+            place("X", x(0.57f), y[1])
+            place("A", x(0.86f), y[1])
+            place("D", x(0.16f), y[2], 64f)
+            place("Y", x(0.57f), y[2])
+            place("B", x(0.86f), y[2])
+            place("program:1", x(0.10f), y[3])
+            place("program:2", x(0.28f), y[3])
+            place("program:3", x(0.46f), y[3])
+            place("AnalogR", x(0.80f), y[3], 64f)
+            place("program:4", x(0.80f), y[4])
+            utilities.forEachIndexed { index, key ->
+                place(key, x((index + 0.5f) / utilities.size), y[5])
+            }
+        }
+        if (fitted.keys != keys + (1..4).map { "program:$it" }) return null
+        if (!independentTargets(fitted.values.toList(), panel, viewport.inset(1.5f))) return null
+        fun seat(key: String): Seat {
+            val bounds = fitted.getValue(key)
+            return Seat(bounds.centerX.toInt(), bounds.centerY.toInt(), bounds.width)
+        }
+        return placementFromFitted(
+            native,
+            keys.associateWith(::seat),
+            (1..4).associateWith { seat("program:$it") },
+            fitted,
+            panel,
+            safe,
+            viewport,
+            safe.width,
+            safe.height,
+            "measured Nunchuk independent zones",
         )
     }
 
