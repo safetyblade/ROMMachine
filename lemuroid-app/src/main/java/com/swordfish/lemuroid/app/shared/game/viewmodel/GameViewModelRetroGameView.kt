@@ -13,8 +13,8 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
-import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.FrameProgressMonitor
+import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
@@ -168,7 +168,9 @@ class GameViewModelRetroGameView(
             val area = view.viewport
             if (view.width <= 0 || view.height <= 0 ||
                 !area.contains(event.x / view.width, event.y / view.height)
-            ) return true
+            ) {
+                return true
+            }
             wiiTouchId = event.getPointerId(0)
             view.onTouchEvent(event)
             contact(true)
@@ -177,8 +179,10 @@ class GameViewModelRetroGameView(
         val id = wiiTouchId ?: return true
         val index = event.findPointerIndex(id)
         if (event.actionMasked == MotionEvent.ACTION_CANCEL || index < 0 ||
-            (event.actionMasked in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
-                event.getPointerId(event.actionIndex) == id)
+            (
+                event.actionMasked in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
+                    event.getPointerId(event.actionIndex) == id
+            )
         ) {
             val up = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_UP }
             try {
@@ -415,15 +419,17 @@ class GameViewModelRetroGameView(
 
         val checkpoint = GameSessionCheckpoint(appContext)
         val checkpointSession = checkpoint.read()?.getProperty("session")
-        val selectedVersion = java.io.File(currentState.gameData.coreLibrary).parentFile?.name
-            ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) }
+        val selectedVersion =
+            java.io.File(currentState.gameData.coreLibrary).parentFile?.name
+                ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) }
         checkpoint.observe(
             "HOST_INIT",
             mapOf(
-                "mediaRoute" to when (currentState.gameData.gameFiles) {
-                    is RomFiles.Standard -> "standard file path"
-                    is RomFiles.Virtual -> "virtual file descriptors"
-                },
+                "mediaRoute" to
+                    when (currentState.gameData.gameFiles) {
+                        is RomFiles.Standard -> "standard file path"
+                        is RomFiles.Virtual -> "virtual file descriptors"
+                    },
                 "selectedEngineVersion" to (selectedVersion ?: "NOT_CAPTURED"),
                 "host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
             ),
@@ -479,7 +485,9 @@ class GameViewModelRetroGameView(
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
             reportCoreFrameObserved = true
-            checkpointSession?.let { checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it) }
+            checkpointSession?.let {
+                checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
+            }
             // One GL-thread snapshot after the existing core-frame event. No per-frame sampling.
             result.queueEvent {
                 reportGraphics =
@@ -490,7 +498,14 @@ class GameViewModelRetroGameView(
                             GLES20.glGetString(GLES20.GL_VERSION),
                         ).joinToString(" | ") { it ?: "unavailable" }
                     }.getOrNull()
-                if (checkpointSession != null) reportGraphics?.let { checkpoint.observe(fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES"), expectedSession = checkpointSession) }
+                if (checkpointSession != null) {
+                    reportGraphics?.let {
+                        checkpoint.observe(
+                            fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES"),
+                            expectedSession = checkpointSession,
+                        )
+                    }
+                }
             }
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                 PS2LaunchJournal(appContext).stage(PS2LaunchJournal.Stage.CORE_FRAME)
@@ -500,9 +515,14 @@ class GameViewModelRetroGameView(
         // Observe progress separately from the core callback so a stalled core
         // does not prevent the diagnostic sampler from reporting callback absence.
         val progress = FrameProgressMonitor()
-        val supportsCoreSignal = runCatching {
-            Class.forName("com.swordfish.libretrodroid.GLRetroView\$GLRetroEvents\$CoreFrameRendered", false, result.javaClass.classLoader)
-        }.isSuccess
+        val supportsCoreSignal =
+            runCatching {
+                Class.forName(
+                    "com.swordfish.libretrodroid.GLRetroView\$GLRetroEvents\$CoreFrameRendered",
+                    false,
+                    result.javaClass.classLoader,
+                )
+            }.isSuccess
         scope.launch(Dispatchers.IO) {
             result.getGLRetroEvents()
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
@@ -510,17 +530,19 @@ class GameViewModelRetroGameView(
         }
         scope.launch(Dispatchers.Main.immediate) {
             while (lifecycle.lifecycle.currentState != androidx.lifecycle.Lifecycle.State.DESTROYED) {
-                val sample = progress.sample(
-                    android.os.SystemClock.elapsedRealtime(),
-                    lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED),
-                    supportsCoreSignal,
-                )
-                withContext(Dispatchers.IO) {
-                    val fields = mapOf(
-                        "coreFrameCount" to if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED",
-                        "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
-                        "frameProgress" to sample.status,
+                val sample =
+                    progress.sample(
+                        android.os.SystemClock.elapsedRealtime(),
+                        lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED),
+                        supportsCoreSignal,
                     )
+                withContext(Dispatchers.IO) {
+                    val fields =
+                        mapOf(
+                            "coreFrameCount" to if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED",
+                            "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
+                            "frameProgress" to sample.status,
+                        )
                     checkpointSession?.let { checkpoint.observe(fields = fields, expectedSession = it) }
                     if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                         PS2LaunchJournal(appContext).progress(fields)

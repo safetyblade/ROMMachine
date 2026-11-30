@@ -134,16 +134,20 @@ class SupportReport private constructor(private val data: JSONObject) {
             )
 
         // Optional flat fields preserve schema-1 compatibility and server-side string redaction.
-        private val evidenceKeys = setOf(
-            "requestedEngine", "actualEngine", "selectedEngineVersion", "host", "host_build",
-            "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "renderer", "graphics",
-            "lastVerifiedStage", "stage", "stageTime", "failure", "androidProcessExit",
-            "startupRecovery", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "mediaRoute",
-            "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "frameProgress",
-            "saveWriteAt", "saveScope", "sessionStarted", "pid",
-        )
+        private val evidenceKeys =
+            setOf(
+                "requestedEngine", "actualEngine", "selectedEngineVersion", "host", "host_build",
+                "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "renderer", "graphics",
+                "lastVerifiedStage", "stage", "stageTime", "failure", "androidProcessExit",
+                "startupRecovery", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "mediaRoute",
+                "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "frameProgress",
+                "saveWriteAt", "saveScope", "sessionStarted", "pid",
+            )
 
-        private fun diagnosticField(diagnostic: String, key: String): String? =
+        private fun diagnosticField(
+            diagnostic: String,
+            key: String,
+        ): String? =
             diagnostic.lineSequence().flatMap { it.split("; ").asSequence() }
                 .firstNotNullOfOrNull { line ->
                     line.substringAfter('=', "").trim().takeIf {

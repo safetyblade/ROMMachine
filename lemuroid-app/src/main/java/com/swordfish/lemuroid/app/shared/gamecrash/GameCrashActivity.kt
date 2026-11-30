@@ -127,11 +127,17 @@ class GameCrashActivity : ComponentActivity() {
             cartridge?.takeIf {
                 it.systemId == com.swordfish.lemuroid.lib.library.SystemID.PLAYSTATION_2.dbname
             }
-        val selectedId = intent.getStringExtra(EXTRA_ENGINE)
-            ?: snapshot?.diagnosticValue("requestedEngine")?.takeUnless {
-                it in setOf(SupportReport.NOT_CAPTURED, SupportReport.UNKNOWN, SupportReport.NOT_APPLICABLE, SupportReport.NOT_SUPPORTED)
-            }
-            ?: snapshot?.get("engine")
+        val selectedId =
+            intent.getStringExtra(EXTRA_ENGINE)
+                ?: snapshot?.diagnosticValue("requestedEngine")?.takeUnless {
+                    it in setOf(
+                        SupportReport.NOT_CAPTURED,
+                        SupportReport.UNKNOWN,
+                        SupportReport.NOT_APPLICABLE,
+                        SupportReport.NOT_SUPPORTED,
+                    )
+                }
+                ?: snapshot?.get("engine")
         val failedPlay =
             record != null || ps2?.let { current ->
                 NativeEngineRegistry.engines(GameSystem.findById(current.systemId)).any {

@@ -32,7 +32,12 @@ class WiiPointerFireSessionTest {
         session.begin()
         session.end()
         assertEquals(
-            listOf(KeyEvent.ACTION_DOWN to b, KeyEvent.ACTION_UP to b, KeyEvent.ACTION_DOWN to b, KeyEvent.ACTION_UP to b),
+            listOf(
+                KeyEvent.ACTION_DOWN to b,
+                KeyEvent.ACTION_UP to b,
+                KeyEvent.ACTION_DOWN to b,
+                KeyEvent.ACTION_UP to b,
+            ),
             events,
         )
     }

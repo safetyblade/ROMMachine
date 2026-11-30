@@ -186,7 +186,9 @@ data class GripArcProfile(
             is GripArcAction.Native -> action.takeIf { allowed.containsAll(it.keys) }
             is GripArcAction.Hold -> action.takeIf { it.key in allowed }
             is GripArcAction.AimFire ->
-                action.takeIf { it.key in allowed && it.key in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) }
+                action.takeIf {
+                    it.key in allowed && it.key in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)
+                }
             is GripArcAction.Turbo -> action.takeIf { it.key in allowed }
         }
     }
@@ -601,8 +603,10 @@ class GripArcProfileStore(context: Context) {
                 )
             SystemID.WII.dbname -> {
                 listOf(
-                    TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_CLASSIC,
-                    TouchControllerID.WII_NUNCHUK, TouchControllerID.GAMECUBE,
+                    TouchControllerID.WII_SIDEWAYS,
+                    TouchControllerID.WII_CLASSIC,
+                    TouchControllerID.WII_NUNCHUK,
+                    TouchControllerID.GAMECUBE,
                 )
                     .mapNotNull { StandaloneGripArcLayout.inventoryFor(it, SystemID.WII) }
                     .forEach { existing.addAll(StandaloneGripArcLayout.actionLabels(it).keys) }

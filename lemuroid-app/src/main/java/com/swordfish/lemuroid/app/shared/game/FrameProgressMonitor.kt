@@ -16,7 +16,11 @@ internal class FrameProgressMonitor(private val thresholdMs: Long = 30_000L) {
     }
 
     @Synchronized
-    fun sample(now: Long, resumed: Boolean, supported: Boolean): Sample {
+    fun sample(
+        now: Long,
+        resumed: Boolean,
+        supported: Boolean,
+    ): Sample {
         val status =
             when {
                 !supported -> "NOT_SUPPORTED"

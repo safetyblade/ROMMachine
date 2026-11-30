@@ -244,10 +244,19 @@ class SupportActivity : ComponentActivity() {
         }
     }
 
-    private fun evidenceSummary(column: LinearLayout, report: SupportReport) {
+    private fun evidenceSummary(
+        column: LinearLayout,
+        report: SupportReport,
+    ) {
         val quick = column.card()
         val isSession = report["source"] in setOf("gameplay", "failure recovery")
-        val unknown = setOf(SupportReport.NOT_CAPTURED, SupportReport.UNKNOWN, SupportReport.NOT_SUPPORTED, SupportReport.NOT_APPLICABLE)
+        val unknown =
+            setOf(
+                SupportReport.NOT_CAPTURED,
+                SupportReport.UNKNOWN,
+                SupportReport.NOT_SUPPORTED,
+                SupportReport.NOT_APPLICABLE,
+            )
         val actual = report.diagnosticValue("actualEngine")
         val stage = report.diagnosticValue("lastVerifiedStage", "stage", "launchStage")
         val version = report.diagnosticValue("selectedEngineVersion")

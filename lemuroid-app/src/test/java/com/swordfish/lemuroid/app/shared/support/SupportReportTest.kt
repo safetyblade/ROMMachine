@@ -25,12 +25,14 @@ import java.util.zip.ZipFile
 class SupportReportTest {
     @Test
     fun structuredEvidenceSurvivesPlayerEditsAndRoundTrip() {
-        val report = SupportReport.create(
-            "failure recovery", "Crash or freeze",
-            "requestedEngine=Play!; actualEngine=UNKNOWN\nlastVerifiedStage=HOST_INIT\n" +
-                "selectedEngineVersion=abc123\nGL_RENDERER=Adreno 840\ncoreFrameCount=0",
-            system = "ps2",
-        ).withPlayerDetails("Loading freezes", "Crash or freeze", "Every time")
+        val report =
+            SupportReport.create(
+                "failure recovery",
+                "Crash or freeze",
+                "requestedEngine=Play!; actualEngine=UNKNOWN\nlastVerifiedStage=HOST_INIT\n" +
+                    "selectedEngineVersion=abc123\nGL_RENDERER=Adreno 840\ncoreFrameCount=0",
+                system = "ps2",
+            ).withPlayerDetails("Loading freezes", "Crash or freeze", "Every time")
         val reopened = SupportReport.parse(report.json)
         assertEquals("Play!", reopened.diagnosticValue("requestedEngine"))
         assertEquals("UNKNOWN", reopened.diagnosticValue("actualEngine"))
