@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -30,7 +31,40 @@ fun NavGraphBuilder.composable(
 }
 
 fun NavController.navigateToRoute(route: MainRoute) {
-    this.navigate(route.route)
+    if (ProductDestination.isMountedRoot(route)) {
+        navigateToProduct(route)
+    } else {
+        navigate(route.route)
+    }
+}
+
+/**
+ * Shelf is an explicit destination, not a saved tab restoration. Direct-entry launches
+ * can start at GEM or SafeSave, so Home is not guaranteed to exist on the stack.
+ */
+internal fun NavController.returnToShelf() {
+    if (currentDestination?.route == MainRoute.HOME.route) return
+    if (popBackStack(MainRoute.HOME.route, inclusive = false)) return
+
+    navigate(MainRoute.HOME.route) {
+        popUpTo(graph.id) { inclusive = false }
+        launchSingleTop = true
+        restoreState = false
+    }
+}
+
+internal fun NavController.navigateToProduct(route: MainRoute) {
+    require(ProductDestination.isMountedRoot(route))
+    if (route == MainRoute.HOME) {
+        returnToShelf()
+        return
+    }
+    if (currentDestination?.route == route.route) return
+    navigate(route.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 internal const val OPEN_SAFESAVE_EXTRA = "cartdeck.open_safesave"

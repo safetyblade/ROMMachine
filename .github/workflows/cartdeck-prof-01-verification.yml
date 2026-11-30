@@ -53,6 +53,7 @@ jobs:
             --tests '*ProfileSaveRoundtripTest' \
             --tests '*ProfileMultiConsoleSaveTest' \
             --tests '*ProfileNativeEnvironmentTest' \
+            --tests '*ProductNavigationTest' \
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
             --tests '*SearchMigrationTest' \
