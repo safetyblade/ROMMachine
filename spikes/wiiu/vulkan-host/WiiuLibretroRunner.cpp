@@ -561,7 +561,8 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePoint
     if (x < -32767 || x > 32767 || y < -32767 || y > 32767) return;
     pointer_x.store(static_cast<int16_t>(x));
     pointer_y.store(static_cast<int16_t>(y));
-    pointer_down.store(down);
+    pointer_down.store(down && (presented_screens.load() & 2u) &&
+        !screen_requests.load() && !tab_down.load() && applied_controller.load() == RETRO_DEVICE_JOYPAD);
 }
 
 extern "C" JNIEXPORT void JNICALL
