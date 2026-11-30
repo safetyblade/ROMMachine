@@ -246,6 +246,11 @@ internal fun standaloneGripFactory(
         return when (controller) {
             TouchControllerID.GAMECUBE -> standaloneGripFactory(SystemID.GAMECUBE)
             TouchControllerID.WII_CLASSIC -> standaloneGripFactory(SystemID.WII_U)
+            TouchControllerID.WII_NUNCHUK ->
+                GripArcProfile(
+                    mappings = listOf(listOf(a), listOf(b), listOf(KeyEvent.KEYCODE_BUTTON_Y), listOf(b)),
+                    behaviors = List(4) { GripArcBehavior.HOLD },
+                )
             else ->
                 GripArcProfile(
                     mappings = listOf(listOf(b), listOf(a), listOf(b, a), listOf(a)),
@@ -589,7 +594,10 @@ class GripArcProfileStore(context: Context) {
                     ),
                 )
             SystemID.WII.dbname -> {
-                listOf(TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_CLASSIC, TouchControllerID.GAMECUBE)
+                listOf(
+                    TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_CLASSIC,
+                    TouchControllerID.WII_NUNCHUK, TouchControllerID.GAMECUBE,
+                )
                     .mapNotNull { StandaloneGripArcLayout.inventoryFor(it, SystemID.WII) }
                     .forEach { existing.addAll(StandaloneGripArcLayout.actionLabels(it).keys) }
             }
