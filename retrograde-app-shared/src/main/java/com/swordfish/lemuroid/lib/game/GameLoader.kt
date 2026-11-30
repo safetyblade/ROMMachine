@@ -38,6 +38,7 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.migration.DesmumeMigrationHandler
 import com.swordfish.lemuroid.lib.saves.EmulatorMigrationBackup
+import com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves
 import com.swordfish.lemuroid.lib.saves.SaveState
 import com.swordfish.lemuroid.lib.saves.SavesCoherencyEngine
 import com.swordfish.lemuroid.lib.saves.SavesManager
@@ -74,12 +75,17 @@ class GameLoader(
         loadSave: Boolean,
         systemCoreConfig: SystemCoreConfig,
         directLoad: Boolean,
+        profileRuntime: ProfileRuntimeSaves? = null,
     ): Flow<LoadingState> =
         flow {
             try {
                 emit(LoadingState.LoadingCore)
 
                 val system = GameSystem.findById(game.systemId)
+                profileRuntime?.validate(game, systemCoreConfig)
+                val activeRam = profileRuntime?.ram ?: savesManager
+                val activeStates = profileRuntime?.states ?: statesManager
+                val activeCoherency = profileRuntime?.coherency ?: savesCoherencyEngine
 
                 if (!isArchitectureSupported(systemCoreConfig)) {
                     throw GameLoaderException(GameLoaderError.UnsupportedArchitecture)
@@ -105,6 +111,7 @@ class GameLoader(
                         throw GameLoaderException(error, it)
                     }
 
+                profileRuntime?.verifyEngine(File(coreLibrary))
                 emit(LoadingState.LoadingGame)
 
                 if (isIsolatedCandidate(systemCoreConfig.coreID)) {
@@ -166,12 +173,12 @@ class GameLoader(
 
                 val saveRAM =
                     runCatching {
-                        val data = savesManager.getSaveRAM(game, systemCoreConfig)
+                        val data = activeRam.getSaveRAM(game, systemCoreConfig)
                         desmumeMigrationHandler.resolveSaveData(
                             game,
                             systemCoreConfig.coreID,
                             data,
-                            savesManager.mayReadLegacySave(game),
+                            activeRam.mayReadLegacySave(game),
                         )
                     }.getOrElse { throw GameLoaderException(GameLoaderError.Saves) }
                 val saveRAMData = saveRAM.data
@@ -179,7 +186,7 @@ class GameLoader(
                 val quickSaveData =
                     runCatching {
                         val shouldDiscardSave =
-                            !savesCoherencyEngine.shouldDiscardAutoSaveState(
+                            !activeCoherency.shouldDiscardAutoSaveState(
                                 game,
                                 systemCoreConfig.coreID,
                                 saveRAM.timestampOverride,
@@ -187,7 +194,7 @@ class GameLoader(
                             )
 
                         if (systemCoreConfig.statesSupported && loadSave && shouldDiscardSave) {
-                            statesManager.getAutoSave(game, systemCoreConfig.coreID, systemCoreConfig.stateNamespace)
+                            activeStates.getAutoSave(game, systemCoreConfig.coreID, systemCoreConfig.stateNamespace)
                         } else {
                             null
                         }
@@ -211,7 +218,9 @@ class GameLoader(
                         null
                     }
                 var systemDirectory =
-                    if (pcWorkspace != null) {
+                    if (profileRuntime != null) {
+                        profileRuntime.storage.nativeDirectory("system")
+                    } else if (pcWorkspace != null) {
                         pcWorkspace.guest
                     } else if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
                         // Modern PPSSPP assets are version-matched and isolated from 1.15.
@@ -228,7 +237,9 @@ class GameLoader(
                     check(File(systemDirectory, "dc").run { isDirectory || mkdirs() })
                 }
                 val savesDirectory =
-                    if (pcWorkspace != null) {
+                    if (profileRuntime != null) {
+                        profileRuntime.storage.nativeDirectory("save")
+                    } else if (pcWorkspace != null) {
                         pcWorkspace.progress
                     } else if (isIsolatedCandidate(systemCoreConfig.coreID)) {
                         File(directoriesManager.getSavesDirectory(), "engines/${systemCoreConfig.coreID.coreName}")

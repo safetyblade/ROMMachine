@@ -65,11 +65,13 @@ class ProfileSaveRoundtrip(
                 saveGroups = listOf(group),
             )
         val payloads = artifacts.zip(files).associate { it.first.artifactId to it.second.file }
+        checkedGroup(manifest)
         CartSaveArchive.write(destination, manifest, payloads)
         return manifest
     }
 
     fun preview(archive: File): Preview {
+        val hash = ModFiles.sha256(archive)
         val manifest = CartSaveArchive.inspect(archive)
         val group = checkedGroup(manifest)
         val targets = group.artifacts.associate { artifact ->
@@ -77,7 +79,8 @@ class ProfileSaveRoundtrip(
             require(!file.exists() || file.isFile)
             artifact.artifactId to file.takeIf(File::isFile)?.let(ModFiles::sha256)
         }
-        return Preview(ModFiles.sha256(archive), targets)
+        check(hash == ModFiles.sha256(archive)) { "Backup changed during preview" }
+        return Preview(hash, targets)
     }
 
     /** Explicit confirmation of exactly the previewed archive and destination state. */
@@ -115,6 +118,8 @@ class ProfileSaveRoundtrip(
         val states = group.artifacts.filter {
             it.saveKind == CartSaveArchive.Kind.AUTOSAVE || it.saveKind == CartSaveArchive.Kind.MANUAL_STATE
         }.map { it.slot }.toSet()
+        val metadata = group.artifacts.filter { it.saveKind == CartSaveArchive.Kind.STATE_METADATA }.map { it.slot }
+        require(metadata.toSet() == states) { "Each state needs its matching metadata" }
         require(
             group.artifacts.all {
                 it.saveKind !in setOf(CartSaveArchive.Kind.STATE_METADATA, CartSaveArchive.Kind.STATE_PREVIEW) ||
