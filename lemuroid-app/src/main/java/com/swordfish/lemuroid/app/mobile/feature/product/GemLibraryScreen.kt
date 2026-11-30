@@ -409,7 +409,12 @@ internal fun GemLibraryScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    CartridgeFront(selected, modifier = Modifier.width(112.dp), offline = true)
+                                    CartridgeFront(
+                                        selected,
+                                        modifier = Modifier.width(112.dp),
+                                        offline = true,
+                                        showWordmark = false,
+                                    )
                                     Column(Modifier.weight(1f)) {
                                         Text(selected.displayName(), style = MaterialTheme.typography.titleMedium)
                                         Text(cartridgeSystemLabel(selected.systemId))
@@ -500,7 +505,14 @@ internal fun GemLibraryScreen(
                                         title = { Text("Open ${game.displayName()}", maxLines = 2) },
                                         leading =
                                             if (installed.size > 1) {
-                                                { CartridgeFront(game, Modifier.width(72.dp), offline = true) }
+                                                {
+                                                    CartridgeFront(
+                                                        game,
+                                                        Modifier.width(72.dp),
+                                                        offline = true,
+                                                        showWordmark = false,
+                                                    )
+                                                }
                                             } else {
                                                 null
                                             },
@@ -534,7 +546,12 @@ internal fun GemLibraryScreen(
                                 com.swordfish.lemuroid.app.mobile.feature.gamemenu.CartdeckMenuRow(
                                     title = { Text(game.displayName(), maxLines = 2) },
                                     leading = {
-                                        CartridgeFront(game, modifier = Modifier.width(88.dp), offline = true)
+                                        CartridgeFront(
+                                            game,
+                                            modifier = Modifier.width(88.dp),
+                                            offline = true,
+                                            showWordmark = false,
+                                        )
                                     },
                                     supporting = { Text(cartridgeSystemLabel(game.systemId)) },
                                     onClick = {
@@ -682,7 +699,7 @@ internal fun GemIntelligenceRecord(
             if (installedGame == null) {
                 CatalogueCartridgeFront(release.title, release.systemId, Modifier.width(100.dp))
             } else {
-                CartridgeFront(installedGame, Modifier.width(100.dp), offline = true)
+                CartridgeFront(installedGame, Modifier.width(100.dp), offline = true, showWordmark = false)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(installedGame?.displayName() ?: release.title, style = MaterialTheme.typography.titleMedium)
