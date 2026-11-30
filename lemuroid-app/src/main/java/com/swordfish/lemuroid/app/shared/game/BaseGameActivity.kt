@@ -113,6 +113,9 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         game = intent.getSerializableExtra(EXTRA_GAME) as Game
         systemCoreConfig = intent.getSerializableExtra(EXTRA_SYSTEM_CORE_CONFIG) as SystemCoreConfig
         system = GameSystem.findById(game.systemId)
+        runCatching {
+            GameSessionCheckpoint(applicationContext).observe("ACTIVITY_STARTED", mapOf("host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION))
+        }
         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
             PS2LaunchJournal(applicationContext).stage(PS2LaunchJournal.Stage.ACTIVITY_STARTED)
         }
