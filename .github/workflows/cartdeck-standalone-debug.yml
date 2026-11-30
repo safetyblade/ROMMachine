@@ -120,14 +120,103 @@ jobs:
       engine: libretrodroid
     secrets: inherit
 
+  ps2-preflight:
+    name: Verify current Play! receipt
+    if: >-
+      (github.ref == 'refs/heads/master' && github.event_name != 'pull_request') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'engineering/def-recovery')
+    runs-on: ubuntu-24.04
+    outputs:
+      valid: ${{ steps.check.outputs.valid }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Locate latest independently trusted Play! producer
+        id: candidate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prefix = 'native-ci01-ps2-';
+            const fullName = context.repo.owner + '/' + context.repo.repo;
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+              ...context.repo, per_page: 100
+            });
+            for (const artifact of artifacts.filter(a => !a.expired && a.name.startsWith(prefix))
+                .sort((a,b) => new Date(b.created_at) - new Date(a.created_at))) {
+              const id = artifact.workflow_run?.id;
+              if (!id || String(id) === String(context.runId)) continue;
+              const run = (await github.rest.actions.getWorkflowRun({...context.repo, run_id: id})).data;
+              if (run.head_repository?.full_name !== fullName ||
+                  artifact.name !== prefix + run.head_sha) continue;
+              let trusted = run.conclusion === 'success' && run.event === 'workflow_dispatch' &&
+                run.path === '.github/workflows/cartdeck-ci01-native-engine.yml';
+              if (!trusted && run.status === 'completed' && run.head_branch === 'master' &&
+                  ['push', 'workflow_dispatch'].includes(run.event) &&
+                  run.path === '.github/workflows/cartdeck-standalone-debug.yml') {
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id: id, per_page: 100
+                });
+                trusted = jobs.some(j => j.name === 'Refresh Play! only / Verify and retain one genuine native component' &&
+                  j.conclusion === 'success');
+              }
+              if (!trusted) continue;
+              core.setOutput('run', String(id));
+              core.setOutput('name', artifact.name);
+              return;
+            }
+      - name: Download candidate for exact recipe verification
+        if: steps.candidate.outputs.run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run }}
+          name: ${{ steps.candidate.outputs.name }}
+          path: work/play-preflight
+      - name: Require current Play! source identity and package digests
+        id: check
+        run: |
+          set -euo pipefail
+          valid=false
+          if [[ -f work/play-preflight/receipt.json ]]; then
+            if python3 scripts/ci/ci01_legacy_engines.py --engine ps2 --directory work/play-preflight; then
+              valid=true
+            fi
+          fi
+          echo "valid=$valid" >> "$GITHUB_OUTPUT"
+          if [[ "$valid" != true ]]; then
+            echo "Play! requires its own source rebuild; all other engine receipt checks remain mandatory."
+          fi
+
+  ps2-refresh:
+    name: Refresh Play! only
+    needs: ps2-preflight
+    if: needs.ps2-preflight.result == 'success' && needs.ps2-preflight.outputs.valid == 'false'
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
+    with:
+      engine: ps2
+    secrets: inherit
+
   engineering:
     name: Complete CARTDECK ARM64 APK
-    needs: [host-preflight, host-refresh]
+    needs: [host-preflight, host-refresh, ps2-preflight, ps2-refresh]
     if: >-
       always() && !cancelled() &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
       !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
+      (needs.ps2-preflight.result == 'skipped' ||
+        (needs.ps2-preflight.result == 'success' &&
+          (needs.ps2-refresh.result == 'success' ||
+            (needs.ps2-refresh.result == 'skipped' && needs.ps2-preflight.outputs.valid == 'true')))) &&
       ((github.ref != 'refs/heads/master' && github.head_ref != 'engineering/br001-regression-rollback' && github.head_ref != 'engineering/br001-safe-reintroduction' && github.head_ref != 'engineering/br001-br002-integrated' && github.head_ref != 'engineering/perf03-foundation' && github.head_ref != 'engineering/perf03-engine-config' && github.head_ref != 'engineering/master-consolidation-20261119' &&
         github.head_ref != 'integration/cartdeck-gc-pc-xbox-20261123') ||
         (needs.host-preflight.result == 'success' &&
@@ -137,6 +226,7 @@ jobs:
     with:
       include_ps3: false
       use_ci01_all_native: true
+      ps2_native_run_id: ${{ needs.ps2-refresh.result == 'success' && format('{0}', github.run_id) || '' }}
       pc_host_native_run_id: ${{ needs.host-refresh.result == 'success' && format('{0}', github.run_id) || '' }}
       pc_host_reuse_run_id: ${{ needs.host-preflight.outputs.valid == 'true' && needs.host-preflight.outputs.run || '' }}
       pc_host_reuse_artifact_name: ${{ needs.host-preflight.outputs.valid == 'true' && needs.host-preflight.outputs.name || '' }}
@@ -177,7 +267,7 @@ jobs:
 
   ps3-owner-engineering:
     name: Complete CARTDECK ARM64 APK with PS3 (owner test)
-    needs: [engineering, ps3-inputs, host-preflight, host-refresh]
+    needs: [engineering, ps3-inputs, host-preflight, host-refresh, ps2-refresh]
     if: >-
       always() && !cancelled() &&
       github.ref == 'refs/heads/master' &&
@@ -189,6 +279,7 @@ jobs:
       include_ps3: true
       ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
       use_ci01_all_native: true
+      ps2_native_run_id: ${{ needs.ps2-refresh.result == 'success' && format('{0}', github.run_id) || '' }}
       pc_host_native_run_id: ${{ needs.host-refresh.result == 'success' && format('{0}', github.run_id) || '' }}
       pc_host_reuse_run_id: ${{ needs.host-preflight.outputs.valid == 'true' && needs.host-preflight.outputs.run || '' }}
       pc_host_reuse_artifact_name: ${{ needs.host-preflight.outputs.valid == 'true' && needs.host-preflight.outputs.name || '' }}
