@@ -807,10 +807,24 @@ jobs:
           cp work/connected/armsx2/native-evidence.json "$CARTDECK_OUTPUT/evidence/armsx2-native-source.json"
       - name: Verify both complete PS3 engines in the connected APK
         if: inputs.include_ps3
+        shell: bash
         run: |
+          set -euo pipefail
           python3 scripts/ps3/verify_apk.py dist/connected/CARTDECK_STANDALONE_ARM64_DEBUG.apk \
             | tee dist/connected/evidence/ps3-native-apk.json
           cp work/connected/bundle/ps3-engineering-evidence.json dist/connected/evidence/
+      - name: Retain PS3 compile-only packaging receipts (no APK or native payload)
+        if: inputs.include_ps3 && inputs.ps3_development_integration && !inputs.publish_apk && !inputs.ps3_owner_test
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps3-compile-only-packaging-evidence
+          path: |
+            dist/connected/evidence/ps3-native-apk.json
+            dist/connected/evidence/ps3-engineering-evidence.json
+            dist/connected/evidence/app-source-sha.txt
+            dist/connected/evidence/sha256.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain exact APK engine performance baseline
         run: |
           python3 scripts/ci/perf03_inventory.py \
