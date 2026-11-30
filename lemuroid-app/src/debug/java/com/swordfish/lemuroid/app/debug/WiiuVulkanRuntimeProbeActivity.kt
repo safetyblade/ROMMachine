@@ -112,6 +112,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private val reportCheckpoint = NativeReportCheckpoint()
     private var gamePadPointerId: Int? = null
     private var appliedControllerDevice: Int? = null
+    private var presentedScreens by mutableStateOf(0)
     private val touch = XboxPadState()
     private val pivotGate =
         PivotArcHeldInputGate { action, code ->
@@ -241,7 +242,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         renderSurface = SurfaceView(this).also { it.holder.addCallback(this) }
         renderSurface.setOnTouchListener { view, event ->
             if (!loaded || !started || !hostForeground || menuOpen || leaving ||
-                proController || appliedControllerDevice != 1
+                proController || appliedControllerDevice != 1 || presentedScreens and 2 == 0
             ) {
                 return@setOnTouchListener false
             }
@@ -352,7 +353,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                     },
                             ) {
                                 GameMenuLink(
-                                    "Screen: switch TV / GamePad on Resume",
+                                    "Screen: ${presentedScreenLabel()} · switch on resume",
                                 ) {
                                     switchScreen()
                                 }
@@ -459,8 +460,15 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         report = engineReport(nativeReport())
                         val applied =
                             report.lineSequence()
-                                .firstOrNull { it.startsWith("controller_device_requested=") }
+                                .firstOrNull { it.startsWith("controller_device_applied=") }
                                 ?.substringAfter('=')?.toIntOrNull()
+                        val screens =
+                            report.lineSequence().firstOrNull { it.startsWith("presented_screens=") }
+                                ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
+                        if (presentedScreens != screens) {
+                            clearGamePadPointer()
+                            presentedScreens = screens
+                        }
                         if (appliedControllerDevice != applied) {
                             clearGamePadPointer()
                             appliedControllerDevice = applied
@@ -511,7 +519,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         }
                     }
                     // Release the opaque loader before the first bounded WSI acquire wait.
-                    delay(if (showLoadingScreen) 50 else 1000)
+                    delay(if (showLoadingScreen) 50 else if (presentedScreens == 0) 100 else 1000)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -614,9 +622,18 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
     }
 
+    private fun presentedScreenLabel(): String =
+        when (presentedScreens) {
+            1 -> "TV"
+            2 -> "GamePad"
+            3 -> "TV + GamePad"
+            else -> "Awaiting presented frame"
+        }
+
     private fun switchScreen() {
         clearGamePadPointer()
-        if (loaded) nativeToggleScreen()
+        presentedScreens = 0
+        if (loaded && started) nativeToggleScreen()
     }
 
     private fun clearGamePadPointer() {
@@ -757,6 +774,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        presentedScreens = 0
         viewportAudit.observe(0, 0)
         releaseInput()
         if (loaded && started) nativeSurface(null)
