@@ -224,6 +224,16 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     if (flags and 8 != 0) message = ""
                     if (!failed && reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), flags.toString())) {
                         saveReport(native)
+                        val stage = Regex("last_verified_stage=([A-Z_]+)").find(native)?.groupValues?.get(1)
+                        GameSessionCheckpoint(applicationContext).observe(
+                            stage,
+                            mapOf(
+                                "actualEngine" to "Xenia",
+                                "selectedEngineVersion" to engine.id,
+                                "nativeError" to (errorCode?.toString() ?: "UNKNOWN"),
+                                "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                            ),
+                        )
                     }
                 }.onFailure { fail("Xbox 360 diagnostic interface failed. Return to the shelf before retrying.") }
                 if (!leaving) main.postDelayed(this, 1000)
@@ -354,7 +364,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 recovery = {
                                     arcadeProfileStatus?.let { androidx.compose.material3.Text(it) }
                                     if (arcadeModeKey != null) {
-                                        androidx.compose.material3.Text("Guest edition observed: $observedArcadeEdition")
+                                        androidx.compose.material3.Text(
+                                            "Guest edition observed: $observedArcadeEdition",
+                                        )
                                         com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
                                             "Record edition shown by the game",
                                             onClick = ::recordArcadeEdition,

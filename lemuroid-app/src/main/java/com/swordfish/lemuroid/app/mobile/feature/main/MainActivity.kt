@@ -454,14 +454,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             onOpenCartridge = onGameClick,
                             initialCartridgeId = gemCartridgeId.value,
                             onCartridgeIdConsumed = { gemCartridgeId.value = null },
-                            onBackToShelf = {
-                                if (!navController.popBackStack(MainRoute.HOME.route, false)) {
-                                    navController.navigate(MainRoute.HOME.route) {
-                                        popUpTo(MainRoute.GEM.route) { inclusive = true }
-                                        launchSingleTop = true
-                                    }
-                                }
-                            },
+                            onBackToShelf = navController::returnToShelf,
                         )
                     }
                     composable(MainRoute.SAFESAVE) {
@@ -485,9 +478,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             visibility = vaultVisibility,
                             games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
-                            onOpenShelf = {
-                                navController.popBackStack(MainRoute.HOME.route, false)
-                            },
+                            onOpenShelf = navController::returnToShelf,
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
@@ -498,9 +489,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             enabled = !mainUIState.operationInProgress,
                             games = games,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
-                            onOpenShelf = {
-                                navController.popBackStack(MainRoute.HOME.route, false)
-                            },
+                            onOpenShelf = navController::returnToShelf,
                             cartridgeId = cartridgeId,
                         )
                     }

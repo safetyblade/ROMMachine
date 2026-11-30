@@ -34,6 +34,14 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("title", SupportReport.sanitise(game.displayName().take(160)))
                 setProperty("system", game.systemId)
+                setProperty("stage", "REQUESTED")
+                setProperty("stageTime", System.currentTimeMillis().toString())
+                setProperty(
+                    "mediaFormat",
+                    game.fileName.substringAfterLast('.', "").takeIf {
+                        it.matches(Regex("[A-Za-z0-9]{1,12}"))
+                    } ?: SupportReport.UNKNOWN,
+                )
                 setProperty("cartridgeId", game.cartridgeId)
                 requestedEngine?.let { setProperty("requestedEngine", it.take(100)) }
             },
@@ -51,8 +59,34 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     ?.firstOrNull { it.pid == pid }?.processName
             }
         if (process == record.getProperty("process") && record.getProperty("pid") == null) {
-            write(record.apply { setProperty("pid", pid.toString()) })
+            write(
+                record.apply {
+                    setProperty("pid", pid.toString())
+                    setProperty("stage", "PROCESS_BOUND")
+                    setProperty("stageTime", System.currentTimeMillis().toString())
+                },
+            )
         }
+    }
+
+    /** Only the bound private process may advance its own record. Never persist raw paths. */
+    fun observe(
+        stage: String? = null,
+        fields: Map<String, String> = emptyMap(),
+        expectedSession: String? = null,
+    ) = synchronized(writerLock) {
+        val record = read() ?: return@synchronized
+        if (record.getProperty("pid") != Process.myPid().toString()) return@synchronized
+        if (expectedSession != null && record.getProperty("session") != expectedSession) return@synchronized
+        if (stage != null && stage != record.getProperty("stage")) {
+            record.setProperty("stage", stage)
+            record.setProperty("stageTime", System.currentTimeMillis().toString())
+        }
+        fields.filterKeys { it in evidenceKeys }.forEach { (key, value) ->
+            record.setProperty(key, SupportReport.sanitise(value.take(512)).replace('\n', ' ').replace('\r', ' '))
+        }
+        runCatching { write(record) }
+        Unit
     }
 
     fun read(): Properties? =
@@ -82,12 +116,29 @@ internal class GameSessionCheckpoint(private val context: Context) {
             diagnostic =
                 buildString {
                     appendLine("requestedEngine=${record.getProperty("requestedEngine", SupportReport.NOT_CAPTURED)}")
+                    appendLine("lastVerifiedStage=${record.getProperty("stage", SupportReport.NOT_CAPTURED)}")
+                    appendLine("stageTime=${record.getProperty("stageTime", SupportReport.NOT_CAPTURED)}")
+                    val signature =
+                        when {
+                            stoppedResponding -> "ANDROID_ANR"
+                            exitReason != null -> "PROCESS_EXIT"
+                            else -> "REPORTED_FAILURE"
+                        }
+                    appendLine("failure=$signature")
                     appendLine("startupRecovery=$restart")
-                    appendLine("saveWrite=${SupportReport.UNKNOWN}")
-                    appendLine(exitDetails ?: "androidProcessExit=${SupportReport.NOT_CAPTURED}")
+                    appendLine("sessionStarted=$started")
+                    appendLine("pid=$pid")
+                    evidenceKeys.forEach { key -> record.getProperty(key)?.let { appendLine("$key=$it") } }
+                    if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
+                    val exitStatus =
+                        if (Build.VERSION.SDK_INT < 30) SupportReport.NOT_SUPPORTED else SupportReport.UNKNOWN
+                    appendLine(exitDetails ?: "androidProcessExit=$exitStatus")
                     details?.let { append(it) }
                 },
             gameTitle = record.getProperty("title"),
+            engine = record.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+            mediaFormat = record.getProperty("mediaFormat"),
+            launchStage = record.getProperty("stage"),
             system = record.getProperty("system"),
             session = record.getProperty("session"),
             cartridgeId = record.getProperty("cartridgeId"),
@@ -106,6 +157,14 @@ internal class GameSessionCheckpoint(private val context: Context) {
     }
 
     companion object {
+        private val writerLock = Any()
+        private val evidenceKeys =
+            setOf(
+                "actualEngine", "selectedEngineVersion", "host", "GL_VENDOR", "GL_RENDERER", "GL_VERSION",
+                "mediaRoute", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "frameProgress", "renderer",
+                "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "saveWriteAt", "saveScope",
+            )
+
         fun launch(
             activity: Activity,
             target: Intent,

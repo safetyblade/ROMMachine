@@ -3,6 +3,8 @@ package com.swordfish.lemuroid.lib.saves.safesave
 import android.content.Context
 import android.util.AtomicFile
 import com.swordfish.lemuroid.lib.mods.ModFiles
+import com.swordfish.lemuroid.lib.saves.PlayStationMemoryCard
+import com.swordfish.lemuroid.lib.saves.ProfileSaveStorage
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -46,6 +48,14 @@ class BoundSaveRestore(context: Context) {
                     if (Armsx2FileCards.isPrivateCardPath(filesDir, target)) {
                         require(replacement.artifact.saveKind == CartSaveArchive.Kind.MEMORY_CARD)
                         require(Armsx2FileCards.isFormattedCard(replacement.source))
+                    }
+                    if (ProfileSaveStorage.isPrivateArtifact(filesDir, target) &&
+                        target.name == "battery.srm" &&
+                        target.parentFile?.parentFile?.name in setOf("pcsx_rearmed", "pcsx_rearmed_modern")
+                    ) {
+                        require(replacement.artifact.saveKind == CartSaveArchive.Kind.MEMORY_CARD)
+                        require(replacement.source.length() == PlayStationMemoryCard.SIZE.toLong())
+                        require(PlayStationMemoryCard.isRawCard(replacement.source.readBytes()))
                     }
                     val priorHash = if (target.exists()) ModFiles.sha256(target) else null
                     val priorSize = target.length()
@@ -133,7 +143,10 @@ class BoundSaveRestore(context: Context) {
         val roots = listOf(stores.getSavesDirectory(), stores.getStatesDirectory(), stores.getStatesPreviewDirectory())
         require(file.isAbsolute && file == file.canonicalFile)
         val managed = roots.any { file.path.startsWith(File(it.canonicalFile, "cartridges").path + File.separator) }
-        require(managed || Armsx2FileCards.isPrivateCardPath(filesDir, file))
+        require(
+            managed || Armsx2FileCards.isPrivateCardPath(filesDir, file) ||
+                ProfileSaveStorage.isPrivateArtifact(filesDir, file),
+        )
         require(file.parentFile?.isDirectory == true && (!file.exists() || file.isFile))
         return file
     }

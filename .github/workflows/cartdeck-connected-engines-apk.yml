@@ -252,7 +252,7 @@ jobs:
                 if (ps2Run !== String(context.runId) ||
                     context.eventName !== 'pull_request' ||
                     context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                    !['perf-hot-01-recovery-ps2-import', 'engineering/consolidation-20261130'].includes(context.payload.pull_request?.head?.ref)) {
+                    !['perf-hot-01-recovery-ps2-import', 'engineering/consolidation-prof-support'].includes(context.payload.pull_request?.head?.ref)) {
                   throw new Error('PS2 same-run candidate requires a trusted HOT or consolidation pull request');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
@@ -367,7 +367,7 @@ jobs:
                 const fullName = context.repo.owner + '/' + context.repo.repo;
                 if (xeniaRun !== String(context.runId) || context.eventName !== 'pull_request' ||
                     context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                    !['engineering/perf-x360-br007-input-progression', 'engineering/consolidation-20261130'].includes(context.payload.pull_request?.head?.ref)) {
+                    !['engineering/perf-x360-br007-input-progression', 'engineering/consolidation-prof-support'].includes(context.payload.pull_request?.head?.ref)) {
                   throw new Error('Xenia same-run override requires the trusted X360 improvement PR');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
@@ -391,7 +391,7 @@ jobs:
                 if (cemuRun !== String(context.runId) ||
                     context.eventName !== 'pull_request' ||
                     context.payload.pull_request?.head?.repo?.full_name !== context.repo.owner + '/' + context.repo.repo ||
-                    !['engineering/perf-wiiu-br010-input-lifecycle', 'engineering/consolidation-20261130'].includes(context.payload.pull_request?.head?.ref)) {
+                    !['engineering/perf-wiiu-br010-input-lifecycle', 'engineering/consolidation-prof-support'].includes(context.payload.pull_request?.head?.ref)) {
                   throw new Error('Cemu candidate requires the trusted current BR-010 pull request');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
@@ -411,7 +411,7 @@ jobs:
               const exactRun = engine === 'libretrodroid' ? pcHostRun :
                 (['cemu','xenia'].includes(engine) ? recoveryRun : '');
               if (exactRun) {
-                if (engine === 'libretrodroid' && context.payload.pull_request?.head?.ref === 'engineering/consolidation-20261130') {
+                if (engine === 'libretrodroid' && context.payload.pull_request?.head?.ref === 'engineering/consolidation-prof-support') {
                   const fullName = context.repo.owner + '/' + context.repo.repo;
                   if (context.eventName !== 'pull_request' || context.payload.pull_request?.head?.repo?.full_name !== fullName) {
                     throw new Error('Consolidation host receipt requires trusted same-repository PR');

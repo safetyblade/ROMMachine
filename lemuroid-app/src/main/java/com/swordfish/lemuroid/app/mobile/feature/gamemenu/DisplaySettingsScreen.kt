@@ -155,37 +155,43 @@ fun DisplaySettingsScreen(
                 val expected = SmartVisual.resolve(snapshot.effective, system, true, glEs)
                 Text("Expected on next open: ${SmartVisual.describe(expected)}")
             }
-            val qualityLooks = listOf(
-                Triple(
-                    ImageQuality.AUTOMATIC,
-                    "Automatic (recommended)",
-                    "CARTDECK picks a safe console-aware finish.",
-                ),
-                Triple(
-                    ImageQuality.ORIGINAL,
-                    "Original",
-                    "The unfiltered picture, just as the renderer outputs it.",
-                ),
-                Triple(
-                    ImageQuality.ENHANCED,
-                    "Enhanced",
-                    "Balanced edge refinement. Existing advanced quality preferences are retained.",
-                ),
-                Triple(
-                    ImageQuality.ENHANCED_PLUS,
-                    "Enhanced+",
-                    if (glEs >= 3) {
-                        "Stronger multi-pass enhancement; may require more GPU power."
-                    } else {
-                        "Falls back to balanced enhancement on this device."
-                    },
-                ),
-            )
-            val styles = listOf(
-                Triple(ImageQuality.SHARP_PIXELS, "Sharp Pixels", "Defined pixel edges without enhancement smoothing."),
-                Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
-                Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
-            )
+            val qualityLooks =
+                listOf(
+                    Triple(
+                        ImageQuality.AUTOMATIC,
+                        "Automatic (recommended)",
+                        "CARTDECK picks a safe console-aware finish.",
+                    ),
+                    Triple(
+                        ImageQuality.ORIGINAL,
+                        "Original",
+                        "The unfiltered picture, just as the renderer outputs it.",
+                    ),
+                    Triple(
+                        ImageQuality.ENHANCED,
+                        "Enhanced",
+                        "Balanced edge refinement. Existing advanced quality preferences are retained.",
+                    ),
+                    Triple(
+                        ImageQuality.ENHANCED_PLUS,
+                        "Enhanced+",
+                        if (glEs >= 3) {
+                            "Stronger multi-pass enhancement; may require more GPU power."
+                        } else {
+                            "Falls back to balanced enhancement on this device."
+                        },
+                    ),
+                )
+            val styles =
+                listOf(
+                    Triple(
+                        ImageQuality.SHARP_PIXELS,
+                        "Sharp Pixels",
+                        "Defined pixel edges without enhancement smoothing.",
+                    ),
+                    Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
+                    Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
+                )
             val activeStyle = styles.firstOrNull { it.first == current }
             if (!stylesOpen && activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
             val looks = qualityLooks + if (stylesOpen) styles else emptyList()

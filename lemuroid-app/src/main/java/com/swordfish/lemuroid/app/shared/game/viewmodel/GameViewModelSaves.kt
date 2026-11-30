@@ -3,8 +3,11 @@ package com.swordfish.lemuroid.app.shared.game.viewmodel
 import android.content.Context
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.common.graphics.GraphicsUtils
 import com.swordfish.lemuroid.common.graphics.takeScreenshot
+import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -39,9 +42,32 @@ class GameViewModelSaves(
         val autoSave: SaveState?,
     )
 
+    private suspend fun recordSave(
+        result: String,
+        scope: String,
+    ) {
+        withContext(Dispatchers.IO) {
+            val at = System.currentTimeMillis().toString()
+            GameSessionCheckpoint(
+                appContext,
+            ).observe(fields = mapOf("saveWrite" to result, "saveWriteAt" to at, "saveScope" to scope))
+            if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
+                PS2LaunchJournal(appContext).saveResult(result, scope, at)
+            }
+        }
+    }
+
     suspend fun saveSlot(index: Int) {
         getCurrentSaveState()?.let {
-            statesManager.setSlotSave(game, it, systemCoreConfig.coreID, index, systemCoreConfig.stateNamespace)
+            try {
+                statesManager.setSlotSave(game, it, systemCoreConfig.coreID, index, systemCoreConfig.stateNamespace)
+                recordSave("WRITE_COMPLETED", "STATE_SLOT")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                recordSave("WRITE_FAILED", "STATE_SLOT")
+                throw error
+            }
             runCatching {
                 takeScreenshotPreview(index)
             }
@@ -86,14 +112,25 @@ class GameViewModelSaves(
             true,
             snapshot.autoSave != null,
         )
-        savesManager.setSaveRAM(game, snapshot.sram, systemCoreConfig.coreID)
+        try {
+            savesManager.setSaveRAM(game, snapshot.sram, systemCoreConfig.coreID)
+            if (snapshot.sram.isNotEmpty()) recordSave("WRITE_COMPLETED", "SRAM")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            recordSave("WRITE_FAILED", "SRAM")
+            throw error
+        }
         snapshot.autoSave?.let {
-            statesManager.setAutoSave(
-                game,
-                systemCoreConfig.coreID,
-                it,
-                systemCoreConfig.stateNamespace,
-            )
+            try {
+                statesManager.setAutoSave(game, systemCoreConfig.coreID, it, systemCoreConfig.stateNamespace)
+                recordSave("WRITE_COMPLETED", "AUTO_STATE")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                recordSave("WRITE_FAILED", "AUTO_STATE")
+                throw error
+            }
         }
     }
 

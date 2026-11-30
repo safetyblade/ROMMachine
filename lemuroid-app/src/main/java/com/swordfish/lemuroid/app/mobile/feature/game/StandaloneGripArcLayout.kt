@@ -974,7 +974,9 @@ internal object StandaloneGripArcLayout {
             is GripArcAction.Native -> action.copy(keys = action.keys.mapTo(linkedSetOf(), codes::getValue))
             is GripArcAction.Hold -> action.copy(key = codes.getValue(action.key))
             is GripArcAction.AimFire ->
-                action.copy(key = codes.getValue(action.key)).takeIf { native.controller == TouchControllerID.WII_NUNCHUK }
+                action.copy(
+                    key = codes.getValue(action.key),
+                ).takeIf { native.controller == TouchControllerID.WII_NUNCHUK }
             is GripArcAction.Turbo -> action.copy(key = codes.getValue(action.key))
             GripArcAction.OpenMenu, null -> action
         }
@@ -1503,6 +1505,7 @@ internal object StandaloneGripArcLayout {
         } else {
             if (panel.width < 300f) return null
             val y = rows(panel, listOf(48f, 64f, 64f, 64f, 48f, 48f)) ?: return null
+
             fun x(fraction: Float) = panel.left + panel.width * fraction
             place("ShakeN", x(0.20f), y[0])
             place("Shake", x(0.80f), y[0])
@@ -1523,6 +1526,7 @@ internal object StandaloneGripArcLayout {
         }
         if (fitted.keys != keys + (1..4).map { "program:$it" }) return null
         if (!independentTargets(fitted.values.toList(), panel, viewport.inset(1.5f))) return null
+
         fun seat(key: String): Seat {
             val bounds = fitted.getValue(key)
             return Seat(bounds.centerX.toInt(), bounds.centerY.toInt(), bounds.width)

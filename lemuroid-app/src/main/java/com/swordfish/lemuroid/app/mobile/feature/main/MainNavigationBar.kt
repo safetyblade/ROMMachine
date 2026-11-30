@@ -30,7 +30,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
@@ -113,15 +112,6 @@ private fun ProductDock(
     val materials = LocalShelfMaterials.current
     val destinations = ProductDestination.mountedDock()
 
-    fun navigate(route: MainRoute) {
-        if (currentRoute != route) {
-            navController.navigate(route.route) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
-            }
-        }
-    }
     if (LocalConfiguration.current.screenHeightDp < 480) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 48.dp),
@@ -130,7 +120,7 @@ private fun ProductDock(
         ) {
             destinations.forEach { (route, title, mark) ->
                 TextButton(
-                    onClick = { navigate(route) },
+                    onClick = { navController.navigateToProduct(route) },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     val color = if (currentRoute == route) materials.interactionAccent else materials.sectionText
@@ -150,7 +140,7 @@ private fun ProductDock(
         destinations.forEach { (route, title, mark) ->
             NavigationBarItem(
                 selected = currentRoute == route,
-                onClick = { navigate(route) },
+                onClick = { navController.navigateToProduct(route) },
                 icon = {
                     Icon(
                         painterResource(mark),

@@ -14,9 +14,11 @@ import java.io.File
 class SavesManager(
     private val directoriesManager: DirectoriesManager,
     private val binding: CartridgeSaveBinding? = null,
+    private val profileStorage: ProfileSaveStorage? = null,
 ) {
     /** Existing DS conversion code must not read an ambiguous global legacy save. */
-    suspend fun mayReadLegacySave(game: Game): Boolean = binding?.mayImportLegacy(game, true) ?: true
+    suspend fun mayReadLegacySave(game: Game): Boolean =
+        profileStorage == null && (binding?.mayImportLegacy(game, true) ?: true)
 
     suspend fun getSaveRAM(
         game: Game,
@@ -27,8 +29,9 @@ class SavesManager(
                 runCatchingWithRetry(FILE_ACCESS_RETRIES) {
                     val saveFile = getSaveFile(game, systemCoreConfig.coreID)
                     if (saveFile.exists() && saveFile.length() > 0) {
-                        saveFile.readBytes()
+                        saveFile.readBytes().also { profileStorage?.validateRam(it) }
                     } else {
+                        if (profileStorage != null) return@runCatchingWithRetry null
                         if (systemCoreConfig.coreID == CoreID.PCSX_REARMED_MODERN && !saveFile.exists()) {
                             // Both PCSX engines expose an unchanged raw 128 KiB card.
                             // Seed only an absent candidate slot; never synchronise back
@@ -72,6 +75,7 @@ class SavesManager(
                         return@runCatchingWithRetry
                     }
 
+                    profileStorage?.validateRam(data)
                     val saveFile = getSaveFile(game, coreID)
                     saveFile.writeBytesAtomic(data)
                 }
@@ -94,6 +98,7 @@ class SavesManager(
         game: Game,
         coreID: CoreID?,
     ): File {
+        profileStorage?.let { return it.sramFile(game, coreID) }
         val root = directoriesManager.getSavesDirectory()
         val scope = saveRamScope(coreID)
         val legacyDirectory =

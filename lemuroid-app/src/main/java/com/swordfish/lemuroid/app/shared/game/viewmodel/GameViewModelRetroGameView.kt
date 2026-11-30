@@ -13,7 +13,9 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.FrameProgressMonitor
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
@@ -166,7 +168,9 @@ class GameViewModelRetroGameView(
             val area = view.viewport
             if (view.width <= 0 || view.height <= 0 ||
                 !area.contains(event.x / view.width, event.y / view.height)
-            ) return true
+            ) {
+                return true
+            }
             wiiTouchId = event.getPointerId(0)
             view.onTouchEvent(event)
             contact(true)
@@ -175,8 +179,10 @@ class GameViewModelRetroGameView(
         val id = wiiTouchId ?: return true
         val index = event.findPointerIndex(id)
         if (event.actionMasked == MotionEvent.ACTION_CANCEL || index < 0 ||
-            (event.actionMasked in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
-                event.getPointerId(event.actionIndex) == id)
+            (
+                event.actionMasked in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
+                    event.getPointerId(event.actionIndex) == id
+            )
         ) {
             val up = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_UP }
             try {
@@ -191,7 +197,26 @@ class GameViewModelRetroGameView(
             if (!area.contains(event.getX(index) / view.width, event.getY(index) / view.height)) {
                 configureWiiTouchPointer(contact)
             } else {
-                val move = event.split(1 shl id)
+                // MotionEvent.split is not a public Android SDK API. Forward only the captured pointer.
+                val properties = MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
+                val coordinates = MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
+                val move =
+                    MotionEvent.obtain(
+                        event.downTime,
+                        event.eventTime,
+                        MotionEvent.ACTION_MOVE,
+                        1,
+                        arrayOf(properties),
+                        arrayOf(coordinates),
+                        event.metaState,
+                        event.buttonState,
+                        event.xPrecision,
+                        event.yPrecision,
+                        event.deviceId,
+                        event.edgeFlags,
+                        event.source,
+                        event.flags,
+                    )
                 try {
                     view.onTouchEvent(move)
                 } finally {
@@ -297,6 +322,13 @@ class GameViewModelRetroGameView(
 
         loadingStatesFlow
             .onEach { state ->
+                val observedStage =
+                    when (state) {
+                        is GameLoader.LoadingState.LoadingCore -> "CORE_PROVISION"
+                        is GameLoader.LoadingState.LoadingGame -> "ROM_STAGE"
+                        is GameLoader.LoadingState.Ready -> "HOST_INIT"
+                    }
+                GameSessionCheckpoint(applicationContext).observe(observedStage)
                 if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                     val stage =
                         when (state) {
@@ -404,6 +436,23 @@ class GameViewModelRetroGameView(
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )
 
+        val checkpoint = GameSessionCheckpoint(appContext)
+        val checkpointSession = checkpoint.read()?.getProperty("session")
+        val selectedVersion =
+            java.io.File(currentState.gameData.coreLibrary).parentFile?.name
+                ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) }
+        checkpoint.observe(
+            "HOST_INIT",
+            mapOf(
+                "mediaRoute" to
+                    when (currentState.gameData.gameFiles) {
+                        is RomFiles.Standard -> "standard file path"
+                        is RomFiles.Virtual -> "virtual file descriptors"
+                    },
+                "selectedEngineVersion" to (selectedVersion ?: "NOT_CAPTURED"),
+                "host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
+            ),
+        )
         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
             PS2LaunchJournal(appContext).selectedCore(currentState.gameData.coreLibrary)
         }
@@ -455,6 +504,9 @@ class GameViewModelRetroGameView(
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
             reportCoreFrameObserved = true
+            checkpointSession?.let {
+                checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
+            }
             // One GL-thread snapshot after the existing core-frame event. No per-frame sampling.
             result.queueEvent {
                 reportGraphics =
@@ -465,11 +517,58 @@ class GameViewModelRetroGameView(
                             GLES20.glGetString(GLES20.GL_VERSION),
                         ).joinToString(" | ") { it ?: "unavailable" }
                     }.getOrNull()
+                if (checkpointSession != null) {
+                    reportGraphics?.let {
+                        checkpoint.observe(
+                            fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES"),
+                            expectedSession = checkpointSession,
+                        )
+                    }
+                }
             }
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                 PS2LaunchJournal(appContext).stage(PS2LaunchJournal.Stage.CORE_FRAME)
             }
             launchedGame?.let { runCatching { EngineSelectionPreferences(appContext).recordSuccess(it) } }
+        }
+        // Observe progress separately from the core callback so a stalled core
+        // does not prevent the diagnostic sampler from reporting callback absence.
+        val progress = FrameProgressMonitor()
+        val supportsCoreSignal =
+            runCatching {
+                Class.forName(
+                    "com.swordfish.libretrodroid.GLRetroView\$GLRetroEvents\$CoreFrameRendered",
+                    false,
+                    result.javaClass.classLoader,
+                )
+            }.isSuccess
+        scope.launch(Dispatchers.IO) {
+            result.getGLRetroEvents()
+                .filter { it.javaClass.simpleName == "CoreFrameRendered" }
+                .collect { progress.callback(System.currentTimeMillis()) }
+        }
+        scope.launch(Dispatchers.Main.immediate) {
+            while (lifecycle.lifecycle.currentState != androidx.lifecycle.Lifecycle.State.DESTROYED) {
+                val sample =
+                    progress.sample(
+                        android.os.SystemClock.elapsedRealtime(),
+                        lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED),
+                        supportsCoreSignal,
+                    )
+                withContext(Dispatchers.IO) {
+                    val fields =
+                        mapOf(
+                            "coreFrameCount" to if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED",
+                            "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
+                            "frameProgress" to sample.status,
+                        )
+                    checkpointSession?.let { checkpoint.observe(fields = fields, expectedSession = it) }
+                    if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
+                        PS2LaunchJournal(appContext).progress(fields)
+                    }
+                }
+                delay(10_000)
+            }
         }
         if (observesPerformance) {
             // Existing host events are delivery observations, not guest speed or presentation timing.

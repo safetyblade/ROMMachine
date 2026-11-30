@@ -74,11 +74,17 @@ class SearchMigrationTest {
         val save = File(context.filesDir, "migration-save.srm").apply { writeText("sentinel-existing-save") }
         val db =
             Room.databaseBuilder(context, RetrogradeDatabase::class.java, name)
-                .addMigrations(Migrations.VERSION_10_11, Migrations.VERSION_11_12, Migrations.VERSION_12_13)
+                .addMigrations(
+                    Migrations.VERSION_10_11,
+                    Migrations.VERSION_11_12,
+                    Migrations.VERSION_12_13,
+                    Migrations.VERSION_13_14,
+                )
                 .allowMainThreadQueries().build()
         try {
             val sql = db.openHelper.writableDatabase
-            assertEquals(13, sql.version)
+            assertEquals(14, sql.version)
+            assertEquals("MANAGER", db.playerProfileDao().selectAll().single().role)
             val after =
                 sql.query("SELECT * FROM games").use { cursor ->
                     cursor.moveToFirst()

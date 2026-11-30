@@ -29,8 +29,11 @@ class SmartVisualTest {
 
     @Test fun explicitProductLooksSelectDistinctRealShaderConfigurations() {
         val gba = GameSystem.findById(SystemID.GBA.dbname)
-        fun look(mode: ImageQuality, gl: Int = 3) =
-            ShaderChooser.getShaderForSystem(gl, Choices(imageQuality = mode), gba)
+
+        fun look(
+            mode: ImageQuality,
+            gl: Int = 3,
+        ) = ShaderChooser.getShaderForSystem(gl, Choices(imageQuality = mode), gba)
 
         assertEquals(ShaderConfig.Sharp, look(ImageQuality.SHARP_PIXELS))
         assertEquals(ShaderConfig.CRT, look(ImageQuality.CRT))

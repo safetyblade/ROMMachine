@@ -23,6 +23,26 @@ import java.util.zip.ZipFile
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class SupportReportTest {
+    @Test
+    fun structuredEvidenceSurvivesPlayerEditsAndRoundTrip() {
+        val report =
+            SupportReport.create(
+                "failure recovery",
+                "Crash or freeze",
+                "requestedEngine=Play!; actualEngine=UNKNOWN\nlastVerifiedStage=HOST_INIT\n" +
+                    "selectedEngineVersion=abc123\nGL_RENDERER=Adreno 840\ncoreFrameCount=0",
+                system = "ps2",
+            ).withPlayerDetails("Loading freezes", "Crash or freeze", "Every time")
+        val reopened = SupportReport.parse(report.json)
+        assertEquals("Play!", reopened.diagnosticValue("requestedEngine"))
+        assertEquals("UNKNOWN", reopened.diagnosticValue("actualEngine"))
+        assertEquals("HOST_INIT", reopened["lastVerifiedStage"])
+        assertEquals("abc123", reopened["selectedEngineVersion"])
+        assertEquals("0", reopened["coreFrameCount"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("saveWrite"))
+        assertEquals(report.json, reopened.json)
+    }
+
     private fun assertDistinctReportsSurviveReopenAndExportWithTheirOwnIdentity(context: Context) {
         val current = SupportReport.create("gameplay", "Sound", "frame_window=current", gameTitle = "Second cartridge")
         val historical = SupportReport.create("gameplay", "Sound", "frame_window=old", gameTitle = "First cartridge")

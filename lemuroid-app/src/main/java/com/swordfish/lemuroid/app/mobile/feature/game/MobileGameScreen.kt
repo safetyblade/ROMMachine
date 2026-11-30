@@ -335,7 +335,12 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val wiiFireArmed = viewModel.wiiFireArmed().collectAsState().value
             val wiiFireTarget = viewModel.wiiFireTarget().collectAsState().value
             DisposableEffect(
-                viewModel, wiiFireAvailable, wiiPointerMode, effectiveArcMode, effectiveArcSide, isLandscape,
+                viewModel,
+                wiiFireAvailable,
+                wiiPointerMode,
+                effectiveArcMode,
+                effectiveArcSide,
+                isLandscape,
             ) {
                 viewModel.configureWiiPointer(wiiFireAvailable, wiiPointerMode)
                 onDispose { viewModel.configureWiiPointer(false, wiiPointerMode) }
@@ -1101,8 +1106,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 feedbackStrength = reactiveLightStrength,
             )
             if (wiiFireAvailable && safeBounds != null && viewportBounds != null) {
-                val fireSlot = standaloneGrip != null &&
-                    (1..arcProfile.count).any { arcProfile.actionFor(it) is GripArcAction.AimFire }
+                val fireSlot =
+                    standaloneGrip != null &&
+                        (1..arcProfile.count).any { arcProfile.actionFor(it) is GripArcAction.AimFire }
                 if (!fireSlot) {
                     val occupied =
                         fittedControls.orEmpty().values + gripPlacement?.targets.orEmpty().values +
@@ -1114,7 +1120,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         val key = if (wiiFireTarget == KeyEvent.KEYCODE_BUTTON_A) "A" else "B"
                         TextButton(
                             onClick = { viewModel.toggleWiiFire() },
-                            modifier = Modifier.offset(quick.left.dp, quick.top.dp).size(quick.width.dp, quick.height.dp),
+                            modifier =
+                                Modifier.offset(
+                                    quick.left.dp,
+                                    quick.top.dp,
+                                ).size(quick.width.dp, quick.height.dp),
                         ) {
                             Text(if (wiiFireArmed) "Aim & Fire $key" else "Aim only")
                         }
@@ -1395,7 +1405,6 @@ private fun MenuEditTouchControlRow(
         slider()
     }
 }
-
 
 /** Never cover a native control or the gameplay aperture to make room for a quick action. */
 internal fun wiiPointerQuickSeat(

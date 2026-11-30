@@ -15,6 +15,7 @@ import java.io.IOException
 class StatesPreviewManager(
     private val directoriesManager: DirectoriesManager,
     private val binding: CartridgeSaveBinding? = null,
+    private val profileStorage: ProfileSaveStorage? = null,
 ) {
     suspend fun getPreviewForSlot(
         game: Game,
@@ -57,6 +58,7 @@ class StatesPreviewManager(
         fileName: String,
         coreName: String,
     ): File {
+        profileStorage?.let { return it.previewFile(game, coreName, fileName) }
         val directory =
             binding?.previewDirectory(game, coreName)
                 ?: File(directoriesManager.getStatesPreviewDirectory(), coreName).apply { mkdirs() }
