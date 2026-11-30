@@ -48,6 +48,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuContent
@@ -515,7 +516,19 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         if (reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), stage)) {
                             val snapshot = (report + "\n" + viewportAudit.summary()).take(16384)
                             val dataRoot = requireNotNull(sandbox)
-                            withContext(Dispatchers.IO) { File(dataRoot, "last-report.txt").writeText(snapshot) }
+                            withContext(Dispatchers.IO) {
+                                File(dataRoot, "last-report.txt").writeText(snapshot)
+                                GameSessionCheckpoint(applicationContext).observe(
+                                    if (frames > 0) "PRESENTED" else "NATIVE_HOST_START",
+                                    mapOf(
+                                        "actualEngine" to "Cemu",
+                                        "selectedEngineVersion" to (selection?.id ?: "UNKNOWN"),
+                                        "presentedFrameCount" to frames.toString(),
+                                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                        "nativeError" to status.error.ifBlank { "NONE_REPORTED" },
+                                    ),
+                                )
+                            }
                         }
                     }
                     // Release the opaque loader before the first bounded WSI acquire wait.
