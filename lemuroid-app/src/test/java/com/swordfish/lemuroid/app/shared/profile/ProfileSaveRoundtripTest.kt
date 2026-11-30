@@ -42,15 +42,15 @@ class ProfileSaveRoundtripTest {
                     coverFrontUrl = null,
                     lastIndexedAt = 1,
                 )
+
             fun runtime(
                 owner: String,
                 hash: String = "a".repeat(64),
-            ) =
-                ProfileRuntimeSaves(
-                    ProfileSaveStorage(context.filesDir, owner, game.cartridgeId, SystemID.GB, CoreID.GAMBATTE),
-                    directories,
-                    hash,
-                )
+            ) = ProfileRuntimeSaves(
+                ProfileSaveStorage(context.filesDir, owner, game.cartridgeId, SystemID.GB, CoreID.GAMBATTE),
+                directories,
+                hash,
+            )
             val owner = UUID.randomUUID().toString()
             val a = runtime(owner)
             val b = runtime(UUID.randomUUID().toString())

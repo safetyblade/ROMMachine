@@ -30,7 +30,11 @@ object Armsx2FileCards {
     ): List<File> {
         val plan =
             ProfileNativeEnvironment.plan(
-                filesDir, playerId, cartridgeId, SystemID.PLAYSTATION_2, "armsx2-android",
+                filesDir,
+                playerId,
+                cartridgeId,
+                SystemID.PLAYSTATION_2,
+                "armsx2-android",
             )
         if (plan.readiness != ProfileNativeEnvironment.Readiness.UNVERIFIED) return emptyList()
         return discoverDirectory(File(checkNotNull(plan.root), "memcards"), false)

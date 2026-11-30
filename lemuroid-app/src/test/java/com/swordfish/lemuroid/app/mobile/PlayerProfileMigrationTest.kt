@@ -32,8 +32,9 @@ class PlayerProfileMigrationTest {
             context.deleteDatabase(name)
             val save = File(context.filesDir, "$name.srm").apply { writeText("unchanged legacy save") }
             if (legacy) {
-                val schema = JSONObject(javaClass.getResource("/cartdeck-schema13.json")!!.readText())
-                    .getJSONObject("database")
+                val schema =
+                    JSONObject(javaClass.getResource("/cartdeck-schema13.json")!!.readText())
+                        .getJSONObject("database")
                 val helper =
                     FrameworkSQLiteOpenHelperFactory().create(
                         SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(
@@ -73,6 +74,7 @@ class PlayerProfileMigrationTest {
                 assertEquals(13, helper.writableDatabase.version)
                 helper.close()
             }
+
             fun open() =
                 Room.databaseBuilder(context, RetrogradeDatabase::class.java, name)
                     .addCallback(PlayerProfileSchema.CALLBACK)
