@@ -42,6 +42,8 @@ void clearPendingSurface() { surfaces.clear(); }
 std::atomic<unsigned> requested_controller{1};
 std::atomic<unsigned> applied_controller{1};
 std::atomic<unsigned> screen_requests{0};
+// 0 = unknown, 1 = TV, 2 = GamePad, 3 = both. Published only after real presentation.
+std::atomic<unsigned> presented_screens{0};
 std::atomic<bool> tab_down{false};
 std::atomic<unsigned> host_stage{0};
 std::mutex diagnostics_mutex;
@@ -105,6 +107,7 @@ struct CoreApi {
     decltype(&retro_load_game) load_game = nullptr;
     decltype(&retro_unload_game) unload_game = nullptr;
     decltype(&retro_run) run = nullptr;
+    unsigned (*screen_visibility)() = nullptr;
     decltype(&retro_get_system_av_info) get_av_info = nullptr;
     decltype(&retro_set_controller_port_device) set_controller = nullptr;
 
@@ -127,6 +130,7 @@ struct CoreApi {
                loadSymbol(load_game, "retro_load_game") &&
                loadSymbol(unload_game, "retro_unload_game") &&
                loadSymbol(run, "retro_run") &&
+               loadSymbol(screen_visibility, "cartdeck_screen_visibility") &&
                loadSymbol(get_av_info, "retro_get_system_av_info") &&
                loadSymbol(set_controller, "retro_set_controller_port_device");
     }
@@ -273,8 +277,13 @@ void video(const void* data, unsigned width, unsigned height, size_t) {
     const auto previous = s->presenter.presentedFrames();
     if (!s->presenter.present(width, height, &s->error))
         stop_requested.store(true);
-    else
-        frame_count.fetch_add(s->presenter.presentedFrames() - previous);
+    else {
+        const auto count = s->presenter.presentedFrames() - previous;
+        if (count) {
+            presented_screens.store(s->core.screen_visibility() & 3u);
+            frame_count.fetch_add(count);
+        }
+    }
 }
 size_t audioBatch(const int16_t* data, size_t frames) {
     WiiuMetrics::CallbackTimer timing{WiiuMetrics::audio_callback_us};
@@ -301,7 +310,8 @@ int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (device == RETRO_DEVICE_ANALOG && index < 2 && id < 2)
         return axes[index * 2 + id].load();
     if (device == RETRO_DEVICE_POINTER && !index) {
-        if (port != 0 || applied_controller.load() != RETRO_DEVICE_JOYPAD) return 0;
+        if (port != 0 || applied_controller.load() != RETRO_DEVICE_JOYPAD ||
+            !(presented_screens.load() & 2u) || screen_requests.load() || tab_down.load()) return 0;
         if (id == RETRO_DEVICE_ID_POINTER_X) return pointer_x.load();
         if (id == RETRO_DEVICE_ID_POINTER_Y) return pointer_y.load();
         if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return pointer_down.load();
@@ -435,11 +445,6 @@ std::string run(ANativeWindow* window, const std::string& root,
                 session.core.set_controller(0, device);
                 applied_controller.store(device);
             }
-            if (tab_down.load()) tab_down.store(false);
-            else if (screen_requests.load()) {
-                screen_requests.fetch_sub(1);
-                tab_down.store(true);
-            }
             if (!session.presenter.acquire(&session.error)) {
                 if (session.error == "VULKAN_ACQUIRE_OUT_OF_DATE_RETRY") {
                     session.error.clear();
@@ -453,6 +458,12 @@ std::string run(ANativeWindow* window, const std::string& root,
             WiiuMetrics::run_started_us.store(runStart);
             const auto videoBefore = WiiuMetrics::video_callback_us.load();
             const auto audioBefore = WiiuMetrics::audio_callback_us.load();
+            if (tab_down.load()) tab_down.store(false);
+            else if (screen_requests.exchange(0)) {
+                presented_screens.store(0);
+                pointer_down.store(false);
+                tab_down.store(true);
+            }
             input_latch.beginFrame();
             session.core.run();
             const auto elapsed = WiiuMetrics::nowUs() - runStart;
@@ -585,6 +596,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     renderer_ready.store(false);
     tab_down.store(false);
     screen_requests.store(0);
+    presented_screens.store(0);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -609,7 +621,8 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeToggleScreen(
     JNIEnv*, jobject) {
     pointer_down.store(false);
-    screen_requests.fetch_add(1);
+    presented_screens.store(0);
+    screen_requests.store(1);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -622,7 +635,9 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeRepor
         "\nimage_height=" + std::to_string(image_height.load()) +
         "\npresented_image_callbacks=" + std::to_string(frame_count.load()) +
         "\naudio_submitted_frames=" + std::to_string(submitted_audio.load()) +
-        "\ncontroller_device_requested=" + std::to_string(applied_controller.load()) +
+        "\ncontroller_device_requested=" + std::to_string(requested_controller.load()) +
+        "\npresented_screens=" + std::to_string(presented_screens.load()) +
+        "\nscreen_switch_pending=" + std::to_string(screen_requests.load()) +
         "\ncontroller_device_pending=" + std::to_string(requested_controller.load()) +
         "\ncontroller_device_applied=" + std::to_string(applied_controller.load()) +
         input_latch.report() +
@@ -636,6 +651,10 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeSurfa
     JNIEnv* env, jobject, jobject surface) {
     ANativeWindow* next = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
     surfaces.update(next);
-    if (!next) input_latch.clear();
+    if (!next) {
+        input_latch.clear();
+        pointer_down.store(false);
+        presented_screens.store(0);
+    }
     session_control.surface(next != nullptr);
 }
