@@ -54,6 +54,11 @@ internal object PlayFailureEvidence {
                 "advertisedGLES=$gles; lastVerifiedStage=$stage",
                 "GL_VENDOR=$glVendor; GL_RENDERER=$glRenderer; GL_VERSION=$glVersion",
                 "failure=$code; containedError=$error",
+                "requestedEngine=Play!; actualEngine=${if (stage == "CORE_FRAME" || stage == "CLEAN_EXIT") "Play!" else "UNKNOWN"}",
+                "stageTime=${record.getProperty("stageTime", "NOT_CAPTURED")}",
+                "coreFrameCount=${record.getProperty("coreFrameCount", "NOT_CAPTURED")}",
+                "lastCoreFrameAt=${record.getProperty("lastCoreFrameAt", "NOT_CAPTURED")}",
+                "saveWrite=UNKNOWN",
                 exit ?: "androidProcessExit=NOT_CAPTURED",
                 "Core frame submission alone does not prove gameplay, sound, input or saves.",
             ).joinToString("\n")
