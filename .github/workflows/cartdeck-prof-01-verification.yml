@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          submodules: recursive
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -44,6 +45,7 @@ jobs:
           set -euo pipefail
           "$GRADLE_BIN" :lemuroid-app:testFreeBundleDebugUnitTest \
             --tests '*ProfileSessionCoordinatorTest' \
+            --tests '*PlayerPresentationTest' \
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
             --tests '*SearchMigrationTest' \
