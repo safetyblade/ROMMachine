@@ -68,9 +68,11 @@ class PS2LaunchJournal(context: Context) {
     ) = synchronized(writerLock) {
         val record = read()
         if (expectedSession != null &&
-            (record.getProperty("session") != expectedSession ||
-                record.getProperty("pid") != Process.myPid().toString() ||
-                record.getProperty("stage") == Stage.CLEAN_EXIT.name)
+            (
+                record.getProperty("session") != expectedSession ||
+                    record.getProperty("pid") != Process.myPid().toString() ||
+                    record.getProperty("stage") == Stage.CLEAN_EXIT.name
+            )
         ) {
             return@synchronized
         }
