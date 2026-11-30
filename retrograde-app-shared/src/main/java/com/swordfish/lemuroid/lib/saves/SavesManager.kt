@@ -29,7 +29,7 @@ class SavesManager(
                 runCatchingWithRetry(FILE_ACCESS_RETRIES) {
                     val saveFile = getSaveFile(game, systemCoreConfig.coreID)
                     if (saveFile.exists() && saveFile.length() > 0) {
-                        saveFile.readBytes()
+                        saveFile.readBytes().also { profileStorage?.validateRam(it) }
                     } else {
                         if (profileStorage != null) return@runCatchingWithRetry null
                         if (systemCoreConfig.coreID == CoreID.PCSX_REARMED_MODERN && !saveFile.exists()) {
@@ -75,6 +75,7 @@ class SavesManager(
                         return@runCatchingWithRetry
                     }
 
+                    profileStorage?.validateRam(data)
                     val saveFile = getSaveFile(game, coreID)
                     saveFile.writeBytesAtomic(data)
                 }

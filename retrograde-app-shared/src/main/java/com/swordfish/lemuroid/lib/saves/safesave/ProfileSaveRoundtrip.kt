@@ -76,11 +76,12 @@ class ProfileSaveRoundtrip(
         val hash = ModFiles.sha256(archive)
         val manifest = CartSaveArchive.inspect(archive)
         val group = checkedGroup(manifest)
-        val targets = group.artifacts.associate { artifact ->
-            val file = destination(artifact, false)
-            require(!file.exists() || file.isFile)
-            artifact.artifactId to file.takeIf(File::isFile)?.let(ModFiles::sha256)
-        }
+        val targets =
+            group.artifacts.associate { artifact ->
+                val file = destination(artifact, false)
+                require(!file.exists() || file.isFile)
+                artifact.artifactId to file.takeIf(File::isFile)?.let(ModFiles::sha256)
+            }
         check(hash == ModFiles.sha256(archive)) { "Backup changed during preview" }
         return Preview(hash, targets)
     }
@@ -99,7 +100,9 @@ class ProfileSaveRoundtrip(
             check(preview(archive) == approved) { "Backup or destination changed while staging" }
             val replacements =
                 group.artifacts.map {
-                    BoundSaveRestore.Replacement(destination(it, true), File(stage, it.path), it)
+                    val source = File(stage, it.path)
+                    if (it.saveKind == CartSaveArchive.Kind.MEMORY_CARD) storage.validateRamFile(source)
+                    BoundSaveRestore.Replacement(destination(it, true), source, it)
                 }
             BoundSaveRestore(context).restore(replacements)
         } finally {
@@ -117,9 +120,10 @@ class ProfileSaveRoundtrip(
         require(group.engineVersion == engineVersion)
         val paths = group.artifacts.map { destination(it, false) }
         require(paths.distinct().size == paths.size)
-        val states = group.artifacts.filter {
-            it.saveKind == CartSaveArchive.Kind.AUTOSAVE || it.saveKind == CartSaveArchive.Kind.MANUAL_STATE
-        }.map { it.slot }.toSet()
+        val states =
+            group.artifacts.filter {
+                it.saveKind == CartSaveArchive.Kind.AUTOSAVE || it.saveKind == CartSaveArchive.Kind.MANUAL_STATE
+            }.map { it.slot }.toSet()
         val metadata = group.artifacts.filter { it.saveKind == CartSaveArchive.Kind.STATE_METADATA }.map { it.slot }
         require(metadata.toSet() == states) { "Each state needs its matching metadata" }
         require(

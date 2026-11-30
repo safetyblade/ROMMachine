@@ -114,7 +114,7 @@ class GameLoader(
                 profileRuntime?.verifyEngine(File(coreLibrary))
                 emit(LoadingState.LoadingGame)
 
-                if (isIsolatedCandidate(systemCoreConfig.coreID)) {
+                if (profileRuntime == null && isIsolatedCandidate(systemCoreConfig.coreID)) {
                     // Fail closed: never start an experimental engine before a verified
                     // copy of the old saves, states and PSP savedata has been retained.
                     val previousCore =
@@ -174,12 +174,16 @@ class GameLoader(
                 val saveRAM =
                     runCatching {
                         val data = activeRam.getSaveRAM(game, systemCoreConfig)
-                        desmumeMigrationHandler.resolveSaveData(
-                            game,
-                            systemCoreConfig.coreID,
-                            data,
-                            activeRam.mayReadLegacySave(game),
-                        )
+                        if (profileRuntime != null) {
+                            DesmumeMigrationHandler.SaveDataResult(data, null)
+                        } else {
+                            desmumeMigrationHandler.resolveSaveData(
+                                game,
+                                systemCoreConfig.coreID,
+                                data,
+                                activeRam.mayReadLegacySave(game),
+                            )
+                        }
                     }.getOrElse { throw GameLoaderException(GameLoaderError.Saves) }
                 val saveRAMData = saveRAM.data
 

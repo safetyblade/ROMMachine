@@ -84,6 +84,7 @@ class ProfileSaveStorage(
     fun inspect(game: Game): List<Artifact> {
         requireGame(game)
         val artifacts = mutableListOf<Artifact>()
+
         fun add(
             dir: String,
             name: String,
@@ -95,7 +96,11 @@ class ProfileSaveStorage(
             artifacts += Artifact(file, kind, slot)
             return true
         }
-        add("ram", "battery.srm", CartSaveArchive.Kind.GAME_SAVE)
+        val ram = path("ram", "battery.srm", false)
+        if (ram.isFile) {
+            validateRamFile(ram)
+            artifacts += Artifact(ram, ramKind)
+        }
         for (slot in 0..StatesManager.MAX_STATES) {
             val key = if (slot == 0) "auto" else slot.toString()
             val name = if (slot == 0) "auto.state" else "slot$slot.state"
@@ -118,8 +123,8 @@ class ProfileSaveStorage(
         requireGame(game)
         val manual = slot?.toIntOrNull()?.takeIf { it in 1..StatesManager.MAX_STATES && it.toString() == slot }
         return when (kind) {
-            CartSaveArchive.Kind.GAME_SAVE -> {
-                require(slot == null)
+            CartSaveArchive.Kind.GAME_SAVE, CartSaveArchive.Kind.MEMORY_CARD -> {
+                require(kind == ramKind && slot == null)
                 path("ram", "battery.srm", create)
             }
             CartSaveArchive.Kind.AUTOSAVE -> {
@@ -132,7 +137,22 @@ class ProfileSaveStorage(
                 path("states", name, create)
             }
             CartSaveArchive.Kind.STATE_PREVIEW -> path("previews", "slot${requireNotNull(manual)}.jpg", create)
-            else -> error("Unsupported handheld save artifact")
+            else -> error("Unsupported profile save artifact")
+        }
+    }
+
+    private val ramKind: CartSaveArchive.Kind
+        get() =
+            if (systemId == SystemID.PSX) CartSaveArchive.Kind.MEMORY_CARD else CartSaveArchive.Kind.GAME_SAVE
+
+    fun validateRam(data: ByteArray) {
+        if (systemId == SystemID.PSX) require(PlayStationMemoryCard.isRawCard(data)) { "Invalid PS1 memory card" }
+    }
+
+    fun validateRamFile(file: File) {
+        if (systemId == SystemID.PSX) {
+            require(file.length() == PlayStationMemoryCard.SIZE.toLong())
+            validateRam(file.readBytes())
         }
     }
 
@@ -201,6 +221,10 @@ class ProfileSaveStorage(
     }
 
     companion object {
+        private val candidateCoreNames =
+            setOf(CoreID.GAMBATTE, CoreID.MGBA, CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN, CoreID.MELONDS)
+                .map { it.coreName }.toSet()
+
         private fun canonicalUuid(value: String): Boolean =
             runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
 
@@ -211,6 +235,8 @@ class ProfileSaveStorage(
             when (system) {
                 SystemID.GB, SystemID.GBC -> core == CoreID.GAMBATTE || core == CoreID.MGBA
                 SystemID.GBA -> core == CoreID.MGBA
+                SystemID.PSX -> core == CoreID.PCSX_REARMED || core == CoreID.PCSX_REARMED_MODERN
+                SystemID.NDS -> core == CoreID.MELONDS
                 else -> false
             }
 
@@ -223,7 +249,7 @@ class ProfileSaveStorage(
             if (file != file.canonicalFile || !file.path.startsWith(prefix)) return false
             val parts = file.path.removePrefix(prefix).split(File.separatorChar)
             if (parts.size != 5 || !canonicalUuid(parts[0]) || !canonicalUuid(parts[1])) return false
-            if (parts[0] == PlayerProfile.LEGACY_OWNER_ID || parts[2] !in setOf("gambatte", "mgba")) return false
+            if (parts[0] == PlayerProfile.LEGACY_OWNER_ID || parts[2] !in candidateCoreNames) return false
             val name = parts[4]
             return when (parts[3]) {
                 "ram" -> name == "battery.srm"
