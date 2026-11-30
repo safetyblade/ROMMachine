@@ -220,6 +220,52 @@ class BaseGameScreenViewModel(
 
     fun gripArcLatches(): StateFlow<Set<Int>> = pivotArcHeldInputGate.gripLatches
 
+    private val wiiFirePreferences by lazy {
+        appContext.getSharedPreferences("cartdeck_wii_pointer_fire", Context.MODE_PRIVATE)
+    }
+
+    private val wiiFireKey by lazy {
+        MutableStateFlow(
+            wiiFirePreferences.getInt(cartridgeId, KeyEvent.KEYCODE_BUTTON_B)
+                .takeIf { it in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) }
+                ?: KeyEvent.KEYCODE_BUTTON_B,
+        )
+    }
+
+    fun wiiFireTarget(): StateFlow<Int> = wiiFireKey
+
+    fun wiiFireArmed(): StateFlow<Boolean> = touchControls.wiiPointerFire.armed
+
+    fun configureWiiPointer(
+        enabled: Boolean,
+        mode: String,
+    ) {
+        touchControls.wiiPointerFire.neutralize()
+        touchControls.wiiPointerFire.configure(enabled && mode in setOf("1", "2"))
+        retroGameView.configureWiiTouchPointer(
+            if (enabled && mode == "2") {
+                { down -> if (down) touchControls.wiiPointerFire.begin() else touchControls.wiiPointerFire.end() }
+            } else {
+                null
+            },
+        )
+    }
+
+    fun toggleWiiFire(target: Int = wiiFireKey.value) {
+        if (target !in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)) return
+        if (cartridgeId.isNotBlank()) wiiFirePreferences.edit().putInt(cartridgeId, target).apply()
+        wiiFireKey.value = target
+        touchControls.wiiPointerFire.toggle(target)
+    }
+
+    fun cycleWiiFireTarget() {
+        touchControls.wiiPointerFire.neutralize()
+        val next =
+            if (wiiFireKey.value == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        if (cartridgeId.isNotBlank()) wiiFirePreferences.edit().putInt(cartridgeId, next).apply()
+        wiiFireKey.value = next
+    }
+
     fun pressGripArcSlot(
         slot: Int,
         pressed: Boolean,
@@ -233,6 +279,8 @@ class BaseGameScreenViewModel(
             val action = StandaloneGripArcLayout.guestAction(profile, slot, inventory) ?: return
             if (action == GripArcAction.OpenMenu) {
                 if (pressed) requestGameMenuFromHardware()
+            } else if (action is GripArcAction.AimFire) {
+                if (pressed) toggleWiiFire(action.key)
             } else {
                 pivotArcHeldInputGate.applyGripAction(slot, pressed, action, viewModelScope)
             }
