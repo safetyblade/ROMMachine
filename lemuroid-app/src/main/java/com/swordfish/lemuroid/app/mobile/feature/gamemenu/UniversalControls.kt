@@ -496,7 +496,7 @@ internal fun ControlsLayoutPreview(
             StandaloneGripArcLayout.supports(controller)
         ) {
             val safe = if (landscape) PivotArcBounds(8f, 8f, 732f, 352f) else PivotArcBounds(8f, 32f, 385f, 820f)
-            StandaloneGripArcLayout.inventoryFor(controller, system, wiiuPro)?.let {
+            StandaloneGripArcLayout.inventoryFor(controller, system, wiiuPro, wiiPointerStick = pointerMode != "2")?.let {
                 StandaloneGripArcLayout.resolveStandalone(it, safe, viewport, landscape, settings.pspAnalogPrimary)
             }
         } else {
