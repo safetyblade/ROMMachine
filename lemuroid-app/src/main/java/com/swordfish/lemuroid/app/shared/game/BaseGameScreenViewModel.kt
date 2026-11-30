@@ -544,6 +544,12 @@ class BaseGameScreenViewModel(
     }
 
     override fun onResume(owner: LifecycleOwner) {
+        if (systemId == SystemID.WII) {
+            wiiFireKey.value =
+                wiiFirePreferences.getInt(cartridgeId, KeyEvent.KEYCODE_BUTTON_B)
+                    .takeIf { it in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) }
+                    ?: KeyEvent.KEYCODE_BUTTON_B
+        }
         reloadGripArcProfile()
     }
 
