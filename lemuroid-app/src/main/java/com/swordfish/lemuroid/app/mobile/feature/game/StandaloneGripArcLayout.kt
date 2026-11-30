@@ -973,6 +973,8 @@ internal object StandaloneGripArcLayout {
         return when (val action = profile.supportedActionFor(slot, codes.keys)) {
             is GripArcAction.Native -> action.copy(keys = action.keys.mapTo(linkedSetOf(), codes::getValue))
             is GripArcAction.Hold -> action.copy(key = codes.getValue(action.key))
+            is GripArcAction.AimFire ->
+                action.copy(key = codes.getValue(action.key)).takeIf { native.controller == TouchControllerID.WII_NUNCHUK }
             is GripArcAction.Turbo -> action.copy(key = codes.getValue(action.key))
             GripArcAction.OpenMenu, null -> action
         }
