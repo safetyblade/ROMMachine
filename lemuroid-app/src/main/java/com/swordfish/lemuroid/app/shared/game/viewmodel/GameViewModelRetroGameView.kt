@@ -14,6 +14,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.FrameProgressMonitor
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
@@ -496,24 +497,37 @@ class GameViewModelRetroGameView(
             }
             launchedGame?.let { runCatching { EngineSelectionPreferences(appContext).recordSuccess(it) } }
         }
-        // Bounded durable progress, not a per-frame disk write or proof of gameplay.
+        // Observe progress separately from the core callback so a stalled core
+        // does not prevent the diagnostic sampler from reporting callback absence.
+        val progress = FrameProgressMonitor()
+        val supportsCoreSignal = runCatching {
+            Class.forName("com.swordfish.libretrodroid.GLRetroView\$GLRetroEvents\$CoreFrameRendered", false, result.javaClass.classLoader)
+        }.isSuccess
         scope.launch(Dispatchers.IO) {
-            var count = 0L
-            var lastPersisted = 0L
             result.getGLRetroEvents()
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
-                .collect {
-                    count++
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastPersisted >= 10_000L) {
-                        lastPersisted = now
-                        val at = System.currentTimeMillis().toString()
-                        checkpointSession?.let { checkpoint.observe(fields = mapOf("coreFrameCount" to count.toString(), "lastCoreFrameAt" to at), expectedSession = it) }
-                        if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
-                            PS2LaunchJournal(appContext).progress(count, at)
-                        }
+                .collect { progress.callback(System.currentTimeMillis()) }
+        }
+        scope.launch(Dispatchers.Main.immediate) {
+            while (lifecycle.lifecycle.currentState != androidx.lifecycle.Lifecycle.State.DESTROYED) {
+                val sample = progress.sample(
+                    android.os.SystemClock.elapsedRealtime(),
+                    lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED),
+                    supportsCoreSignal,
+                )
+                withContext(Dispatchers.IO) {
+                    val fields = mapOf(
+                        "coreFrameCount" to if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED",
+                        "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
+                        "frameProgress" to sample.status,
+                    )
+                    checkpointSession?.let { checkpoint.observe(fields = fields, expectedSession = it) }
+                    if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
+                        PS2LaunchJournal(appContext).progress(fields)
                     }
                 }
+                delay(10_000)
+            }
         }
         if (observesPerformance) {
             // Existing host events are delivery observations, not guest speed or presentation timing.
