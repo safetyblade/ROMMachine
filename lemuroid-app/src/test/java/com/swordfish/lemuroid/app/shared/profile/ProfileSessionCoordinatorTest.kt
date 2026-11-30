@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.profile
 import com.swordfish.lemuroid.app.shared.profile.ProfileSessionCoordinator.Result
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.Role
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,5 +102,30 @@ class ProfileSessionCoordinatorTest {
             afterAuth = { profiles[owner.profileId] = owner.copy(archived = true) }
             assertEquals(Result.INVALID_PROFILE, service.switch(junior.epoch, owner.profileId))
             assertEquals(junior, service.session.value)
+        }
+
+    @Test
+    fun managerElevationRequiresFreshAuthenticationAndCancellationRetainsOriginal() =
+        runBlocking {
+            val service = coordinator()
+            assertEquals(Result.SWITCHED, service.switch(null, adult.profileId))
+            val original = service.session.value!!
+            verified = false
+            assertEquals(Result.AUTHENTICATION_REQUIRED, service.switch(original.epoch, owner.profileId))
+            assertEquals(original, service.session.value)
+            verified = true
+            afterAuth = { throw CancellationException("Cancelled credential request") }
+            try {
+                service.switch(original.epoch, owner.profileId)
+                throw AssertionError("Expected credential cancellation")
+            } catch (_: CancellationException) {
+                assertEquals(original, service.session.value)
+            }
+            afterAuth = {}
+            assertEquals(Result.SWITCHED, service.switch(original.epoch, owner.profileId))
+            val manager = service.session.value!!
+            profiles[owner.profileId] = owner.copy(role = Role.STANDARD.name)
+            assertFalse(service.mayManage(manager.epoch))
+            assertEquals(Result.STALE_SESSION, service.switch(manager.epoch, adult.profileId))
         }
 }

@@ -1,0 +1,57 @@
+name: CARTDECK PROF-01 focused verification
+
+on:
+  pull_request:
+    branches: [engineering/consolidation-20261130, master]
+    paths:
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/db/**'
+      - 'retrograde-app-shared/schemas/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/profile/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/profile/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/*MigrationTest.kt'
+      - '.github/workflows/cartdeck-prof-01-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  profile-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android SDK and Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          manager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          "$manager" --sdk_root="$sdk_root" --licenses < <(yes) > "$RUNNER_TEMP/profile-sdk-licenses.log"
+          "$manager" --sdk_root="$sdk_root" --install 'platforms;android-35' 'build-tools;34.0.0'
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          bash scripts/ci/bootstrap_gradle.sh
+      - name: Run profile session and actual Room migration fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GRADLE_BIN" :lemuroid-app:testFreeBundleDebugUnitTest \
+            --tests '*ProfileSessionCoordinatorTest' \
+            --tests '*PlayerProfileMigrationTest' \
+            --tests '*CartridgeMigrationTest' \
+            --tests '*SearchMigrationTest' \
+            --no-daemon --no-configuration-cache --max-workers=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prof-01-test-results
+          path: lemuroid-app/build/test-results/testFreeBundleDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
