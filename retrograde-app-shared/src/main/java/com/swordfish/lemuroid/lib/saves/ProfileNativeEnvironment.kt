@@ -58,13 +58,21 @@ object ProfileNativeEnvironment {
             NativeIdentity.PS3_USER, SaveType.MIXED_DISK,
         ),
         CEMU(
-            "cemu-vulkan", setOf(SystemID.WII_U), Scope.PLAYER_CARTRIDGE, NativeIdentity.CONSOLE_USER, SaveType.MIXED_NAND,
+            "cemu-vulkan",
+            setOf(SystemID.WII_U),
+            Scope.PLAYER_CARTRIDGE,
+            NativeIdentity.CONSOLE_USER,
+            SaveType.MIXED_NAND,
         ),
         CITRA(
             "citra", setOf(SystemID.NINTENDO_3DS), Scope.PLAYER_ENGINE, NativeIdentity.CONSOLE_USER, SaveType.UNKNOWN,
         ),
         DOSBOX(
-            "dosbox_pure", setOf(SystemID.DOS), Scope.PLAYER_CARTRIDGE, NativeIdentity.PC_WORKSPACE, SaveType.MIXED_DISK,
+            "dosbox_pure",
+            setOf(SystemID.DOS),
+            Scope.PLAYER_CARTRIDGE,
+            NativeIdentity.PC_WORKSPACE,
+            SaveType.MIXED_DISK,
         ),
         WINE(
             "wine", setOf(SystemID.DOS), Scope.PLAYER_CARTRIDGE, NativeIdentity.PC_WORKSPACE, SaveType.MIXED_DISK,
@@ -87,8 +95,9 @@ object ProfileNativeEnvironment {
         require(UUID.fromString(playerId).toString() == playerId)
         require(UUID.fromString(cartridgeId).toString() == cartridgeId)
         if (playerId == PlayerProfile.LEGACY_OWNER_ID) return Plan(Readiness.LEGACY_OWNER)
-        val engine = Engine.entries.singleOrNull { it.id == engineId && system in it.systems }
-            ?: return Plan(Readiness.UNSUPPORTED)
+        val engine =
+            Engine.entries.singleOrNull { it.id == engineId && system in it.systems }
+                ?: return Plan(Readiness.UNSUPPORTED)
         // Keep shared native card banks/accounts within this player and engine, never across players.
         val base = File(privateFiles.canonicalFile, "cartdeck/player-native-v1/$playerId/${engine.id}")
         val root =
