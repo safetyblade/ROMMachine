@@ -47,6 +47,7 @@ jobs:
             --tests '*ProfileSessionCoordinatorTest' \
             --tests '*PlayerPresentationTest' \
             --tests '*ProfileSaveStorageTest' \
+            --tests '*ProfileSaveInventoryPolicyTest' \
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
             --tests '*SearchMigrationTest' \

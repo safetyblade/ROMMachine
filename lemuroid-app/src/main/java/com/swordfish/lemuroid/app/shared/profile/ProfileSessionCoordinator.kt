@@ -116,6 +116,19 @@ internal class ProfileSessionCoordinator(
             if (acquired) outcome else Result.BUSY
         }
 
+    /** Keep the current epoch stable throughout a fenced storage operation. */
+    suspend fun <T> withCurrentSession(
+        expectedEpoch: UUID,
+        action: suspend (Session) -> T,
+    ): T? =
+        mutex.withLock {
+            val current = mutableSession.value
+            if (!enabled || current == null || current.epoch != expectedEpoch || !valid(current)) {
+                return@withLock null
+            }
+            action(current)
+        }
+
     /** No management privilege while locked, disabled, stale or archived. */
     suspend fun mayManage(expectedEpoch: UUID): Boolean =
         mutex.withLock {

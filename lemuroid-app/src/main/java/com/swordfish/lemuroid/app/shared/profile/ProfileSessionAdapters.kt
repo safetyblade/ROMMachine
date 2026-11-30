@@ -21,23 +21,25 @@ internal object ProfileSessionAdapters {
                     withContext(Dispatchers.IO) { database.playerProfileDao().find(id) }
                 },
             credentials = verifier,
-            fence =
-                ProfileSwitchFence { action ->
-                    withContext(Dispatchers.IO) {
-                        var performed = false
-                        val acquired =
-                            GameProcessLock.withIdleAccess(context.applicationContext) {
-                                SaveStorageLease.acquire(context.applicationContext)?.use {
-                                    if (!BoundSaveRestore.recoveryPending(context.applicationContext)) {
-                                        action()
-                                        performed = true
-                                    }
-                                }
-                            }
-                        acquired && performed
-                    }
-                },
+            fence = idleFence(context),
             // No new session can be activated until per-profile storage and all launch guards exist.
             activation = ProfileActivationPolicy { false },
         )
+
+    fun idleFence(context: Context): ProfileSwitchFence =
+        ProfileSwitchFence { action ->
+            withContext(Dispatchers.IO) {
+                var performed = false
+                val acquired =
+                    GameProcessLock.withIdleAccess(context.applicationContext) {
+                        SaveStorageLease.acquire(context.applicationContext)?.use {
+                            if (!BoundSaveRestore.recoveryPending(context.applicationContext)) {
+                                action()
+                                performed = true
+                            }
+                        }
+                    }
+                acquired && performed
+            }
+        }
 }
