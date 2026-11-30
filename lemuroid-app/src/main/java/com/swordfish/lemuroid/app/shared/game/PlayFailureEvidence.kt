@@ -58,7 +58,9 @@ internal object PlayFailureEvidence {
                 "stageTime=${record.getProperty("stageTime", "NOT_CAPTURED")}",
                 "coreFrameCount=${record.getProperty("coreFrameCount", "NOT_CAPTURED")}",
                 "lastCoreFrameAt=${record.getProperty("lastCoreFrameAt", "NOT_CAPTURED")}",
-                "saveWrite=UNKNOWN",
+                "saveWrite=${record.getProperty("saveWrite", "UNKNOWN")}",
+                "saveScope=${record.getProperty("saveScope", "UNKNOWN")}",
+                "saveWriteAt=${record.getProperty("saveWriteAt", "NOT_CAPTURED")}",
                 exit ?: "androidProcessExit=NOT_CAPTURED",
                 "Core frame submission alone does not prove gameplay, sound, input or saves.",
             ).joinToString("\n")
