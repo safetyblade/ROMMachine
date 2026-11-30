@@ -153,6 +153,7 @@ class StatesManager(
         stateFileName: String,
         coreName: String,
     ): File {
+        profileStorage?.let { return it.stateFile(game, coreName, "$stateFileName.metadata") }
         val directory =
             binding?.stateDirectory(game, coreName)
                 ?: File(directoriesManager.getStatesDirectory(), coreName).apply { mkdirs() }

@@ -8,7 +8,9 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.saves.ProfileSaveStorage
+import com.swordfish.lemuroid.lib.saves.SaveState
 import com.swordfish.lemuroid.lib.saves.SavesManager
+import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.runBlocking
@@ -73,6 +75,31 @@ class ProfileSaveStorageTest {
             } finally {
                 if (original != null) legacy.writeBytes(original) else legacy.delete()
             }
+        }
+
+    @Test
+    fun stateManagerRoundTripKeepsMetadataAndSlotsInTheSamePlayerNamespace() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val directories = DirectoriesManager(context)
+            val a = storage()
+            val b = storage()
+            val first = StatesManager(directories, profileStorage = a)
+            val second = StatesManager(directories, profileStorage = b)
+            val metadata = SaveState.Metadata(diskIndex = 2, version = 7)
+            first.setSlotSave(game, SaveState(byteArrayOf(3, 4), metadata), CoreID.GAMBATTE, 0)
+            first.setAutoSave(game, CoreID.GAMBATTE, SaveState(byteArrayOf(5), metadata))
+            assertNull(second.getSlotSave(game, CoreID.GAMBATTE, 0))
+            assertNull(second.getAutoSave(game, CoreID.GAMBATTE))
+            val reopened = StatesManager(directories, profileStorage = storage(a.playerId))
+            val state = checkNotNull(reopened.getSlotSave(game, CoreID.GAMBATTE, 0))
+            assertArrayEquals(byteArrayOf(3, 4), state.state)
+            assertEquals(metadata, state.metadata)
+            val auto = checkNotNull(reopened.getAutoSave(game, CoreID.GAMBATTE))
+            assertArrayEquals(byteArrayOf(5), auto.state)
+            assertEquals(metadata, auto.metadata)
+            assertEquals(4, a.inspect(game).size)
+            assertTrue(b.inspect(game).isEmpty())
         }
 
     @Test
