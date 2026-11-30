@@ -139,6 +139,8 @@ class SupportReport private constructor(private val data: JSONObject) {
             "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "renderer", "graphics",
             "lastVerifiedStage", "stage", "stageTime", "failure", "androidProcessExit",
             "startupRecovery", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "mediaRoute",
+            "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState",
+            "saveWriteAt", "saveScope", "sessionStarted", "pid",
         )
 
         private fun diagnosticField(diagnostic: String, key: String): String? =
