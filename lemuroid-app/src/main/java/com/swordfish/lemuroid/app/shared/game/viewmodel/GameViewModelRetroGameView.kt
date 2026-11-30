@@ -14,6 +14,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
@@ -297,6 +298,13 @@ class GameViewModelRetroGameView(
 
         loadingStatesFlow
             .onEach { state ->
+                val observedStage =
+                    when (state) {
+                        is GameLoader.LoadingState.LoadingCore -> "CORE_PROVISION"
+                        is GameLoader.LoadingState.LoadingGame -> "ROM_STAGE"
+                        is GameLoader.LoadingState.Ready -> "HOST_INIT"
+                    }
+                GameSessionCheckpoint(applicationContext).observe(observedStage)
                 if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                     val stage =
                         when (state) {
@@ -404,6 +412,20 @@ class GameViewModelRetroGameView(
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )
 
+        val checkpoint = GameSessionCheckpoint(appContext)
+        val selectedVersion = java.io.File(currentState.gameData.coreLibrary).parentFile?.name
+            ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) }
+        checkpoint.observe(
+            "HOST_INIT",
+            mapOf(
+                "mediaRoute" to when (currentState.gameData.gameFiles) {
+                    is RomFiles.Standard -> "standard file path"
+                    is RomFiles.Virtual -> "virtual file descriptors"
+                },
+                "selectedEngineVersion" to (selectedVersion ?: "NOT_CAPTURED"),
+                "host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
+            ),
+        )
         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
             PS2LaunchJournal(appContext).selectedCore(currentState.gameData.coreLibrary)
         }
@@ -455,6 +477,7 @@ class GameViewModelRetroGameView(
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
             reportCoreFrameObserved = true
+            checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName))
             // One GL-thread snapshot after the existing core-frame event. No per-frame sampling.
             result.queueEvent {
                 reportGraphics =
@@ -465,11 +488,31 @@ class GameViewModelRetroGameView(
                             GLES20.glGetString(GLES20.GL_VERSION),
                         ).joinToString(" | ") { it ?: "unavailable" }
                     }.getOrNull()
+                reportGraphics?.let { checkpoint.observe(fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES")) }
             }
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                 PS2LaunchJournal(appContext).stage(PS2LaunchJournal.Stage.CORE_FRAME)
             }
             launchedGame?.let { runCatching { EngineSelectionPreferences(appContext).recordSuccess(it) } }
+        }
+        // Bounded durable progress, not a per-frame disk write or proof of gameplay.
+        scope.launch(Dispatchers.IO) {
+            var count = 0L
+            var lastPersisted = 0L
+            result.getGLRetroEvents()
+                .filter { it.javaClass.simpleName == "CoreFrameRendered" }
+                .collect {
+                    count++
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastPersisted >= 10_000L) {
+                        lastPersisted = now
+                        val at = System.currentTimeMillis().toString()
+                        checkpoint.observe(fields = mapOf("coreFrameCount" to count.toString(), "lastCoreFrameAt" to at))
+                        if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
+                            PS2LaunchJournal(appContext).progress(count, at)
+                        }
+                    }
+                }
         }
         if (observesPerformance) {
             // Existing host events are delivery observations, not guest speed or presentation timing.
