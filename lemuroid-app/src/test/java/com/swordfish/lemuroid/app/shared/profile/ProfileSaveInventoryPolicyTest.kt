@@ -11,8 +11,8 @@ class ProfileSaveInventoryPolicyTest {
     fun onlyManagerCanInspectAnotherPlayerAndJuniorRequiresTrustedAllowlist() {
         val owner = UUID.randomUUID().toString()
         val other = UUID.randomUUID().toString()
-        fun session(role: PlayerProfile.Role) =
-            ProfileSessionCoordinator.Session(owner, role, UUID.randomUUID())
+
+        fun session(role: PlayerProfile.Role) = ProfileSessionCoordinator.Session(owner, role, UUID.randomUUID())
 
         assertTrue(ProfileSaveInventory.permits(session(PlayerProfile.Role.MANAGER), other))
         assertTrue(ProfileSaveInventory.permits(session(PlayerProfile.Role.STANDARD), owner))

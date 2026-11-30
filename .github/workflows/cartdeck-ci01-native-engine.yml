@@ -120,7 +120,7 @@ jobs:
               if ('${{ inputs.engine }}' !== 'xenia' ||
                   context.eventName !== 'pull_request' ||
                   context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                  context.payload.pull_request?.head?.ref !== 'engineering/consolidation-20261130') {
+                  !['engineering/consolidation-20261130', 'engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref)) {
                 throw new Error('GRID baseline restore restricted to trusted consolidation PR');
               }
               const runId = 45246698038;
@@ -226,7 +226,26 @@ jobs:
       - name: Compile selected pinned native source only
         if: steps.reuse.outputs.valid != 'true'
         shell: bash
-        run: bash scripts/ci/build_connected_native_inputs.sh "${{ inputs.engine }}"
+        run: |
+          set -euo pipefail
+          engine="${{ inputs.engine }}"
+          if [[ "$engine" != libretrodroid ]]; then
+            bash scripts/ci/build_connected_native_inputs.sh "$engine"
+            exit
+          fi
+          for attempt in 1 2 3; do
+            log="$RUNNER_TEMP/libretrodroid-build-$attempt.log"
+            if bash scripts/ci/build_connected_native_inputs.sh "$engine" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eiq 'status code 429|429 Too Many Requests|Received status code (502|503|504)' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Transient dependency service failure; retrying pinned host build"
+            rm -rf -- "$RUNNER_TEMP/connected-libretrodroid-source"
+            sleep "$((attempt * 45))"
+          done
+          exit 1
       - name: Verify five-core source identity, core and assets; issue immutable receipt
         if: contains(fromJSON('["ps1","psp","dc","gc","ps2"]'), inputs.engine)
         shell: bash

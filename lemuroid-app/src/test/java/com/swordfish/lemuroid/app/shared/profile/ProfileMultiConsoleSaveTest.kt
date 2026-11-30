@@ -63,6 +63,7 @@ class ProfileMultiConsoleSaveTest {
                 val game = game(system)
                 val config = SystemCoreConfig(core, hashMapOf())
                 val owner = UUID.randomUUID().toString()
+
                 fun runtime(id: String): ProfileRuntimeSaves {
                     val storage = ProfileSaveStorage(context.filesDir, id, game.cartridgeId, system, core)
                     return ProfileRuntimeSaves(storage, directories, "a".repeat(64))
