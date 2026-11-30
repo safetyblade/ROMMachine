@@ -93,8 +93,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
         runCatching { file.baseFile.inputStream().use { Properties().apply { load(it) } } }.getOrNull()
 
     /** Only the bound private game process can supply a live session snapshot. */
-    fun current(): Properties? =
-        read()?.takeIf { it.getProperty("pid") == Process.myPid().toString() }
+    fun current(): Properties? = read()?.takeIf { it.getProperty("pid") == Process.myPid().toString() }
 
     fun describe(record: Properties): String =
         buildString {
