@@ -603,7 +603,12 @@ class GripArcRenderingTest {
                 val viewport = fixtureViewport(SystemID.WII_U, landscape)
                 val fitted =
                     checkNotNull(
-                        StandaloneGripArcLayout.resolveStandalone(inventory, fixtureSafe(landscape), viewport, landscape),
+                        StandaloneGripArcLayout.resolveStandalone(
+                            inventory,
+                            fixtureSafe(landscape),
+                            viewport,
+                            landscape,
+                        ),
                     )
                 assertTrue(fitted.complete)
                 assertTrue(fitted.controls.getValue("AnalogL").centerY < fitted.controls.getValue("D").centerY)

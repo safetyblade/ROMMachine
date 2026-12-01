@@ -39,8 +39,9 @@ internal fun PadKitScope.GripArcCombinedControls(
     standalone: Boolean = false,
 ) {
     require(placement.complete) { "Incomplete native controller placement" }
-    val largeCap = standalone &&
-        (GripArcMaximumSize.applies(placement.native.controller) || GripArcMaximumSize.usesWiiuCaps(placement))
+    val largeCap =
+        standalone &&
+            (GripArcMaximumSize.applies(placement.native.controller) || GripArcMaximumSize.usesWiiuCaps(placement))
     Box(Modifier.fillMaxSize()) {
         placement.native.controls.forEach { spec ->
             val key = spec.key

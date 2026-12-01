@@ -378,7 +378,11 @@ class GameViewModelRetroGameView(
                                 null
                             }
                         val startupOverrides =
-                            listOfNotNull(wiiPointerOverride(display, systemCoreConfig), controllerMode)
+                            listOfNotNull(
+                                wiiPointerOverride(display, systemCoreConfig),
+                                controllerMode,
+                                CoreOptionRefresh.recoveryOverride(system.id),
+                            )
                         val launchData =
                             if (startupOverrides.isEmpty()) {
                                 gameData
@@ -791,7 +795,8 @@ class GameViewModelRetroGameView(
             val desired =
                 options.filterNot { it.key in keys || it.key == pointerOverride?.key } + overrides +
                     listOfNotNull(pointerOverride)
-            updateCoreVariables(CoreOptionRefresh.changed(desired, current))
+            val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
+            updateCoreVariables(CoreOptionRefresh.changed(refresh, current))
             if (system.id == SystemID.WII) {
                 wiiPointerMode.value =
                     desired.firstOrNull {

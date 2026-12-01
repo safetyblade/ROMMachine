@@ -364,8 +364,12 @@ fun XboxGameControls(
                     this@BoxWithConstraints.maxWidth >= 680.dp && this@BoxWithConstraints.maxHeight >= 320.dp
                 val gripArcLandscape =
                     landscape && !physicalControllerConnected && !isTv &&
-                        (wiiuStandard || (hardwareBorder && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
-                            (standalone || roomyLandscape)))
+                        (
+                            wiiuStandard || (
+                                hardwareBorder && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                                    (standalone || roomyLandscape)
+                            )
+                        )
                 val dedicatedHardwareLayout =
                     landscape && (hardwareBorder || wiiuStandard) &&
                         (arc == null || arc.mode == ArcControlMode.STANDARD || gripArcLandscape)
