@@ -1,0 +1,148 @@
+// Shared native candidate trust policy for preflight and connected APK.
+const ENGINES = ["ps1","psp","dc","gc","ps2","hakux","xenia","armsx2","cemu","libretrodroid"];
+const STANDALONE = '.github/workflows/cartdeck-standalone-debug.yml';
+const PRODUCER = '.github/workflows/cartdeck-ci01-native-engine.yml';
+const RECOVERY = '.github/workflows/cartdeck-emu-recovery.yml';
+const PC = '.github/workflows/cartdeck-pc-host-recovery.yml';
+const JOB = 'Verify and retain one genuine native component';
+const fullName = context => context.repo.owner + '/' + context.repo.repo;
+const prefix = engine => 'native-ci01-' + engine + '-';
+const suffix = (engine, artifact) => artifact.name.slice(prefix(engine).length);
+const validName = (engine, artifact) => !artifact.expired &&
+  artifact.name.startsWith(prefix(engine)) && /^[0-9a-f]{40}$/.test(suffix(engine, artifact));
+
+async function trusted({github, context, engine, artifact, run, jobs}) {
+  if (!validName(engine, artifact) || run.head_repository?.full_name !== fullName(context) ||
+      String(artifact.workflow_run?.id) !== String(run.id) || run.status !== 'completed') return false;
+  const sha = suffix(engine, artifact);
+  if (run.path === PRODUCER && run.event === 'workflow_dispatch' &&
+      run.conclusion === 'success' && sha === run.head_sha) {
+    return (await jobs()).some(j => j.name === JOB && j.conclusion === 'success');
+  }
+  if (run.path === STANDALONE) {
+    const names = ['Refresh native (' + engine + ') / ' + JOB];
+    if (engine === 'ps2') names.push('Refresh Play! only / ' + JOB);
+    if (engine === 'libretrodroid') names.push('Refresh LibretroDroid only / ' + JOB);
+    if (!(await jobs()).some(j => names.includes(j.name) && j.conclusion === 'success')) return false;
+    if (run.head_branch === 'master' && ['push','workflow_dispatch'].includes(run.event))
+      return sha === run.head_sha;
+    if (run.event !== 'pull_request') return false;
+    // Actions records the PR head SHA, whereas checkout/receipt names use its merge SHA.
+    // Verify both immutable parents against the recorded run, not the mutable PR ref.
+    const pr = (run.pull_requests || []).find(p => p.head?.sha === run.head_sha &&
+      p.head?.repo?.id === run.head_repository?.id && p.base?.repo?.id === run.head_repository?.id &&
+      p.base?.ref === 'master');
+    if (!pr) return false;
+    try {
+      const commit = (await github.rest.git.getCommit({...context.repo, commit_sha: sha})).data;
+      return commit.parents?.length === 2 && commit.parents[0].sha === pr.base.sha &&
+        commit.parents[1].sha === pr.head.sha;
+    } catch (error) {
+      if ([404,422].includes(error.status)) return false;
+      throw error;
+    }
+  }
+  // Retain the previously authorised recovery producer families, with exact receipt
+  // verification still required for all contents. No new branch-specific exemptions.
+  if (run.event !== 'pull_request') return false;
+  const recovered = run.path === RECOVERY && ['hakux','xenia','armsx2','cemu','libretrodroid'].includes(engine) &&
+    (run.head_branch?.startsWith('engineering/emu-recovery-') ||
+      (engine === 'xenia' && run.head_branch === 'engineering/perf-stage02-xbox-20261121'));
+  if (recovered) return run.conclusion === 'success' ||
+    (engine === 'xenia' && (await jobs()).some(j => j.name === 'instrumented-xenia / ' + JOB && j.conclusion === 'success'));
+  if (engine === 'libretrodroid' && run.path === PC &&
+      run.head_branch?.startsWith('engineering/perf-pc01-input-continuation-')) return run.conclusion === 'success';
+  // Previously authorised immutable host producer (legacy compatibility only).
+  return engine === 'libretrodroid' && run.path === STANDALONE &&
+    String(run.id) === '44483195468' && run.head_sha === '54afc6f1efe9ddf0e6d10d0ff3e2fa35b71a25b2' &&
+    run.conclusion === 'success' && run.head_branch === 'engineering/perf03-engine-config' &&
+    artifact.name === 'native-ci01-libretrodroid-597df350d938ea60505da935384edbdd7ed8a983';
+}
+
+async function historical({github, context, engine, artifact}) {
+  const id = artifact.workflow_run?.id;
+  if (!id || String(id) === String(context.runId)) return false;
+  const run = (await github.rest.actions.getWorkflowRun({...context.repo,run_id:id})).data;
+  // Preserve the immutable legacy host exception before general standalone handling.
+  if (engine === 'libretrodroid' && String(id) === '44483195468' &&
+      run.head_repository?.full_name === fullName(context) && run.status === 'completed' &&
+      run.event === 'pull_request' && run.path === STANDALONE &&
+      run.head_sha === '54afc6f1efe9ddf0e6d10d0ff3e2fa35b71a25b2' &&
+      run.conclusion === 'success' && run.head_branch === 'engineering/perf03-engine-config' &&
+      artifact.name === 'native-ci01-libretrodroid-597df350d938ea60505da935384edbdd7ed8a983' &&
+      validName(engine, artifact)) return true;
+  return trusted({github,context,engine,artifact,run,
+    jobs: () => github.paginate(github.rest.actions.listJobsForWorkflowRun,
+      {...context.repo,run_id:id,per_page:100})});
+}
+
+async function preflight({github,context,core,engine}) {
+  if (!ENGINES.includes(engine)) throw new Error('Unknown native component');
+  const {spawnSync} = require('node:child_process');
+  const fs = require('node:fs');
+  const all = await github.paginate(github.rest.actions.listArtifactsForRepo,{...context.repo,per_page:100});
+  const candidates = all.filter(a => validName(engine,a)).sort((a,b) => new Date(b.created_at)-new Date(a.created_at));
+  const directory = 'work/native-preflight/' + engine;
+  const started = Date.now();
+  let checked = 0, bytes = 0, selection = null;
+  for (const artifact of candidates) {
+    if (!await historical({github,context,engine,artifact})) continue;
+    checked++;
+    fs.rmSync(directory,{recursive:true,force:true});
+    fs.mkdirSync(directory,{recursive:true});
+    const downloaded = spawnSync('gh',['run','download',String(artifact.workflow_run.id),
+      '--repo',fullName(context),'--name',artifact.name,'--dir',directory],{stdio:'inherit'});
+    if (downloaded.error) throw downloaded.error;
+    if (downloaded.status !== 0) { core.warning('Native candidate unavailable: '+artifact.id); continue; }
+    bytes += artifact.size_in_bytes || 0;
+    const verified = spawnSync('python3',['scripts/ci/verify_native_preflight.py',engine,directory],{stdio:'inherit'});
+    if (verified.error) throw verified.error;
+    if (verified.status === 2) { core.info('Candidate rejected: '+artifact.id); continue; }
+    if (verified.status !== 0) throw new Error('Native verifier failed unexpectedly: '+engine);
+    selection = {run:String(artifact.workflow_run.id),name:artifact.name,id:String(artifact.id)};
+    break;
+  }
+  fs.rmSync(directory,{recursive:true,force:true});
+  fs.mkdirSync('work/native-selection',{recursive:true});
+  const result = {engine,selection,checked,downloaded_bytes:bytes,elapsed_ms:Date.now()-started};
+  fs.writeFileSync('work/native-selection/'+engine+'.json',JSON.stringify(result)+'\n');
+  core.info(JSON.stringify(result));
+}
+
+async function selectForAssembly({github,context,core,engine,manifest}) {
+  const selections = JSON.parse(manifest);
+  if (Object.keys(selections).sort().join(',') !== [...ENGINES].sort().join(','))
+    throw new Error('Incomplete native preflight selection');
+  const current = (await github.rest.actions.getWorkflowRun({...context.repo,run_id:context.runId})).data;
+  if (current.path !== STANDALONE || current.head_repository?.full_name !== fullName(context))
+    throw new Error('Native selection requires the same-repository standalone pipeline');
+  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
+    {...context.repo,run_id:context.runId,per_page:100});
+  if (!jobs.some(j => j.name === 'Preflight native ('+engine+')' && j.conclusion === 'success'))
+    throw new Error('Native preflight did not pass: '+engine);
+  const selected = selections[engine];
+  let runId, artifact;
+  if (selected === null) {
+    if (!jobs.some(j => j.name === 'Refresh native ('+engine+') / '+JOB && j.conclusion === 'success'))
+      throw new Error('Native refresh did not pass: '+engine);
+    runId = context.runId;
+    const all = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
+      {...context.repo,run_id:runId,per_page:100});
+    const matches = all.filter(a => !a.expired && a.name === prefix(engine)+context.sha);
+    if (matches.length !== 1) throw new Error('Missing unique exact native refresh: '+engine);
+    artifact = matches[0];
+  } else {
+    if (!selected || !/^\d+$/.test(selected.run) || !/^\d+$/.test(selected.id) ||
+        !validName(engine,{name:selected.name,expired:false}))
+      throw new Error('Invalid retained native selection: '+engine);
+    runId = Number(selected.run);
+    const all = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
+      {...context.repo,run_id:runId,per_page:100});
+    artifact = all.find(a => String(a.id) === selected.id && a.name === selected.name && !a.expired);
+    if (!artifact || !await historical({github,context,engine,artifact}))
+      throw new Error('Retained native selection lost provenance: '+engine);
+  }
+  core.setOutput(engine+'_run',String(runId));
+  core.setOutput(engine+'_name',artifact.name);
+}
+module.exports = {ENGINES,trusted,historical,preflight,selectForAssembly};

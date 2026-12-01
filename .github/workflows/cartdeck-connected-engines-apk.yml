@@ -3,6 +3,9 @@ name: CARTDECK connected native engines APK
 on:
   workflow_call:
     inputs:
+      native_selection:
+        type: string
+        default: ""
       recovery_native_run_id:
         type: string
         default: ""
@@ -236,10 +239,17 @@ jobs:
         if: inputs.use_ci01_native_set == true || inputs.use_ci01_all_native == true
         id: ci01_set
         uses: actions/github-script@v7
+        env:
+          NATIVE_SELECTION: ${{ inputs.native_selection }}
         with:
           retries: 3
           script: |
             const engines = ['ps1', 'psp', 'dc', 'gc', 'ps2'];
+            if (process.env.NATIVE_SELECTION) {
+              const policy = require('./scripts/ci/native_preflight.cjs');
+              for (const engine of engines) await policy.selectForAssembly({github,context,core,engine,manifest:process.env.NATIVE_SELECTION});
+              return;
+            }
             const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
               ...context.repo, per_page: 100
             });
@@ -364,10 +374,17 @@ jobs:
         id: ci01_backends
         if: inputs.use_ci01_all_native == true
         uses: actions/github-script@v7
+        env:
+          NATIVE_SELECTION: ${{ inputs.native_selection }}
         with:
           retries: 3
           script: |
             const engines = ['hakux', 'xenia', 'armsx2', 'cemu', 'libretrodroid'];
+            if (process.env.NATIVE_SELECTION) {
+              const policy = require('./scripts/ci/native_preflight.cjs');
+              for (const engine of engines) await policy.selectForAssembly({github,context,core,engine,manifest:process.env.NATIVE_SELECTION});
+              return;
+            }
             const all = await github.paginate(github.rest.actions.listArtifactsForRepo, {
               ...context.repo, per_page: 100
             });
