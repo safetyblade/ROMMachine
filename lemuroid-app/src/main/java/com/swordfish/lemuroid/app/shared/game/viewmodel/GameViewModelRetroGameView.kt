@@ -159,69 +159,78 @@ class GameViewModelRetroGameView(
         wiiTouchContact = contact
     }
 
+    /** Forward only the actual captured IR contact, including its own UP event. */
+    private fun dispatchWiiPointer(
+        view: GLRetroView,
+        event: MotionEvent,
+        index: Int,
+        action: Int,
+    ) {
+        val properties = MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
+        val coordinates = MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
+        val single =
+            MotionEvent.obtain(
+                event.downTime,
+                event.eventTime,
+                action,
+                1,
+                arrayOf(properties),
+                arrayOf(coordinates),
+                event.metaState,
+                event.buttonState,
+                event.xPrecision,
+                event.yPrecision,
+                event.deviceId,
+                event.edgeFlags,
+                event.source,
+                event.flags,
+            )
+        try {
+            view.onTouchEvent(single)
+        } finally {
+            single.recycle()
+        }
+    }
+
     private fun routeWiiTouch(
         view: GLRetroView,
         event: MotionEvent,
     ): Boolean {
         val contact = wiiTouchContact ?: return false
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (wiiTouchId != null) return true
+            val index = event.actionIndex
             val area = view.viewport
             if (view.width <= 0 || view.height <= 0 ||
-                !area.contains(event.x / view.width, event.y / view.height)
+                !area.contains(event.getX(index) / view.width, event.getY(index) / view.height)
             ) {
                 return true
             }
-            wiiTouchId = event.getPointerId(0)
-            view.onTouchEvent(event)
+            wiiTouchId = event.getPointerId(index)
+            dispatchWiiPointer(view, event, index, MotionEvent.ACTION_DOWN)
             contact(true)
             return true
         }
         val id = wiiTouchId ?: return true
         val index = event.findPointerIndex(id)
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL || index < 0 ||
-            (
-                event.actionMasked in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
-                    event.getPointerId(event.actionIndex) == id
-            )
+        if (action == MotionEvent.ACTION_CANCEL || index < 0) {
+            configureWiiTouchPointer(contact)
+        } else if (
+            action in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
+            event.getPointerId(event.actionIndex) == id
         ) {
-            val up = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_UP }
-            try {
-                view.onTouchEvent(up)
-            } finally {
-                up.recycle()
-            }
+            dispatchWiiPointer(view, event, index, MotionEvent.ACTION_UP)
             wiiTouchId = null
             contact(false)
-        } else if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+        } else if (action == MotionEvent.ACTION_MOVE) {
             val area = view.viewport
-            if (!area.contains(event.getX(index) / view.width, event.getY(index) / view.height)) {
+            if (view.width <= 0 || view.height <= 0 ||
+                !area.contains(event.getX(index) / view.width, event.getY(index) / view.height)
+            ) {
                 configureWiiTouchPointer(contact)
             } else {
-                // MotionEvent.split is not a public Android SDK API. Forward only the captured pointer.
-                val properties = MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
-                val coordinates = MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
-                val move =
-                    MotionEvent.obtain(
-                        event.downTime,
-                        event.eventTime,
-                        MotionEvent.ACTION_MOVE,
-                        1,
-                        arrayOf(properties),
-                        arrayOf(coordinates),
-                        event.metaState,
-                        event.buttonState,
-                        event.xPrecision,
-                        event.yPrecision,
-                        event.deviceId,
-                        event.edgeFlags,
-                        event.source,
-                        event.flags,
-                    )
-                try {
-                    view.onTouchEvent(move)
-                } finally {
-                    move.recycle()
-                }
+                dispatchWiiPointer(view, event, index, MotionEvent.ACTION_MOVE)
             }
         }
         return true

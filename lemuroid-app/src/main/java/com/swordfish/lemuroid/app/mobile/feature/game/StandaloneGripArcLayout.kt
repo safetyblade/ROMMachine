@@ -1504,7 +1504,7 @@ internal object StandaloneGripArcLayout {
             }
         } else {
             if (panel.width < 300f) return null
-            val y = rows(panel, listOf(48f, 64f, 64f, 64f, 48f, 48f)) ?: return null
+            val y = rows(panel, listOf(48f, 64f, 64f, 64f, 48f)) ?: return null
 
             fun x(fraction: Float) = panel.left + panel.width * fraction
             place("ShakeN", x(0.20f), y[0])
@@ -1515,13 +1515,20 @@ internal object StandaloneGripArcLayout {
             place("D", x(0.16f), y[2], 64f)
             place("Y", x(0.57f), y[2])
             place("B", x(0.86f), y[2])
-            place("program:1", x(0.10f), y[3])
-            place("program:2", x(0.28f), y[3])
-            place("program:3", x(0.46f), y[3])
-            place("AnalogR", x(0.80f), y[3], 64f)
-            place("program:4", x(0.80f), y[4])
+            // Keep all four programmable seats in both IR modes, including on compact phones.
+            // A missing right stick in touch mode frees space; it does not remove Aim & Fire.
+            val programRow =
+                (1..4).map { "program:$it" to 48f } +
+                    if ("AnalogR" in keys) listOf("AnalogR" to 64f) else emptyList()
+            val gap = (panel.width - programRow.sumOf { it.second.toDouble() }.toFloat()) / (programRow.size + 1)
+            if (gap < 4f) return null
+            var left = panel.left + gap
+            for ((key, size) in programRow) {
+                place(key, left + size / 2f, y[3], size)
+                left += size + gap
+            }
             utilities.forEachIndexed { index, key ->
-                place(key, x((index + 0.5f) / utilities.size), y[5])
+                place(key, x((index + 0.5f) / utilities.size), y[4])
             }
         }
         if (fitted.keys != keys + (1..4).map { "program:$it" }) return null

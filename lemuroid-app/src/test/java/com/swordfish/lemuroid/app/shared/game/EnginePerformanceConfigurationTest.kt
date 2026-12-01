@@ -40,7 +40,7 @@ class EnginePerformanceConfigurationTest {
             val defaults = config.defaultSettings.associate { it.key to it.value }
             if (system.id == SystemID.WII) {
                 assertEquals("1", defaults["dolphin_efb_scale"])
-                assertEquals("2", defaults["dolphin_shader_compilation_mode"])
+                assertEquals("0", defaults["dolphin_shader_compilation_mode"])
             } else {
                 assertFalse(defaults.containsKey("dolphin_shader_compilation_mode"))
             }

@@ -204,11 +204,10 @@ object NativeGameSystems {
                             listOf(
                                 CoreVariable("dolphin_renderer", "Hardware"),
                                 CoreVariable("dolphin_cpu_core", "4"),
-                                // Native resolution and asynchronous Ubershaders avoid
-                                // synchronous first-use shader stalls without intentional frameskip.
-                                // Existing explicit core-variable preferences still override these defaults.
+                                // Restore the compatibility-first synchronous Wii default.
+                                // Explicit saved core-variable preferences still override it.
                                 CoreVariable("dolphin_efb_scale", "1"),
-                                CoreVariable("dolphin_shader_compilation_mode", "2"),
+                                CoreVariable("dolphin_shader_compilation_mode", "0"),
                                 CoreVariable("dolphin_ir_mode", "2"),
                             ),
                         exposedAdvancedSettings =

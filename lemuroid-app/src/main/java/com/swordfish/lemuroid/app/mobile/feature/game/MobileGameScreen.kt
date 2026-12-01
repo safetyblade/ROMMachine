@@ -1108,7 +1108,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             if (wiiFireAvailable && safeBounds != null && viewportBounds != null) {
                 val fireSlot =
                     standaloneGrip != null &&
-                        (1..arcProfile.count).any { arcProfile.actionFor(it) is GripArcAction.AimFire }
+                        (1..arcProfile.count).any {
+                            gripPlacement?.targets?.containsKey(it) == true &&
+                                arcProfile.actionFor(it) is GripArcAction.AimFire
+                        }
                 if (!fireSlot) {
                     val occupied =
                         fittedControls.orEmpty().values + gripPlacement?.targets.orEmpty().values +
@@ -1126,7 +1129,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                     quick.top.dp,
                                 ).size(quick.width.dp, quick.height.dp),
                         ) {
-                            Text(if (wiiFireArmed) "Aim & Fire $key" else "Aim only")
+                            Text(if (wiiFireArmed) "Aim & Fire $key · ON" else "Aim & Fire $key · OFF")
                         }
                     }
                 }
@@ -1411,7 +1414,7 @@ internal fun wiiPointerQuickSeat(
     safe: PivotArcBounds,
     occupied: Collection<PivotArcBounds>,
 ): PivotArcBounds? {
-    val width = 128f
+    val width = 164f
     val height = 48f
     if (safe.width < width || safe.height < height) return null
     val xs = listOf(safe.left, safe.centerX - width / 2f, safe.right - width)
