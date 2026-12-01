@@ -812,7 +812,8 @@ jobs:
           python3 scripts/ci/measure_apk_build.py \
             --report "$CARTDECK_OUTPUT/evidence/apk-build-timings.json" \
             --repeat '${{ inputs.measure_apk_reuse }}' -- \
-            "$GRADLE_BIN" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
+            bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" \
+              ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
             -Pcartdeck.dev.standaloneId=true -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode="$version_code" -Pcartdeck.p1emu.enabled=true \
             -PcartdeckNativeSystems="$(cat work/connected/bundle/native-systems.txt)" \
