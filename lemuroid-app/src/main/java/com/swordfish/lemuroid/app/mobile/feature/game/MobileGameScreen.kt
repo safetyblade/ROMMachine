@@ -32,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1129,7 +1130,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                     quick.top.dp,
                                 ).size(quick.width.dp, quick.height.dp),
                         ) {
-                            Text(if (wiiFireArmed) "Aim & Fire $key · ON" else "Aim & Fire $key · OFF")
+                            Text(
+                                "Aim & Fire $key\n" + if (wiiFireArmed) "ON" else "OFF",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         }
                     }
                 }
@@ -1414,17 +1418,19 @@ internal fun wiiPointerQuickSeat(
     safe: PivotArcBounds,
     occupied: Collection<PivotArcBounds>,
 ): PivotArcBounds? {
-    val width = 164f
     val height = 48f
-    if (safe.width < width || safe.height < height) return null
-    val xs = listOf(safe.left, safe.centerX - width / 2f, safe.right - width)
-    var y = safe.top
-    while (y + height <= safe.bottom) {
-        for (x in xs) {
-            val candidate = PivotArcBounds(x, y, x + width, y + height)
-            if (occupied.none(candidate::intersects)) return candidate
+    if (safe.height < height) return null
+    for (width in listOf(164f, 128f)) {
+        if (safe.width < width) continue
+        val xs = listOf(safe.left, safe.centerX - width / 2f, safe.right - width)
+        var y = safe.top
+        while (y + height <= safe.bottom) {
+            for (x in xs) {
+                val candidate = PivotArcBounds(x, y, x + width, y + height)
+                if (occupied.none(candidate::intersects)) return candidate
+            }
+            y += 8f
         }
-        y += 8f
     }
     return null
 }

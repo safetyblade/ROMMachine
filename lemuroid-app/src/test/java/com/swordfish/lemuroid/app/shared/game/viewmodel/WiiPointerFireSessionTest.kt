@@ -41,4 +41,35 @@ class WiiPointerFireSessionTest {
             events,
         )
     }
+
+    @Test
+    fun repeatedSingleShotsUseSelectedAAndLayoutChangeDoesNotRefireHeldContact() {
+        val events = mutableListOf<Pair<Int, Int>>()
+        val gate = PivotArcHeldInputGate { action, key -> events += action to key }
+        val session = WiiPointerFireSession(gate)
+        gate.onNeutralized = session::gateCleared
+        val a = KeyEvent.KEYCODE_BUTTON_A
+        session.configure(true)
+        session.toggle(a)
+        session.begin()
+        session.end()
+        session.begin()
+        session.configure(false)
+        session.configure(true)
+        session.toggle(a)
+        session.begin()
+        session.end()
+        assertEquals(
+            listOf(
+                KeyEvent.ACTION_DOWN to a,
+                KeyEvent.ACTION_UP to a,
+                KeyEvent.ACTION_DOWN to a,
+                KeyEvent.ACTION_UP to a,
+            ),
+            events,
+        )
+        session.begin()
+        session.end()
+        assertEquals(6, events.size)
+    }
 }
