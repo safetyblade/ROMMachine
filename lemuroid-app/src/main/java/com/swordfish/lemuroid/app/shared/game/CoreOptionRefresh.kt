@@ -9,14 +9,12 @@ internal object CoreOptionRefresh {
     // Do not rewrite saved options or affect GameCube. IR and all other settings stay intact.
     private val recoveryShader = CoreVariable("dolphin_shader_compilation_mode", "0")
 
-    fun recoveryOverride(system: SystemID): CoreVariable? =
-        recoveryShader.takeIf { system == SystemID.WII }
+    fun recoveryOverride(system: SystemID): CoreVariable? = recoveryShader.takeIf { system == SystemID.WII }
 
     fun recoveryRefresh(
         system: SystemID,
         desired: List<CoreVariable>,
-    ): List<CoreVariable> =
-        desired.filterNot { it.key == recoveryOverride(system)?.key }
+    ): List<CoreVariable> = desired.filterNot { it.key == recoveryOverride(system)?.key }
 
     fun changed(
         desired: List<CoreVariable>,
