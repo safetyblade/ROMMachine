@@ -19,9 +19,10 @@ internal fun StandaloneGripArcHardware(
     placement: GripArcCombinedPlacement,
     tokens: CartdeckEditionTokens,
     landscape: Boolean,
+    showGrip: Boolean = true,
 ) {
     val panel = placement.dock.housing
-    val occupied = placement.controls.values + placement.dock.targets.values
+    val occupied = placement.controls.values + if (showGrip) placement.dock.targets.values else emptyList()
     val rail =
         if (landscape) {
             val centralUtilities =
@@ -42,13 +43,13 @@ internal fun StandaloneGripArcHardware(
         } else {
             null
         }
-    if (landscape) {
+    if (showGrip && landscape) {
         StandaloneGripArcLandscapeMark(
             panel,
             occupied + listOfNotNull(rail),
             tokens,
         )
-    } else {
+    } else if (showGrip) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             val scale = androidx.compose.ui.platform.LocalDensity.current.density
             val markWidth = 62f
@@ -117,8 +118,10 @@ internal fun StandaloneGripArcHardware(
                 lerp(tokens.secondary, tokens.onChassis, 0.36f),
             )
         }
-        for ((slot, target) in placement.dock.targets) {
-            well(target, placement.dock.visuals.getValue(slot), false, tokens.accent)
+        if (showGrip) {
+            for ((slot, target) in placement.dock.targets) {
+                well(target, placement.dock.visuals.getValue(slot), false, tokens.accent)
+            }
         }
     }
 }

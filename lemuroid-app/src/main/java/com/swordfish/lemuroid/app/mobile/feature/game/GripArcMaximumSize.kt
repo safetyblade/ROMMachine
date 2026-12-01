@@ -25,12 +25,21 @@ internal object GripArcMaximumSize {
 
     fun applies(controller: TouchControllerID): Boolean = controller in controllers
 
+    // Wii Classic shares an enum with Cemu, but only Cemu has stick clicks and no Wii Home seat.
+    fun usesWiiuCaps(placement: GripArcCombinedPlacement): Boolean =
+        placement.native.controller == TouchControllerID.WII_CLASSIC &&
+            placement.native.controls.any { it.key == "LS" } &&
+            placement.native.controls.any { it.key == "RS" } &&
+            placement.native.controls.none { it.key == "Home" }
+
     fun thumbDiameter(
         placement: GripArcCombinedPlacement,
         key: String,
     ): Float {
         val fraction =
-            if (applies(placement.native.controller) || placement.native.controller == TouchControllerID.WII_NUNCHUK) {
+            if (applies(placement.native.controller) || placement.native.controller == TouchControllerID.WII_NUNCHUK ||
+                usesWiiuCaps(placement)
+            ) {
                 0.72f
             } else {
                 0.52f

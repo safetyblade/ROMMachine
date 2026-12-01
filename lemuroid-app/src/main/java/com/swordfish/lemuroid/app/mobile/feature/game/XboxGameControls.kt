@@ -123,6 +123,10 @@ fun XboxGameControls(
         val standalone = supportsStandaloneGripActions(hostSystem) && StandaloneGripArcLayout.supports(controllerId)
         val gripChassis = standalone && arc?.mode == ArcControlMode.STANDARD_GRIPARC && !physicalControllerConnected
         val hardwareBorder = gripChassis || border == DisplaySettingsStore.Border.STANDARD
+        val wiiuStandard =
+            hostSystem == SystemID.WII_U && standalone && !physicalControllerConnected && !isTv &&
+                (arc == null || arc.mode == ArcControlMode.STANDARD)
+        val authoredDeck = gripChassis || wiiuStandard
         val inventory =
             remember(controllerId, hostSystem, wiiuPro) {
                 if (standalone) {
@@ -142,7 +146,7 @@ fun XboxGameControls(
         val safeDrawing = WindowInsets.safeDrawing
         val safeGestures = WindowInsets.safeGestures
         val placement =
-            if (arc?.mode == ArcControlMode.STANDARD_GRIPARC && inventory != null &&
+            if ((arc?.mode == ArcControlMode.STANDARD_GRIPARC || wiiuStandard) && inventory != null &&
                 viewport != null && origin != null && !physicalControllerConnected && !isTv
             ) {
                 val scale = density.density
@@ -183,16 +187,16 @@ fun XboxGameControls(
                             inventory,
                             legacySafe,
                             videoBounds,
-                            arc.side,
-                            arc.dx,
-                            arc.dy,
+                            checkNotNull(arc).side,
+                            checkNotNull(arc).dx,
+                            checkNotNull(arc).dy,
                         )?.takeIf { fitted -> fitted.complete }
                     }
                 }
             } else {
                 null
             }
-        val gripEnabled = standalone && placement != null
+        val gripEnabled = gripChassis && placement != null
         DisposableEffect(pivotGate, gripEnabled, arc, inventory, landscape) {
             pivotGate?.setGripEnabled(gripEnabled)
             onDispose { pivotGate?.setGripEnabled(false) }
@@ -266,6 +270,16 @@ fun XboxGameControls(
                             origin.top + rect.bottom * scale,
                         )
                 }.toMap()
+            } else if (wiiuStandard && placement != null && origin != null) {
+                val scale = density.density
+                placement.controls.mapValues { (_, rect) ->
+                    Rect(
+                        origin.left + rect.left * scale,
+                        origin.top + rect.top * scale,
+                        origin.left + rect.right * scale,
+                        origin.top + rect.bottom * scale,
+                    )
+                }
             } else {
                 bounds
             }
@@ -324,7 +338,7 @@ fun XboxGameControls(
                 )
             }
             if (standalone && hardwareBorder && placement != null) {
-                StandaloneGripArcHardware(placement, tokens, landscape)
+                StandaloneGripArcHardware(placement, tokens, landscape, showGrip = gripChassis)
             }
             if ((!standalone || placement == null) && (hardwareBorder || activePivot)) {
                 CartdeckHardwareSeats(
@@ -349,10 +363,11 @@ fun XboxGameControls(
                 val roomyLandscape =
                     this@BoxWithConstraints.maxWidth >= 680.dp && this@BoxWithConstraints.maxHeight >= 320.dp
                 val gripArcLandscape =
-                    landscape && hardwareBorder && !physicalControllerConnected && !isTv &&
-                        arc?.mode == ArcControlMode.STANDARD_GRIPARC && (standalone || roomyLandscape)
+                    landscape && !physicalControllerConnected && !isTv &&
+                        (wiiuStandard || (hardwareBorder && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                            (standalone || roomyLandscape)))
                 val dedicatedHardwareLayout =
-                    landscape && hardwareBorder &&
+                    landscape && (hardwareBorder || wiiuStandard) &&
                         (arc == null || arc.mode == ArcControlMode.STANDARD || gripArcLandscape)
                 ConstraintLayout(
                     modifier = Modifier.fillMaxSize(),
@@ -372,9 +387,9 @@ fun XboxGameControls(
                                 } else {
                                     0.dp
                                 },
-                            independentPortraitAperture = pivotProfile != null || gripChassis,
+                            independentPortraitAperture = pivotProfile != null || authoredDeck,
                             standalonePortraitBottomReserve =
-                                if (gripChassis && StandaloneGripArcLayout.densePortrait(controllerId)) {
+                                if (authoredDeck && StandaloneGripArcLayout.densePortrait(controllerId)) {
                                     val bottom = maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density))
                                     (bottom / density.density + 452f).dp
                                 } else {
@@ -452,8 +467,12 @@ fun XboxGameControls(
                         soloProfile = pivotProfile,
                     )
                 }
-                if (placement != null && arc != null && !physicalControllerConnected && !isTv) {
+                if (placement != null && !physicalControllerConnected && !isTv) {
                     GripArcCombinedControls(placement, standalone = standalone)
+                }
+                if (placement != null && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                    !physicalControllerConnected && !isTv
+                ) {
                     GripArcAccessory(
                         placement.dock,
                         arc,
