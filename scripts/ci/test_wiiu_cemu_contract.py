@@ -60,6 +60,49 @@ class WiiuCemuContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing Libretro"):
             self.valid(symbols=exports("retro_run"))
 
+    def test_missing_cartdeck_host_entrypoint_fails(self):
+        with self.assertRaisesRegex(ValueError, "cartdeck_screen_visibility"):
+            self.valid(symbols=exports("cartdeck_screen_visibility"))
+
+    def test_old_receipt_with_source_guard_but_no_linker_fix_fails(self):
+        proof = self.valid()
+        entry = {"path": contract.TOUCHSCREEN_PATH,
+                 "after_sha256": contract.TOUCHSCREEN_PATCHED_SHA256}
+        proof["source_patches"] = [entry]
+        with self.assertRaisesRegex(ValueError, "dynamic exports"):
+            contract.require_visible_drc_guard(proof)
+        entry.update(link_path=contract.VISIBILITY_LINK_PATH,
+                     link_before_sha256=hashlib.sha256(contract.VISIBILITY_LINK_BEFORE).hexdigest(),
+                     link_after_sha256=hashlib.sha256(contract.VISIBILITY_LINK_AFTER).hexdigest())
+        contract.require_visible_drc_guard(proof)
+        proof["libretro_exports"].remove("cartdeck_screen_visibility")
+        with self.assertRaisesRegex(ValueError, "dynamic exports"):
+            contract.require_visible_drc_guard(proof)
+
+    def test_real_linker_exports_visibility_without_exposing_private_symbols(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            version_script = root / contract.VISIBILITY_LINK_PATH
+            version_script.parent.mkdir(parents=True)
+            version_script.write_bytes(contract.VISIBILITY_LINK_BEFORE)
+            source = root / "fixture.c"
+            source.write_text("unsigned cartdeck_screen_visibility(void) { return 3; }\n"
+                              "void retro_init(void) {}\nvoid private_helper(void) {}\n")
+            binary = root / "fixture.so"
+            def exported():
+                subprocess.run(["cc", "-shared", "-fPIC", str(source),
+                                "-Wl,--version-script=" + str(version_script),
+                                "-o", str(binary)], check=True)
+                return subprocess.check_output(["nm", "-D", "--defined-only", str(binary)], text=True)
+            self.assertNotIn("cartdeck_screen_visibility", exported())
+            contract.patch_visibility_link(root)
+            symbols = exported()
+            self.assertIn("cartdeck_screen_visibility", symbols)
+            self.assertIn("retro_init", symbols)
+            self.assertNotIn("private_helper", symbols)
+            with self.assertRaisesRegex(ValueError, "export map drift"):
+                contract.patch_visibility_link(root)
+
     def test_linux_dependency_fails(self):
         with self.assertRaisesRegex(ValueError, "Linux host"):
             self.valid(dynamic="Shared library: [libc.so.6]")
