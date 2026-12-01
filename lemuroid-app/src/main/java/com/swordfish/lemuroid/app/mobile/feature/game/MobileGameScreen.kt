@@ -972,7 +972,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     CompositionLocalProvider(
                         LocalLemuroidPadTheme provides controllerTheme,
                         LocalCartdeckControlBounds provides observeBounds,
-                        LocalWiiNunchukPointerStick provides wiiPointerStick.takeUnless { effectiveArcMode.hasGrip },
+                        LocalWiiNunchukPointerStick provides wiiPointerStick.takeIf { nunchuk },
                         LocalCartdeckNativeInputs provides
                             if (effectiveArcMode == ArcControlMode.STANDARD_GRIPARC) {
                                 observeNativeInputs

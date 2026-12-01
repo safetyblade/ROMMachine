@@ -17,7 +17,6 @@ internal object GripArcMaximumSize {
             TouchControllerID.GENESIS_6,
             TouchControllerID.PSP,
             TouchControllerID.N64,
-            TouchControllerID.WII_NUNCHUK,
             TouchControllerID.ARCADE_2,
             TouchControllerID.ARCADE_3,
             TouchControllerID.ARCADE_4,
@@ -30,7 +29,12 @@ internal object GripArcMaximumSize {
         placement: GripArcCombinedPlacement,
         key: String,
     ): Float {
-        val fraction = if (applies(placement.native.controller)) 0.72f else 0.52f
+        val fraction =
+            if (applies(placement.native.controller) || placement.native.controller == TouchControllerID.WII_NUNCHUK) {
+                0.72f
+            } else {
+                0.52f
+            }
         return placement.visuals.getValue(key).w * fraction
     }
 

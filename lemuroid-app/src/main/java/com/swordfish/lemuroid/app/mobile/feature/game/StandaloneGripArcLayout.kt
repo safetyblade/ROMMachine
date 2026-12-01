@@ -1443,7 +1443,7 @@ internal object StandaloneGripArcLayout {
         )
     }
 
-    /** C07-C08: two independent movement/aim zones, six guest utilities, four stable slots. */
+    /** CTRL-LOCK-01: fixed Nunchuk reference regions, no generated seat geometry. */
     private fun resolveNunchuk(
         native: NativeControlInventory,
         panel: PivotArcBounds,
@@ -1451,91 +1451,9 @@ internal object StandaloneGripArcLayout {
         viewport: PivotArcBounds,
         landscape: Boolean,
     ): GripArcCombinedPlacement? {
+        val fit = WiiNunchukLockedDefinitions.fit(native, panel, safe, viewport, landscape) ?: return null
         val keys = native.controls.map { it.key }.toSet()
-        val fitted = linkedMapOf<String, PivotArcBounds>()
-
-        fun place(
-            key: String,
-            cx: Float,
-            cy: Float,
-            diameter: Float = 48f,
-        ) {
-            if (key !in keys && !key.startsWith("program:")) return
-            // Quarter-dp centres are exactly representable as Float. Fractional row
-            // arithmetic otherwise makes nominal 48dp targets measure just under 48dp.
-            // Keep the authored diameter and run the ordinary collision/viewport gate.
-            val snappedX = kotlin.math.round(cx * 4f) / 4f
-            val snappedY = kotlin.math.round(cy * 4f) / 4f
-            fitted[key] = PivotArcBounds(snappedX, snappedY, snappedX, snappedY).inset(diameter / 2f)
-        }
-
-        fun rows(
-            zone: PivotArcBounds,
-            heights: List<Float>,
-        ): List<Float>? {
-            val gap = (zone.height - heights.sum()) / (heights.size + 1)
-            if (gap < 4f) return null
-            var top = zone.top + gap
-            return heights.map { height ->
-                val center = top + height / 2f
-                top += height + gap
-                center
-            }
-        }
-
-        val utilities = listOf("Minus", "Plus", "Home", "Start", "Select", "Menu")
-        if (landscape) {
-            val left = PivotArcBounds(safe.left, safe.top, viewport.left - 6f, safe.bottom)
-            val right = PivotArcBounds(viewport.right + 6f, safe.top, safe.right, safe.bottom)
-            val rail = PivotArcBounds(viewport.left, viewport.bottom + 6f, viewport.right, safe.bottom)
-            if (left.width < 108f || right.width < 108f || rail.width < 300f || rail.height < 48f) return null
-            val ly = rows(left, listOf(48f, 60f, 60f, 48f, 48f)) ?: return null
-            val ry = rows(right, listOf(48f, 48f, 48f, 60f, 48f)) ?: return null
-            place("ShakeN", left.centerX, ly[0])
-            place("AnalogL", left.centerX, ly[1], 60f)
-            place("D", left.centerX, ly[2], 60f)
-            place("program:1", left.left + 26f, ly[3])
-            place("program:2", left.right - 26f, ly[3])
-            place("program:3", left.centerX, ly[4])
-            place("Shake", right.centerX, ry[0])
-            place("X", right.left + 26f, ry[1])
-            place("A", right.right - 26f, ry[1])
-            place("Y", right.left + 26f, ry[2])
-            place("B", right.right - 26f, ry[2])
-            place("AnalogR", right.centerX, ry[3], 60f)
-            place("program:4", right.centerX, ry[4])
-            utilities.forEachIndexed { index, key ->
-                place(key, rail.left + rail.width * (index + 0.5f) / utilities.size, rail.centerY)
-            }
-        } else {
-            if (panel.width < 300f) return null
-            val y = rows(panel, listOf(48f, 64f, 64f, 64f, 48f)) ?: return null
-
-            fun x(fraction: Float) = panel.left + panel.width * fraction
-            place("ShakeN", x(0.20f), y[0])
-            place("Shake", x(0.80f), y[0])
-            place("AnalogL", x(0.16f), y[1], 64f)
-            place("X", x(0.57f), y[1])
-            place("A", x(0.86f), y[1])
-            place("D", x(0.16f), y[2], 64f)
-            place("Y", x(0.57f), y[2])
-            place("B", x(0.86f), y[2])
-            // Keep all four programmable seats in both IR modes, including on compact phones.
-            // A missing right stick in touch mode frees space; it does not remove Aim & Fire.
-            val programRow =
-                (1..4).map { "program:$it" to 48f } +
-                    if ("AnalogR" in keys) listOf("AnalogR" to 64f) else emptyList()
-            val gap = (panel.width - programRow.sumOf { it.second.toDouble() }.toFloat()) / (programRow.size + 1)
-            if (gap < 4f) return null
-            var left = panel.left + gap
-            for ((key, size) in programRow) {
-                place(key, left + size / 2f, y[3], size)
-                left += size + gap
-            }
-            utilities.forEachIndexed { index, key ->
-                place(key, x((index + 0.5f) / utilities.size), y[4])
-            }
-        }
+        val fitted = fit.bounds
         if (fitted.keys != keys + (1..4).map { "program:$it" }) return null
         if (!independentTargets(fitted.values.toList(), panel, viewport.inset(1.5f))) return null
 
@@ -1543,17 +1461,27 @@ internal object StandaloneGripArcLayout {
             val bounds = fitted.getValue(key)
             return Seat(bounds.centerX.toInt(), bounds.centerY.toInt(), bounds.width)
         }
-        return placementFromFitted(
-            native,
-            keys.associateWith(::seat),
-            (1..4).associateWith { seat("program:$it") },
-            fitted,
-            panel,
-            safe,
-            viewport,
-            safe.width,
-            safe.height,
-            "measured Nunchuk independent zones",
+
+        val placement =
+            placementFromFitted(
+                native,
+                keys.associateWith(::seat),
+                (1..4).associateWith { seat("program:$it") },
+                fitted,
+                panel,
+                safe,
+                viewport,
+                safe.width,
+                safe.height,
+                fit.definition.id,
+            )
+        return placement.copy(
+            visuals = keys.associateWith { fit.visuals.getValue(it) },
+            dock =
+                placement.dock.copy(
+                    visuals = (1..4).associateWith { fit.visuals.getValue("program:$it") },
+                    scale = fit.scale,
+                ),
         )
     }
 
