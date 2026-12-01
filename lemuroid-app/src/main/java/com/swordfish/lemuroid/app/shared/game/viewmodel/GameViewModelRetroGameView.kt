@@ -722,8 +722,10 @@ class GameViewModelRetroGameView(
             initializeRumbleFlow()
         }
 
-        owner.launchOnState(Lifecycle.State.RESUMED) {
-            applyDisplayShader()
+        if (ShaderChooser.usesLiveShaderUpdates(system.id)) {
+            owner.launchOnState(Lifecycle.State.RESUMED) {
+                applyDisplayShader()
+            }
         }
     }
 

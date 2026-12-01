@@ -93,4 +93,27 @@ class SmartVisualTest {
             SmartVisual.resolve(legacy.copy(imageQuality = ImageQuality.AUTOMATIC), SystemID.GBA, true, 3).shader,
         )
     }
+
+    @Test
+    fun wiiRecoveryBypassesAllFrontendEffectsWithoutChangingOtherSystems() {
+        val wii = GameSystem.findById(SystemID.WII.dbname)
+        val gc = GameSystem.findById(SystemID.GAMECUBE.dbname)
+        for (mode in ImageQuality.entries) {
+            val choices = Choices(imageQuality = mode, hd = true, quality = 2, filter = "crt")
+            for (gl in 1..3) {
+                assertEquals(ShaderConfig.Default, ShaderChooser.getShaderForSystem(gl, choices, wii))
+            }
+        }
+        assertEquals(
+            ShaderConfig.Default,
+            ShaderChooser.getShaderForSystem(3, Choices(hd = true, quality = 2, filter = "crt"), wii),
+        )
+        assertTrue(
+            ShaderChooser.getShaderForSystem(3, Choices(imageQuality = ImageQuality.ENHANCED_PLUS), gc)
+                is ShaderConfig.CUT3,
+        )
+        assertTrue(!ShaderChooser.usesLiveShaderUpdates(SystemID.WII))
+        assertTrue(ShaderChooser.usesLiveShaderUpdates(SystemID.GAMECUBE))
+        assertTrue(ShaderChooser.usesLiveShaderUpdates(SystemID.GBA))
+    }
 }
