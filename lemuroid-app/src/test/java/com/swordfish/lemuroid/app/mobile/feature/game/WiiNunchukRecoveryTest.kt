@@ -31,12 +31,15 @@ class WiiNunchukRecoveryTest {
                 assertEquals(stick, fitted.controls.containsKey("AnalogR"))
                 assertTrue(fitted.controls.getValue("D").width >= 60f)
                 assertTrue(fitted.controls.getValue("AnalogL").width >= 60f)
-                val targets = fitted.controls.values.toList() + fitted.dock.targets.values
-                for ((index, target) in targets.withIndex()) {
-                    assertTrue(target.inside(safe))
-                    assertFalse(target.intersects(viewport))
-                    assertTrue(target.width >= 48f && target.height >= 48f)
-                    assertTrue(targets.drop(index + 1).none(target::intersects))
+                val targets = fitted.controls + fitted.dock.targets.mapKeys { "program:${it.key}" }
+                val entries = targets.entries.toList()
+                for ((index, entry) in entries.withIndex()) {
+                    val (key, target) = entry
+                    val context = "stick=$stick landscape=$landscape key=$key bounds=$target"
+                    assertTrue(context, target.inside(safe))
+                    assertFalse(context, target.intersects(viewport))
+                    assertTrue(context, target.width >= 48f && target.height >= 48f)
+                    assertTrue(context, entries.drop(index + 1).none { target.intersects(it.value) })
                 }
             }
         }

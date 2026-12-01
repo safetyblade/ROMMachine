@@ -1461,7 +1461,12 @@ internal object StandaloneGripArcLayout {
             diameter: Float = 48f,
         ) {
             if (key !in keys && !key.startsWith("program:")) return
-            fitted[key] = PivotArcBounds(cx, cy, cx, cy).inset(diameter / 2f)
+            // Quarter-dp centres are exactly representable as Float. Fractional row
+            // arithmetic otherwise makes nominal 48dp targets measure just under 48dp.
+            // Keep the authored diameter and run the ordinary collision/viewport gate.
+            val snappedX = kotlin.math.round(cx * 4f) / 4f
+            val snappedY = kotlin.math.round(cy * 4f) / 4f
+            fitted[key] = PivotArcBounds(snappedX, snappedY, snappedX, snappedY).inset(diameter / 2f)
         }
 
         fun rows(
