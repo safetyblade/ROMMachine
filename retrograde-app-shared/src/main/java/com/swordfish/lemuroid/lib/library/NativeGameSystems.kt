@@ -204,10 +204,8 @@ object NativeGameSystems {
                             listOf(
                                 CoreVariable("dolphin_renderer", "Hardware"),
                                 CoreVariable("dolphin_cpu_core", "4"),
-                                // Restore the compatibility-first synchronous Wii default.
-                                // Explicit saved core-variable preferences still override it.
-                                CoreVariable("dolphin_efb_scale", "1"),
-                                CoreVariable("dolphin_shader_compilation_mode", "0"),
+                                // Pre-C07-C05 startup contract: let the pinned core choose
+                                // resolution/shader defaults unless the user explicitly sets them.
                                 CoreVariable("dolphin_ir_mode", "2"),
                             ),
                         exposedAdvancedSettings =

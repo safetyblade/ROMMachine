@@ -11,7 +11,10 @@ import kotlin.math.floor
  */
 internal object LockedControllerGeometry {
     enum class Region {
-        PANEL, LEFT, RIGHT, RAIL,
+        PANEL,
+        LEFT,
+        RIGHT,
+        RAIL,
     }
 
     data class Seat(
@@ -44,10 +47,12 @@ internal object LockedControllerGeometry {
             for (zone in zones) {
                 val frame = PivotArcBounds(0f, 0f, zone.width, zone.height)
                 require(frame.isFiniteArea())
-                require(zone.seats.all {
-                    it.target >= 48f && it.cap.w > 0f && it.cap.h > 0f &&
-                        it.cap.w <= it.target && it.cap.h <= it.target && it.bounds.inside(frame, 0f)
-                })
+                require(
+                    zone.seats.all {
+                        it.target >= 48f && it.cap.w > 0f && it.cap.h > 0f &&
+                            it.cap.w <= it.target && it.cap.h <= it.target && it.bounds.inside(frame, 0f)
+                    },
+                )
                 require(independent(zone.seats.map { it.bounds }))
             }
         }

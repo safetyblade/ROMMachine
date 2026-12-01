@@ -32,6 +32,7 @@ class WiiControllerLockTest {
                 if (landscape) PivotArcBounds(8f, 8f, 732f, 352f) else PivotArcBounds(8f, 8f, 352f, 700f)
             val viewport =
                 if (landscape) PivotArcBounds(180f, 20f, 560f, 290f) else PivotArcBounds(22f, 84f, 338f, 352f)
+
             fun placement(stick: Boolean): GripArcCombinedPlacement {
                 val inventory =
                     checkNotNull(
@@ -41,8 +42,12 @@ class WiiControllerLockTest {
                             wiiPointerStick = stick,
                         ),
                     )
-                val base = checkNotNull(StandaloneGripArcLayout.resolveStandaloneBaseline(inventory, safe, viewport, landscape))
-                val actual = checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape))
+                val base =
+                    checkNotNull(
+                        StandaloneGripArcLayout.resolveStandaloneBaseline(inventory, safe, viewport, landscape),
+                    )
+                val actual =
+                    checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape))
                 assertEquals(base, actual)
                 return actual
             }
@@ -65,7 +70,10 @@ class WiiControllerLockTest {
                     assertEquals(seat.target * stick.dock.scale, bounds.height, 0f)
                     assertEquals((seat.x - anchor.x) * stick.dock.scale, bounds.centerX - anchorBounds.centerX, 0f)
                     assertEquals((seat.y - anchor.y) * stick.dock.scale, bounds.centerY - anchorBounds.centerY, 0f)
-                    assertEquals(PivotArcSize(seat.cap.w * stick.dock.scale, seat.cap.h * stick.dock.scale), visuals[seat.id])
+                    assertEquals(
+                        PivotArcSize(seat.cap.w * stick.dock.scale, seat.cap.h * stick.dock.scale),
+                        visuals[seat.id],
+                    )
                 }
             }
         }
@@ -135,5 +143,26 @@ class WiiControllerLockTest {
         val regions =
             mapOf(LockedControllerGeometry.Region.PANEL to PivotArcBounds(0f, 370f, 299f, 700f))
         assertNull(LockedControllerGeometry.fit(definition, regions, safe, viewport))
+    }
+
+    @Test
+    fun liveGameplayEligibilityUsesActiveWiiControllerInsteadOfEmptyLegacyCatalogue() {
+        assertTrue(GripArcInputCatalog.forSystem(SystemID.WII).isEmpty())
+        for (controller in listOf(
+            TouchControllerID.WII_SIDEWAYS,
+            TouchControllerID.WII_CLASSIC,
+            TouchControllerID.WII_NUNCHUK,
+            TouchControllerID.GAMECUBE,
+        )) {
+            for (stick in listOf(false, true)) {
+                val inventory =
+                    checkNotNull(
+                        StandaloneGripArcLayout.inventoryFor(controller, SystemID.WII, wiiPointerStick = stick),
+                    )
+                assertTrue(gripArcHasMappedInputs(SystemID.WII, inventory))
+            }
+        }
+        assertFalse(gripArcHasMappedInputs(SystemID.WII, null))
+        assertTrue(gripArcHasMappedInputs(SystemID.GBA, null))
     }
 }

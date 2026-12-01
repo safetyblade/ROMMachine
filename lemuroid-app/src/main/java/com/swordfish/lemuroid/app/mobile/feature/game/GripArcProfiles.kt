@@ -136,6 +136,17 @@ object GripArcInputCatalog {
         forSystem(SystemID.values().firstOrNull { it.dbname == game.systemId })
 }
 
+/** Standalone layouts use the selected controller inventory, not the legacy system catalogue. */
+internal fun gripArcHasMappedInputs(
+    system: SystemID?,
+    standalone: com.swordfish.touchinput.radial.settings.NativeControlInventory?,
+): Boolean =
+    if (standalone != null) {
+        StandaloneGripArcLayout.actionLabels(standalone).isNotEmpty()
+    } else {
+        GripArcInputCatalog.forSystem(system).isNotEmpty()
+    }
+
 /** The legacy integer lists are retained as the native guest identities for all four slots. */
 enum class GripArcBehavior { MOMENTARY, HOLD, TURBO, MENU, AIM_FIRE }
 

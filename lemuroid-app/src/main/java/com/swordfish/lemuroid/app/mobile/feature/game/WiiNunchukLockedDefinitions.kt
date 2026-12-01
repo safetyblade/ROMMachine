@@ -80,8 +80,7 @@ internal object WiiNunchukLockedDefinitions {
             program(4, 54, 270, fire = true),
         )
 
-    private fun List<LockedControllerGeometry.Seat>.pointer(stick: Boolean) =
-        filter { stick || it.id != "AnalogR" }
+    private fun List<LockedControllerGeometry.Seat>.pointer(stick: Boolean) = filter { stick || it.id != "AnalogR" }
 
     private fun definition(
         landscape: Boolean,
@@ -95,14 +94,20 @@ internal object WiiNunchukLockedDefinitions {
                 listOf(
                     LockedControllerGeometry.Zone(LockedControllerGeometry.Region.LEFT, 108f, 300f, landscapeLeft),
                     LockedControllerGeometry.Zone(
-                        LockedControllerGeometry.Region.RIGHT, 108f, 300f, landscapeRight.pointer(stick),
+                        LockedControllerGeometry.Region.RIGHT,
+                        108f,
+                        300f,
+                        landscapeRight.pointer(stick),
                     ),
                     LockedControllerGeometry.Zone(LockedControllerGeometry.Region.RAIL, 300f, 48f, rail(24)),
                 )
             } else {
                 listOf(
                     LockedControllerGeometry.Zone(
-                        LockedControllerGeometry.Region.PANEL, 300f, 308f, portrait.pointer(stick),
+                        LockedControllerGeometry.Region.PANEL,
+                        300f,
+                        308f,
+                        portrait.pointer(stick),
                     ),
                 )
             },

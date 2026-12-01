@@ -522,7 +522,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             )
                     } else if (gripManifest == null) {
                         GripArcFit.Unavailable("GripArc's approved geometry could not be loaded.")
-                    } else if (GripArcInputCatalog.forSystem(viewModel.systemId).isEmpty()) {
+                    } else if (!gripArcHasMappedInputs(viewModel.systemId, standaloneInventory)) {
                         GripArcFit.Unavailable("GripArc programmable inputs are not mapped for this system.")
                     } else {
                         val scale = currentDensity.density
