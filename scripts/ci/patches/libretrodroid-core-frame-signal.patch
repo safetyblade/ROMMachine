@@ -54,7 +54,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
 +    playAudioBackpressure = soFilePath.find("libplay_modern_libretro_android.so") != std::string::npos;
 +    Audio::resetPerformanceCounters();
 +    // DEF-WII-R02: use the pre-C07-C05 FIFO path for the shared Dolphin core.
-+    Audio::setPerformanceCountersEnabled(soFilePath.find("libdolphin_modern_libretro_android.so") == std::string::npos);
++    Audio::setPerformanceCountersEnabled(!cartdeck::isDolphinCorePath(soFilePath));
  
      Environment::getInstance().initialize(systemDir, savesDir, &callback_get_current_framebuffer);
      Environment::getInstance().setLanguage(language);
@@ -525,14 +525,28 @@ diff --git a/libretrodroid/src/main/cpp/cartdeck_av_timing.h b/libretrodroid/src
 new file mode 100644
 --- /dev/null
 +++ b/libretrodroid/src/main/cpp/cartdeck_av_timing.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,79 @@
 +#ifndef CARTDECK_AV_TIMING_H
 +#define CARTDECK_AV_TIMING_H
 +#include <algorithm>
 +#include <cmath>
 +#include <mutex>
 +#include <atomic>
++#include <string>
 +namespace cartdeck {
++// The provisioner loads native-engine-versions/dolphin_modern/versions/<version>/core.so,
++// not the original APK library filename. Accept both exact path forms.
++inline bool isDolphinCorePath(const std::string& path) {
++    const auto slash = path.rfind('/');
++    const auto basename = path.substr(slash == std::string::npos ? 0 : slash + 1);
++    if (basename == "libdolphin_modern_libretro_android.so") return true;
++    if (basename != "core.so") return false;
++    const std::string prefix = "/native-engine-versions/dolphin_modern/versions/";
++    const auto start = path.rfind(prefix);
++    if (start == std::string::npos) return false;
++    const auto versionStart = start + prefix.size();
++    return slash > versionStart && path.find('/', versionStart) == slash;
++}
 +// Broad startup bounds protect conversions and allocations, without imposing
 +// the narrower negotiated runtime timing policy on legacy cores.
 +inline bool validLaunchTiming(double fps, double sampleRate) {
