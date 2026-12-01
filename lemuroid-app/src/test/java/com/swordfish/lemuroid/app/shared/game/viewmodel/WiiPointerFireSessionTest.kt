@@ -7,6 +7,27 @@ import org.junit.Test
 
 class WiiPointerFireSessionTest {
     @Test
+    fun movementAndAimingNeverFireWithoutAnExplicitArmedAction() {
+        val events = mutableListOf<Pair<Int, Int>>()
+        val gate = PivotArcHeldInputGate { action, key -> events += action to key }
+        val session = WiiPointerFireSession(gate)
+        gate.onNeutralized = session::gateCleared
+        session.configure(true)
+        repeat(10) {
+            session.begin()
+            session.end()
+        }
+        assertEquals(emptyList<Pair<Int, Int>>(), events)
+        val z = KeyEvent.KEYCODE_BUTTON_Y
+        gate.setSource(z, "axis:0:Z", true)
+        gate.setSource(z, "touch", true)
+        gate.setSource(z, "axis:0:Z", false)
+        assertEquals(listOf(KeyEvent.ACTION_DOWN to z), events)
+        gate.setSource(z, "touch", false)
+        assertEquals(listOf(KeyEvent.ACTION_DOWN to z, KeyEvent.ACTION_UP to z), events)
+    }
+
+    @Test
     fun fireRequiresFreshArmedContactAndPreservesManualOwnership() {
         val events = mutableListOf<Pair<Int, Int>>()
         val gate = PivotArcHeldInputGate { action, key -> events += action to key }
