@@ -119,6 +119,76 @@ internal object WiiNunchukLockedDefinitions {
         stick: Boolean,
     ): LockedControllerGeometry.Definition = definitions.getValue(landscape to stick)
 
+    // Preserve the existing Standard portrait topology, including guest
+    // utility order and the distinct Nunchuk/IR axes. No GripARC or Hold seats.
+    private fun standardSeat(
+        id: String,
+        x: Float,
+        y: Float,
+        target: Float = 48.5f,
+        cap: Float = 40f,
+    ) = LockedControllerGeometry.Seat(id, x, y, target, PivotArcSize(cap, cap))
+
+    private val standardPortrait =
+        listOf(
+            standardSeat("Shake", 36.5f, 80f),
+            standardSeat("ShakeN", 97.25f, 80f),
+            standardSeat("D", 60.75f, 147f, 72f, 64f),
+            standardSeat("AnalogL", 60.75f, 251f, 64f, 56f),
+            standardSeat("X", 231f, 80f),
+            standardSeat("Y", 179.25f, 133f),
+            standardSeat("A", 273.5f, 133f),
+            standardSeat("B", 231f, 186f),
+            standardSeat("AnalogR", 231f, 251f, 64f, 56f),
+            standardSeat("Menu", 25.25f, 25f, cap = 36f),
+            standardSeat("Start", 76f, 25f, cap = 36f),
+            standardSeat("Select", 126.75f, 25f, cap = 36f),
+            standardSeat("Minus", 177.25f, 25f, cap = 36f),
+            standardSeat("Plus", 228f, 25f, cap = 36f),
+            standardSeat("Home", 278.75f, 25f, cap = 36f),
+        )
+
+    private val standardDefinitions =
+        listOf(false, true).associateWith { stick ->
+            val mode = if (stick) "stick" else "touch"
+            LockedControllerGeometry.Definition(
+                "ctrl-lock-wii-nunchuk-standard-portrait-$mode-v1",
+                listOf(
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.PANEL,
+                        304f,
+                        290f,
+                        standardPortrait.pointer(stick),
+                        bottomAligned = true,
+                    ),
+                ),
+            )
+        }
+
+    fun standardPortraitDefinition(stick: Boolean): LockedControllerGeometry.Definition =
+        standardDefinitions.getValue(stick)
+
+    fun fitStandardPortrait(
+        profile: PivotArcSoloProfile,
+        safe: PivotArcBounds,
+        viewport: PivotArcBounds,
+    ): PivotArcPlacement? {
+        val stick = profile.seat("AnalogR") != null
+        val definition = standardPortraitDefinition(stick)
+        if (profile.seats.map { it.id }.toSet() != definition.ids) return null
+        val motions = if (stick) motionBindings else motionBindings - "AnalogR"
+        if (profile.seats.any { it.keyCode != digitalBindings[it.id] || it.direction != motions[it.id] }) return null
+        val panel = PivotArcBounds(safe.left, maxOf(safe.top, viewport.bottom + 8f), safe.right, safe.bottom)
+        val fit =
+            LockedControllerGeometry.fit(
+                definition,
+                mapOf(LockedControllerGeometry.Region.PANEL to panel),
+                safe,
+                viewport,
+            ) ?: return null
+        return PivotArcPlacement(fit.bounds, fit.visuals, 0f, 0f, fit.scale)
+    }
+
     // Native bindings are the locked GA-D31C contract, not inferred from
     // geometry or face labels. Existing programmable assignments stay editable.
     internal val digitalBindings =
