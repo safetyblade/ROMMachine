@@ -28,15 +28,26 @@ async function trusted({github, context, engine, artifact, run, jobs}) {
       return sha === run.head_sha;
     if (run.event !== 'pull_request') return false;
     // Actions records the PR head SHA, whereas checkout/receipt names use its merge SHA.
-    // Verify both immutable parents against the recorded run, not the mutable PR ref.
-    const pr = (run.pull_requests || []).find(p => p.head?.sha === run.head_sha &&
+    // Verify the merge parents against the immutable run head and master ancestry.
+    // The linked PR object's head/base metadata is mutable even on historical runs.
+    // Bind to the immutable run head and the actual merge commit's parents instead.
+    const pr = (run.pull_requests || []).find(p =>
       p.head?.repo?.id === run.head_repository?.id && p.base?.repo?.id === run.head_repository?.id &&
       p.base?.ref === 'master');
-    if (!pr) return false;
+    if (!pr || !/^[0-9a-f]{40}$/.test(run.head_sha) ||
+        !/^[0-9a-f]{40}$/.test(pr.base?.sha || '')) return false;
     try {
       const commit = (await github.rest.git.getCommit({...context.repo, commit_sha: sha})).data;
-      return commit.parents?.length === 2 && commit.parents[0].sha === pr.base.sha &&
-        commit.parents[1].sha === pr.head.sha;
+      if (commit.parents?.length !== 2 || commit.parents[1].sha !== run.head_sha) return false;
+      const base = commit.parents[0].sha;
+      if (base === pr.base.sha) return true;
+      // Master may also advance. Require ancestry of the merge's first parent
+      // against the linked master base, not an arbitrary first parent.
+      const comparison = (await github.rest.repos.compareCommitsWithBasehead({
+        ...context.repo, basehead: base + '...' + pr.base.sha
+      })).data;
+      return ['ahead','identical'].includes(comparison.status) &&
+        comparison.merge_base_commit?.sha === base;
     } catch (error) {
       if ([404,422].includes(error.status)) return false;
       throw error;

@@ -37,3 +37,22 @@ test('historical PR merge receipt requires both recorded parents',async()=>{
   assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,
     {rest:{git:{getCommit:async()=>({data:{parents:[{sha:head},{sha:base}]}})}}}),false);
 });
+
+test('advancing linked PR head does not invalidate an immutable run receipt',async()=>{
+  const prRun={...run,path:'.github/workflows/cartdeck-standalone-debug.yml',event:'pull_request',
+    head_sha:head,pull_requests:[{head:{sha:'d'.repeat(40),repo:{id:2}},
+      base:{sha:base,ref:'master',repo:{id:2}}}]};
+  assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job),true);
+  assert.equal(await check({...prRun,head_sha:'d'.repeat(40)},artifact,'Refresh native (cemu) / '+job),false);
+});
+test('advancing master requires the actual merge first parent to be its ancestor',async()=>{
+  const prRun={...run,path:'.github/workflows/cartdeck-standalone-debug.yml',event:'pull_request',
+    head_sha:head,pull_requests:[{head:{sha:'d'.repeat(40),repo:{id:2}},
+      base:{sha:'e'.repeat(40),ref:'master',repo:{id:2}}}]};
+  const api=(status,mergeBase)=>({rest:{...github.rest,repos:{
+    compareCommitsWithBasehead:async()=>({data:{status,merge_base_commit:{sha:mergeBase}}})
+  }}});
+  assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('ahead',base)),true);
+  assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('diverged',base)),false);
+  assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('ahead',head)),false);
+});
