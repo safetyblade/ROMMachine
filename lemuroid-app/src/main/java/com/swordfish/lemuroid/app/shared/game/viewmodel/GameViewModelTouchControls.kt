@@ -158,7 +158,7 @@ class GameViewModelTouchControls(
                 is InputEvent.ContinuousDirection -> {
                     dispatchPadKitDirection(event.id, event.direction, ::handleVirtualInputDirection)
                     if (touchControlId.value == TouchControllerID.WII_NUNCHUK &&
-                        retroGameView.activeWiiPointerMode.value == "1" &&
+                        WiiMotionInputPolicy.usesStick(retroGameView.activeWiiPointerMode.value) &&
                         event.id == ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
                     ) {
                         if (event.direction == Offset.Unspecified) wiiPointerFire.end() else wiiPointerFire.begin()

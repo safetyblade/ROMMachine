@@ -76,6 +76,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppea
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls.Companion.MENU_LOADING_ANIMATION_MILLIS
+import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
 import com.swordfish.lemuroid.lib.controller.ControllerConfig
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -328,22 +329,22 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             // Per-cartridge mode overrides the legacy global PivotArc choice.
             val selectedPivot = effectiveArcMode.hasPivot
             val wiiPointerMode = viewModel.retroGameView.activeWiiPointerMode.collectAsState().value
-            val wiiPointerStick = wiiPointerMode == "1" || wiiPointerMode == "0"
+            val wiiPointerStick = WiiMotionInputPolicy.usesStick(wiiPointerMode)
             val nunchuk = currentControllerConfig?.touchControllerID == TouchControllerID.WII_NUNCHUK
-            val wiiFireAvailable =
-                nunchuk && wiiPointerMode in setOf("1", "2") && !isLoading && isResumed.value &&
-                    touchControlsVisibleState.value
+            val wiiPointerActive =
+                nunchuk && WiiMotionInputPolicy.supportsAimFire(wiiPointerMode) && !isLoading && isResumed.value
+            val wiiFireAvailable = wiiPointerActive && touchControlsVisibleState.value
             val wiiFireArmed = viewModel.wiiFireArmed().collectAsState().value
             val wiiFireTarget = viewModel.wiiFireTarget().collectAsState().value
             DisposableEffect(
                 viewModel,
-                wiiFireAvailable,
+                wiiPointerActive,
                 wiiPointerMode,
                 effectiveArcMode,
                 effectiveArcSide,
                 isLandscape,
             ) {
-                viewModel.configureWiiPointer(wiiFireAvailable, wiiPointerMode)
+                viewModel.configureWiiPointer(wiiPointerActive, wiiPointerMode)
                 onDispose { viewModel.configureWiiPointer(false, wiiPointerMode) }
             }
             val standardWiiProfile =

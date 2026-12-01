@@ -120,14 +120,23 @@ internal fun SafeSaveScreen(
     var nativeGame by remember { mutableStateOf<Game?>(null) }
     var nativeUri by remember { mutableStateOf<Uri?>(null) }
     var nativeOwner by remember { mutableStateOf<String?>(null) }
-    val nativeOpen = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) nativeUri = uri else nativeGame = null
-    }
+    val nativeOpen =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) nativeUri = uri else nativeGame = null
+        }
     if (nativeUri != null && nativeGame != null) {
         AlertDialog(
-            onDismissRequest = { nativeUri = null; nativeGame = null },
+            onDismissRequest = {
+                nativeUri = null
+                nativeGame = null
+            },
             title = { Text("Import native GBA save") },
-            text = { Text("Replace battery progress for ${nativeGame?.title}? Existing battery data will be backed up. Save states are not replaced; start the game without resuming an old state.") },
+            text = {
+                Text(
+                    "Replace battery progress for ${nativeGame?.title}? Existing battery data will be backed up. " +
+                        "Save states are not replaced; start the game without resuming an old state.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     val game = checkNotNull(nativeGame)
@@ -137,19 +146,26 @@ internal fun SafeSaveScreen(
                     nativeGame = null
                     busy = true
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching { importNativeGba(context, binding, game, uri, owner) }
-                        }
-                        message = result.fold(
-                            { "Native save imported. Start the game without an old save state." },
-                            { "Native save refused: ${it.message ?: "invalid or busy storage"}" },
-                        )
+                        val result =
+                            withContext(Dispatchers.IO) {
+                                runCatching { importNativeGba(context, binding, game, uri, owner) }
+                            }
+                        message =
+                            result.fold(
+                                { "Native save imported. Start the game without an old save state." },
+                                { "Native save refused: ${it.message ?: "invalid or busy storage"}" },
+                            )
                         revision++
                         busy = false
                     }
                 }) { Text("Import after backup") }
             },
-            dismissButton = { TextButton(onClick = { nativeUri = null; nativeGame = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    nativeUri = null
+                    nativeGame = null
+                }) { Text("Cancel") }
+            },
         )
     }
     var chooseNative by remember { mutableStateOf(false) }
@@ -227,7 +243,8 @@ internal fun SafeSaveScreen(
         availableActions =
             buildList {
                 if (!busy && games.any { it.systemId == SystemID.GBA.dbname } &&
-                    GemRatingLocalStore.open(context).session.profileId == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+                    GemRatingLocalStore.open(context).session.profileId ==
+                    com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
                 ) {
                     add(ProductAction("Import native save", "Import a GBA battery save") { chooseNative = true })
                 }
@@ -797,8 +814,10 @@ private suspend fun importNativeGba(
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
         lease.use {
             val owner = GemRatingLocalStore.open(context).session.profileId
-            require(owner == approvedOwner &&
-                owner == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID) {
+            require(
+                owner == approvedOwner &&
+                    owner == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID,
+            ) {
                 "Player changed or native import is not enabled for this profile"
             }
             check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }

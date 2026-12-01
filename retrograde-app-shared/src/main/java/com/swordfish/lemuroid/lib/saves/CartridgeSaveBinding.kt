@@ -168,9 +168,11 @@ class CartridgeSaveBinding(
     /** Caller must hold the save storage lease and verify the active owner. */
     suspend fun nativeGbaBatteryFile(game: Game): File {
         require(game.systemId == SystemID.GBA.dbname)
-        require(installedGames().any {
-            it.cartridgeId == game.cartridgeId && it.fileUri == game.fileUri && it.systemId == game.systemId
-        }) { "Cartridge changed" }
+        require(
+            installedGames().any {
+                it.cartridgeId == game.cartridgeId && it.fileUri == game.fileUri && it.systemId == game.systemId
+            },
+        ) { "Cartridge changed" }
         return sramFile(game, legacySharedSram(game), "shared").canonicalFile
     }
 
