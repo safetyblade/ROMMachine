@@ -156,7 +156,9 @@ internal fun UniversalControls(
     val motionActive = motion.active(system, controller)
     val motionSupported =
         controller == TouchControllerID.WII_NUNCHUK &&
-            config?.exposedSettings?.any { it.key == "dolphin_ir_mode" && it.values.any { value -> value.key == "0" } } == true
+            config?.exposedSettings?.any { option ->
+                option.key == "dolphin_ir_mode" && option.values.any { it.key == "0" }
+            } == true
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (game == null) {
             Text("Default controls", style = MaterialTheme.typography.titleMedium)
@@ -221,12 +223,11 @@ internal fun UniversalControls(
                         "MotionARC v1" + if (motionActive) " · Selected" else "",
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    Text(
-                        "Dual-stick relative aiming. Settle, release and quickly re-press to hold the selected action; drag to track.",
-                    )
+                    Text("Dual-stick aiming. Settle, release and re-press to hold the action; drag to track.")
                     if (!motionSupported) Text("Select Wii Remote + Nunchuk with relative IR support first.")
+                    val selectionLabel = if (motion.enabled) "Return to previous layout" else "Use MotionARC"
                     GameMenuLink(
-                        if (motion.enabled) "Return to Standard / previous layout" else "Use MotionARC for this cartridge",
+                        selectionLabel,
                         enabled = motion.enabled || motionSupported,
                     ) {
                         val next = motion.copy(enabled = !motion.enabled)
@@ -253,7 +254,8 @@ internal fun UniversalControls(
                                 }
                             }
                         }
-                        Text("Gamepad: left stick moves, right stick aims, R2 action, L2 Z. Standard mappings are retained.")
+                        Text("Gamepad: left stick moves, right stick aims, R2 action, L2 Z.")
+                        Text("Standard mappings are retained.")
                     }
                 }
             }
@@ -319,10 +321,11 @@ internal fun UniversalControls(
                             if (game != null) {
                                 val saved = store.saveLayout(game, mode)
                                 val switched =
-                                    !motion.enabled || (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
+                                    !motion.enabled ||
+                                        (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
                                 if (saved && switched) motion = motion.copy(enabled = false)
                                 feedback =
-                                    if (saved && switched) "Layout applied." else "Could not save layout or control solution."
+                                    if (saved && switched) "Layout applied." else "Could not save controls."
                             } else {
                                 val layout =
                                     when (mode) {
@@ -349,7 +352,7 @@ internal fun UniversalControls(
                 val switched =
                     !motion.enabled || (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
                 if (saved && switched) motion = motion.copy(enabled = false)
-                feedback = if (saved && switched) "Using the global layout." else "Could not save layout or control solution."
+                feedback = if (saved && switched) "Using the global layout." else "Could not save controls."
             }
         }
         if (orientationSupported && (game == null || config != null)) {

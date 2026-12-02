@@ -13,12 +13,12 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
-import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.FrameProgressMonitor
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
+import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -755,7 +755,8 @@ class GameViewModelRetroGameView(
         if (system.id != SystemID.WII) return null
         val namespace = com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(system.id.dbname, config)
         val selection = MotionArcSettings(appContext).read(launchedGame?.cartridgeId)
-        val controller = controllerConfigsManager.getControllerConfigs(system.id, config, launchedGame)[0]?.touchControllerID
+        val controllers = controllerConfigsManager.getControllerConfigs(system.id, config, launchedGame)
+        val controller = controllers[0]?.touchControllerID
         val mode =
             if (selection.active(system.id, controller)) "0" else display.engineOptions["$namespace:$WII_POINTER_KEY"]
         if (mode == null) return null

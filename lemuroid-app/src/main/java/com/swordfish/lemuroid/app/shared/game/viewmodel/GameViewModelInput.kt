@@ -544,7 +544,8 @@ class GameViewModelInput(
                         sideEffects.showMenu(tilt, this)
                     } else if (port != null) {
                         route.replay.forEach { edge ->
-                            val target = motionTarget(port, edge.key, bindings(device)[InputKey(edge.key)]?.keyCode ?: edge.key)
+                            val standard = bindings(device)[InputKey(edge.key)]?.keyCode ?: edge.key
+                            val target = motionTarget(port, edge.key, standard)
                             if ((port to target) in forwarded.values) return@forEach
                             retroGameView.retroGameView?.sendKeyEvent(
                                 if (edge.down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
@@ -666,8 +667,8 @@ class GameViewModelInput(
                 val next =
                     axes.filter { (axis, _) -> calibratedAxis(event, axis) > 0.5f }
                         .map { (_, button) ->
-                            val standard =
-                                bindings[InputKey(button)]?.keyCode?.takeUnless { it == KeyEvent.KEYCODE_UNKNOWN } ?: button
+                            val mapped = bindings[InputKey(button)]?.keyCode
+                            val standard = mapped?.takeUnless { it == KeyEvent.KEYCODE_UNKNOWN } ?: button
                             motionTarget(port, button, standard)
                         }.toSet()
                 val view = retroGameView.retroGameView ?: return@safeCollect
