@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.shared.game
 
 import android.view.KeyEvent
+import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
 import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -20,6 +21,27 @@ class MotionArcSettingsTest {
         assertFalse(motion.active(SystemID.WII, TouchControllerID.WII_SIDEWAYS))
         assertFalse(motion.active(SystemID.WII_U, TouchControllerID.WII_NUNCHUK))
         assertFalse(motion.active(SystemID.WII, null))
+    }
+
+    @Test
+    fun productTypeResolvesOnlyForTheSupportedHostAndRestoresTheLegacyMode() {
+        val original = ArcControlMode.PIVOTARC_GRIPARC
+        val selected = MotionArcSettings.Selection(enabled = true)
+        val host = MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO
+        val nunchuk = TouchControllerID.WII_NUNCHUK
+        val classic = TouchControllerID.WII_CLASSIC
+
+        assertEquals(
+            ControllerType.MotionArc(MotionArcCapabilityRegistry.wiiRelativePointer),
+            ControllerType.resolve(original, selected, SystemID.WII, nunchuk, host),
+        )
+        val expected = ControllerType.Legacy(original)
+        assertEquals(expected, ControllerType.resolve(original, selected, SystemID.WII, nunchuk, null))
+        assertEquals(expected, ControllerType.resolve(original, selected, SystemID.WII, classic, host))
+        assertEquals(
+            expected,
+            ControllerType.resolve(original, selected.copy(enabled = false), SystemID.WII, nunchuk, host),
+        )
     }
 
     @Test

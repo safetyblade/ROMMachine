@@ -70,6 +70,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.game.ControllerType
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
@@ -154,7 +155,9 @@ internal fun UniversalControls(
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
     val motionStore = remember(context) { MotionArcSettings(context) }
     var motion by remember(game?.cartridgeId) { mutableStateOf(motionStore.read(game?.cartridgeId)) }
-    val motionActive = motion.active(system, controller)
+    val controllerType =
+        ControllerType.resolve(selected, motion, system, controller, MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO)
+    val motionActive = controllerType is ControllerType.MotionArc
     val motionSupported =
         controller == TouchControllerID.WII_NUNCHUK &&
             config?.exposedSettings?.any { option ->
@@ -216,8 +219,94 @@ internal fun UniversalControls(
                 )
             }
         }
-        if (game != null && system == SystemID.WII) {
-            Text("Control solution", style = MaterialTheme.typography.titleMedium)
+        val pointerMode =
+            if (motionActive) {
+                "0"
+            } else if (
+                controller in setOf(TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_SIDEWAYS) && config != null
+            ) {
+                WiiPointerControls(game, config) { feedback = it }
+            } else {
+                "2"
+            }
+        if (!motionActive && controller == TouchControllerID.WII_NUNCHUK && game != null) {
+            val firePreferences =
+                remember(context) {
+                    context.getSharedPreferences("cartdeck_wii_pointer_fire", android.content.Context.MODE_PRIVATE)
+                }
+            var fireKey by remember(game.cartridgeId) {
+                mutableStateOf(firePreferences.getInt(game.cartridgeId, android.view.KeyEvent.KEYCODE_BUTTON_B))
+            }
+            Text("Aim & Fire", style = MaterialTheme.typography.titleMedium)
+            Text("Starts in Aim Only. Arm during gameplay; fire releases with the pointer.")
+            if (pointerMode == "0") Text("Relative IR coupling is not yet verified.")
+            for ((code, name) in listOf(
+                android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
+                android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
+            )) {
+                GameMenuLink("Fire button $name" + if (fireKey == code) " · Selected" else "") {
+                    firePreferences.edit().putInt(game.cartridgeId, code).apply()
+                    fireKey = code
+                }
+            }
+        }
+        Text("Preview orientation", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!previewLandscape, { previewLandscape = false }, { Text("Preview portrait") })
+            FilterChip(previewLandscape, { previewLandscape = true }, { Text("Preview landscape") })
+        }
+        val supportedPivot =
+            controller != null && (
+                PivotArcSoloProfiles.forMode(system, controller) != null ||
+                    PivotArcSoloProfiles.forNativeHost(system, controller) != null ||
+                    PivotArcLayoutProfile.activeFor(system) != null
+            )
+        Text("Controller type", style = MaterialTheme.typography.titleMedium)
+        for (pair in ArcControlMode.entries.chunked(2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (mode in pair) {
+                    ControllerLayoutCard(
+                        modifier = Modifier.weight(1f),
+                        mode = mode,
+                        selected = !motionActive && mode == selected,
+                        inheritsLayout = inheritsLayout,
+                        system = system,
+                        controller = controller,
+                        landscape = previewLandscape,
+                        supportedPivot = supportedPivot,
+                        pointerMode = pointerMode,
+                        gripProfile = modeProfile,
+                        wiiuPro = wiiuPro,
+                        onApply = {
+                            if (game != null) {
+                                val saved = store.saveLayout(game, mode)
+                                val switched =
+                                    !motion.enabled ||
+                                        (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
+                                if (saved && switched) motion = motion.copy(enabled = false)
+                                feedback =
+                                    if (saved && switched) "Layout applied." else "Could not save controls."
+                            } else {
+                                val layout =
+                                    when (mode) {
+                                        ArcControlMode.STANDARD_GRIPARC -> CartdeckLayoutMode.GRIPARC
+                                        ArcControlMode.PIVOTARC -> CartdeckLayoutMode.ONE_HAND
+                                        else -> CartdeckLayoutMode.STANDARD
+                                    }
+                                globalStore.save(globalStore.read().copy(mode = layout))
+                                feedback =
+                                    if (layout == CartdeckLayoutMode.GRIPARC) {
+                                        "GripARC is the default for supported controllers."
+                                    } else {
+                                        "Default layout applied."
+                                    }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        if (game != null && system == SystemID.WII && (motionSupported || motion.enabled)) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -236,9 +325,9 @@ internal fun UniversalControls(
                         val next = motion.copy(enabled = !motion.enabled)
                         if (motionStore.save(game.cartridgeId, next)) {
                             motion = next
-                            feedback = "Control solution saved. Resume the game to apply."
+                            feedback = "Controller type saved. Resume the game to apply."
                         } else {
-                            feedback = "Could not save control solution."
+                            feedback = "Could not save controller type."
                         }
                     }
                     if (motionActive) {
@@ -291,92 +380,6 @@ internal fun UniversalControls(
                         Text("Gamepad: left stick moves, right stick aims, R2 action, L2 Z.")
                         Text("Standard mappings are retained.")
                     }
-                }
-            }
-        }
-        val pointerMode =
-            if (motionActive) {
-                "0"
-            } else if (
-                controller in setOf(TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_SIDEWAYS) && config != null
-            ) {
-                WiiPointerControls(game, config) { feedback = it }
-            } else {
-                "2"
-            }
-        if (!motionActive && controller == TouchControllerID.WII_NUNCHUK && game != null) {
-            val firePreferences =
-                remember(context) {
-                    context.getSharedPreferences("cartdeck_wii_pointer_fire", android.content.Context.MODE_PRIVATE)
-                }
-            var fireKey by remember(game.cartridgeId) {
-                mutableStateOf(firePreferences.getInt(game.cartridgeId, android.view.KeyEvent.KEYCODE_BUTTON_B))
-            }
-            Text("Aim & Fire", style = MaterialTheme.typography.titleMedium)
-            Text("Starts in Aim Only. Arm during gameplay; fire releases with the pointer.")
-            if (pointerMode == "0") Text("Relative IR coupling is not yet verified.")
-            for ((code, name) in listOf(
-                android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
-                android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
-            )) {
-                GameMenuLink("Fire button $name" + if (fireKey == code) " · Selected" else "") {
-                    firePreferences.edit().putInt(game.cartridgeId, code).apply()
-                    fireKey = code
-                }
-            }
-        }
-        Text("Preview orientation", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!previewLandscape, { previewLandscape = false }, { Text("Preview portrait") })
-            FilterChip(previewLandscape, { previewLandscape = true }, { Text("Preview landscape") })
-        }
-        val supportedPivot =
-            controller != null && (
-                PivotArcSoloProfiles.forMode(system, controller) != null ||
-                    PivotArcSoloProfiles.forNativeHost(system, controller) != null ||
-                    PivotArcLayoutProfile.activeFor(system) != null
-            )
-        for (pair in ArcControlMode.entries.chunked(2)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (mode in pair) {
-                    ControllerLayoutCard(
-                        modifier = Modifier.weight(1f),
-                        mode = mode,
-                        selected = !motionActive && mode == selected,
-                        inheritsLayout = inheritsLayout,
-                        system = system,
-                        controller = controller,
-                        landscape = previewLandscape,
-                        supportedPivot = supportedPivot,
-                        pointerMode = pointerMode,
-                        gripProfile = modeProfile,
-                        wiiuPro = wiiuPro,
-                        onApply = {
-                            if (game != null) {
-                                val saved = store.saveLayout(game, mode)
-                                val switched =
-                                    !motion.enabled ||
-                                        (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
-                                if (saved && switched) motion = motion.copy(enabled = false)
-                                feedback =
-                                    if (saved && switched) "Layout applied." else "Could not save controls."
-                            } else {
-                                val layout =
-                                    when (mode) {
-                                        ArcControlMode.STANDARD_GRIPARC -> CartdeckLayoutMode.GRIPARC
-                                        ArcControlMode.PIVOTARC -> CartdeckLayoutMode.ONE_HAND
-                                        else -> CartdeckLayoutMode.STANDARD
-                                    }
-                                globalStore.save(globalStore.read().copy(mode = layout))
-                                feedback =
-                                    if (layout == CartdeckLayoutMode.GRIPARC) {
-                                        "GripARC is the default for supported controllers."
-                                    } else {
-                                        "Default layout applied."
-                                    }
-                            }
-                        },
-                    )
                 }
             }
         }

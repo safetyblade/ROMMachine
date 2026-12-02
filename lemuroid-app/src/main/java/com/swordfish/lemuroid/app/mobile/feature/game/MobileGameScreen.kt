@@ -74,7 +74,9 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.rememberDisplaySetting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
+import com.swordfish.lemuroid.app.shared.game.ControllerType
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls.Companion.MENU_LOADING_ANIMATION_MILLIS
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
@@ -126,8 +128,20 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
         val controllerConfigState = viewModel.getTouchControllerConfig().collectAsState(null)
         val motionSelection = viewModel.motionArcSelection().collectAsState().value
-        val motionArc = motionSelection.active(viewModel.systemId, controllerConfigState.value?.touchControllerID)
-        val effectiveArcMode = if (motionArc) ArcControlMode.STANDARD else sessionChoice.value.modeFor(arcProfile.mode)
+        val controllerType =
+            ControllerType.resolve(
+                sessionChoice.value.modeFor(arcProfile.mode),
+                motionSelection,
+                viewModel.systemId,
+                controllerConfigState.value?.touchControllerID,
+                MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO,
+            )
+        val motionArc = controllerType is ControllerType.MotionArc
+        val effectiveArcMode =
+            when (controllerType) {
+                is ControllerType.Legacy -> controllerType.mode
+                is ControllerType.MotionArc -> ArcControlMode.STANDARD
+            }
         val effectiveArcSide = sessionChoice.value.sideFor(arcProfile.side)
         val touchControlsVisibleState = viewModel.isTouchControllerVisible().collectAsState(true)
         val gripChassis =
