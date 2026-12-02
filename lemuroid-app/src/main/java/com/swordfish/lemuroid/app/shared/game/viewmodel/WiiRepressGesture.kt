@@ -3,7 +3,7 @@ package com.swordfish.lemuroid.app.shared.game.viewmodel
 /**
  * Explicit opt-in relative pointer gesture. A release may qualify only after a neutral dwell;
  * a fresh neutral re-press within the bounded gap owns one held action. No direction activates fire.
- * During action contact the caller sends zero velocity. Reset invalidates in-flight contact.
+ * Neutral re-entry sends zero velocity; later drag samples remain live. Reset invalidates in-flight contact.
  */
 internal class WiiRepressGesture {
     private var contact = false

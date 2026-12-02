@@ -45,7 +45,7 @@ internal class WiiPointerFireSession(
         mutableRepressEnabled.value = next
     }
 
-    /** Relative stick only. True freezes the aim vector during the deliberate action contact. */
+    /** Relative stick only. Returns action ownership, never a command to suppress subsequent aiming. */
     fun relativeDirection(
         neutral: Boolean?,
         now: Long,

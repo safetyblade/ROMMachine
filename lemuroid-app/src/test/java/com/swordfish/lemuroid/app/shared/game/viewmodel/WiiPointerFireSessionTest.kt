@@ -1,11 +1,66 @@
 package com.swordfish.lemuroid.app.shared.game.viewmodel
 
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class WiiPointerFireSessionTest {
+    @Test
+    fun relativeRepressStartsAtZeroVelocityThenAllowsDragWithActionHeld() {
+        val events = mutableListOf<String>()
+        val a = KeyEvent.KEYCODE_BUTTON_A
+        val gate = PivotArcHeldInputGate { action, key -> events += "key:$action:$key" }
+        val session = WiiPointerFireSession(gate)
+        gate.onNeutralized = session::gateCleared
+        session.configure(true)
+        session.toggleRepress(a)
+
+        fun send(
+            direction: Offset,
+            now: Long,
+        ) {
+            dispatchWiiRelativeRepressDirection(1, direction, now, session) { _, x, y ->
+                events += "axis:$x:$y"
+            }
+        }
+
+        send(Offset(0.5f, -0.25f), 0)
+        send(Offset(0.05f, 0.05f), 100)
+        send(Offset.Unspecified, 250)
+        send(Offset(0.02f, 0.01f), 330)
+        send(Offset(-0.5f, 0.25f), 400)
+        send(Offset.Unspecified, 500)
+        assertEquals(
+            listOf(
+                "axis:0.5:0.25",
+                "axis:0.0:-0.0",
+                "axis:0.0:0.0",
+                "axis:0.0:-0.0",
+                "key:${KeyEvent.ACTION_DOWN}:$a",
+                "axis:-0.5:-0.25",
+                "axis:0.0:0.0",
+                "key:${KeyEvent.ACTION_UP}:$a",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun aimOnlyDoesNotApplyRepressDeadzoneOrGenerateActionEdges() {
+        val keys = mutableListOf<Int>()
+        val session = WiiPointerFireSession(PivotArcHeldInputGate { _, key -> keys += key })
+        session.configure(true)
+        val axes = mutableListOf<Pair<Float, Float>>()
+        dispatchWiiRelativeRepressDirection(1, Offset(0.05f, 0.05f), 100, session) { _, x, y ->
+            axes += x to y
+        }
+        assertEquals(listOf(0.05f to -0.05f), axes)
+        assertEquals(emptyList<Int>(), keys)
+    }
+
+
     @Test
     fun repressUsesIndependentOwnershipAndReleasesOnNeutralization() {
         val events = mutableListOf<Pair<Int, Int>>()

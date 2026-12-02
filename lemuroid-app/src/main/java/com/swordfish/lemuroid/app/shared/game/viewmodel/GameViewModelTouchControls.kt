@@ -162,18 +162,17 @@ class GameViewModelTouchControls(
                             WiiMotionInputPolicy.usesStick(retroGameView.activeWiiPointerMode.value) &&
                             event.id == ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
                     val released = event.direction == Offset.Unspecified
-                    val freeze =
-                        if (wiiStick && retroGameView.activeWiiPointerMode.value == "0") {
-                            val neutral = if (released) null else event.direction.getDistance() <= 0.15f
-                            wiiPointerFire.relativeDirection(neutral, SystemClock.uptimeMillis())
-                        } else {
-                            false
-                        }
-                    dispatchPadKitDirection(
-                        event.id,
-                        if (freeze) Offset.Zero else event.direction,
-                        ::handleVirtualInputDirection,
-                    )
+                    if (wiiStick && retroGameView.activeWiiPointerMode.value == "0") {
+                        dispatchWiiRelativeRepressDirection(
+                            event.id,
+                            event.direction,
+                            SystemClock.uptimeMillis(),
+                            wiiPointerFire,
+                            ::handleVirtualInputDirection,
+                        )
+                    } else {
+                        dispatchPadKitDirection(event.id, event.direction, ::handleVirtualInputDirection)
+                    }
                     if (wiiStick) {
                         if (released) wiiPointerFire.end() else wiiPointerFire.begin()
                     }
@@ -295,4 +294,21 @@ internal fun dispatchPadKitDirection(
     } else {
         dispatch(id, direction.x, -direction.y)
     }
+}
+
+/**
+ * Native relative IR owns the pointer position. Send zero velocity before the action edge;
+ * subsequent drag samples remain live, including while the action is held.
+ */
+internal fun dispatchWiiRelativeRepressDirection(
+    id: Int,
+    direction: Offset,
+    now: Long,
+    session: WiiPointerFireSession,
+    dispatch: (Int, Float, Float) -> Unit,
+) {
+    val neutral = if (direction == Offset.Unspecified) null else direction.getDistance() <= 0.15f
+    val output = if (neutral == true && session.repressEnabled.value) Offset.Zero else direction
+    dispatchPadKitDirection(id, output, dispatch)
+    session.relativeDirection(neutral, now)
 }
