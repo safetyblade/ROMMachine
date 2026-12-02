@@ -1,0 +1,46 @@
+# MotionARC universal implementation ledger
+
+## MX-00A Wii baseline
+
+- Owner accepted Wii build 92153251 overall. PR head `3dd55185a52dfb4780f7ad65aa961ee794f14e19`, merge-tree build `b13feef5068b0240a90cb3618f4dac2818e85dd1`. GitHub reports success for the connected APK and UI merge gate. [Actions run](https://github.com/safetyblade/ROMMachine/actions/runs/46869235177)
+- GitHub lists the accepted ARM64 APK archive as artifact `15597214039`, with archive digest `sha256:2b554df0dfe9773b0e167bff28c09f1c44ecb447beab4e5b92eb8301dd08301a`. The artifact download returned HTTP 403 through Cloud and the direct retry could not connect. APK digest and signature were unverified locally. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/46869235177/artifacts/15597214039)
+- Approved head `b9893d5aabb2a283aca5964a5f34610141779b56` adds two documentation commits. Comparing its prospective merge tree `e258ae6daaa71d935127a173068723c2bd9e8974` to the accepted build tree shows only the addition of the universal roadmap. They share base `ad008765b0a3287b6c4bbc55a1ccd487c8ae1978`. [PR #411](https://github.com/safetyblade/ROMMachine/pull/411)
+- Current head Kotlin formatting, Wii controller regression and Room gates succeeded. The connected APK, mandatory unit suite and downstream UI gate succeeded in [Actions run 46983728761](https://github.com/safetyblade/ROMMachine/actions/runs/46983728761).
+- Pre-merge master `ad008765b0a3287b6c4bbc55a1ccd487c8ae1978` has successful Kotlin and connected APK runs. [Master recovery artifact](https://github.com/safetyblade/ROMMachine/actions/runs/46775575744/artifacts/15555922056)
+
+- PR #411 merged at `f580a18771b0874c4d8b6f49a3fe364043a33fe7`. Git confirmed its tree is identical to the CI-verified prospective merge tree. The expansion branch starts at that master revision. Verify the post-merge master workflow and archive against its exact commit as the next CI follow-up.
+- The verified prospective merge-tree APK is versionCode `92193084`, APK SHA-256 `99eb6ceee36d18875ec65cab2706cdbb4549d5edf6b31ba2b89a1e7cee5ba034`. [ARM64 APK archive](https://github.com/safetyblade/ROMMachine/actions/runs/46983728761/artifacts/15662290617)
+
+## Source audit for MX-00B and MX-00C
+
+- `MotionArcSettings` synchronously writes enablement, A/B, sensitivity and inversion under the existing cartridge key. `MobileGameScreen` resolves it alongside the legacy ARC profile and maintains a Wii-specific relative pointer and measured layout path. `UniversalControls` owns the separate Wii settings card. Keep the Wii event path intact while migrating the settings and resolving the product controller type.
+- `XboxGameControls` selects native touch inventory from `StandaloneGripArcLayout` and `NativeControlInventory`. Haku, Xenia, ARMSX2, Cemu and the PS3 runtime have separate callers. Registry entries need explicit host and controller identity.
+- Libretro has `GameViewModelTouchControls.dispatchPadKitDirection`. Native ARMSX2 has a 0–32767 pad route and original Xbox has a 0–255 trigger route. Establish host-specific neutral, axis polarity and trigger ownership before granting any readiness. Trace upstream PadKit contact and edge delivery before choosing the reducer integration.
+
+## Visual identity and chassis acceptance
+
+- During MX-00B, use italic MotionARC typography as the official wordmark in Controller Type selection and previews. The final owner direction supersedes the symbol proposal.
+- During each console layout stage, use the italic wordmark as compact, theme-compatible printed or engraved chassis branding. Preserve control spacing, viewport visibility and the Minimal background experience. Author a manufactured controller with stick wells, moving thumb caps, recessed seats, coherent face clusters, hardware panels and consistent material finishes. Keep landscape branding subordinate to gameplay and omit a top CARTDECK wordmark.
+- Sweep CARTDECK editions, themes and appearance settings. Verify portrait and landscape in Hardware and Minimal, including safe bounds, native control reach and cap alignment. Record the results in the same expansion PR and owner QA matrix.
+
+## Owner QA matrix
+
+| Stage | Controller and host | Physical result |
+| --- | --- | --- |
+| MX-00A | Wii Nunchuk, Dolphin Libretro | Owner accepted build 92153251 overall. Individual fixtures remain unverified here. |
+| MX-01 | PS1 DualShock, Libretro | NOT TESTED |
+| MX-02A | PS2 DualShock 2, Play! Libretro | NOT TESTED |
+| MX-03 | GameCube, Dolphin Libretro | NOT TESTED |
+| MX-04 | Wii Classic, Dolphin Libretro | NOT TESTED |
+| MX-05 | Xbox, Haku | NOT TESTED |
+| MX-02B | PS2 DualShock 2, ARMSX2 | NOT TESTED |
+| MX-06 | Xbox 360, Xenia | NOT TESTED |
+| MX-07 | Wii U GamePad and Pro, Cemu | NOT TESTED for either controller |
+| MX-08 | PS3 DualShock 3, each approved host | NOT TESTED. Packaging, boot and host input evidence required. |
+| MX-09 | New 3DS, Citra Libretro | Conditional. Actual C-stick and extra shoulder routes unverified. |
+
+For each candidate record build, device, engine, game, preset, orientation, background and fixture result. Cover portrait and landscape with Hardware and Minimal, border Off where available, Shooter and Racer action lifecycles, axis and native control reach, lifecycle neutralization and legacy mode and physical pad regressions. Use the authoritative roadmap for exact fixture definitions. No expansion variant has physical acceptance.
+
+## Next assignment
+
+Verify the exact post-merge master APK and record its receipt. MX-00B starts with the host-scoped capability registry and a Wii-only selectable product type, atomic versioned migration and resolver shared by `UniversalControls`, `MobileGameScreen` and `XboxGameControls`. Use the italic MotionARC wordmark in selection and previews. Verify MX-00B before starting the reducer and UI contact work in MX-00C.
