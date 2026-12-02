@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.game.viewmodel
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.geometry.Offset
@@ -156,12 +157,25 @@ class GameViewModelTouchControls(
                 }
 
                 is InputEvent.ContinuousDirection -> {
-                    dispatchPadKitDirection(event.id, event.direction, ::handleVirtualInputDirection)
-                    if (touchControlId.value == TouchControllerID.WII_NUNCHUK &&
-                        WiiMotionInputPolicy.usesStick(retroGameView.activeWiiPointerMode.value) &&
-                        event.id == ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
-                    ) {
-                        if (event.direction == Offset.Unspecified) wiiPointerFire.end() else wiiPointerFire.begin()
+                    val wiiStick =
+                        touchControlId.value == TouchControllerID.WII_NUNCHUK &&
+                            WiiMotionInputPolicy.usesStick(retroGameView.activeWiiPointerMode.value) &&
+                            event.id == ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                    val released = event.direction == Offset.Unspecified
+                    val freeze =
+                        if (wiiStick && retroGameView.activeWiiPointerMode.value == "0") {
+                            val neutral = if (released) null else event.direction.getDistance() <= 0.15f
+                            wiiPointerFire.relativeDirection(neutral, SystemClock.uptimeMillis())
+                        } else {
+                            false
+                        }
+                    dispatchPadKitDirection(
+                        event.id,
+                        if (freeze) Offset.Zero else event.direction,
+                        ::handleVirtualInputDirection,
+                    )
+                    if (wiiStick) {
+                        if (released) wiiPointerFire.end() else wiiPointerFire.begin()
                     }
                 }
             }

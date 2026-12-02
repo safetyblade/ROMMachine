@@ -7,6 +7,26 @@ import org.junit.Test
 
 class WiiPointerFireSessionTest {
     @Test
+    fun repressUsesIndependentOwnershipAndReleasesOnNeutralization() {
+        val events = mutableListOf<Pair<Int, Int>>()
+        val gate = PivotArcHeldInputGate { action, key -> events += action to key }
+        val session = WiiPointerFireSession(gate)
+        gate.onNeutralized = session::gateCleared
+        val a = KeyEvent.KEYCODE_BUTTON_A
+        session.configure(true)
+        session.toggleRepress(a)
+        assertFalse(session.relativeDirection(true, 0))
+        assertFalse(session.relativeDirection(null, 150))
+        assertEquals(true, session.relativeDirection(true, 230))
+        gate.setSource(a, "physical", true)
+        session.neutralize()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN to a), events)
+        gate.setSource(a, "physical", false)
+        assertEquals(listOf(KeyEvent.ACTION_DOWN to a, KeyEvent.ACTION_UP to a), events)
+        assertFalse(session.relativeDirection(true, 300))
+    }
+
+    @Test
     fun movementAndAimingNeverFireWithoutAnExplicitArmedAction() {
         val events = mutableListOf<Pair<Int, Int>>()
         val gate = PivotArcHeldInputGate { action, key -> events += action to key }

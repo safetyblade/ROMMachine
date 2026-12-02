@@ -238,6 +238,13 @@ class BaseGameScreenViewModel(
 
     fun wiiFireArmed(): StateFlow<Boolean> = touchControls.wiiPointerFire.armed
 
+    fun wiiRepressEnabled(): StateFlow<Boolean> = touchControls.wiiPointerFire.repressEnabled
+
+    fun toggleWiiRepress() {
+        if (retroGameView.activeWiiPointerMode.value != "0") return
+        touchControls.wiiPointerFire.toggleRepress(wiiFireKey.value)
+    }
+
     fun configureWiiPointer(
         enabled: Boolean,
         mode: String,

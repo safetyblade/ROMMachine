@@ -335,6 +335,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 nunchuk && WiiMotionInputPolicy.supportsAimFire(wiiPointerMode) && !isLoading && isResumed.value
             val wiiFireAvailable = wiiPointerActive && touchControlsVisibleState.value
             val wiiFireArmed = viewModel.wiiFireArmed().collectAsState().value
+            val wiiRepressEnabled = viewModel.wiiRepressEnabled().collectAsState().value
             val wiiFireTarget = viewModel.wiiFireTarget().collectAsState().value
             DisposableEffect(
                 viewModel,
@@ -1114,7 +1115,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             gripPlacement?.targets?.containsKey(it) == true &&
                                 arcProfile.actionFor(it) is GripArcAction.AimFire
                         }
-                if (!fireSlot) {
+                if (!fireSlot || wiiPointerMode == "0") {
                     val occupied =
                         fittedControls.orEmpty().values + gripPlacement?.targets.orEmpty().values +
                             individualInputs.values.map {
@@ -1124,7 +1125,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     if (quick != null) {
                         val key = if (wiiFireTarget == KeyEvent.KEYCODE_BUTTON_A) "A" else "B"
                         TextButton(
-                            onClick = { viewModel.toggleWiiFire() },
+                            onClick = {
+                                if (wiiPointerMode == "0") viewModel.toggleWiiRepress() else viewModel.toggleWiiFire()
+                            },
                             modifier =
                                 Modifier.offset(
                                     quick.left.dp,
@@ -1132,7 +1135,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 ).size(quick.width.dp, quick.height.dp),
                         ) {
                             Text(
-                                "Aim & Fire $key\n" + if (wiiFireArmed) "ON" else "OFF",
+                                if (wiiPointerMode == "0") {
+                                    "MotionARC $key\n" + if (wiiRepressEnabled) "RE-PRESS" else "AIM ONLY"
+                                } else {
+                                    "Aim & Fire $key\n" + if (wiiFireArmed) "ON" else "OFF"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
