@@ -25,7 +25,7 @@ class MotionArcSettingsTest {
 
     @Test
     fun productTypeResolvesOnlyForTheSupportedHostAndRestoresTheLegacyMode() {
-        val original = ArcControlMode.PIVOTARC_GRIPARC
+        val original = ArcControlMode.PIVOTARC
         val selected = MotionArcSettings.Selection(enabled = true)
         val host = MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO
         val nunchuk = TouchControllerID.WII_NUNCHUK
@@ -36,6 +36,10 @@ class MotionArcSettingsTest {
             ControllerType.resolve(original, selected, SystemID.WII, nunchuk, host),
         )
         val expected = ControllerType.Legacy(original)
+        assertEquals(
+            expected,
+            ControllerType.resolve(ArcControlMode.PIVOTARC_GRIPARC, selected, SystemID.WII, nunchuk, null),
+        )
         assertEquals(expected, ControllerType.resolve(original, selected, SystemID.WII, nunchuk, null))
         assertEquals(expected, ControllerType.resolve(original, selected, SystemID.WII, classic, host))
         assertEquals(

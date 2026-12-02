@@ -23,6 +23,13 @@ enum class ArcControlMode(val label: String, val hasPivot: Boolean, val hasGrip:
     PIVOTARC("PivotArc", true, false),
     STANDARD_GRIPARC("Standard + GripArc", false, true),
     PIVOTARC_GRIPARC("PivotArc + GripArc", true, true),
+    ;
+
+    internal fun effectiveLayout(): ArcControlMode = if (this == PIVOTARC_GRIPARC) PIVOTARC else this
+
+    companion object {
+        internal val selectable = listOf(STANDARD, STANDARD_GRIPARC, PIVOTARC)
+    }
 }
 
 enum class GripArcSide { LEFT, RIGHT }
@@ -539,7 +546,7 @@ class GripArcProfileStore(context: Context) {
         val globalMode = PivotArcSettingsStore(appContext).read().mode.forSystem(system)
         val layoutOverride =
             preferences.getString(layoutKey(game), null)?.let { value ->
-                ArcControlMode.entries.firstOrNull { it.name == value }
+                ArcControlMode.entries.firstOrNull { it.name == value }?.effectiveLayout()
             }
         val inherit = preferences.getBoolean(layoutInheritanceKey(game), false)
         val mode = if (inherit) globalMode else layoutOverride ?: globalMode
@@ -550,7 +557,8 @@ class GripArcProfileStore(context: Context) {
                 ?: preferences.getString(legacyKey(game, game.fileUri), null)
         val allowed = allowedCodes(game)
         val stored = raw?.let { decode(it, fallback, allowed) } ?: fallback
-        val selected = if (inherit || layoutOverride != null) stored.copy(mode = mode) else stored
+        val selectedMode = if (inherit || layoutOverride != null) mode else stored.mode.effectiveLayout()
+        val selected = stored.copy(mode = selectedMode)
         if (selected.mode != ArcControlMode.STANDARD_GRIPARC || assignmentMode == null) return selected
         val scoped = preferences.getString(assignmentKey(game, assignmentMode), null) ?: return selected
         return decode(scoped, selected, allowed).copy(mode = selected.mode)
@@ -572,7 +580,7 @@ class GripArcProfileStore(context: Context) {
         game: Game,
         mode: ArcControlMode,
     ): Boolean =
-        preferences.edit().putString(layoutKey(game), mode.name)
+        preferences.edit().putString(layoutKey(game), mode.effectiveLayout().name)
             .remove(layoutInheritanceKey(game)).commit()
 
     private fun layoutKey(game: Game) = "${key(game)}:layout"

@@ -159,7 +159,7 @@ class CompactMenuScreensTest {
     }
 
     @Test
-    fun universalControlsShowsFourCardsAndRespectsOrientationAvailability() {
+    fun globalControlsShowsStandaloneCardsAndRespectsOrientationAvailability() {
         compose.setContent {
             Box(Modifier.requiredSize(393.dp, 852.dp).testTag("fixture")) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -176,7 +176,7 @@ class CompactMenuScreensTest {
         compose.onNodeWithText("PivotARC uses Standard controls in landscape.").performScrollTo().assertIsDisplayed()
         capture("universal-controls-landscape")
         compose.onNodeWithText("GripARC").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("PivotARC + GripARC").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("PivotARC + GripARC", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Use Standard").performScrollTo().performClick()
     }
 

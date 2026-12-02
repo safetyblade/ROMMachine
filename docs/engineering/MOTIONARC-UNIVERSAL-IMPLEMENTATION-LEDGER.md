@@ -8,8 +8,10 @@
 - Current head Kotlin formatting, Wii controller regression and Room gates succeeded. The connected APK, mandatory unit suite and downstream UI gate succeeded in [Actions run 46983728761](https://github.com/safetyblade/ROMMachine/actions/runs/46983728761).
 - Pre-merge master `ad008765b0a3287b6c4bbc55a1ccd487c8ae1978` has successful Kotlin and connected APK runs. [Master recovery artifact](https://github.com/safetyblade/ROMMachine/actions/runs/46775575744/artifacts/15555922056)
 
-- PR #411 merged at `f580a18771b0874c4d8b6f49a3fe364043a33fe7`. Git confirmed its tree is identical to the CI-verified prospective merge tree. The expansion branch starts at that master revision. The [post-merge Kotlin run](https://github.com/safetyblade/ROMMachine/actions/runs/46986173919) and [post-merge APK run](https://github.com/safetyblade/ROMMachine/actions/runs/46986173903) are tracked against that exact commit.
+- PR #411 merged at `f580a18771b0874c4d8b6f49a3fe364043a33fe7`. Git confirmed its tree is identical to the CI-verified prospective merge tree. The expansion branch starts at that master revision. The [post-merge Kotlin run](https://github.com/safetyblade/ROMMachine/actions/runs/46986173919) and [post-merge APK run](https://github.com/safetyblade/ROMMachine/actions/runs/46986173903) passed against that exact commit.
 - The verified prospective merge-tree APK is versionCode `92193084`, APK SHA-256 `99eb6ceee36d18875ec65cab2706cdbb4549d5edf6b31ba2b89a1e7cee5ba034`. [ARM64 APK archive](https://github.com/safetyblade/ROMMachine/actions/runs/46983728761/artifacts/15662290617)
+
+- Post-merge master CI verified versionCode `92193966`, APK SHA-256 `718b21ab79286a8197ecf3379cb3c87ff936ac73bcb10179d2fad666f8d13f56`. [Master ARM64 APK archive](https://github.com/safetyblade/ROMMachine/actions/runs/46986173903/artifacts/15661948600)
 
 ## Source audit for MX-00B and MX-00C
 
@@ -20,6 +22,10 @@
 ## MX-00B source checkpoints
 
 The registry resolves only the accepted Wii Nunchuk enumeration for the Dolphin Libretro host. Its A/B action descriptors drive the existing settings chooser and validation. Controls and the Libretro gameplay screen use one product ControllerType resolver for Wii and legacy layouts. MotionARC appears alongside legacy choices under Controller type with the italic wordmark. Opting out resolves the existing legacy mode or inherited default. The store now migrates the accepted Wii settings into one versioned per-cartridge record with semantic A/B IDs and legacy fallback. Whole-repository Kotlin formatting and lint passed locally, and 20 focused MotionARC tests passed with the documented Gradle configuration-cache opt-out. Exact-head connected APK and UI-gate verification remain pending. The preceding source checkpoint passed the Wii regression run. Its APK run was cancelled after the next push. [Wii regression](https://github.com/safetyblade/ROMMachine/actions/runs/46986991724) [Superseded APK run](https://github.com/safetyblade/ROMMachine/actions/runs/46986991806) [Consolidated draft PR #412](https://github.com/safetyblade/ROMMachine/pull/412)
+
+### Controller type retirement
+
+The owner-approved product choices are Standard, GripARC, PivotARC, and MotionARC where supported. Global and cartridge previews use the standalone choice list. A legacy combined layout override or encoded profile resolves to PivotARC before gameplay and previews. Profile reads preserve the stored identifiers and programmable assignments. The whole-repository formatter and lint passed. All 37 focused unit and Compose tests passed, including compact portrait and landscape previews and legacy profile readback.
 
 ## Visual identity and chassis acceptance
 
@@ -47,4 +53,4 @@ For each candidate record build, device, engine, game, preset, orientation, back
 
 ## Next assignment
 
-Verify the exact post-merge master APK and record its receipt. Finish MX-00B by wiring the shared resolver to the native host boundary, implementing the host-scoped profile, preset configuration, and authored orientation previews. Verify the current draft head using the connected APK and UI gate. Use the italic MotionARC wordmark in selection and previews, and carry the printed or engraved finish into each authored chassis. No Android device was attached in this workspace. Refer to the matrix above for outstanding owner testing. Verify MX-00B before starting the reducer and UI contact work in MX-00C.
+Finish MX-00B by wiring the shared resolver to the native host boundary, implementing the host-scoped profile, preset configuration, and authored orientation previews. Verify the current draft head using the connected APK and UI gate. Use the italic MotionARC wordmark in selection and previews, and carry the printed or engraved finish into each authored chassis. No Android device was attached in this workspace. Refer to the matrix above for outstanding owner testing. Verify MX-00B before starting the reducer and UI contact work in MX-00C.

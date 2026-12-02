@@ -262,7 +262,7 @@ internal fun UniversalControls(
                     PivotArcLayoutProfile.activeFor(system) != null
             )
         Text("Controller type", style = MaterialTheme.typography.titleMedium)
-        for (pair in ArcControlMode.entries.chunked(2)) {
+        for (pair in ArcControlMode.selectable.chunked(2)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (mode in pair) {
                     ControllerLayoutCard(
@@ -455,9 +455,8 @@ private fun ControllerLayoutCard(
     val (title, description) =
         when (mode) {
             ArcControlMode.STANDARD -> "Standard" to "Classic controls"
-            ArcControlMode.PIVOTARC -> "PivotARC" to "On-the-go play"
+            ArcControlMode.PIVOTARC, ArcControlMode.PIVOTARC_GRIPARC -> "PivotARC" to "On-the-go play"
             ArcControlMode.STANDARD_GRIPARC -> "GripARC" to "Power-user controls"
-            ArcControlMode.PIVOTARC_GRIPARC -> "PivotARC + GripARC" to "One-handed play with extra functions"
         }
     val availableGrip =
         mode == ArcControlMode.STANDARD_GRIPARC && supportsStandaloneGripActions(system) &&

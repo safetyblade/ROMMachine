@@ -18,7 +18,7 @@ internal sealed interface ControllerType {
             host: MotionArcCapabilityRegistry.Host?,
         ): ControllerType {
             val capability = MotionArcCapabilityRegistry.resolve(system, controller, host)
-            return if (motion.enabled && capability != null) MotionArc(capability) else Legacy(legacy)
+            return if (motion.enabled && capability != null) MotionArc(capability) else Legacy(legacy.effectiveLayout())
         }
     }
 }
