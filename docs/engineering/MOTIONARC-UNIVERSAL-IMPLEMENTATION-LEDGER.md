@@ -17,9 +17,9 @@
 - `XboxGameControls` selects native touch inventory from `StandaloneGripArcLayout` and `NativeControlInventory`. Haku, Xenia, ARMSX2, Cemu and the PS3 runtime have separate callers. Registry entries need explicit host and controller identity.
 - Libretro has `GameViewModelTouchControls.dispatchPadKitDirection`. Native ARMSX2 has a 0–32767 pad route and original Xbox has a 0–255 trigger route. Establish host-specific neutral, axis polarity and trigger ownership before granting any readiness. Pinned PadKit beta1 derives output events from `snapshotFlow` and its analog-press ID from a double-tap window. The universal action path needs direct contact edges with a tracked owner and explicit cancellation. [Pinned upstream](https://github.com/Swordfish90/PadKit/tree/708908b28e31a2bda3db275fe964daa7a697816b)
 
-## MX-00B first source checkpoint
+## MX-00B source checkpoints
 
-The registry resolves only the accepted Wii Nunchuk enumeration for the Dolphin Libretro host. Its A/B action descriptors drive the existing settings chooser and validation. The Wii settings heading uses the italic wordmark. Local whole-repository formatter and lint passed. Focused MotionARC unit and connected APK verification are outstanding. [Consolidated draft PR #412](https://github.com/safetyblade/ROMMachine/pull/412)
+The registry resolves only the accepted Wii Nunchuk enumeration for the Dolphin Libretro host. Its A/B action descriptors drive the existing settings chooser and validation. The Wii settings heading uses the italic wordmark. The store now migrates the accepted Wii settings into one versioned per-cartridge record with semantic A/B IDs and legacy fallback. Whole-repository Kotlin formatting and lint passed locally, and 19 focused MotionARC tests passed with the documented Gradle configuration-cache opt-out. Exact-head connected APK and UI-gate verification remain pending. [Consolidated draft PR #412](https://github.com/safetyblade/ROMMachine/pull/412)
 
 ## Visual identity and chassis acceptance
 
@@ -47,4 +47,4 @@ For each candidate record build, device, engine, game, preset, orientation, back
 
 ## Next assignment
 
-Verify the exact post-merge master APK and record its receipt. Finish MX-00B with a Wii-only selectable product type, atomic versioned migration, and a resolver shared by `UniversalControls`, `MobileGameScreen` and `XboxGameControls`. Use the italic MotionARC wordmark in selection and previews. Verify MX-00B before starting the reducer and UI contact work in MX-00C.
+Verify the exact post-merge master APK and record its receipt. Finish MX-00B with a Wii-only selectable product type, remembered legacy selection and a resolver shared by `UniversalControls`, `MobileGameScreen` and `XboxGameControls`. Use the italic MotionARC wordmark in selection and previews, and carry the printed or engraved finish into each authored chassis. No Android device was attached in this workspace. Refer to the matrix above for outstanding owner testing. Verify MX-00B before starting the reducer and UI contact work in MX-00C.
