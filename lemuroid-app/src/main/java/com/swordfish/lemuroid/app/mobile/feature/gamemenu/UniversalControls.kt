@@ -72,6 +72,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppea
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
@@ -220,9 +221,11 @@ internal fun UniversalControls(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "MotionARC v1" + if (motionActive) " · Selected" else "",
+                        "MotionARC",
                         style = MaterialTheme.typography.titleMedium,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                     )
+                    if (motionActive) Text("Selected")
                     Text("Aim only or Fire + Aim. Touch to shoot, hold to charge and drag to track.")
                     if (!motionSupported) Text("Select Wii Remote + Nunchuk with relative IR support first.")
                     val selectionLabel = if (motion.enabled) "Return to previous layout" else "Use MotionARC"
@@ -240,10 +243,9 @@ internal fun UniversalControls(
                     }
                     if (motionActive) {
                         Text("Primary action · Fire + Aim / R2")
-                        for ((code, label) in listOf(
-                            android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
-                            android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
-                        )) {
+                        for (action in MotionArcCapabilityRegistry.wiiRelativePointer.actions) {
+                            val code = action.keyCode
+                            val label = action.label
                             GameMenuLink(label + if (motion.primary == code) " · Selected" else "") {
                                 val next = motion.copy(primary = code)
                                 if (motionStore.save(game.cartridgeId, next)) {

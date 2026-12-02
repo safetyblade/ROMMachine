@@ -19,7 +19,13 @@ internal class MotionArcSettings(context: Context) {
         fun active(
             system: SystemID,
             controller: TouchControllerID?,
-        ): Boolean = enabled && system == SystemID.WII && controller == TouchControllerID.WII_NUNCHUK
+        ): Boolean =
+            enabled &&
+                MotionArcCapabilityRegistry.resolve(
+                    system,
+                    controller,
+                    MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO,
+                ) != null
     }
 
     fun read(cartridge: String?): Selection {
@@ -51,6 +57,6 @@ internal class MotionArcSettings(context: Context) {
     }
 
     companion object {
-        val PRIMARY_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)
+        val PRIMARY_KEYS = MotionArcCapabilityRegistry.wiiRelativePointer.actions.map { it.keyCode }.toSet()
     }
 }

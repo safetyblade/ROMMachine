@@ -2,20 +2,24 @@
 
 ## MX-00A Wii baseline
 
-- Owner accepted Wii build 92153251 overall. PR head `3dd55185a52dfb4780f7ad65aa961ee794f14e19`, merge-tree build `b13feef5068b0240a90cb3618f4dac2818e85dd1`. GitHub reports success for the connected APK and UI merge gate. [Actions run](https://github.com/safetyblade/ROMMachine/actions/runs/46869235177)
+- Owner accepted Wii build 92153251 overall. PR head `3dd55185a52dfb4780f7ad65aa961ee794f14e19`, merge-tree build `b13feef5068b0240a90cb3618f4dac2818e85dd1`. GitHub reports success for the connected APK and UI merge gate and records APK SHA-256 `d725c6faed8565601a9061f7edfa5351928d05017ad910c7c3ea31158eb67848`. [Actions run](https://github.com/safetyblade/ROMMachine/actions/runs/46869235177)
 - GitHub lists the accepted ARM64 APK archive as artifact `15597214039`, with archive digest `sha256:2b554df0dfe9773b0e167bff28c09f1c44ecb447beab4e5b92eb8301dd08301a`. The artifact download returned HTTP 403 through Cloud and the direct retry could not connect. APK digest and signature were unverified locally. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/46869235177/artifacts/15597214039)
 - Approved head `b9893d5aabb2a283aca5964a5f34610141779b56` adds two documentation commits. Comparing its prospective merge tree `e258ae6daaa71d935127a173068723c2bd9e8974` to the accepted build tree shows only the addition of the universal roadmap. They share base `ad008765b0a3287b6c4bbc55a1ccd487c8ae1978`. [PR #411](https://github.com/safetyblade/ROMMachine/pull/411)
 - Current head Kotlin formatting, Wii controller regression and Room gates succeeded. The connected APK, mandatory unit suite and downstream UI gate succeeded in [Actions run 46983728761](https://github.com/safetyblade/ROMMachine/actions/runs/46983728761).
 - Pre-merge master `ad008765b0a3287b6c4bbc55a1ccd487c8ae1978` has successful Kotlin and connected APK runs. [Master recovery artifact](https://github.com/safetyblade/ROMMachine/actions/runs/46775575744/artifacts/15555922056)
 
-- PR #411 merged at `f580a18771b0874c4d8b6f49a3fe364043a33fe7`. Git confirmed its tree is identical to the CI-verified prospective merge tree. The expansion branch starts at that master revision. Verify the post-merge master workflow and archive against its exact commit as the next CI follow-up.
+- PR #411 merged at `f580a18771b0874c4d8b6f49a3fe364043a33fe7`. Git confirmed its tree is identical to the CI-verified prospective merge tree. The expansion branch starts at that master revision. The [post-merge Kotlin run](https://github.com/safetyblade/ROMMachine/actions/runs/46986173919) and [post-merge APK run](https://github.com/safetyblade/ROMMachine/actions/runs/46986173903) are tracked against that exact commit.
 - The verified prospective merge-tree APK is versionCode `92193084`, APK SHA-256 `99eb6ceee36d18875ec65cab2706cdbb4549d5edf6b31ba2b89a1e7cee5ba034`. [ARM64 APK archive](https://github.com/safetyblade/ROMMachine/actions/runs/46983728761/artifacts/15662290617)
 
 ## Source audit for MX-00B and MX-00C
 
 - `MotionArcSettings` synchronously writes enablement, A/B, sensitivity and inversion under the existing cartridge key. `MobileGameScreen` resolves it alongside the legacy ARC profile and maintains a Wii-specific relative pointer and measured layout path. `UniversalControls` owns the separate Wii settings card. Keep the Wii event path intact while migrating the settings and resolving the product controller type.
 - `XboxGameControls` selects native touch inventory from `StandaloneGripArcLayout` and `NativeControlInventory`. Haku, Xenia, ARMSX2, Cemu and the PS3 runtime have separate callers. Registry entries need explicit host and controller identity.
-- Libretro has `GameViewModelTouchControls.dispatchPadKitDirection`. Native ARMSX2 has a 0–32767 pad route and original Xbox has a 0–255 trigger route. Establish host-specific neutral, axis polarity and trigger ownership before granting any readiness. Trace upstream PadKit contact and edge delivery before choosing the reducer integration.
+- Libretro has `GameViewModelTouchControls.dispatchPadKitDirection`. Native ARMSX2 has a 0–32767 pad route and original Xbox has a 0–255 trigger route. Establish host-specific neutral, axis polarity and trigger ownership before granting any readiness. Pinned PadKit beta1 derives output events from `snapshotFlow` and its analog-press ID from a double-tap window. The universal action path needs direct contact edges with a tracked owner and explicit cancellation. [Pinned upstream](https://github.com/Swordfish90/PadKit/tree/708908b28e31a2bda3db275fe964daa7a697816b)
+
+## MX-00B first source checkpoint
+
+The registry resolves only the accepted Wii Nunchuk enumeration for the Dolphin Libretro host. Its A/B action descriptors drive the existing settings chooser and validation. The Wii settings heading uses the italic wordmark. Local whole-repository formatter and lint passed. Focused MotionARC unit and connected APK verification are outstanding. [Consolidated draft PR #412](https://github.com/safetyblade/ROMMachine/pull/412)
 
 ## Visual identity and chassis acceptance
 
@@ -43,4 +47,4 @@ For each candidate record build, device, engine, game, preset, orientation, back
 
 ## Next assignment
 
-Verify the exact post-merge master APK and record its receipt. MX-00B starts with the host-scoped capability registry and a Wii-only selectable product type, atomic versioned migration and resolver shared by `UniversalControls`, `MobileGameScreen` and `XboxGameControls`. Use the italic MotionARC wordmark in selection and previews. Verify MX-00B before starting the reducer and UI contact work in MX-00C.
+Verify the exact post-merge master APK and record its receipt. Finish MX-00B with a Wii-only selectable product type, atomic versioned migration, and a resolver shared by `UniversalControls`, `MobileGameScreen` and `XboxGameControls`. Use the italic MotionARC wordmark in selection and previews. Verify MX-00B before starting the reducer and UI contact work in MX-00C.
