@@ -35,4 +35,19 @@ internal object MotionArcGamepadPreset {
         )
 
     fun applyTo(existing: Map<Int, Int>): Map<Int, Int> = existing + actions
+
+    /** Temporary solution mapping: never save over the Standard device/cartridge map. */
+    fun target(
+        physical: Int,
+        standard: Int,
+        primary: Int,
+    ): Int {
+        if (standard == KeyEvent.KEYCODE_BUTTON_MODE) return standard
+        return when (physical) {
+            KeyEvent.KEYCODE_BUTTON_R2 -> primary
+            KeyEvent.KEYCODE_BUTTON_A ->
+                if (primary == KeyEvent.KEYCODE_BUTTON_A) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
+            else -> actions[physical] ?: standard
+        }
+    }
 }

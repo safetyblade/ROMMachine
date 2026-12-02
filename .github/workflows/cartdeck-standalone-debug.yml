@@ -55,6 +55,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SELECTED_ENGINE: ${{ matrix.engine }}
         with:
+          # Match assembly's bounded per-request retry policy for transient GitHub API failures.
+          retries: 3
           script: |
             const policy = require('./scripts/ci/native_preflight.cjs');
             await policy.preflight({github,context,core,engine:process.env.SELECTED_ENGINE});

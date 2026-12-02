@@ -37,14 +37,12 @@ import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
 import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
-import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.input.ShortcutBindingUpdater
 import com.swordfish.lemuroid.app.shared.settings.GameShortcutType
 import com.swordfish.touchinput.radial.settings.NativeControlIcon
 import com.swordfish.touchinput.radial.settings.NativeControlInventory
 import com.swordfish.touchinput.radial.settings.NativeControlKind
-import com.swordfish.touchinput.radial.settings.TouchControllerID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,7 +80,6 @@ internal fun PhysicalControllerMappingPanel(
     onSave: () -> Unit,
     guidedSwapPrompt: String? = null,
     onStartSwap: (() -> Unit)? = null,
-    onMotionArcAim: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -218,17 +215,6 @@ internal fun PhysicalControllerMappingPanel(
             }
             GameMenuLink(if (displaced == null) "Confirm reassignment" else "Confirm Swap", onClick = onResolveConflict)
             GameMenuLink("Cancel swap", onClick = onCancel)
-        }
-        if (inventory?.controller == TouchControllerID.WII_NUNCHUK && perCartridge && cartridge != null &&
-            onMotionArcAim != null && draft?.conflict == null
-        ) {
-            Text("MotionARC", style = MaterialTheme.typography.titleMedium)
-            Text("Left stick moves; right stick aims. Triggers operate only when pressed.")
-            GameMenuLink("Preview MotionARC gamepad preset", enabled = draft != null && !capturing) {
-                onReset(MotionArcGamepadPreset.applyTo(bindings))
-            }
-            GameMenuLink("Use relative stick aiming for this cartridge", enabled = !editing, onClick = onMotionArcAim)
-            Text("Save the reviewed mappings before selecting aiming. Face buttons and shakes remain remappable.")
         }
         if (draft?.conflict == null) {
             Button(

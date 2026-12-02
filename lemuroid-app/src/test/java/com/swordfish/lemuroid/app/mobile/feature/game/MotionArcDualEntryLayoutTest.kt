@@ -1,0 +1,61 @@
+package com.swordfish.lemuroid.app.mobile.feature.game
+
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MotionArcDualEntryLayoutTest {
+    @Test
+    fun compactLandscapeBudgetPreservesBothThumbZonesAndRail() {
+        // Hardware and Minimal share this no-overlay control allocation; shell paint is independent.
+        for ((width, height) in listOf(600 to 320, 740 to 360, 852 to 393)) {
+            val insets = landscapeHardwareInsets(width.dp, height.dp)
+            val side = GameScreenLayout.motionArcLandscapeSideWidth(width.dp, height.dp).value
+            val glassLeft = side + insets.sideInset.value + insets.screenHorizontal.value
+            val safe = PivotArcBounds(8f, 8f, width - 8f, height - 8f)
+            val glass = PivotArcBounds(glassLeft, 25f, width - glassLeft, height - 66f)
+            checkFit(MotionArcDualEntryLayout.fit(safe, glass, true), glass)
+        }
+    }
+
+    @Test
+    fun portraitFitsCompactPhoneWithAllNativeActions() {
+        val safe = PivotArcBounds(8f, 8f, 352f, 792f)
+        val glass = PivotArcBounds(8f, 88f, 352f, 458f)
+        checkFit(MotionArcDualEntryLayout.fit(safe, glass, false), glass)
+    }
+
+    @Test
+    fun landscapeFitsSeparateThumbZonesAndUtilityRail() {
+        val safe = PivotArcBounds(8f, 8f, 792f, 352f)
+        val glass = PivotArcBounds(124f, 8f, 676f, 294f)
+        checkFit(MotionArcDualEntryLayout.fit(safe, glass, true), glass)
+    }
+
+    @Test
+    fun insufficientSpaceDoesNotSilentlyShrinkOrCoverGlass() {
+        val safe = PivotArcBounds(8f, 8f, 328f, 700f)
+        val glass = PivotArcBounds(8f, 80f, 328f, 460f)
+        assertNull(MotionArcDualEntryLayout.fit(safe, glass, false))
+    }
+
+    private fun checkFit(
+        candidate: LockedControllerGeometry.Fit?,
+        glass: PivotArcBounds,
+    ) {
+        assertNotNull(candidate)
+        val fit = checkNotNull(candidate)
+        val expected =
+            WiiNunchukLockedDefinitions.digitalBindings.keys +
+                setOf("D", "AnalogL", "AimEntry", "ActionEntry")
+        assertEquals(expected, fit.bounds.keys)
+        assertEquals(fit.bounds.getValue("AimEntry").width, fit.bounds.getValue("ActionEntry").width)
+        assertTrue(fit.bounds.values.all { it.width >= 48f && it.height >= 48f })
+        assertTrue(fit.bounds.values.none { it.intersects(glass) })
+        val targets = fit.bounds.values.toList()
+        assertTrue(targets.indices.all { index -> targets.drop(index + 1).none(targets[index]::intersects) })
+    }
+}

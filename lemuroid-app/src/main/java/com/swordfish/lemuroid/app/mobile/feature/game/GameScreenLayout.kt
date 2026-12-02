@@ -110,6 +110,16 @@ object GameScreenLayout {
 
     internal fun gripArcLandscapeSideWidth(availableWidth: Dp): Dp = (availableWidth * 0.24f).coerceIn(132.dp, 260.dp)
 
+    /** Reserve the central utility rail before enlarging the landscape thumb zones. */
+    internal fun motionArcLandscapeSideWidth(
+        availableWidth: Dp,
+        availableHeight: Dp,
+    ): Dp {
+        val insets = landscapeHardwareInsets(availableWidth, availableHeight)
+        val budget = (availableWidth - 304.dp) / 2f - insets.sideInset - insets.screenHorizontal
+        return minOf(gripArcLandscapeSideWidth(availableWidth), budget.coerceAtLeast(108.dp))
+    }
+
     fun buildConstraintSet(
         isLandscape: Boolean,
         allowTouchOverlay: Boolean,
@@ -124,6 +134,7 @@ object GameScreenLayout {
         independentPortraitAperture: Boolean = false,
         standaloneGripRailInset: Dp = 0.dp,
         standalonePortraitBottomReserve: Dp = 0.dp,
+        motionArcLandscape: Boolean = false,
     ): ConstraintSet {
         return when {
             !isLandscape ->
@@ -145,6 +156,7 @@ object GameScreenLayout {
                     availableWidth,
                     availableHeight,
                     standaloneGripRailInset,
+                    motionArcLandscape,
                 )
         }
     }
@@ -291,6 +303,7 @@ object GameScreenLayout {
         availableWidth: Dp,
         availableHeight: Dp,
         standaloneGripRailInset: Dp,
+        motionArcLandscape: Boolean,
     ): ConstraintSet {
         val insets = landscapeHardwareInsets(availableWidth, availableHeight)
         return ConstraintSet {
@@ -303,7 +316,12 @@ object GameScreenLayout {
 
             val padInset = if (hardwareLandscape) insets.padTopBottom else 0.dp
             val sideInset = if (hardwareLandscape) insets.sideInset else 0.dp
-            val gripSideWidth = gripArcLandscapeSideWidth(availableWidth)
+            val gripSideWidth =
+                if (motionArcLandscape) {
+                    motionArcLandscapeSideWidth(availableWidth, availableHeight)
+                } else {
+                    gripArcLandscapeSideWidth(availableWidth)
+                }
             constrain(leftPad) {
                 absoluteLeft.linkTo(parent.absoluteLeft, margin = sideInset)
                 top.linkTo(parent.top, margin = padInset)

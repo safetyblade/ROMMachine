@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.game.viewmodel
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.geometry.Offset
@@ -54,9 +55,17 @@ class GameViewModelTouchControls(
 
     private var loadingMenuJob: Job? = null
     internal val wiiPointerFire = WiiPointerFireSession(pivotArcHoldGate)
+    internal val motionArcEntry =
+        MotionArcDualEntrySession(
+            aim = { x, y -> handleVirtualInputDirection(ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK, x, y) },
+            action = { key, down -> pivotArcHoldGate.setSource(key, "motionarc-entry", down) },
+        )
 
     init {
-        pivotArcHoldGate.onNeutralized = wiiPointerFire::gateCleared
+        pivotArcHoldGate.onNeutralized = {
+            wiiPointerFire.gateCleared()
+            motionArcEntry.gateCleared()
+        }
     }
 
     override fun onCreate(owner: LifecycleOwner) {
@@ -121,7 +130,10 @@ class GameViewModelTouchControls(
     }
 
     fun updateScreenOrientation(orientation: TouchControllerSettingsManager.Orientation) {
-        if (screenOrientation.value != orientation) wiiPointerFire.neutralize()
+        if (screenOrientation.value != orientation) {
+            wiiPointerFire.neutralize()
+            motionArcEntry.cancel()
+        }
         screenOrientation.value = orientation
     }
 
@@ -145,6 +157,12 @@ class GameViewModelTouchControls(
             onMenuPressed((menuEvent as InputEvent.Button).pressed)
         }
 
+        // Release the prior entry before a new contact in the same PadKit batch.
+        events.filterIsInstance<InputEvent.ContinuousDirection>().forEach { event ->
+            if (MotionArcDualEntrySession.isEntry(event.id) && event.direction == Offset.Unspecified) {
+                motionArcEntry.padKitDirection(event.id, null, null)
+            }
+        }
         events.forEach { event ->
             when (event) {
                 is InputEvent.Button -> {
@@ -156,12 +174,30 @@ class GameViewModelTouchControls(
                 }
 
                 is InputEvent.ContinuousDirection -> {
-                    dispatchPadKitDirection(event.id, event.direction, ::handleVirtualInputDirection)
-                    if (touchControlId.value == TouchControllerID.WII_NUNCHUK &&
-                        WiiMotionInputPolicy.usesStick(retroGameView.activeWiiPointerMode.value) &&
-                        event.id == ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
-                    ) {
-                        if (event.direction == Offset.Unspecified) wiiPointerFire.end() else wiiPointerFire.begin()
+                    if (MotionArcDualEntrySession.isEntry(event.id)) {
+                        if (event.direction != Offset.Unspecified) {
+                            motionArcEntry.padKitDirection(event.id, event.direction.x, event.direction.y)
+                        }
+                        return@forEach
+                    }
+                    val wiiStick =
+                        touchControlId.value == TouchControllerID.WII_NUNCHUK &&
+                            WiiMotionInputPolicy.usesStick(retroGameView.activeWiiPointerMode.value) &&
+                            event.id == ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                    val released = event.direction == Offset.Unspecified
+                    if (wiiStick && retroGameView.activeWiiPointerMode.value == "0") {
+                        dispatchWiiRelativeRepressDirection(
+                            event.id,
+                            event.direction,
+                            SystemClock.uptimeMillis(),
+                            wiiPointerFire,
+                            ::handleVirtualInputDirection,
+                        )
+                    } else {
+                        dispatchPadKitDirection(event.id, event.direction, ::handleVirtualInputDirection)
+                    }
+                    if (wiiStick) {
+                        if (released) wiiPointerFire.end() else wiiPointerFire.begin()
                     }
                 }
             }
@@ -281,4 +317,30 @@ internal fun dispatchPadKitDirection(
     } else {
         dispatch(id, direction.x, -direction.y)
     }
+}
+
+/**
+ * Native relative IR owns the pointer position. Send zero velocity before the action edge;
+ * subsequent drag samples remain live, including while the action is held.
+ */
+internal fun dispatchWiiRelativeRepressDirection(
+    id: Int,
+    direction: Offset,
+    now: Long,
+    session: WiiPointerFireSession,
+    dispatch: (Int, Float, Float) -> Unit,
+) {
+    val neutral = if (direction == Offset.Unspecified) null else direction.getDistance() <= 0.15f
+    val sensitivity = session.motionSensitivity
+    val output =
+        if (direction != Offset.Unspecified && sensitivity != null) {
+            val (x, y) = MotionArcAimCurve.shape(direction.x, direction.y, sensitivity)
+            Offset(x, y)
+        } else if (neutral == true && session.repressEnabled.value) {
+            Offset.Zero
+        } else {
+            direction
+        }
+    dispatchPadKitDirection(id, output, dispatch)
+    session.relativeDirection(neutral, now)
 }

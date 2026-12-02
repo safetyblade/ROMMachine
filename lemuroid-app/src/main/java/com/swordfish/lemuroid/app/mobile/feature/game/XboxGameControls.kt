@@ -334,7 +334,6 @@ fun XboxGameControls(
                     highContrast = appearance.highContrast,
                     minimal = !hardwareBorder,
                     mountedPivotDeck = activePivot,
-                    continuousLandscapeBrand = standalone && placement != null,
                 )
             }
             if (standalone && hardwareBorder && placement != null) {

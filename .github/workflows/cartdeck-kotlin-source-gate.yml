@@ -30,13 +30,18 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Same-repository PRs may reuse their own merge-ref cache on subsequent runs.
+          # Fork PRs remain read-only; the default-branch cache is still isolated by GitHub.
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - name: Install pinned Gradle
         run: bash scripts/ci/bootstrap_gradle.sh
       - name: Check all Kotlin source sets
         id: lint
         run: |
           set -euo pipefail
-          "$GRADLE_BIN" ktlintCheck --continue --no-daemon --no-configuration-cache --max-workers=2
+          python3 -m unittest discover -s scripts/ci -p test_retry_gradle_transport.py -v
+          bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" ktlintCheck --continue --no-daemon --no-configuration-cache --max-workers=2
       - name: Generate actual formatter patch on failure (no commit)
         if: failure() && steps.lint.outcome == 'failure'
         run: |

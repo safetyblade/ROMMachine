@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -303,7 +304,6 @@ class GripArcRenderingTest {
                         true,
                         (fitted.controls.values + fitted.dock.targets.values)
                             .map { Rect(it.left, it.top, it.right, it.bottom) },
-                        continuousLandscapeBrand = true,
                     )
                     StandaloneGripArcHardware(fitted, tokens, true)
                     PadKit(
@@ -985,7 +985,6 @@ class GripArcRenderingTest {
                         wide,
                         (fitted.controls.values + fitted.dock.targets.values)
                             .map { Rect(it.left, it.top, it.right, it.bottom) },
-                        continuousLandscapeBrand = true,
                     )
                     StandaloneGripArcHardware(fitted, tokens, wide)
                     PadKit(
@@ -1016,6 +1015,13 @@ class GripArcRenderingTest {
             val (system, controller, analogPrimary) = mode
             compose.runOnIdle { motion.value = mode }
             val rect = compose.onNodeWithTag("standalone-deck").getUnclippedBoundsInRoot()
+            if (wide) {
+                val brandNodes = compose.onAllNodesWithContentDescription("CARTDECK").fetchSemanticsNodes()
+                assertTrue(
+                    "Landscape GripARC must not draw a top wordmark: $system / $controller",
+                    brandNodes.all { it.boundsInRoot.top >= height / 2f },
+                )
+            }
             compose.runOnIdle {
                 val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 try {
