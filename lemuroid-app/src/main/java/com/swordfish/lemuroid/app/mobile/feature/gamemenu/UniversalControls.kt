@@ -627,7 +627,6 @@ internal fun ControlsLayoutPreview(
                         (grip?.let { it.controls.values + it.dock.targets.values } ?: touches.values)
                             .map { it.asRect() },
                         mountedPivotDeck = contoured,
-                        continuousLandscapeBrand = grip != null,
                         patternId = gripAppearance?.patternId ?: CartdeckSurfaceDesign.PATTERN_NONE,
                         stampId = gripAppearance?.stampId ?: CartdeckSurfaceDesign.STAMP_NONE,
                         decal = gripAppearance?.decal,

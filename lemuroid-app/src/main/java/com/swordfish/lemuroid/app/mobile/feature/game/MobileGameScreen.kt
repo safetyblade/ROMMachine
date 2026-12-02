@@ -778,7 +778,6 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     isDualScreen = viewModel.systemId == SystemID.NDS,
                     minimal = !hardwareBorder || fullscreenWithGamepad,
                     mountedPivotDeck = contouredPivot,
-                    continuousLandscapeBrand = standaloneGrip != null,
                     controlBounds =
                         if (touchControlsVisibleState.value) {
                             if (fittedControls != null && fullPos != null) {
