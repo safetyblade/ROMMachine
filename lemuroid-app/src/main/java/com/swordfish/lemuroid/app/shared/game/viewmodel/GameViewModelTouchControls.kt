@@ -55,9 +55,17 @@ class GameViewModelTouchControls(
 
     private var loadingMenuJob: Job? = null
     internal val wiiPointerFire = WiiPointerFireSession(pivotArcHoldGate)
+    internal val motionArcEntry =
+        MotionArcDualEntrySession(
+            aim = { x, y -> handleVirtualInputDirection(ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK, x, y) },
+            action = { key, down -> pivotArcHoldGate.setSource(key, "motionarc-entry", down) },
+        )
 
     init {
-        pivotArcHoldGate.onNeutralized = wiiPointerFire::gateCleared
+        pivotArcHoldGate.onNeutralized = {
+            wiiPointerFire.gateCleared()
+            motionArcEntry.gateCleared()
+        }
     }
 
     override fun onCreate(owner: LifecycleOwner) {
@@ -122,7 +130,10 @@ class GameViewModelTouchControls(
     }
 
     fun updateScreenOrientation(orientation: TouchControllerSettingsManager.Orientation) {
-        if (screenOrientation.value != orientation) wiiPointerFire.neutralize()
+        if (screenOrientation.value != orientation) {
+            wiiPointerFire.neutralize()
+            motionArcEntry.cancel()
+        }
         screenOrientation.value = orientation
     }
 

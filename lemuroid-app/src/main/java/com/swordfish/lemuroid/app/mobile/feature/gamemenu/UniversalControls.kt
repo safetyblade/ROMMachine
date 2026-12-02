@@ -223,7 +223,7 @@ internal fun UniversalControls(
                         "MotionARC v1" + if (motionActive) " · Selected" else "",
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    Text("Dual-stick aiming. Settle, release and re-press to hold the action; drag to track.")
+                    Text("Aim only or Fire + Aim. Touch to shoot, hold to charge and drag to track.")
                     if (!motionSupported) Text("Select Wii Remote + Nunchuk with relative IR support first.")
                     val selectionLabel = if (motion.enabled) "Return to previous layout" else "Use MotionARC"
                     GameMenuLink(
@@ -239,7 +239,7 @@ internal fun UniversalControls(
                         }
                     }
                     if (motionActive) {
-                        Text("Primary action · re-press / R2")
+                        Text("Primary action · Fire + Aim / R2")
                         for ((code, label) in listOf(
                             android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
                             android.view.KeyEvent.KEYCODE_BUTTON_B to "B",

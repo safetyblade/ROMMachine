@@ -243,16 +243,25 @@ class BaseGameScreenViewModel(
 
     fun wiiFireArmed(): StateFlow<Boolean> = touchControls.wiiPointerFire.armed
 
-    fun wiiRepressEnabled(): StateFlow<Boolean> = touchControls.wiiPointerFire.repressEnabled
+    internal fun motionArcBegin(
+        id: Long,
+        x: Float,
+        y: Float,
+        radius: Float,
+        fire: Boolean,
+    ): Boolean = touchControls.motionArcEntry.begin(id, x, y, radius, fire)
 
-    fun toggleWiiRepress() {
+    internal fun motionArcMove(
+        id: Long,
+        x: Float,
+        y: Float,
+    ) = touchControls.motionArcEntry.move(id, x, y)
+
+    internal fun motionArcEnd(id: Long) = touchControls.motionArcEntry.end(id)
+
+    internal fun configureMotionArcEntry(active: Boolean) {
         val selection = motionArcState.value
-        if (retroGameView.activeWiiPointerMode.value != "0" ||
-            !selection.active(systemId, touchControls.activeTouchController())
-        ) {
-            return
-        }
-        touchControls.wiiPointerFire.toggleRepress(selection.primary)
+        touchControls.motionArcEntry.configure(active, selection.primary, selection.sensitivity)
     }
 
     fun configureWiiPointer(
@@ -260,14 +269,12 @@ class BaseGameScreenViewModel(
         mode: String,
         motionArc: Boolean = false,
     ) {
+        touchControls.motionArcEntry.cancel()
         touchControls.wiiPointerFire.neutralize()
         touchControls.wiiPointerFire.configure(enabled && WiiMotionInputPolicy.supportsAimFire(mode))
         touchControls.wiiPointerFire.configureMotionSensitivity(
             motionArcState.value.sensitivity.takeIf { enabled && motionArc && mode == "0" },
         )
-        if (enabled && motionArc && mode == "0") {
-            touchControls.wiiPointerFire.toggleRepress(motionArcState.value.primary)
-        }
         retroGameView.configureWiiTouchPointer(
             if (enabled && mode == "2") {
                 { down -> if (down) touchControls.wiiPointerFire.begin() else touchControls.wiiPointerFire.end() }
