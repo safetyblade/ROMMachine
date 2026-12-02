@@ -157,6 +157,12 @@ class GameViewModelTouchControls(
             onMenuPressed((menuEvent as InputEvent.Button).pressed)
         }
 
+        // Release the prior entry before a new contact in the same PadKit batch.
+        events.filterIsInstance<InputEvent.ContinuousDirection>().forEach { event ->
+            if (MotionArcDualEntrySession.isEntry(event.id) && event.direction == Offset.Unspecified) {
+                motionArcEntry.padKitDirection(event.id, null, null)
+            }
+        }
         events.forEach { event ->
             when (event) {
                 is InputEvent.Button -> {
@@ -168,6 +174,12 @@ class GameViewModelTouchControls(
                 }
 
                 is InputEvent.ContinuousDirection -> {
+                    if (MotionArcDualEntrySession.isEntry(event.id)) {
+                        if (event.direction != Offset.Unspecified) {
+                            motionArcEntry.padKitDirection(event.id, event.direction.x, event.direction.y)
+                        }
+                        return@forEach
+                    }
                     val wiiStick =
                         touchControlId.value == TouchControllerID.WII_NUNCHUK &&
                             WiiMotionInputPolicy.usesStick(retroGameView.activeWiiPointerMode.value) &&

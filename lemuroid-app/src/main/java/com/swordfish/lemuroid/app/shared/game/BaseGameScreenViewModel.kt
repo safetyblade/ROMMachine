@@ -243,22 +243,6 @@ class BaseGameScreenViewModel(
 
     fun wiiFireArmed(): StateFlow<Boolean> = touchControls.wiiPointerFire.armed
 
-    internal fun motionArcBegin(
-        id: Long,
-        x: Float,
-        y: Float,
-        radius: Float,
-        fire: Boolean,
-    ): Boolean = touchControls.motionArcEntry.begin(id, x, y, radius, fire)
-
-    internal fun motionArcMove(
-        id: Long,
-        x: Float,
-        y: Float,
-    ) = touchControls.motionArcEntry.move(id, x, y)
-
-    internal fun motionArcEnd(id: Long) = touchControls.motionArcEntry.end(id)
-
     internal fun configureMotionArcEntry(active: Boolean) {
         val selection = motionArcState.value
         touchControls.motionArcEntry.configure(active, selection.primary, selection.sensitivity)

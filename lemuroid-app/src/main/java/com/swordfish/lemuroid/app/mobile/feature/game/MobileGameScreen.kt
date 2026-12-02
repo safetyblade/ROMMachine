@@ -1121,14 +1121,12 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         false,
                         primary,
                         shellTokens.accent,
-                        viewModel,
                     )
                     MotionArcEntryPad(
                         motionFit.bounds.getValue("ActionEntry"),
                         true,
                         primary,
                         shellTokens.accent,
-                        viewModel,
                     )
                 }
             }

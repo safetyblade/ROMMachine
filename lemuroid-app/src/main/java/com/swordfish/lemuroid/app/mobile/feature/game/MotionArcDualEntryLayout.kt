@@ -22,7 +22,7 @@ internal object MotionArcDualEntryLayout {
 
     val portrait =
         LockedControllerGeometry.Definition(
-            "motionarc-dual-entry-portrait-v1",
+            "motionarc-dual-entry-portrait-v2",
             listOf(
                 LockedControllerGeometry.Zone(
                     LockedControllerGeometry.Region.PANEL,
@@ -30,8 +30,8 @@ internal object MotionArcDualEntryLayout {
                     312f,
                     listOf(
                         seat("D", 42, 56, 64f),
-                        seat("X", 124, 42),
-                        seat("Y", 136, 108),
+                        seat("X", 136, 130, 52f),
+                        seat("Y", 136, 190, 52f),
                         seat("AnalogL", 64, 158, 88f),
                         seat("A", 210, 60, 54f),
                         seat("B", 294, 60, 54f),
@@ -47,7 +47,7 @@ internal object MotionArcDualEntryLayout {
 
     val landscape =
         LockedControllerGeometry.Definition(
-            "motionarc-dual-entry-landscape-v1",
+            "motionarc-dual-entry-landscape-v2",
             listOf(
                 LockedControllerGeometry.Zone(
                     LockedControllerGeometry.Region.LEFT,
@@ -55,8 +55,8 @@ internal object MotionArcDualEntryLayout {
                     280f,
                     listOf(
                         seat("D", 54, 32, 60f),
-                        seat("X", 26, 96),
-                        seat("Y", 82, 96),
+                        seat("X", 26, 101),
+                        seat("Y", 82, 101),
                         seat("AnalogL", 54, 168, 80f),
                         seat("ShakeN", 54, 244),
                     ),

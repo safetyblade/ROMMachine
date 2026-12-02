@@ -13,6 +13,15 @@ internal class MotionArcDualEntrySession(
     private var originX = 0f
     private var originY = 0f
     private var radius = 1f
+    private val downEntries = mutableSetOf<Int>()
+
+    companion object {
+        // Host-only direction IDs; never forward them as native axis IDs.
+        const val AIM_SOURCE = 9501
+        const val ACTION_SOURCE = 9502
+
+        fun isEntry(source: Int): Boolean = source == AIM_SOURCE || source == ACTION_SOURCE
+    }
 
     fun configure(
         active: Boolean,
@@ -21,9 +30,30 @@ internal class MotionArcDualEntrySession(
     ) {
         if (enabled == active && primary == key && sensitivity == speed) return
         cancel()
+        if (!active) downEntries.clear()
         enabled = active
         primary = key
         sensitivity = speed
+    }
+
+    /** PadKit already reports displacement from the initial contact, with Y pointing up. */
+    fun padKitDirection(
+        source: Int,
+        x: Float?,
+        y: Float?,
+    ) {
+        if (!isEntry(source)) return
+        val id = source.toLong()
+        if (x == null || y == null) {
+            downEntries.remove(source)
+            end(id)
+            return
+        }
+        if (!enabled) return
+        if (downEntries.add(source)) {
+            begin(id, 0f, 0f, 1f, source == ACTION_SOURCE)
+        }
+        move(id, x, y)
     }
 
     fun begin(

@@ -8,6 +8,30 @@ import org.junit.Test
 
 class WiiMotionArcDualEntryTest {
     @Test
+    fun padKitEntrySwitchStartsAtNeutralAndOwnsChargeUntilRelease() {
+        val actions = mutableListOf<Boolean>()
+        val motion = mutableListOf<Pair<Float, Float>>()
+        val session = MotionArcDualEntrySession({ x, y -> motion += x to y }, { _, down -> actions.add(down) })
+        val aim = MotionArcDualEntrySession.AIM_SOURCE
+        val fire = MotionArcDualEntrySession.ACTION_SOURCE
+        session.configure(true, KeyEvent.KEYCODE_BUTTON_A, 45)
+        session.padKitDirection(aim, 0f, 0f)
+        session.padKitDirection(aim, 1f, 0f)
+        session.padKitDirection(aim, null, null)
+        assertEquals(0f to 0f, motion.last())
+        session.padKitDirection(fire, 0f, 0f)
+        assertEquals(0f to 0f, motion.last())
+        assertEquals(listOf(true), actions)
+        session.padKitDirection(fire, 0.8f, 0f)
+        session.padKitDirection(aim, 0.5f, 0f)
+        session.padKitDirection(fire, null, null)
+        session.padKitDirection(aim, 1f, 0f)
+        assertEquals(0f to 0f, motion.last())
+        assertEquals(listOf(true, false), actions)
+        session.padKitDirection(aim, null, null)
+    }
+
+    @Test
     fun fireEntryStartsAtNeutralAndHoldsThroughDragUntilLift() {
         val events = mutableListOf<String>()
         val session =
