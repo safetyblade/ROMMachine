@@ -234,6 +234,11 @@ class BaseGameScreenViewModel(
         )
     }
 
+    private val motionArcStore = MotionArcSettings(appContext)
+    private val motionArcState = MutableStateFlow(motionArcStore.read(cartridgeId))
+
+    internal fun motionArcSelection(): StateFlow<MotionArcSettings.Selection> = motionArcState
+
     fun wiiFireTarget(): StateFlow<Int> = wiiFireKey
 
     fun wiiFireArmed(): StateFlow<Boolean> = touchControls.wiiPointerFire.armed
@@ -241,16 +246,25 @@ class BaseGameScreenViewModel(
     fun wiiRepressEnabled(): StateFlow<Boolean> = touchControls.wiiPointerFire.repressEnabled
 
     fun toggleWiiRepress() {
-        if (retroGameView.activeWiiPointerMode.value != "0") return
-        touchControls.wiiPointerFire.toggleRepress(wiiFireKey.value)
+        val selection = motionArcState.value
+        if (retroGameView.activeWiiPointerMode.value != "0" ||
+            !selection.active(systemId, touchControls.activeTouchController())
+        ) {
+            return
+        }
+        touchControls.wiiPointerFire.toggleRepress(selection.primary)
     }
 
     fun configureWiiPointer(
         enabled: Boolean,
         mode: String,
+        motionArc: Boolean = false,
     ) {
         touchControls.wiiPointerFire.neutralize()
         touchControls.wiiPointerFire.configure(enabled && WiiMotionInputPolicy.supportsAimFire(mode))
+        if (enabled && motionArc && mode == "0") {
+            touchControls.wiiPointerFire.toggleRepress(motionArcState.value.primary)
+        }
         retroGameView.configureWiiTouchPointer(
             if (enabled && mode == "2") {
                 { down -> if (down) touchControls.wiiPointerFire.begin() else touchControls.wiiPointerFire.end() }
@@ -261,6 +275,7 @@ class BaseGameScreenViewModel(
     }
 
     fun toggleWiiFire(target: Int = wiiFireKey.value) {
+        if (motionArcState.value.active(systemId, touchControls.activeTouchController())) return
         if (target !in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)) return
         if (cartridgeId.isNotBlank()) wiiFirePreferences.edit().putInt(cartridgeId, target).apply()
         wiiFireKey.value = target
@@ -554,6 +569,7 @@ class BaseGameScreenViewModel(
 
     override fun onResume(owner: LifecycleOwner) {
         if (systemId == SystemID.WII) {
+            motionArcState.value = motionArcStore.read(cartridgeId)
             wiiFireKey.value =
                 wiiFirePreferences.getInt(cartridgeId, KeyEvent.KEYCODE_BUTTON_B)
                     .takeIf { it in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) }

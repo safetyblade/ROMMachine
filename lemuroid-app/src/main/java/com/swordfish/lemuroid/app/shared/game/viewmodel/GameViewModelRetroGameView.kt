@@ -13,6 +13,7 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.FrameProgressMonitor
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
@@ -747,13 +748,17 @@ class GameViewModelRetroGameView(
             }
     }
 
-    private fun wiiPointerOverride(
+    private suspend fun wiiPointerOverride(
         display: DisplaySettingsStore.Choices,
         config: SystemCoreConfig,
     ): CoreVariable? {
         if (system.id != SystemID.WII) return null
         val namespace = com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(system.id.dbname, config)
-        val mode = display.engineOptions["$namespace:$WII_POINTER_KEY"] ?: return null
+        val selection = MotionArcSettings(appContext).read(launchedGame?.cartridgeId)
+        val controller = controllerConfigsManager.getControllerConfigs(system.id, config, launchedGame)[0]?.touchControllerID
+        val mode =
+            if (selection.active(system.id, controller)) "0" else display.engineOptions["$namespace:$WII_POINTER_KEY"]
+        if (mode == null) return null
         return mode.takeIf { value ->
             config.exposedSettings.any { it.key == WII_POINTER_KEY && it.values.any { it.key == value } }
         }?.let { CoreVariable(WII_POINTER_KEY, it) }
@@ -793,8 +798,8 @@ class GameViewModelRetroGameView(
             val keys = overrides.map { it.key }.toSet()
             val pointerOverride = wiiPointerOverride(display, systemCoreConfig)
             val desired =
-                options.filterNot { it.key in keys || it.key == pointerOverride?.key } + overrides +
-                    listOfNotNull(pointerOverride)
+                options.filterNot { it.key in keys || it.key == pointerOverride?.key } +
+                    overrides.filterNot { it.key == pointerOverride?.key } + listOfNotNull(pointerOverride)
             val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
             updateCoreVariables(CoreOptionRefresh.changed(refresh, current))
             if (system.id == SystemID.WII) {

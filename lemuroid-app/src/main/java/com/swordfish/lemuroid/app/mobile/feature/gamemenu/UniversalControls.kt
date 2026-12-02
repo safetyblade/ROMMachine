@@ -72,6 +72,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppea
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.library.GameSystem
@@ -150,6 +151,12 @@ internal fun UniversalControls(
     var openProgrammer by remember { mutableStateOf(false) }
     var examplesOpen by remember { mutableStateOf(false) }
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
+    val motionStore = remember(context) { MotionArcSettings(context) }
+    var motion by remember(game?.cartridgeId) { mutableStateOf(motionStore.read(game?.cartridgeId)) }
+    val motionActive = motion.active(system, controller)
+    val motionSupported =
+        controller == TouchControllerID.WII_NUNCHUK &&
+            config?.exposedSettings?.any { it.key == "dolphin_ir_mode" && it.values.any { value -> value.key == "0" } } == true
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (game == null) {
             Text("Default controls", style = MaterialTheme.typography.titleMedium)
@@ -206,13 +213,62 @@ internal fun UniversalControls(
                 )
             }
         }
+        if (game != null && system == SystemID.WII) {
+            Text("Control solution", style = MaterialTheme.typography.titleMedium)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "MotionARC v1" + if (motionActive) " · Selected" else "",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "Dual-stick relative aiming. Settle, release and quickly re-press to hold the selected action; drag to track.",
+                    )
+                    if (!motionSupported) Text("Select Wii Remote + Nunchuk with relative IR support first.")
+                    GameMenuLink(
+                        if (motion.enabled) "Return to Standard / previous layout" else "Use MotionARC for this cartridge",
+                        enabled = motion.enabled || motionSupported,
+                    ) {
+                        val next = motion.copy(enabled = !motion.enabled)
+                        if (motionStore.save(game.cartridgeId, next)) {
+                            motion = next
+                            feedback = "Control solution saved. Resume the game to apply."
+                        } else {
+                            feedback = "Could not save control solution."
+                        }
+                    }
+                    if (motionActive) {
+                        Text("Primary action · re-press / R2")
+                        for ((code, label) in listOf(
+                            android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
+                            android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
+                        )) {
+                            GameMenuLink(label + if (motion.primary == code) " · Selected" else "") {
+                                val next = motion.copy(primary = code)
+                                if (motionStore.save(game.cartridgeId, next)) {
+                                    motion = next
+                                    feedback = "MotionARC action saved."
+                                } else {
+                                    feedback = "Could not save MotionARC action."
+                                }
+                            }
+                        }
+                        Text("Gamepad: left stick moves, right stick aims, R2 action, L2 Z. Standard mappings are retained.")
+                    }
+                }
+            }
+        }
         val pointerMode =
-            if (controller in setOf(TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_SIDEWAYS) && config != null) {
+            if (motionActive) {
+                "0"
+            } else if (
+                controller in setOf(TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_SIDEWAYS) && config != null
+            ) {
                 WiiPointerControls(game, config) { feedback = it }
             } else {
                 "2"
             }
-        if (controller == TouchControllerID.WII_NUNCHUK && game != null) {
+        if (!motionActive && controller == TouchControllerID.WII_NUNCHUK && game != null) {
             val firePreferences =
                 remember(context) {
                     context.getSharedPreferences("cartdeck_wii_pointer_fire", android.content.Context.MODE_PRIVATE)
@@ -250,7 +306,7 @@ internal fun UniversalControls(
                     ControllerLayoutCard(
                         modifier = Modifier.weight(1f),
                         mode = mode,
-                        selected = mode == selected,
+                        selected = !motionActive && mode == selected,
                         inheritsLayout = inheritsLayout,
                         system = system,
                         controller = controller,
@@ -262,7 +318,11 @@ internal fun UniversalControls(
                         onApply = {
                             if (game != null) {
                                 val saved = store.saveLayout(game, mode)
-                                feedback = if (saved) "Layout applied." else "Could not save layout."
+                                val switched =
+                                    !motion.enabled || (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
+                                if (saved && switched) motion = motion.copy(enabled = false)
+                                feedback =
+                                    if (saved && switched) "Layout applied." else "Could not save layout or control solution."
                             } else {
                                 val layout =
                                     when (mode) {
@@ -285,7 +345,11 @@ internal fun UniversalControls(
         }
         if (game != null && store.hasSelection(game)) {
             GameMenuLink("Use global layout default") {
-                feedback = if (store.useGlobalLayout(game)) "Using the global layout." else "Could not save layout."
+                val saved = store.useGlobalLayout(game)
+                val switched =
+                    !motion.enabled || (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
+                if (saved && switched) motion = motion.copy(enabled = false)
+                feedback = if (saved && switched) "Using the global layout." else "Could not save layout or control solution."
             }
         }
         if (orientationSupported && (game == null || config != null)) {

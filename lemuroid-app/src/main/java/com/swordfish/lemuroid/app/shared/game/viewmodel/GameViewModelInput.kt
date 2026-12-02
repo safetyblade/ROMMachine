@@ -9,12 +9,14 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.input.ControllerChordGate
 import com.swordfish.lemuroid.app.shared.input.ControllerDigitalAxisState
 import com.swordfish.lemuroid.app.shared.input.ControllerFrameGate
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.InputKey
+import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.inputclass.getInputClass
@@ -66,6 +68,23 @@ class GameViewModelInput(
     private val game: com.swordfish.lemuroid.lib.library.db.entity.Game? = null,
 ) : DefaultLifecycleObserver {
     private val menuChord = ControllerChordGate()
+    private val motionStore = MotionArcSettings(appContext)
+    private var motionSelection = motionStore.read(game?.cartridgeId)
+
+    private fun motionTarget(
+        port: Int?,
+        physical: Int,
+        standard: Int,
+    ): Int =
+        if (port == 0 && motionSelection.active(system.id, controllerConfigsState.value[port]?.touchControllerID)) {
+            MotionArcGamepadPreset.target(physical, standard, motionSelection.primary)
+        } else {
+            standard
+        }
+
+    override fun onResume(owner: LifecycleOwner) {
+        motionSelection = motionStore.read(game?.cartridgeId)
+    }
 
     private data class KeyFrame(
         val event: KeyEvent,
@@ -505,7 +524,7 @@ class GameViewModelInput(
                 }
                 val pressedKeys = pressedByDevice.getOrPut(device.id) { mutableSetOf() }
                 val port = ports(device)
-                val bindKeyCode = bindings(device)[InputKey(keyCode)]?.keyCode ?: keyCode
+                val bindKeyCode = motionTarget(port, keyCode, bindings(device)[InputKey(keyCode)]?.keyCode ?: keyCode)
 
                 // Host keys are owned on every port, including unassigned devices.
                 if (bindKeyCode == KeyEvent.KEYCODE_BUTTON_MODE ||
@@ -525,7 +544,7 @@ class GameViewModelInput(
                         sideEffects.showMenu(tilt, this)
                     } else if (port != null) {
                         route.replay.forEach { edge ->
-                            val target = bindings(device)[InputKey(edge.key)]?.keyCode ?: edge.key
+                            val target = motionTarget(port, edge.key, bindings(device)[InputKey(edge.key)]?.keyCode ?: edge.key)
                             if ((port to target) in forwarded.values) return@forEach
                             retroGameView.retroGameView?.sendKeyEvent(
                                 if (edge.down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
@@ -647,7 +666,9 @@ class GameViewModelInput(
                 val next =
                     axes.filter { (axis, _) -> calibratedAxis(event, axis) > 0.5f }
                         .map { (_, button) ->
-                            bindings[InputKey(button)]?.keyCode?.takeUnless { it == KeyEvent.KEYCODE_UNKNOWN } ?: button
+                            val standard =
+                                bindings[InputKey(button)]?.keyCode?.takeUnless { it == KeyEvent.KEYCODE_UNKNOWN } ?: button
+                            motionTarget(port, button, standard)
                         }.toSet()
                 val view = retroGameView.retroGameView ?: return@safeCollect
 

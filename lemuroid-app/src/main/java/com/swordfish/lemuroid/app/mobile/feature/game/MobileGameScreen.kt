@@ -124,9 +124,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             remember(viewModel, arcProfile.mode, arcProfile.side) {
                 mutableStateOf(ArcControlSessionChoice())
             }
-        val effectiveArcMode = sessionChoice.value.modeFor(arcProfile.mode)
-        val effectiveArcSide = sessionChoice.value.sideFor(arcProfile.side)
         val controllerConfigState = viewModel.getTouchControllerConfig().collectAsState(null)
+        val motionSelection = viewModel.motionArcSelection().collectAsState().value
+        val motionArc = motionSelection.active(viewModel.systemId, controllerConfigState.value?.touchControllerID)
+        val effectiveArcMode = if (motionArc) ArcControlMode.STANDARD else sessionChoice.value.modeFor(arcProfile.mode)
+        val effectiveArcSide = sessionChoice.value.sideFor(arcProfile.side)
         val touchControlsVisibleState = viewModel.isTouchControllerVisible().collectAsState(true)
         val gripChassis =
             effectiveArcMode == ArcControlMode.STANDARD_GRIPARC &&
@@ -341,11 +343,13 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 viewModel,
                 wiiPointerActive,
                 wiiPointerMode,
+                motionArc,
+                motionSelection.primary,
                 effectiveArcMode,
                 effectiveArcSide,
                 isLandscape,
             ) {
-                viewModel.configureWiiPointer(wiiPointerActive, wiiPointerMode)
+                viewModel.configureWiiPointer(wiiPointerActive, wiiPointerMode, motionArc)
                 onDispose { viewModel.configureWiiPointer(false, wiiPointerMode) }
             }
             val standardWiiProfile =
@@ -1115,7 +1119,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             gripPlacement?.targets?.containsKey(it) == true &&
                                 arcProfile.actionFor(it) is GripArcAction.AimFire
                         }
-                if (!fireSlot || wiiPointerMode == "0") {
+                if (!fireSlot || motionArc) {
                     val occupied =
                         fittedControls.orEmpty().values + gripPlacement?.targets.orEmpty().values +
                             individualInputs.values.map {
@@ -1123,10 +1127,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             } + viewportBounds
                     val quick = wiiPointerQuickSeat(safeBounds, occupied)
                     if (quick != null) {
-                        val key = if (wiiFireTarget == KeyEvent.KEYCODE_BUTTON_A) "A" else "B"
+                        val target = if (motionArc) motionSelection.primary else wiiFireTarget
+                        val key = if (target == KeyEvent.KEYCODE_BUTTON_A) "A" else "B"
                         TextButton(
                             onClick = {
-                                if (wiiPointerMode == "0") viewModel.toggleWiiRepress() else viewModel.toggleWiiFire()
+                                if (motionArc) viewModel.toggleWiiRepress() else viewModel.toggleWiiFire()
                             },
                             modifier =
                                 Modifier.offset(
@@ -1135,7 +1140,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 ).size(quick.width.dp, quick.height.dp),
                         ) {
                             Text(
-                                if (wiiPointerMode == "0") {
+                                if (motionArc) {
                                     "MotionARC $key\n" + if (wiiRepressEnabled) "RE-PRESS" else "AIM ONLY"
                                 } else {
                                     "Aim & Fire $key\n" + if (wiiFireArmed) "ON" else "OFF"
