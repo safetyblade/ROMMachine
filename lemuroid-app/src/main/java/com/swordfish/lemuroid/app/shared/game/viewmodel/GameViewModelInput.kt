@@ -217,7 +217,16 @@ class GameViewModelInput(
         port: Int,
     ) {
         val coords = retrieveCoordinates(event, xAxis, yAxis)
-        retroGameView.retroGameView?.sendMotionEvent(source, coords.x, coords.y, port)
+        val (x, y) =
+            if (source == MOTION_SOURCE_ANALOG_RIGHT && port == 0 &&
+                motionSelection.active(system.id, controllerConfigsState.value[port]?.touchControllerID) &&
+                retroGameView.activeWiiPointerMode.value == "0"
+            ) {
+                MotionArcAimCurve.shape(coords.x, coords.y, motionSelection.sensitivity)
+            } else {
+                coords.x to coords.y
+            }
+        retroGameView.retroGameView?.sendMotionEvent(source, x, y, port)
     }
 
     private fun sendDPADMotion(

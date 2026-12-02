@@ -308,7 +308,16 @@ internal fun dispatchWiiRelativeRepressDirection(
     dispatch: (Int, Float, Float) -> Unit,
 ) {
     val neutral = if (direction == Offset.Unspecified) null else direction.getDistance() <= 0.15f
-    val output = if (neutral == true && session.repressEnabled.value) Offset.Zero else direction
+    val sensitivity = session.motionSensitivity
+    val output =
+        if (direction != Offset.Unspecified && sensitivity != null) {
+            val (x, y) = MotionArcAimCurve.shape(direction.x, direction.y, sensitivity)
+            Offset(x, y)
+        } else if (neutral == true && session.repressEnabled.value) {
+            Offset.Zero
+        } else {
+            direction
+        }
     dispatchPadKitDirection(id, output, dispatch)
     session.relativeDirection(neutral, now)
 }

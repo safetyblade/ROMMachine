@@ -254,6 +254,19 @@ internal fun UniversalControls(
                                 }
                             }
                         }
+                        Text("Aiming sensitivity · ${motion.sensitivity}%")
+                        val speeds = listOf(25 to "Precision", 45 to "Balanced", 70 to "Fast", 100 to "Maximum")
+                        for ((speed, label) in speeds) {
+                            GameMenuLink("$label · $speed%" + if (motion.sensitivity == speed) " · Selected" else "") {
+                                val next = motion.copy(sensitivity = speed)
+                                if (motionStore.save(game.cartridgeId, next)) {
+                                    motion = next
+                                    feedback = "MotionARC sensitivity saved."
+                                } else {
+                                    feedback = "Could not save MotionARC sensitivity."
+                                }
+                            }
+                        }
                         Text("Gamepad: left stick moves, right stick aims, R2 action, L2 Z.")
                         Text("Standard mappings are retained.")
                     }

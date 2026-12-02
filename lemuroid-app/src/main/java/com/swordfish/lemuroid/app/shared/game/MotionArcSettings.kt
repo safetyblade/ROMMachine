@@ -12,6 +12,7 @@ internal class MotionArcSettings(context: Context) {
     data class Selection(
         val enabled: Boolean = false,
         val primary: Int = KeyEvent.KEYCODE_BUTTON_A,
+        val sensitivity: Int = 45,
     ) {
         fun active(
             system: SystemID,
@@ -25,6 +26,7 @@ internal class MotionArcSettings(context: Context) {
         return Selection(
             preferences.getBoolean("$cartridge.enabled", false),
             primary.takeIf { it in PRIMARY_KEYS } ?: KeyEvent.KEYCODE_BUTTON_A,
+            preferences.getInt("$cartridge.sensitivity", 45).coerceIn(25, 100),
         )
     }
 
@@ -32,10 +34,13 @@ internal class MotionArcSettings(context: Context) {
         cartridge: String,
         selection: Selection,
     ): Boolean {
-        if (cartridge.isBlank() || selection.primary !in PRIMARY_KEYS) return false
+        if (cartridge.isBlank() || selection.primary !in PRIMARY_KEYS || selection.sensitivity !in 25..100) {
+            return false
+        }
         return preferences.edit()
             .putBoolean("$cartridge.enabled", selection.enabled)
             .putInt("$cartridge.primary", selection.primary)
+            .putInt("$cartridge.sensitivity", selection.sensitivity)
             .commit()
     }
 

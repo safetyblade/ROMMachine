@@ -13,6 +13,13 @@ internal class WiiPointerFireSession(
     private val mutableRepressEnabled = MutableStateFlow(false)
     val repressEnabled: StateFlow<Boolean> = mutableRepressEnabled
     private val gesture = WiiRepressGesture()
+    var motionSensitivity: Int? = null
+        private set
+
+    fun configureMotionSensitivity(value: Int?) {
+        motionSensitivity = value?.coerceIn(25, 100)
+    }
+
     private var repressFiring = false
     private var key = KeyEvent.KEYCODE_BUTTON_B
     private var contact = false

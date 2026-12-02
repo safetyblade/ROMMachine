@@ -262,6 +262,9 @@ class BaseGameScreenViewModel(
     ) {
         touchControls.wiiPointerFire.neutralize()
         touchControls.wiiPointerFire.configure(enabled && WiiMotionInputPolicy.supportsAimFire(mode))
+        touchControls.wiiPointerFire.configureMotionSensitivity(
+            motionArcState.value.sensitivity.takeIf { enabled && motionArc && mode == "0" },
+        )
         if (enabled && motionArc && mode == "0") {
             touchControls.wiiPointerFire.toggleRepress(motionArcState.value.primary)
         }

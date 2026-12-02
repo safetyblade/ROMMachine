@@ -345,6 +345,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 wiiPointerMode,
                 motionArc,
                 motionSelection.primary,
+                motionSelection.sensitivity,
                 effectiveArcMode,
                 effectiveArcSide,
                 isLandscape,
