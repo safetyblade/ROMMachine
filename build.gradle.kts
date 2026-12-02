@@ -3,7 +3,11 @@ import com.android.build.gradle.BaseExtension
 buildscript {
     repositories {
         google()
-        mavenCentral()
+        if (System.getenv("CARTDECK_MAVEN_CENTRAL_ROUTE") == "google") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        } else {
+            mavenCentral()
+        }
     }
     dependencies {
         classpath(deps.plugins.android)
@@ -31,7 +35,11 @@ allprojects {
         }
         mavenLocal()
         google()
-        mavenCentral()
+        if (System.getenv("CARTDECK_MAVEN_CENTRAL_ROUTE") == "google") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        } else {
+            mavenCentral()
+        }
         maven { setUrl("https://jitpack.io") }
     }
 

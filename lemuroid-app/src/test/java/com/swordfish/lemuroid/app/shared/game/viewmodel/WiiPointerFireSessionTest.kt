@@ -60,7 +60,6 @@ class WiiPointerFireSessionTest {
         assertEquals(emptyList<Int>(), keys)
     }
 
-
     @Test
     fun repressUsesIndependentOwnershipAndReleasesOnNeutralization() {
         val events = mutableListOf<Pair<Int, Int>>()

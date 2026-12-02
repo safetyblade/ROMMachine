@@ -11,6 +11,9 @@ on:
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/**'
       - '.github/workflows/cartdeck-wii-regression.yml'
       - 'scripts/ci/retry_gradle_transport.sh'
+      - 'scripts/ci/test_retry_gradle_transport.py'
+      - 'build.gradle.kts'
+      - 'buildSrc/build.gradle.kts'
   workflow_dispatch:
 
 permissions:
@@ -30,6 +33,10 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Same-repository PRs may reuse their own merge-ref cache on subsequent runs.
+          # Fork PRs remain read-only; the default-branch cache is still isolated by GitHub.
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - name: Prepare Android SDK and Gradle
         shell: bash
         run: |

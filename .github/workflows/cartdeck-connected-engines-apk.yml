@@ -103,6 +103,10 @@ jobs:
         with:
           python-version: '3.12'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Same-repository PRs may reuse their own merge-ref cache on subsequent runs.
+          # Fork PRs remain read-only; the default-branch cache is still isolated by GitHub.
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - name: Enforce PS3 development and distribution boundaries
         if: inputs.include_ps3 == true && inputs.distribution_licensing_cleared != true && (inputs.ps3_development_integration != true || inputs.publish_apk == true)
         run: |
@@ -139,7 +143,8 @@ jobs:
           bash scripts/ci/bootstrap_gradle.sh
           gradle_bin="$(sed -n 's/^GRADLE_BIN=//p' "$GITHUB_ENV" | tail -n 1)"
           test -x "$gradle_bin"
-          "$gradle_bin" ktlintCheck --continue --no-daemon --no-configuration-cache --max-workers=2
+          python3 -m unittest discover -s scripts/ci -p test_retry_gradle_transport.py -v
+          bash scripts/ci/retry_gradle_transport.sh "$gradle_bin" ktlintCheck --continue --no-daemon --no-configuration-cache --max-workers=2
       - name: Resolve legacy inputs by named component, not fixed artifact IDs
         id: inputs
         uses: actions/github-script@v7
