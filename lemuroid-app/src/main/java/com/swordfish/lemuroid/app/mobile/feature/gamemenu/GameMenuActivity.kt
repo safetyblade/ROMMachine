@@ -36,6 +36,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.states.GameMenuStatesS
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.states.GameMenuStatesViewModel
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
+import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
+import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerHatEdges
@@ -56,7 +58,9 @@ import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.saves.StatesPreviewManager
 import com.swordfish.touchinput.radial.sensors.TiltConfiguration
 import com.swordfish.touchinput.radial.settings.NativeControlInventory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.security.InvalidParameterException
 import javax.inject.Inject
 
@@ -417,6 +421,34 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                                     portCapacity =
                                         (gameMenuRequest.coreConfig.controllerConfigs.keys.maxOrNull() ?: 0) + 1,
                                     perCartridge = perCartridge,
+                                    onMotionArcAim = {
+                                        val cartridge = mappingCartridge
+                                        if (cartridge != null && perCartridge) {
+                                            lifecycleScope.launch {
+                                                val result =
+                                                    withContext(Dispatchers.IO) {
+                                                        runCatching {
+                                                            DisplaySettingsStore(this@GameMenuActivity).setEngineOption(
+                                                                cartridge,
+                                                                DisplayEngineOptions.namespace(
+                                                                    gameMenuRequest.game.systemId,
+                                                                    gameMenuRequest.coreConfig,
+                                                                ),
+                                                                "dolphin_ir_mode",
+                                                                "0",
+                                                                setOf("0", "1", "2"),
+                                                            )
+                                                        }
+                                                    }
+                                                mappingMessage =
+                                                    if (result.isSuccess) {
+                                                        "Relative stick aiming saved. Resume the game to apply."
+                                                    } else {
+                                                        "Could not save pointer mode. Existing mappings are unchanged."
+                                                    }
+                                            }
+                                        }
+                                    },
                                     onScope = {
                                         perCartridge = it
                                         selectMappingDevice(mappingDevice)

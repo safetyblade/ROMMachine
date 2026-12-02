@@ -85,7 +85,7 @@ class PivotArcHeldInputGate(
         pressed: Boolean,
     ): Boolean {
         val owns =
-            (wiiPointerEnabled && keyCode in WiiPointerFireSession.FIRE_KEYS) ||
+            (wiiPointerEnabled && keyCode in MANAGED_KEYS) ||
                 (gripEnabled && keyCode in MANAGED_KEYS) ||
                 (pivotEnabled && (keyCode in pivotFaceKeys || keyCode in pivotCursorKeys)) || keyCode in trayKeys
         if (!owns) return false

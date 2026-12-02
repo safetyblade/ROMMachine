@@ -117,6 +117,80 @@ internal fun SafeSaveScreen(
             }
         }
 
+    var nativeGame by remember { mutableStateOf<Game?>(null) }
+    var nativeUri by remember { mutableStateOf<Uri?>(null) }
+    var nativeOwner by remember { mutableStateOf<String?>(null) }
+    val nativeOpen =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) nativeUri = uri else nativeGame = null
+        }
+    if (nativeUri != null && nativeGame != null) {
+        AlertDialog(
+            onDismissRequest = {
+                nativeUri = null
+                nativeGame = null
+            },
+            title = { Text("Import native GBA save") },
+            text = {
+                Text(
+                    "Replace battery progress for ${nativeGame?.title}? Existing battery data will be backed up. " +
+                        "Save states are not replaced; start the game without resuming an old state.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val game = checkNotNull(nativeGame)
+                    val uri = checkNotNull(nativeUri)
+                    val owner = nativeOwner
+                    nativeUri = null
+                    nativeGame = null
+                    busy = true
+                    scope.launch {
+                        val result =
+                            withContext(Dispatchers.IO) {
+                                runCatching { importNativeGba(context, binding, game, uri, owner) }
+                            }
+                        message =
+                            result.fold(
+                                { "Native save imported. Start the game without an old save state." },
+                                { "Native save refused: ${it.message ?: "invalid or busy storage"}" },
+                            )
+                        revision++
+                        busy = false
+                    }
+                }) { Text("Import after backup") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    nativeUri = null
+                    nativeGame = null
+                }) { Text("Cancel") }
+            },
+        )
+    }
+    var chooseNative by remember { mutableStateOf(false) }
+    if (chooseNative) {
+        AlertDialog(
+            onDismissRequest = { chooseNative = false },
+            title = { Text("Choose GBA cartridge") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    val candidates = games.filter { it.systemId == SystemID.GBA.dbname }
+                    items(candidates.size) { index ->
+                        val game = candidates[index]
+                        TextButton(onClick = {
+                            chooseNative = false
+                            nativeGame = game
+                            nativeOwner = GemRatingLocalStore.open(context).session.profileId
+                            nativeOpen.launch(arrayOf("*/*"))
+                        }) { Text(game.title) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { chooseNative = false }) { Text("Cancel") } },
+        )
+    }
+
     fun requestExport(
         gamesToExport: List<Game>,
         exportScope: CartSaveArchive.Scope,
@@ -168,6 +242,12 @@ internal fun SafeSaveScreen(
             },
         availableActions =
             buildList {
+                if (!busy && games.any { it.systemId == SystemID.GBA.dbname } &&
+                    GemRatingLocalStore.open(context).session.profileId ==
+                    com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+                ) {
+                    add(ProductAction("Import native save", "Import a GBA battery save") { chooseNative = true })
+                }
                 if (!busy) {
                     add(
                         ProductAction("Recovery", "Roll back an interrupted restore") {
@@ -711,5 +791,41 @@ private fun validateStateSize(source: File) {
                 }
             }
         }
+    }
+}
+
+/** First native adapter: raw GBA battery data, never an emulator state or arbitrary destination. */
+private suspend fun importNativeGba(
+    context: Context,
+    binding: CartridgeSaveBinding,
+    game: Game,
+    uri: Uri,
+    approvedOwner: String?,
+) {
+    require(game.systemId == SystemID.GBA.dbname)
+    val stage = File.createTempFile("native-gba-", ".sav", context.cacheDir.canonicalFile)
+    try {
+        requireNotNull(context.contentResolver.openInputStream(uri)).use {
+            ModFiles.copyBounded(it, stage, 128L * 1024)
+        }
+        require(stage.length() in setOf(512L, 8192L, 32768L, 65536L, 131072L)) {
+            "Unsupported raw GBA battery size"
+        }
+        val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
+        lease.use {
+            val owner = GemRatingLocalStore.open(context).session.profileId
+            require(
+                owner == approvedOwner &&
+                    owner == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID,
+            ) {
+                "Player changed or native import is not enabled for this profile"
+            }
+            check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
+            val destination = binding.nativeGbaBatteryFile(game)
+            val artifact = CartSaveArchive.artifact(CartSaveArchive.Kind.GAME_SAVE, stage, "sram", null)
+            BoundSaveRestore(context).restore(listOf(BoundSaveRestore.Replacement(destination, stage, artifact)))
+        }
+    } finally {
+        stage.delete()
     }
 }

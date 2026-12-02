@@ -7,11 +7,15 @@ import com.swordfish.libretrodroid.ShaderConfig
 import timber.log.Timber
 
 object ShaderChooser {
+    // DEF-WII-R03: isolate frontend post-processing from the Dolphin core renderer.
+    internal fun usesLiveShaderUpdates(system: SystemID): Boolean = system != SystemID.WII
+
     fun getShaderForSystem(
         glEsMajor: Int,
         choices: DisplaySettingsStore.Choices,
         system: GameSystem,
     ): ShaderConfig {
+        if (!usesLiveShaderUpdates(system.id)) return ShaderConfig.Default
         val selection = SmartVisual.resolve(choices, system.id, libretro = true, glEsMajor = glEsMajor)
         Timber.i("SmartVisual: ${system.id} uses $selection")
         return when (selection.shader) {

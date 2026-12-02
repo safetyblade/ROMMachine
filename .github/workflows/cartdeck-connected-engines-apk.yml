@@ -3,6 +3,9 @@ name: CARTDECK connected native engines APK
 on:
   workflow_call:
     inputs:
+      native_selection:
+        type: string
+        default: ""
       recovery_native_run_id:
         type: string
         default: ""
@@ -236,10 +239,17 @@ jobs:
         if: inputs.use_ci01_native_set == true || inputs.use_ci01_all_native == true
         id: ci01_set
         uses: actions/github-script@v7
+        env:
+          NATIVE_SELECTION: ${{ inputs.native_selection }}
         with:
           retries: 3
           script: |
             const engines = ['ps1', 'psp', 'dc', 'gc', 'ps2'];
+            if (process.env.NATIVE_SELECTION) {
+              const policy = require('./scripts/ci/native_preflight.cjs');
+              for (const engine of engines) await policy.selectForAssembly({github,context,core,engine,manifest:process.env.NATIVE_SELECTION});
+              return;
+            }
             const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
               ...context.repo, per_page: 100
             });
@@ -249,16 +259,21 @@ jobs:
               const ps2Run = '${{ inputs.ps2_native_run_id }}';
               if (engine === 'ps2' && ps2Run !== '') {
                 const fullName = context.repo.owner + '/' + context.repo.repo;
-                if (ps2Run !== String(context.runId) ||
-                    context.eventName !== 'pull_request' ||
-                    context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                    !['perf-hot-01-recovery-ps2-import', 'engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref)) {
-                  throw new Error('PS2 same-run candidate requires a trusted HOT or consolidation pull request');
+                const trustedMaster = ['push', 'workflow_dispatch'].includes(context.eventName) &&
+                  context.ref === 'refs/heads/master';
+                const trustedPr = context.eventName === 'pull_request' &&
+                  context.payload.pull_request?.head?.repo?.full_name === fullName &&
+                  ['perf-hot-01-recovery-ps2-import', 'engineering/consolidation-prof-support',
+                    'engineering/master-build-repair', 'engineering/def-recovery'].includes(context.payload.pull_request?.head?.ref);
+                if (ps2Run !== String(context.runId) || (!trustedMaster && !trustedPr)) {
+                  throw new Error('PS2 same-run candidate requires a trusted master or engineering producer');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...context.repo, run_id: context.runId, per_page: 100
                 });
-                if (!jobs.some(j => j.name === 'patched-play / Verify and retain one genuine native component' && j.conclusion === 'success')) {
+                const producerNames = ['patched-play / Verify and retain one genuine native component',
+                  'Refresh Play! only / Verify and retain one genuine native component'];
+                if (!jobs.some(j => producerNames.includes(j.name) && j.conclusion === 'success')) {
                   throw new Error('Same-run Play! receipt producer did not pass');
                 }
                 const sameRun = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
@@ -281,10 +296,20 @@ jobs:
                   runCache.set(id, response.data);
                 }
                 const run = runCache.get(id);
-                if (run.conclusion !== 'success' || run.event !== 'workflow_dispatch' ||
-                    run.path !== '.github/workflows/cartdeck-ci01-native-engine.yml' ||
-                    run.head_repository?.full_name !== context.repo.owner + '/' + context.repo.repo ||
+                if (run.head_repository?.full_name !== context.repo.owner + '/' + context.repo.repo ||
                     artifact.name !== prefix + run.head_sha) continue;
+                let trusted = run.conclusion === 'success' && run.event === 'workflow_dispatch' &&
+                  run.path === '.github/workflows/cartdeck-ci01-native-engine.yml';
+                if (!trusted && engine === 'ps2' && run.status === 'completed' && run.head_branch === 'master' &&
+                    ['push', 'workflow_dispatch'].includes(run.event) &&
+                    run.path === '.github/workflows/cartdeck-standalone-debug.yml') {
+                  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                    ...context.repo, run_id: run.id, per_page: 100
+                  });
+                  trusted = jobs.some(j => j.name === 'Refresh Play! only / Verify and retain one genuine native component' &&
+                    j.conclusion === 'success');
+                }
+                if (!trusted) continue;
                 selected = {run_id: run.id, name: artifact.name};
                 break;
               }
@@ -349,10 +374,17 @@ jobs:
         id: ci01_backends
         if: inputs.use_ci01_all_native == true
         uses: actions/github-script@v7
+        env:
+          NATIVE_SELECTION: ${{ inputs.native_selection }}
         with:
           retries: 3
           script: |
             const engines = ['hakux', 'xenia', 'armsx2', 'cemu', 'libretrodroid'];
+            if (process.env.NATIVE_SELECTION) {
+              const policy = require('./scripts/ci/native_preflight.cjs');
+              for (const engine of engines) await policy.selectForAssembly({github,context,core,engine,manifest:process.env.NATIVE_SELECTION});
+              return;
+            }
             const all = await github.paginate(github.rest.actions.listArtifactsForRepo, {
               ...context.repo, per_page: 100
             });
@@ -780,7 +812,8 @@ jobs:
           python3 scripts/ci/measure_apk_build.py \
             --report "$CARTDECK_OUTPUT/evidence/apk-build-timings.json" \
             --repeat '${{ inputs.measure_apk_reuse }}' -- \
-            "$GRADLE_BIN" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
+            bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" \
+              ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
             -Pcartdeck.dev.standaloneId=true -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode="$version_code" -Pcartdeck.p1emu.enabled=true \
             -PcartdeckNativeSystems="$(cat work/connected/bundle/native-systems.txt)" \

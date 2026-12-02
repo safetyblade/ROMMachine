@@ -45,7 +45,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
      video = nullptr;
  
      Video::RenderingOptions renderingOptions {
-@@ -271,6 +275,10 @@
+@@ -271,6 +275,12 @@
      LOGD("Performing libretrodroid create");
  
      resetGlobalVariables();
@@ -53,10 +53,12 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
 +    runtimeAvEnabled = soFilePath.find("flycast") != std::string::npos;
 +    playAudioBackpressure = soFilePath.find("libplay_modern_libretro_android.so") != std::string::npos;
 +    Audio::resetPerformanceCounters();
++    // DEF-WII-R02: use the pre-C07-C05 FIFO path for the shared Dolphin core.
++    Audio::setPerformanceCountersEnabled(!cartdeck::isDolphinCorePath(soFilePath));
  
      Environment::getInstance().initialize(systemDir, savesDir, &callback_get_current_framebuffer);
      Environment::getInstance().setLanguage(language);
-@@ -429,6 +435,8 @@
+@@ -429,6 +437,8 @@
  void LibretroDroid::resume() {
 +    std::lock_guard<std::mutex> lock(coreLock);
 +    if (!fpsSync || !audio || !video) return;
@@ -65,7 +67,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
      input = std::make_unique<Input>();
  
      fpsSync->reset();
-@@ -439,6 +447,8 @@
+@@ -439,6 +449,8 @@
  void LibretroDroid::pause() {
 +    std::lock_guard<std::mutex> lock(coreLock);
 +    if (!audio) return;
@@ -74,7 +76,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
  
      input = nullptr;
  }
-@@ -466,6 +476,9 @@
+@@ -466,6 +478,9 @@
      if (fpsSync) {
          fpsSync->wait();
      }
@@ -84,7 +86,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
  
      if (rumble && rumbleEnabled) {
          rumble->fetchFromEnvironment();
-@@ -541,6 +554,7 @@
+@@ -541,6 +556,7 @@
          if (video->rendersInVideoCallback()) {
              video->renderFrame();
          }
@@ -92,7 +94,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
      }
  }
  
-@@ -547,7 +562,8 @@
+@@ -547,7 +564,8 @@
  size_t LibretroDroid::handleAudioCallback(const int16_t *data, size_t frames) {
      if (audio && audioEnabled) {
 -        audio->write(data, frames);
@@ -102,7 +104,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
      return frames;
  }
  
-@@ -605,9 +619,18 @@
+@@ -605,9 +621,18 @@
      struct retro_system_av_info system_av_info {};
      core->retro_get_system_av_info(&system_av_info);
  
@@ -124,7 +126,7 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/ma
  
      audio = std::make_unique<Audio>(
          (int32_t) std::lround(inputSampleRate),
-@@ -620,7 +643,25 @@
+@@ -620,7 +645,25 @@
      defaultAspectRatio = findDefaultAspectRatio(system_av_info);
  }
  
@@ -373,12 +375,13 @@ diff --git a/libretrodroid/src/main/cpp/audio.h b/libretrodroid/src/main/cpp/aud
  #include <unistd.h>
  #include <oboe/Oboe.h>
  #include <oboe/FifoBuffer.h>
-@@ -54,7 +55,10 @@
+@@ -54,7 +55,11 @@
  
  public:
 -    void write(const int16_t *data, size_t frames);
 +    size_t write(const int16_t *data, size_t frames);
 +    static void resetPerformanceCounters();
++    static void setPerformanceCountersEnabled(bool enabled);
 +    static std::array<uint64_t, 4> performanceCounters();
 -    void setPlaybackSpeed(const double newPlaybackSpeed);
 +    void setPlaybackSpeed(const double newPlaybackSpeed);
@@ -386,13 +389,14 @@ diff --git a/libretrodroid/src/main/cpp/audio.h b/libretrodroid/src/main/cpp/aud
  
  private:
      static int32_t roundToEven(int32_t x);
-@@ -86,7 +88,12 @@
+@@ -86,7 +89,13 @@
      double framesToSubmit = 0.0;
      double errorIntegral = 0.0;
  
 -    double playbackSpeed = 1.0;
 +    std::atomic<double> playbackSpeed{1.0};
 +    std::atomic<double> timingRatio{1.0};
++    inline static std::atomic<bool> performanceCountersEnabled{true};
 +    inline static std::atomic<uint64_t> offeredFrames{0};
 +    inline static std::atomic<uint64_t> acceptedFrames{0};
 +    inline static std::atomic<uint64_t> underrunFrames{0};
@@ -416,12 +420,21 @@ diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/a
  #include <memory>
  
  namespace libretrodroid {
-@@ -98,30 +100,69 @@
+@@ -98,30 +100,85 @@
  }
  
 -void Audio::write(const int16_t *data, size_t frames) {
 -    fifoBuffer->write(data, frames * 2);
 +size_t Audio::write(const int16_t *data, size_t frames) {
++    if (!performanceCountersEnabled.load(std::memory_order_relaxed)) {
++        // Earlier Dolphin write contract: bounded submission, no measurement.
++        if (fifoBuffer && data) {
++            const auto capacity = static_cast<size_t>(fifoBuffer->getBufferCapacityInFrames() / 2);
++            fifoBuffer->write(data, static_cast<int32_t>(std::min(frames, capacity) * 2));
++        }
++        // Dolphin ignores the accepted count; host continues returning frames.
++        return 0;
++    }
 +    size_t accepted = 0;
 +    if (fifoBuffer && data) {
 +        const auto capacity = static_cast<size_t>(fifoBuffer->getBufferCapacityInFrames() / 2);
@@ -431,6 +444,10 @@ diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/a
 +    offeredFrames.fetch_add(frames, std::memory_order_relaxed);
 +    acceptedFrames.fetch_add(accepted, std::memory_order_relaxed);
 +    return accepted;
++}
++
++void Audio::setPerformanceCountersEnabled(bool enabled) {
++    performanceCountersEnabled.store(enabled, std::memory_order_relaxed);
 +}
 +
 +void Audio::resetPerformanceCounters() {
@@ -461,7 +478,8 @@ diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/a
 +
 +oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void *audioData, int32_t numFrames) {
 +    if (numFrames <= 0 || !audioData) return oboe::DataCallbackResult::Continue;
-+    callbackCount.fetch_add(1, std::memory_order_relaxed);
++    const bool measure = performanceCountersEnabled.load(std::memory_order_relaxed);
++    if (measure) callbackCount.fetch_add(1, std::memory_order_relaxed);
 +    auto outputArray = reinterpret_cast<int16_t *>(audioData);
 +    if (!fifoBuffer || !temporaryAudioBuffer) {
 +        std::fill_n(outputArray, static_cast<size_t>(numFrames) * 2, 0);
@@ -491,8 +509,10 @@ diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/a
 +    const int32_t requestedSamples = currentFramesToSubmit * 2;
 +    const int32_t read = fifoBuffer->readNow(temporaryAudioBuffer.get(), requestedSamples);
 +    if (read < 0) std::fill_n(temporaryAudioBuffer.get(), requestedSamples, 0);
-+    const auto missing = requestedSamples - std::clamp(read, 0, requestedSamples);
-+    underrunFrames.fetch_add(static_cast<uint64_t>(missing / 2), std::memory_order_relaxed);
++    if (measure) {
++        const auto missing = requestedSamples - std::clamp(read, 0, requestedSamples);
++        underrunFrames.fetch_add(static_cast<uint64_t>(missing / 2), std::memory_order_relaxed);
++    }
      resampler.resample(temporaryAudioBuffer.get(), currentFramesToSubmit, outputArray, numFrames);
  
 -    latencyTuner->tune();
@@ -505,14 +525,28 @@ diff --git a/libretrodroid/src/main/cpp/cartdeck_av_timing.h b/libretrodroid/src
 new file mode 100644
 --- /dev/null
 +++ b/libretrodroid/src/main/cpp/cartdeck_av_timing.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,79 @@
 +#ifndef CARTDECK_AV_TIMING_H
 +#define CARTDECK_AV_TIMING_H
 +#include <algorithm>
 +#include <cmath>
 +#include <mutex>
 +#include <atomic>
++#include <string>
 +namespace cartdeck {
++// The provisioner loads native-engine-versions/dolphin_modern/versions/<version>/core.so,
++// not the original APK library filename. Accept both exact path forms.
++inline bool isDolphinCorePath(const std::string& path) {
++    const auto slash = path.rfind('/');
++    const auto basename = path.substr(slash == std::string::npos ? 0 : slash + 1);
++    if (basename == "libdolphin_modern_libretro_android.so") return true;
++    if (basename != "core.so") return false;
++    const std::string prefix = "/native-engine-versions/dolphin_modern/versions/";
++    const auto start = path.rfind(prefix);
++    if (start == std::string::npos) return false;
++    const auto versionStart = start + prefix.size();
++    return slash > versionStart && path.find('/', versionStart) == slash;
++}
 +// Broad startup bounds protect conversions and allocations, without imposing
 +// the narrower negotiated runtime timing policy on legacy cores.
 +inline bool validLaunchTiming(double fps, double sampleRate) {

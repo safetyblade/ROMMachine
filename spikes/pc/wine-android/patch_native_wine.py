@@ -78,6 +78,7 @@ source = source[:start] + '''    private com.swordfish.lemuroid.app.pc.WineNativ
             cartdeckSession = com.swordfish.lemuroid.app.pc.WineNativeSession.prepare(this);
             runOnUiThread(() -> createProgressDialog(0, "Preparing CARTDECK Windows environment..."));
             System.load(cartdeckSession.ntdll);
+            com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.stage(this, "WINE_NATIVE_LIBRARY_LOADED", null);
             String err = wine_init(cartdeckSession.argv, cartdeckSession.env);
             runOnUiThread(() -> cartdeckSession.fail(this, "Wine initialization returned: " + err));
         } catch (Throwable error) {

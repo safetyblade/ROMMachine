@@ -19,9 +19,10 @@ NDK_VERSION = "29.0.14206865"
 REQUIRED_LIBRETRO = frozenset({
     "retro_init", "retro_deinit", "retro_load_game", "retro_unload_game",
     "retro_run", "retro_set_environment", "retro_set_video_refresh",
-    "retro_set_audio_sample_batch", "retro_set_input_poll",
+    "retro_set_audio_sample", "retro_set_audio_sample_batch", "retro_set_input_poll",
     "retro_set_input_state", "retro_get_system_info",
     "retro_get_system_av_info", "retro_set_controller_port_device",
+    "cartdeck_screen_visibility",
 })
 FORBIDDEN_LIBRARIES = ("libc.so.6", "libstdc++.so.6", "ld-linux", "libGL.so")
 SONAME = re.compile(r"lib[A-Za-z0-9_+.-]+\.so\Z")
@@ -67,6 +68,23 @@ extern "C" __attribute__((visibility("default"))) unsigned cartdeck_screen_visib
 """
 
 
+VISIBILITY_LINK_PATH = "src/libretro/link.T"
+# Pinned upstream exports retro_* only; default visibility on a C++ declaration
+# cannot override the linker's local:* rule.
+VISIBILITY_LINK_BEFORE = "{\n   global:\n      retro_*;\n   local:\n      *;\n};\n".encode("ascii")
+VISIBILITY_LINK_AFTER = VISIBILITY_LINK_BEFORE.replace(
+    b"retro_*;", b"retro_*;\n      cartdeck_screen_visibility;"
+)
+
+
+def patch_visibility_link(root):
+    path = pathlib.Path(root) / VISIBILITY_LINK_PATH
+    before = path.read_bytes()
+    if before != VISIBILITY_LINK_BEFORE:
+        raise ValueError("Pinned Cemu linker export map drift")
+    path.write_bytes(VISIBILITY_LINK_AFTER)
+
+
 def patch_touchscreen_visible_drc(root):
     """Reject TV-only contacts using the layout the core is actually rendering."""
     path = pathlib.Path(root) / TOUCHSCREEN_PATH
@@ -78,16 +96,25 @@ def patch_touchscreen_visible_drc(root):
     after = before.replace(TOUCHSCREEN_GUARD, TOUCHSCREEN_GUARD_FIXED) + SCREEN_VISIBILITY_EXPORT
     if hashlib.sha256(after).hexdigest() != TOUCHSCREEN_PATCHED_SHA256:
         raise ValueError("Cemu visibility export patch identity mismatch")
+    patch_visibility_link(root)
     path.write_bytes(after)
     return {"path": TOUCHSCREEN_PATH, "before_sha256": TOUCHSCREEN_SOURCE_SHA256,
             "after_sha256": hashlib.sha256(after).hexdigest(),
-            "purpose": "Guard GamePad touch and expose core screen visibility to the presenter"}
+            "link_path": VISIBILITY_LINK_PATH,
+            "link_before_sha256": hashlib.sha256(VISIBILITY_LINK_BEFORE).hexdigest(),
+            "link_after_sha256": hashlib.sha256(VISIBILITY_LINK_AFTER).hexdigest(),
+            "purpose": "Guard GamePad touch and export core screen visibility to the presenter"}
 
 
 def require_visible_drc_guard(proof):
     entries = [p for p in proof.get("source_patches", []) if p.get("path") == TOUCHSCREEN_PATH]
     if len(entries) != 1 or entries[0].get("after_sha256") != TOUCHSCREEN_PATCHED_SHA256:
         raise ValueError("Cemu GamePad visibility guard absent/stale; rebuild cemu with CI-01")
+    if (entries[0].get("link_path") != VISIBILITY_LINK_PATH or
+            entries[0].get("link_before_sha256") != hashlib.sha256(VISIBILITY_LINK_BEFORE).hexdigest() or
+            entries[0].get("link_after_sha256") != hashlib.sha256(VISIBILITY_LINK_AFTER).hexdigest() or
+            not REQUIRED_LIBRETRO.issubset(proof.get("libretro_exports", []))):
+        raise ValueError("Cemu required dynamic exports absent/stale; rebuild cemu with CI-01")
 
 
 ATOMIC64_PATH = "src/Cafe/OS/libs/coreinit/coreinit_Atomic.cpp"

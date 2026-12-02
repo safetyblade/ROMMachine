@@ -81,6 +81,22 @@ object LibretroEngineReport {
         return revision?.takeIf { revisionPattern.matches(it) }
     }
 
+    /** Accept only the packaged core or its exact immutable version-store path. */
+    internal fun isSelectedCorePath(
+        file: File,
+        filesDir: File,
+        coreName: String,
+        packagedName: String,
+    ): Boolean =
+        runCatching {
+            if (file.name == packagedName) return@runCatching true
+            val version = file.parentFile ?: return@runCatching false
+            val expected = File(filesDir, "native-engine-versions/$coreName/versions/${version.name}/core.so")
+            file.name == "core.so" &&
+                version.name.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) &&
+                file.absoluteFile == expected.absoluteFile && file.canonicalFile == expected.absoluteFile
+        }.getOrDefault(false)
+
     /** Called only after navigating to Engine Report, on Dispatchers.IO. */
     fun build(
         context: Context,
@@ -89,7 +105,10 @@ object LibretroEngineReport {
         session: LibretroReportSession?,
     ): String {
         val file = session?.coreFilePath?.let(::File)
-        val digest = file?.takeIf { it.name == config.coreID.libretroFileName }?.let(::sha256)
+        val digest =
+            file?.takeIf {
+                isSelectedCorePath(it, context.filesDir, config.coreID.coreName, config.coreID.libretroFileName)
+            }?.let(::sha256)
         val manifest =
             runCatching {
                 val engine =

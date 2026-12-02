@@ -285,7 +285,12 @@ internal fun GemFinderScreen(
                 items(games.take(12), key = { it.cartridgeId }) { game ->
                     Card(Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CartridgeFront(game, modifier = Modifier.width(120.dp), offline = true)
+                            CartridgeFront(
+                                game,
+                                modifier = Modifier.width(120.dp),
+                                offline = true,
+                                showWordmark = false,
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(game.displayName(), style = MaterialTheme.typography.titleMedium, maxLines = 2)
                                 GemRatingRow(game, compact = true)
@@ -342,7 +347,7 @@ private fun GemRecommendationCard(
             verticalAlignment = Alignment.Top,
         ) {
             if (installedGame != null) {
-                CartridgeFront(installedGame, modifier = Modifier.width(120.dp), offline = true)
+                CartridgeFront(installedGame, modifier = Modifier.width(120.dp), offline = true, showWordmark = false)
             } else {
                 CatalogueCartridgeFront(game.title, game.platform, Modifier.width(120.dp))
             }

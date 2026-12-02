@@ -95,11 +95,14 @@ class GameViewModelInput(
                 CoreID.FLYCAST_MODERN, CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN,
             )
 
+    private fun digitalWiiTriggers(port: Int): Boolean =
+        WiiMotionInputPolicy.usesDigitalTriggers(system.id, controllerConfigsState.value[port]?.touchControllerID)
+
     private fun sendNativeTriggers(
         event: MotionFrame,
         port: Int,
     ) {
-        if (!hasNativeTriggers) return
+        if (!hasNativeTriggers || digitalWiiTriggers(port)) return
         val left =
             maxOf(
                 calibratedAxis(event, MotionEvent.AXIS_LTRIGGER),
@@ -572,7 +575,11 @@ class GameViewModelInput(
                                     device.getMotionRange(MotionEvent.AXIS_BRAKE) != null
                             KeyEvent.KEYCODE_BUTTON_R2 ->
                                 device.getMotionRange(MotionEvent.AXIS_RTRIGGER) != null ||
-                                    device.getMotionRange(MotionEvent.AXIS_GAS) != null
+                                    device.getMotionRange(MotionEvent.AXIS_GAS) != null ||
+                                    (
+                                        port != null && digitalWiiTriggers(port) &&
+                                            device.getMotionRange(MotionEvent.AXIS_THROTTLE) != null
+                                    )
                             else -> false
                         }
                 port?.takeUnless { analogTriggerKey }?.let { targetPort ->
@@ -623,17 +630,20 @@ class GameViewModelInput(
                 }
                 val port = ports(event.device) ?: return@safeCollect
                 val bindings = bindingLookup(event.device)
+                val digitalWii = digitalWiiTriggers(port)
+                val axisMap = event.device.getInputClass().getAxesMap()
                 val axes =
-                    event.device.getInputClass().getAxesMap().entries.filterNot { (axis, _) ->
-                        hasNativeTriggers &&
-                            axis in
-                            setOf(
-                                MotionEvent.AXIS_LTRIGGER,
-                                MotionEvent.AXIS_RTRIGGER,
-                                MotionEvent.AXIS_BRAKE,
-                                MotionEvent.AXIS_GAS,
-                            )
-                    }
+                    (if (digitalWii) axisMap + (MotionEvent.AXIS_GAS to KeyEvent.KEYCODE_BUTTON_R2) else axisMap)
+                        .entries.filterNot { (axis, _) ->
+                            hasNativeTriggers && !digitalWii &&
+                                axis in
+                                setOf(
+                                    MotionEvent.AXIS_LTRIGGER,
+                                    MotionEvent.AXIS_RTRIGGER,
+                                    MotionEvent.AXIS_BRAKE,
+                                    MotionEvent.AXIS_GAS,
+                                )
+                        }
                 val next =
                     axes.filter { (axis, _) -> calibratedAxis(event, axis) > 0.5f }
                         .map { (_, button) ->
@@ -645,6 +655,11 @@ class GameViewModelInput(
                     code: Int,
                     action: Int,
                 ) {
+                    if (digitalWii && port == 0 &&
+                        pivotArcHoldGate.setSource(code, "axis:$port:$code", action == KeyEvent.ACTION_DOWN)
+                    ) {
+                        return
+                    }
                     view.sendKeyEvent(action, code, port)
                     retroGameView.onAcceptedMappedButton(
                         source = "axis:$port:$code",

@@ -32,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,6 +76,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppea
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls.Companion.MENU_LOADING_ANIMATION_MILLIS
+import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
 import com.swordfish.lemuroid.lib.controller.ControllerConfig
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -327,22 +329,22 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             // Per-cartridge mode overrides the legacy global PivotArc choice.
             val selectedPivot = effectiveArcMode.hasPivot
             val wiiPointerMode = viewModel.retroGameView.activeWiiPointerMode.collectAsState().value
-            val wiiPointerStick = wiiPointerMode == "1" || wiiPointerMode == "0"
+            val wiiPointerStick = WiiMotionInputPolicy.usesStick(wiiPointerMode)
             val nunchuk = currentControllerConfig?.touchControllerID == TouchControllerID.WII_NUNCHUK
-            val wiiFireAvailable =
-                nunchuk && wiiPointerMode in setOf("1", "2") && !isLoading && isResumed.value &&
-                    touchControlsVisibleState.value
+            val wiiPointerActive =
+                nunchuk && WiiMotionInputPolicy.supportsAimFire(wiiPointerMode) && !isLoading && isResumed.value
+            val wiiFireAvailable = wiiPointerActive && touchControlsVisibleState.value
             val wiiFireArmed = viewModel.wiiFireArmed().collectAsState().value
             val wiiFireTarget = viewModel.wiiFireTarget().collectAsState().value
             DisposableEffect(
                 viewModel,
-                wiiFireAvailable,
+                wiiPointerActive,
                 wiiPointerMode,
                 effectiveArcMode,
                 effectiveArcSide,
                 isLandscape,
             ) {
-                viewModel.configureWiiPointer(wiiFireAvailable, wiiPointerMode)
+                viewModel.configureWiiPointer(wiiPointerActive, wiiPointerMode)
                 onDispose { viewModel.configureWiiPointer(false, wiiPointerMode) }
             }
             val standardWiiProfile =
@@ -521,7 +523,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             )
                     } else if (gripManifest == null) {
                         GripArcFit.Unavailable("GripArc's approved geometry could not be loaded.")
-                    } else if (GripArcInputCatalog.forSystem(viewModel.systemId).isEmpty()) {
+                    } else if (!gripArcHasMappedInputs(viewModel.systemId, standaloneInventory)) {
                         GripArcFit.Unavailable("GripArc programmable inputs are not mapped for this system.")
                     } else {
                         val scale = currentDensity.density
@@ -971,7 +973,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     CompositionLocalProvider(
                         LocalLemuroidPadTheme provides controllerTheme,
                         LocalCartdeckControlBounds provides observeBounds,
-                        LocalWiiNunchukPointerStick provides wiiPointerStick.takeUnless { effectiveArcMode.hasGrip },
+                        LocalWiiNunchukPointerStick provides wiiPointerStick.takeIf { nunchuk },
                         LocalCartdeckNativeInputs provides
                             if (effectiveArcMode == ArcControlMode.STANDARD_GRIPARC) {
                                 observeNativeInputs
@@ -1108,7 +1110,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             if (wiiFireAvailable && safeBounds != null && viewportBounds != null) {
                 val fireSlot =
                     standaloneGrip != null &&
-                        (1..arcProfile.count).any { arcProfile.actionFor(it) is GripArcAction.AimFire }
+                        (1..arcProfile.count).any {
+                            gripPlacement?.targets?.containsKey(it) == true &&
+                                arcProfile.actionFor(it) is GripArcAction.AimFire
+                        }
                 if (!fireSlot) {
                     val occupied =
                         fittedControls.orEmpty().values + gripPlacement?.targets.orEmpty().values +
@@ -1126,7 +1131,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                     quick.top.dp,
                                 ).size(quick.width.dp, quick.height.dp),
                         ) {
-                            Text(if (wiiFireArmed) "Aim & Fire $key" else "Aim only")
+                            Text(
+                                "Aim & Fire $key\n" + if (wiiFireArmed) "ON" else "OFF",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         }
                     }
                 }
@@ -1411,17 +1419,19 @@ internal fun wiiPointerQuickSeat(
     safe: PivotArcBounds,
     occupied: Collection<PivotArcBounds>,
 ): PivotArcBounds? {
-    val width = 128f
     val height = 48f
-    if (safe.width < width || safe.height < height) return null
-    val xs = listOf(safe.left, safe.centerX - width / 2f, safe.right - width)
-    var y = safe.top
-    while (y + height <= safe.bottom) {
-        for (x in xs) {
-            val candidate = PivotArcBounds(x, y, x + width, y + height)
-            if (occupied.none(candidate::intersects)) return candidate
+    if (safe.height < height) return null
+    for (width in listOf(164f, 128f)) {
+        if (safe.width < width) continue
+        val xs = listOf(safe.left, safe.centerX - width / 2f, safe.right - width)
+        var y = safe.top
+        while (y + height <= safe.bottom) {
+            for (x in xs) {
+                val candidate = PivotArcBounds(x, y, x + width, y + height)
+                if (occupied.none(candidate::intersects)) return candidate
+            }
+            y += 8f
         }
-        y += 8f
     }
     return null
 }

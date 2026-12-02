@@ -25,6 +25,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360PipelineAB
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.app.shared.support.SupportReport
@@ -62,14 +63,13 @@ internal fun XboxGameMenu(
     val context = androidx.compose.ui.platform.LocalContext.current
 
     fun supportReport(): SupportReport =
-        supportReportFactory?.invoke() ?: SupportReport.create(
-            "gameplay",
-            "Game problem",
+        supportReportFactory?.invoke() ?: SessionDiagnostics.report(
+            context,
+            playerMenuTitle(title),
+            console,
+            engineInfo,
             runCatching { supportDiagnostic?.invoke() }.getOrNull(),
-            gameTitle = playerMenuTitle(title),
-            system = console,
-            engine = engineInfo,
-            cartridgeId = game?.cartridgeId,
+            game,
         )
 
     val safeResume = canResume && capabilities.resume

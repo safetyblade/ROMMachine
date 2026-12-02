@@ -25,6 +25,7 @@ import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelSideEffects
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTilt
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
+import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WonderSwanPivotInput
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.rumble.RumbleManager
@@ -242,7 +243,7 @@ class BaseGameScreenViewModel(
         mode: String,
     ) {
         touchControls.wiiPointerFire.neutralize()
-        touchControls.wiiPointerFire.configure(enabled && mode in setOf("1", "2"))
+        touchControls.wiiPointerFire.configure(enabled && WiiMotionInputPolicy.supportsAimFire(mode))
         retroGameView.configureWiiTouchPointer(
             if (enabled && mode == "2") {
                 { down -> if (down) touchControls.wiiPointerFire.begin() else touchControls.wiiPointerFire.end() }

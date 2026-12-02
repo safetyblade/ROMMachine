@@ -479,44 +479,7 @@ object PivotArcSoloProfiles {
         profile: PivotArcSoloProfile,
         safe: PivotArcBounds,
         viewport: PivotArcBounds,
-    ): PivotArcPlacement? {
-        val top = safe.bottom - 290f
-        if (safe.width < 304f || top < viewport.bottom + 8f) return null
-        val centers =
-            mapOf(
-                "Shake" to (0.12f to 80f),
-                "ShakeN" to (0.32f to 80f),
-                "D" to (0.20f to 147f),
-                "AnalogL" to (0.20f to 251f),
-                "X" to (0.76f to 80f),
-                "Y" to (0.59f to 133f),
-                "A" to (0.90f to 133f),
-                "B" to (0.76f to 186f),
-                "AnalogR" to (0.76f to 251f),
-            )
-        val utilities = profile.seats.filter { it.utility }.map { it.id }
-        val bounds =
-            profile.seats.associate { seat ->
-                val (x, y) = centers[seat.id] ?: ((utilities.indexOf(seat.id) + 0.5f) / utilities.size to 25f)
-                val cx = safe.left + safe.width * x
-                val cy = top + y
-                val half = seat.target / 2f
-                seat.id to PivotArcBounds(cx - half, cy - half, cx + half, cy + half)
-            }
-        val targets = bounds.values.toList()
-        if (targets.withIndex().any { (index, target) ->
-                !target.inside(safe) || targets.drop(index + 1).any(target::intersects)
-            }
-        ) {
-            return null
-        }
-        return PivotArcPlacement(
-            controls = bounds,
-            visuals = profile.seats.associate { it.id to PivotArcSize(it.cap, it.cap) },
-            appliedDx = 0f,
-            appliedDy = 0f,
-        )
-    }
+    ): PivotArcPlacement? = WiiNunchukLockedDefinitions.fitStandardPortrait(profile, safe, viewport)
 
     /** Native host mode uses the same Android button codes as XboxPadState. */
     fun forNativeXbox(controller: TouchControllerID): PivotArcSoloProfile? {

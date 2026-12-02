@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity;
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock;
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics;
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline;
 import com.swordfish.lemuroid.app.shared.game.pc.PcManagedSession;
 import com.swordfish.lemuroid.lib.library.db.entity.Game;
@@ -203,6 +204,7 @@ public final class WineNativeSession {
         PcCartridgeStore.Entry entry=PcManagedSession.INSTANCE.resolve(activity,game);
         if(entry==null||!PcWineCartridges.INSTANCE.isWine(entry))throw new IOException("Not a managed Wine cartridge");
         GameProcessLock.INSTANCE.acquireExclusive(activity.getApplicationContext());
+        SessionDiagnostics.stage(activity, "WINE_PREPARATION", null);
         {
             byte[] bytes=manifest(activity);
             Map<String,Item> items=parse(bytes);
@@ -236,6 +238,7 @@ public final class WineNativeSession {
             env.put("CARTDECK_GAME_CWD","Z:"+working.getPath().replace('/','\\'));
             String winPath="Z:"+executable.getAbsolutePath().replace('/','\\');
             String[] argv={loader.getPath(),"c:\\windows\\system32\\explorer.exe","/desktop=shell,,android",winPath};
+            SessionDiagnostics.stage(activity, "WINE_RUNTIME_VERIFIED", runtime.getName());
             return new WineNativeSession(game,ntdll,argv,env,server,prefix,working);
         }
     }

@@ -120,7 +120,7 @@ internal fun GemMyRatingsScreen(
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (game != null) {
-                            CartridgeFront(game, modifier = Modifier.width(88.dp), offline = true)
+                            CartridgeFront(game, modifier = Modifier.width(88.dp), offline = true, showWordmark = false)
                         } else {
                             CatalogueCartridgeFront(title, platform ?: "Unknown", Modifier.width(88.dp))
                         }

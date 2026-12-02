@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.Properties
 
 class LibretroEngineReportTest {
@@ -56,6 +57,20 @@ class LibretroEngineReportTest {
         assertEquals(revision, LibretroEngineReport.verifiedRevision(digest, manifest))
         assertNull(LibretroEngineReport.verifiedRevision("b".repeat(64), manifest))
         assertNull(LibretroEngineReport.verifiedRevision(null, manifest))
+    }
+
+    @Test
+    fun exactVersionedCorePathCanBeHashed() {
+        val root = temporaryFolder.root.canonicalFile
+        val version = "a".repeat(12) + "-" + "b".repeat(12)
+        val path = File(root, "native-engine-versions/dolphin_modern/versions/$version/core.so")
+        path.parentFile!!.mkdirs()
+        path.writeText("abc")
+        val name = "libdolphin_modern_libretro_android.so"
+        assertTrue(LibretroEngineReport.isSelectedCorePath(path, root, "dolphin_modern", name))
+        assertFalse(LibretroEngineReport.isSelectedCorePath(path, root, "play_modern", name))
+        assertFalse(LibretroEngineReport.isSelectedCorePath(File(root, "core.so"), root, "dolphin_modern", name))
+        assertEquals(64, LibretroEngineReport.sha256(path)?.length)
     }
 
     @Test

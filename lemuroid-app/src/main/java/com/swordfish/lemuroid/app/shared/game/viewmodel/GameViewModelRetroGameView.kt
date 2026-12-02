@@ -159,69 +159,78 @@ class GameViewModelRetroGameView(
         wiiTouchContact = contact
     }
 
+    /** Forward only the actual captured IR contact, including its own UP event. */
+    private fun dispatchWiiPointer(
+        view: GLRetroView,
+        event: MotionEvent,
+        index: Int,
+        action: Int,
+    ) {
+        val properties = MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
+        val coordinates = MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
+        val single =
+            MotionEvent.obtain(
+                event.downTime,
+                event.eventTime,
+                action,
+                1,
+                arrayOf(properties),
+                arrayOf(coordinates),
+                event.metaState,
+                event.buttonState,
+                event.xPrecision,
+                event.yPrecision,
+                event.deviceId,
+                event.edgeFlags,
+                event.source,
+                event.flags,
+            )
+        try {
+            view.onTouchEvent(single)
+        } finally {
+            single.recycle()
+        }
+    }
+
     private fun routeWiiTouch(
         view: GLRetroView,
         event: MotionEvent,
     ): Boolean {
         val contact = wiiTouchContact ?: return false
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (wiiTouchId != null) return true
+            val index = event.actionIndex
             val area = view.viewport
             if (view.width <= 0 || view.height <= 0 ||
-                !area.contains(event.x / view.width, event.y / view.height)
+                !area.contains(event.getX(index) / view.width, event.getY(index) / view.height)
             ) {
                 return true
             }
-            wiiTouchId = event.getPointerId(0)
-            view.onTouchEvent(event)
+            wiiTouchId = event.getPointerId(index)
+            dispatchWiiPointer(view, event, index, MotionEvent.ACTION_DOWN)
             contact(true)
             return true
         }
         val id = wiiTouchId ?: return true
         val index = event.findPointerIndex(id)
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL || index < 0 ||
-            (
-                event.actionMasked in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
-                    event.getPointerId(event.actionIndex) == id
-            )
+        if (action == MotionEvent.ACTION_CANCEL || index < 0) {
+            configureWiiTouchPointer(contact)
+        } else if (
+            action in setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP) &&
+            event.getPointerId(event.actionIndex) == id
         ) {
-            val up = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_UP }
-            try {
-                view.onTouchEvent(up)
-            } finally {
-                up.recycle()
-            }
+            dispatchWiiPointer(view, event, index, MotionEvent.ACTION_UP)
             wiiTouchId = null
             contact(false)
-        } else if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+        } else if (action == MotionEvent.ACTION_MOVE) {
             val area = view.viewport
-            if (!area.contains(event.getX(index) / view.width, event.getY(index) / view.height)) {
+            if (view.width <= 0 || view.height <= 0 ||
+                !area.contains(event.getX(index) / view.width, event.getY(index) / view.height)
+            ) {
                 configureWiiTouchPointer(contact)
             } else {
-                // MotionEvent.split is not a public Android SDK API. Forward only the captured pointer.
-                val properties = MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
-                val coordinates = MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
-                val move =
-                    MotionEvent.obtain(
-                        event.downTime,
-                        event.eventTime,
-                        MotionEvent.ACTION_MOVE,
-                        1,
-                        arrayOf(properties),
-                        arrayOf(coordinates),
-                        event.metaState,
-                        event.buttonState,
-                        event.xPrecision,
-                        event.yPrecision,
-                        event.deviceId,
-                        event.edgeFlags,
-                        event.source,
-                        event.flags,
-                    )
-                try {
-                    view.onTouchEvent(move)
-                } finally {
-                    move.recycle()
-                }
+                dispatchWiiPointer(view, event, index, MotionEvent.ACTION_MOVE)
             }
         }
         return true
@@ -369,7 +378,11 @@ class GameViewModelRetroGameView(
                                 null
                             }
                         val startupOverrides =
-                            listOfNotNull(wiiPointerOverride(display, systemCoreConfig), controllerMode)
+                            listOfNotNull(
+                                wiiPointerOverride(display, systemCoreConfig),
+                                controllerMode,
+                                CoreOptionRefresh.recoveryOverride(system.id),
+                            )
                         val launchData =
                             if (startupOverrides.isEmpty()) {
                                 gameData
@@ -423,10 +436,15 @@ class GameViewModelRetroGameView(
         timingLast = 0L
         timingLongestGap = 0L
         resetTiming = true
+        val checkpoint = GameSessionCheckpoint(appContext)
+        val checkpointSession = checkpoint.current()?.getProperty("session")
+        val playJournal =
+            if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) PS2LaunchJournal(appContext) else null
+        val playSession = playJournal?.read()?.getProperty("session")
         reportSession =
             LibretroReportSession(
                 coreFilePath = currentState.gameData.coreLibrary,
-                sessionId = java.util.UUID.randomUUID().toString(),
+                sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
                 mediaRoute =
                     when (currentState.gameData.gameFiles) {
                         is RomFiles.Standard -> "standard file path"
@@ -436,8 +454,6 @@ class GameViewModelRetroGameView(
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )
 
-        val checkpoint = GameSessionCheckpoint(appContext)
-        val checkpointSession = checkpoint.read()?.getProperty("session")
         val selectedVersion =
             java.io.File(currentState.gameData.coreLibrary).parentFile?.name
                 ?.takeIf { it.matches(Regex("[a-fA-F0-9]{12}-[a-fA-F0-9]{12}")) }
@@ -487,13 +503,17 @@ class GameViewModelRetroGameView(
                 result.getGLRetroEvents()
                     .filterIsInstance<GLRetroView.GLRetroEvents.FrameRendered>()
                     .first()
-                PS2LaunchJournal(appContext).stage(PS2LaunchJournal.Stage.FRONTEND_FRAME)
+                playJournal?.stage(PS2LaunchJournal.Stage.FRONTEND_FRAME)
                 result.queueEvent {
-                    PS2LaunchJournal(appContext).graphics(
-                        GLES20.glGetString(GLES20.GL_VENDOR),
-                        GLES20.glGetString(GLES20.GL_RENDERER),
-                        GLES20.glGetString(GLES20.GL_VERSION),
-                    )
+                    val vendor = GLES20.glGetString(GLES20.GL_VENDOR)
+                    val renderer = GLES20.glGetString(GLES20.GL_RENDERER)
+                    val version = GLES20.glGetString(GLES20.GL_VERSION)
+                    // AtomicFile synchronisation belongs on the I/O dispatcher, not the GL thread.
+                    if (playSession != null) {
+                        scope.launch(Dispatchers.IO) {
+                            playJournal?.graphics(vendor, renderer, version, playSession)
+                        }
+                    }
                 }
             }
         }
@@ -504,23 +524,26 @@ class GameViewModelRetroGameView(
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
             reportCoreFrameObserved = true
-            checkpointSession?.let {
-                checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
+            withContext(Dispatchers.IO) {
+                checkpointSession?.let {
+                    checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
+                }
             }
             // One GL-thread snapshot after the existing core-frame event. No per-frame sampling.
             result.queueEvent {
-                reportGraphics =
+                val graphics =
                     runCatching {
-                        listOf(
-                            GLES20.glGetString(GLES20.GL_VENDOR),
-                            GLES20.glGetString(GLES20.GL_RENDERER),
-                            GLES20.glGetString(GLES20.GL_VERSION),
-                        ).joinToString(" | ") { it ?: "unavailable" }
+                        mapOf(
+                            "GL_VENDOR" to (GLES20.glGetString(GLES20.GL_VENDOR) ?: "unavailable"),
+                            "GL_RENDERER" to (GLES20.glGetString(GLES20.GL_RENDERER) ?: "unavailable"),
+                            "GL_VERSION" to (GLES20.glGetString(GLES20.GL_VERSION) ?: "unavailable"),
+                        )
                     }.getOrNull()
-                if (checkpointSession != null) {
-                    reportGraphics?.let {
+                reportGraphics = graphics?.values?.joinToString(" | ")
+                if (checkpointSession != null && graphics != null) {
+                    scope.launch(Dispatchers.IO) {
                         checkpoint.observe(
-                            fields = mapOf("GL_RENDERER" to it, "renderer" to "OpenGL ES"),
+                            fields = graphics + ("renderer" to "OpenGL ES"),
                             expectedSession = checkpointSession,
                         )
                     }
@@ -703,8 +726,10 @@ class GameViewModelRetroGameView(
             initializeRumbleFlow()
         }
 
-        owner.launchOnState(Lifecycle.State.RESUMED) {
-            applyDisplayShader()
+        if (ShaderChooser.usesLiveShaderUpdates(system.id)) {
+            owner.launchOnState(Lifecycle.State.RESUMED) {
+                applyDisplayShader()
+            }
         }
     }
 
@@ -770,7 +795,8 @@ class GameViewModelRetroGameView(
             val desired =
                 options.filterNot { it.key in keys || it.key == pointerOverride?.key } + overrides +
                     listOfNotNull(pointerOverride)
-            updateCoreVariables(CoreOptionRefresh.changed(desired, current))
+            val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
+            updateCoreVariables(CoreOptionRefresh.changed(refresh, current))
             if (system.id == SystemID.WII) {
                 wiiPointerMode.value =
                     desired.firstOrNull {

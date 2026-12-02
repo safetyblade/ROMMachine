@@ -92,6 +92,19 @@ internal class GameSessionCheckpoint(private val context: Context) {
     fun read(): Properties? =
         runCatching { file.baseFile.inputStream().use { Properties().apply { load(it) } } }.getOrNull()
 
+    /** Only the bound private game process can supply a live session snapshot. */
+    fun current(): Properties? = read()?.takeIf { it.getProperty("pid") == Process.myPid().toString() }
+
+    fun describe(record: Properties): String =
+        buildString {
+            appendLine("requestedEngine=${record.getProperty("requestedEngine", SupportReport.NOT_CAPTURED)}")
+            appendLine("lastVerifiedStage=${record.getProperty("stage", SupportReport.NOT_CAPTURED)}")
+            appendLine("stageTime=${record.getProperty("stageTime", SupportReport.NOT_CAPTURED)}")
+            appendLine("sessionStarted=${record.getProperty("started", SupportReport.NOT_CAPTURED)}")
+            evidenceKeys.forEach { key -> record.getProperty(key)?.let { appendLine("$key=$it") } }
+            if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
+        }
+
     fun clear(session: String? = null) {
         if (session == null || read()?.getProperty("session") == session) file.delete()
     }
@@ -163,6 +176,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 "actualEngine", "selectedEngineVersion", "host", "GL_VENDOR", "GL_RENDERER", "GL_VERSION",
                 "mediaRoute", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "frameProgress", "renderer",
                 "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "saveWriteAt", "saveScope",
+                "nativePresentation", "runtimeReceipt",
             )
 
         fun launch(

@@ -21,6 +21,9 @@ on:
       engine:
         type: string
         required: true
+      force_rebuild:
+        type: boolean
+        default: false
       xenia_grid_baseline:
         type: boolean
         default: false
@@ -108,7 +111,7 @@ jobs:
           python3 -m unittest discover -s scripts/ci -p 'test_ci01_legacy_engines.py' -v
           python3 -m unittest discover -s scripts/ci -p 'test_ci01_remaining_engines.py' -v
       - name: Find an existing source-matched recovery component
-        if: contains(fromJSON('["cemu","xenia"]'), inputs.engine)
+        if: inputs.force_rebuild != true && contains(fromJSON('["cemu","xenia"]'), inputs.engine)
         id: cached
         uses: actions/github-script@v7
         with:
@@ -314,7 +317,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ci01-native-failure-${{ github.run_id }}
+          name: ci01-native-failure-${{ github.run_id }}-${{ inputs.engine }}
           path: |
             work/connected/legacy/native-engine-ps1/provenance.txt
             work/connected/legacy/native-engine-ps1/elf-file.txt

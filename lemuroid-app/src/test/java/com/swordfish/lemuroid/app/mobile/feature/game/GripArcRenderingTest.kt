@@ -582,6 +582,44 @@ class GripArcRenderingTest {
             )
 
     @Test
+    fun wiiuNativeDeckRetainsGamePadAndProIdentity() {
+        for (pro in listOf(false, true)) {
+            val inventory =
+                checkNotNull(
+                    StandaloneGripArcLayout.inventoryFor(TouchControllerID.WII_CLASSIC, SystemID.WII_U, wiiuPro = pro),
+                )
+            val controls = inventory.controls.associateBy { it.key }
+            assertEquals(!pro, "Screen" in controls)
+            assertEquals(
+                setOf("L", "R", "L2", "R2"),
+                controls.values.filter { it.kind == NativeControlKind.SHOULDER }.map { it.key }.toSet(),
+            )
+            assertEquals("ZL", controls.getValue("L2").label)
+            assertEquals("ZR", controls.getValue("R2").label)
+            assertEquals("+", controls.getValue("Start").label)
+            assertEquals("−", controls.getValue("Select").label)
+            assertTrue(listOf("LS", "RS", "AnalogL", "AnalogR", "D", "A", "B", "X", "Y").all { it in controls })
+            for (landscape in listOf(false, true)) {
+                val viewport = fixtureViewport(SystemID.WII_U, landscape)
+                val fitted =
+                    checkNotNull(
+                        StandaloneGripArcLayout.resolveStandalone(
+                            inventory,
+                            fixtureSafe(landscape),
+                            viewport,
+                            landscape,
+                        ),
+                    )
+                assertTrue(fitted.complete)
+                assertTrue(fitted.controls.getValue("AnalogL").centerY < fitted.controls.getValue("D").centerY)
+                assertTrue(fitted.controls.getValue("AnalogR").centerY < fitted.controls.getValue("X").centerY)
+                assertTrue(GripArcMaximumSize.usesWiiuCaps(fitted))
+                assertTrue(fitted.controls.values.none { it.intersects(viewport.inset(1.5f)) })
+            }
+        }
+    }
+
+    @Test
     fun n64GripArcFitsCompactMeasuredHandsetWithoutDroppingControls() {
         val inventory =
             checkNotNull(StandaloneGripArcLayout.inventoryFor(TouchControllerID.N64, SystemID.N64))

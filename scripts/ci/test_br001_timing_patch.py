@@ -20,6 +20,17 @@ class AvTimingPatchTest(unittest.TestCase):
 #include <limits>
 int main() {
     using cartdeck::AvTiming;
+    assert(cartdeck::isDolphinCorePath("libdolphin_modern_libretro_android.so"));
+    assert(cartdeck::isDolphinCorePath("/data/app/lib/arm64/libdolphin_modern_libretro_android.so"));
+    assert(cartdeck::isDolphinCorePath(
+        "/data/user/0/dev.prestwich.cartdeck.debug/files/native-engine-versions/"
+        "dolphin_modern/versions/32c61f9d0e93-db7f46b1821c/core.so"));
+    assert(!cartdeck::isDolphinCorePath(
+        "/data/user/0/dev.prestwich.cartdeck.debug/files/native-engine-versions/"
+        "play_modern/versions/1f27232772e4-0123456789ab/core.so"));
+    assert(!cartdeck::isDolphinCorePath("/tmp/libdolphin_modern_libretro_android.so.bak"));
+    assert(!cartdeck::isDolphinCorePath(
+        "/native-engine-versions/dolphin_modern/versions/a/nested/core.so"));
     cartdeck::AvTimingMailbox mailbox;
     AvTiming value;
     assert(!mailbox.take(value));

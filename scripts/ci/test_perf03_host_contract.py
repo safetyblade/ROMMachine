@@ -192,11 +192,13 @@ struct Audio {
     std::unique_ptr<Tuner> latencyTuner;
     double baseConversionFactor = 1.0, framesToSubmit = 0.0;
     std::atomic<double> playbackSpeed{1.0}, timingRatio{1.0};
+    inline static std::atomic<bool> performanceCountersEnabled{true};
     inline static std::atomic<uint64_t> offeredFrames{0}, acceptedFrames{0},
         underrunFrames{0}, callbackCount{0};
     double computeDynamicBufferConversionFactor(double) { return 1.0; }
     size_t write(const int16_t* data, size_t frames);
     static void resetPerformanceCounters();
+    static void setPerformanceCountersEnabled(bool enabled);
     static std::array<uint64_t, 4> performanceCounters();
     void setPlaybackSpeed(double speed);
     void setTimingRatio(double ratio);
@@ -229,6 +231,22 @@ int main() {
     assert((Audio::performanceCounters() == std::array<uint64_t, 4>{18, 6, 3, 1}));
     Audio::resetPerformanceCounters();
     assert((Audio::performanceCounters() == std::array<uint64_t, 4>{0, 0, 0, 0}));
+    // R02: Dolphin's older callback accepts all guest frames and does not
+    // update the C07-C05 measurement counters. Preserve bounded I/O.
+    Audio::setPerformanceCountersEnabled(false);
+    host.playAudioBackpressure = false;
+    host.audioEnabled = true;
+    audio.fifoBuffer->available = 6;
+    assert(host.handleAudioCallback(samples, 6) == 6);
+    audio.onAudioReady(nullptr, output, 4);
+    assert(output[0] == 17 && output[1] == 17 && output[2] == 0);
+    assert((Audio::performanceCounters() == std::array<uint64_t, 4>{0, 0, 0, 0}));
+    // Switching back to Play must restore the measured acceptance contract.
+    Audio::setPerformanceCountersEnabled(true);
+    host.playAudioBackpressure = true;
+    assert(host.handleAudioCallback(samples, 6) == 3);
+    audio.onAudioReady(nullptr, output, 4);
+    assert((Audio::performanceCounters() == std::array<uint64_t, 4>{6, 3, 3, 1}));
 }
 '''
 

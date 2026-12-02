@@ -363,6 +363,7 @@ fun CartridgeFront(
     pink: Boolean = LocalShelfAppearance.current.edition == "pink",
     artworkRevision: Int = 0,
     offline: Boolean = false,
+    showWordmark: Boolean = true,
 ) {
     CartridgeFrontArtwork(
         title = game.displayName(),
@@ -370,6 +371,7 @@ fun CartridgeFront(
         artwork = cartridgeArtworkRequest(LocalContext.current, game, artworkRevision, offline),
         modifier = modifier,
         pink = pink,
+        showWordmark = showWordmark,
     )
 }
 
@@ -387,6 +389,7 @@ internal fun CatalogueCartridgeFront(
         modifier,
         LocalShelfAppearance.current.edition == "pink",
         cataloguePreview = true,
+        showWordmark = false,
     )
 }
 
@@ -398,6 +401,7 @@ private fun CartridgeFrontArtwork(
     modifier: Modifier,
     pink: Boolean,
     cataloguePreview: Boolean = false,
+    showWordmark: Boolean = true,
 ) {
     val edition = if (pink) "pink" else LocalShelfAppearance.current.edition
     val cartridgeInk =
@@ -453,17 +457,19 @@ private fun CartridgeFrontArtwork(
             null,
             Modifier.offset(unit * 40, unit * 38).size(unit * 40),
         )
-        Text(
-            "CARTDECK",
-            modifier = Modifier.offset(unit * 90, unit * 48),
-            color =
-                when (edition) {
-                    "pink" -> Color(0xFF54253F)
-                    "green" -> Color(0xFF153629)
-                    else -> Color(0xFFEDF6F2)
-                },
-            style = MaterialTheme.typography.labelLarge,
-        )
+        if (showWordmark) {
+            Text(
+                "CARTDECK",
+                modifier = Modifier.offset(unit * 90, unit * 48),
+                color =
+                    when (edition) {
+                        "pink" -> Color(0xFF54253F)
+                        "green" -> Color(0xFF153629)
+                        else -> Color(0xFFEDF6F2)
+                    },
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
         // Manufactured nameplate text follows the asset's geometry. The
         // complete accessible title remains in the enclosing cartridge and detail view.
         val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
