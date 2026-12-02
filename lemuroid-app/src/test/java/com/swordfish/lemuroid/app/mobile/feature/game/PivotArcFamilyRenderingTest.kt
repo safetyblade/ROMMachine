@@ -220,6 +220,100 @@ class PivotArcFamilyRenderingTest {
         }
     }
 
+    /** PA-F01: assess the existing plate; never resize, relocate or re-solve it for optional seats. */
+    @Test
+    fun optionalButtonsFitOnlyWithinTheUnchangedPivotArcChassis() {
+        val rows = mutableListOf("mode,widthDp,heightDp,hand,status,capacity,first,second")
+        for (device in listOf(
+            ControlDeckDeviceFixture(360f, 740f),
+            ControlDeckDeviceFixture(393f, 852f),
+            ControlDeckDeviceFixture(412f, 915f),
+        )) {
+            for (mode in modes().filterNot { it.standard || it.historical }) {
+                val video = viewport(mode, device)
+                for (left in listOf(false, true)) {
+                    val hand = if (left) "left" else "right"
+                    val prefix = "${mode.id},${device.width},${device.height},$hand"
+                    val placed = runCatching { placement(mode, device, left) }.getOrNull()
+                    val profile = mode.profile
+                    if (placed == null) {
+                        rows += "$prefix,BASELINE_UNAVAILABLE,,,"
+                        continue
+                    }
+                    // The inactive Wii IR seat is reserved by the solver but not exposed in
+                    // its result. Do not mistake it for an available programmable seat.
+                    if (profile?.inactivePointerSeat != null) {
+                        rows += "$prefix,RESERVED_POINTER_UNRESOLVED,,,"
+                        continue
+                    }
+                    val hardware = placed.hardware()
+                    val utilities = profile?.hardwareUtilities ?: PivotArcModuleGeometry.legacyUtilityKeys
+                    val module =
+                        PivotArcModuleGeometry.resolve(
+                            hardware,
+                            video.rect(),
+                            device.screen.rect(),
+                            PIVOT_ARC_EDGE_DP,
+                            PIVOT_ARC_LABEL_HEIGHT_DP,
+                            PIVOT_ARC_DISPLAY_CLEARANCE_DP,
+                            utilities,
+                        )
+                    if (module?.wordmark == null) {
+                        rows += "$prefix,BASELINE_CHASSIS_UNAVAILABLE,,,"
+                        continue
+                    }
+                    val reserved =
+                        if (profile == null) {
+                            val active = PivotArcLayoutProfile.activeFor(mode.system).orEmpty()
+                            val anchor = baseline.scalingAnchor ?: baseline.buttonCenters.getValue("D").center
+                            listOf("X", "Y").filter { it !in active }.mapNotNull { id ->
+                                baseline.buttonCenters[id]?.let { button ->
+                                    val scale = placed.visualScale
+                                    val cx =
+                                        anchor.x + (button.center.x - anchor.x) * scale +
+                                            device.safe.centerX - 393f / 2f + placed.appliedDx
+                                    val cy =
+                                        anchor.y + (button.center.y - anchor.y) * scale +
+                                            device.safe.bottom - 852f + placed.appliedDy
+                                    val halfW = button.touch.w * scale / 2f
+                                    val halfH = button.touch.h * scale / 2f
+                                    val x = if (left) device.safe.left + device.safe.right - cx else cx
+                                    Rect(x - halfW, cy - halfH, x + halfW, cy + halfH)
+                                }
+                            }
+                        } else {
+                            emptyList()
+                        }
+                    val candidates =
+                        PivotArcOptionalSeatAudit.find(
+                            module,
+                            hardware,
+                            utilities,
+                            device.safe.rect(),
+                            video.rect(),
+                            contoured = mode.system != SystemID.GBA,
+                            reserved = reserved,
+                        )
+                    assertTrue(candidates.size <= 2)
+                    assertTrue(candidates.all { it.width == 48f && it.height == 48f })
+                    assertTrue(
+                        candidates.all { candidate ->
+                            hardware.values.none { it.inflate(4f).overlaps(candidate) }
+                        },
+                    )
+                    fun coordinates(index: Int): String =
+                        candidates.getOrNull(index)?.let { "${it.left}:${it.top}:${it.right}:${it.bottom}" }.orEmpty()
+                    rows += "$prefix,MEASURED,${candidates.size},${coordinates(0)},${coordinates(1)}"
+                }
+            }
+        }
+        val report = File("build/reports/gc01-menu-screens/pivotarc/pa-f01-feasibility.csv")
+        report.parentFile.mkdirs()
+        report.writeText(rows.joinToString("\n", postfix = "\n"))
+        println(rows.joinToString("\n"))
+        assertTrue(rows.any { it.contains(",MEASURED,") })
+    }
+
     @Test
     fun representativeComplexDecksKeepPrimaryControlsCloseWithoutShrinkingCaps() {
         val device = ControlDeckDeviceFixture(393f, 852f)
