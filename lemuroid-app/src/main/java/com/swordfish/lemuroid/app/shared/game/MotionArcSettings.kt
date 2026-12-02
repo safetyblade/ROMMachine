@@ -13,6 +13,8 @@ internal class MotionArcSettings(context: Context) {
         val enabled: Boolean = false,
         val primary: Int = KeyEvent.KEYCODE_BUTTON_A,
         val sensitivity: Int = 45,
+        val invertX: Boolean = false,
+        val invertY: Boolean = false,
     ) {
         fun active(
             system: SystemID,
@@ -27,6 +29,8 @@ internal class MotionArcSettings(context: Context) {
             preferences.getBoolean("$cartridge.enabled", false),
             primary.takeIf { it in PRIMARY_KEYS } ?: KeyEvent.KEYCODE_BUTTON_A,
             preferences.getInt("$cartridge.sensitivity", 45).coerceIn(25, 100),
+            preferences.getBoolean("$cartridge.invertX", false),
+            preferences.getBoolean("$cartridge.invertY", false),
         )
     }
 
@@ -41,6 +45,8 @@ internal class MotionArcSettings(context: Context) {
             .putBoolean("$cartridge.enabled", selection.enabled)
             .putInt("$cartridge.primary", selection.primary)
             .putInt("$cartridge.sensitivity", selection.sensitivity)
+            .putBoolean("$cartridge.invertX", selection.invertX)
+            .putBoolean("$cartridge.invertY", selection.invertY)
             .commit()
     }
 

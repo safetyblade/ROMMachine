@@ -8,6 +8,34 @@ import org.junit.Test
 
 class WiiMotionArcDualEntryTest {
     @Test
+    fun bothEntriesUseSameNativeAxisSignsAndOptionalInversion() {
+        val motion = mutableListOf<Pair<Float, Float>>()
+        val session = MotionArcDualEntrySession({ x, y -> motion += x to y }, { _, _ -> true })
+        val aim = MotionArcDualEntrySession.AIM_SOURCE
+        val fire = MotionArcDualEntrySession.ACTION_SOURCE
+        session.configure(true, KeyEvent.KEYCODE_BUTTON_A, 45)
+        for (source in listOf(aim, fire)) {
+            session.padKitDirection(source, 0f, 0f)
+            session.padKitDirection(source, 1f, 0f)
+            assertEquals(0.45f, motion.last().first, 0.0001f)
+            session.padKitDirection(source, 0f, 1f)
+            assertEquals(-0.45f, motion.last().second, 0.0001f)
+            session.padKitDirection(source, 0f, -1f)
+            assertEquals(0.45f, motion.last().second, 0.0001f)
+            session.padKitDirection(source, null, null)
+            assertEquals(0f to 0f, motion.last())
+        }
+        session.configure(true, KeyEvent.KEYCODE_BUTTON_A, 45, true, true)
+        session.padKitDirection(aim, 0f, 0f)
+        session.padKitDirection(aim, 1f, 0f)
+        assertEquals(-0.45f, motion.last().first, 0.0001f)
+        session.padKitDirection(aim, 0f, 1f)
+        assertEquals(0.45f, motion.last().second, 0.0001f)
+        session.padKitDirection(aim, null, null)
+        assertEquals(0f to 0f, motion.last())
+    }
+
+    @Test
     fun padKitEntrySwitchStartsAtNeutralAndOwnsChargeUntilRelease() {
         val actions = mutableListOf<Boolean>()
         val motion = mutableListOf<Pair<Float, Float>>()

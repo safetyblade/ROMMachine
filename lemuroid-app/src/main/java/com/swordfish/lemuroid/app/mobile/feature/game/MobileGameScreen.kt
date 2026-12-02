@@ -414,6 +414,8 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 motionEntryActive,
                 motionSelection.primary,
                 motionSelection.sensitivity,
+                motionSelection.invertX,
+                motionSelection.invertY,
                 motionFit,
             ) {
                 viewModel.configureMotionArcEntry(motionEntryActive)
@@ -942,6 +944,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         portraitApertureRatio = portraitApertureRatio,
                         hardwareLandscape = dedicatedHardwareLayout,
                         gripArcLandscape = gripArcLandscape || (motionArc && touchControlsVisibleState.value),
+                        motionArcLandscape = isLandscape && motionArc && touchControlsVisibleState.value,
                         standaloneGripRailInset =
                             if (motionArc && touchControlsVisibleState.value && isLandscape) {
                                 val bottom =
@@ -1112,21 +1115,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         onToggleHold = {},
                         soloProfile = motionProfile,
                     )
-                }
-                if (motionEntryActive) {
-                    val primary = if (motionSelection.primary == KeyEvent.KEYCODE_BUTTON_A) "A" else "B"
-                    MotionArcEntryPad(
-                        motionFit.bounds.getValue("AimEntry"),
-                        false,
-                        primary,
-                        shellTokens.accent,
-                    )
-                    MotionArcEntryPad(
-                        motionFit.bounds.getValue("ActionEntry"),
-                        true,
-                        primary,
-                        shellTokens.accent,
-                    )
+                    if (motionEntryActive) {
+                        val primary = if (motionSelection.primary == KeyEvent.KEYCODE_BUTTON_A) "A" else "B"
+                        MotionArcEntryPad(motionFit.bounds.getValue("AimEntry"), false, primary)
+                        MotionArcEntryPad(motionFit.bounds.getValue("ActionEntry"), true, primary)
+                    }
                 }
             }
             if (measuredWiiStandard != null && touchControllerSettings != null && touchControlsVisibleState.value) {

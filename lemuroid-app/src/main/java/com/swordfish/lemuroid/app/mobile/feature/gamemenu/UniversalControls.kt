@@ -267,6 +267,25 @@ internal fun UniversalControls(
                                 }
                             }
                         }
+                        Text("Touch aiming direction")
+                        GameMenuLink("Invert horizontal · " + if (motion.invertX) "On" else "Off") {
+                            val next = motion.copy(invertX = !motion.invertX)
+                            if (motionStore.save(game.cartridgeId, next)) {
+                                motion = next
+                                feedback = "MotionARC horizontal direction saved."
+                            } else {
+                                feedback = "Could not save direction."
+                            }
+                        }
+                        GameMenuLink("Invert vertical · " + if (motion.invertY) "On" else "Off") {
+                            val next = motion.copy(invertY = !motion.invertY)
+                            if (motionStore.save(game.cartridgeId, next)) {
+                                motion = next
+                                feedback = "MotionARC vertical direction saved."
+                            } else {
+                                feedback = "Could not save direction."
+                            }
+                        }
                         Text("Gamepad: left stick moves, right stick aims, R2 action, L2 Z.")
                         Text("Standard mappings are retained.")
                     }

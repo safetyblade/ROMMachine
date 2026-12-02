@@ -245,7 +245,13 @@ class BaseGameScreenViewModel(
 
     internal fun configureMotionArcEntry(active: Boolean) {
         val selection = motionArcState.value
-        touchControls.motionArcEntry.configure(active, selection.primary, selection.sensitivity)
+        touchControls.motionArcEntry.configure(
+            active,
+            selection.primary,
+            selection.sensitivity,
+            selection.invertX,
+            selection.invertY,
+        )
     }
 
     fun configureWiiPointer(

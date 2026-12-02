@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -7,6 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionArcDualEntryLayoutTest {
+    @Test
+    fun compactLandscapeBudgetPreservesBothThumbZonesAndRail() {
+        // Hardware and Minimal share this no-overlay control allocation; shell paint is independent.
+        for ((width, height) in listOf(600 to 320, 740 to 360, 852 to 393)) {
+            val insets = landscapeHardwareInsets(width.dp, height.dp)
+            val side = GameScreenLayout.motionArcLandscapeSideWidth(width.dp, height.dp).value
+            val glassLeft = side + insets.sideInset.value + insets.screenHorizontal.value
+            val safe = PivotArcBounds(8f, 8f, width - 8f, height - 8f)
+            val glass = PivotArcBounds(glassLeft, 25f, width - glassLeft, height - 66f)
+            checkFit(MotionArcDualEntryLayout.fit(safe, glass, true), glass)
+        }
+    }
+
     @Test
     fun portraitFitsCompactPhoneWithAllNativeActions() {
         val safe = PivotArcBounds(8f, 8f, 352f, 792f)

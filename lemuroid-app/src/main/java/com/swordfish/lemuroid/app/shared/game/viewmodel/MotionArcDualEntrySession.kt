@@ -8,6 +8,8 @@ internal class MotionArcDualEntrySession(
     private var enabled = false
     private var primary = 0
     private var sensitivity = 45
+    private var invertX = false
+    private var invertY = false
     private var owner: Long? = null
     private var firing = false
     private var originX = 0f
@@ -27,13 +29,21 @@ internal class MotionArcDualEntrySession(
         active: Boolean,
         key: Int,
         speed: Int,
+        horizontalInverted: Boolean = false,
+        verticalInverted: Boolean = false,
     ) {
-        if (enabled == active && primary == key && sensitivity == speed) return
+        if (enabled == active && primary == key && sensitivity == speed &&
+            invertX == horizontalInverted && invertY == verticalInverted
+        ) {
+            return
+        }
         cancel()
         if (!active) downEntries.clear()
         enabled = active
         primary = key
         sensitivity = speed
+        invertX = horizontalInverted
+        invertY = verticalInverted
     }
 
     /** PadKit already reports displacement from the initial contact, with Y pointing up. */
@@ -85,8 +95,9 @@ internal class MotionArcDualEntrySession(
         y: Float,
     ) {
         if (owner != id) return
-        val (dx, dy) = MotionArcAimCurve.shape((x - originX) / radius, (originY - y) / radius, sensitivity)
-        aim(dx, dy)
+        // Match the ordinary PadKit-to-native axis convention, then apply user inversion once.
+        val (dx, dy) = MotionArcAimCurve.shapeTouch((x - originX) / radius, (originY - y) / radius, sensitivity)
+        aim(if (invertX) -dx else dx, if (invertY) -dy else dy)
     }
 
     fun end(id: Long) {

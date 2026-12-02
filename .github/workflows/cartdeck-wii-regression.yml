@@ -88,6 +88,7 @@ jobs:
           set -euo pipefail
           bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" :lemuroid-app:testFreeBundleDebugUnitTest \
             --tests '*Wii*Test' \
+            --tests '*MotionArc*Test' \
             --tests '*GripArc*Test' \
             --tests '*PivotArc*Test' \
             --tests '*EnginePerformanceConfigurationTest' \
