@@ -214,8 +214,8 @@ internal fun XboxGameControls(
             onDispose { nativeMotionArc?.configure(null) }
         }
         val placement =
-            if (motionFit == null && (arc?.mode == ArcControlMode.STANDARD_GRIPARC || wiiuStandard) && inventory != null &&
-                viewport != null && origin != null && !physicalControllerConnected && !isTv
+            if (motionFit == null && (arc?.mode == ArcControlMode.STANDARD_GRIPARC || wiiuStandard) &&
+                inventory != null && viewport != null && origin != null && !physicalControllerConnected && !isTv
             ) {
                 val scale = density.density
                 val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
