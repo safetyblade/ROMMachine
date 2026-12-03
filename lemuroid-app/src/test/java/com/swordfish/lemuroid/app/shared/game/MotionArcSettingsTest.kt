@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.game
 import android.view.KeyEvent
 import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
 import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
+import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import org.junit.Assert.assertEquals
@@ -45,6 +46,28 @@ class MotionArcSettingsTest {
         assertEquals(
             expected,
             ControllerType.resolve(original, selected.copy(enabled = false), SystemID.WII, nunchuk, host),
+        )
+    }
+
+    @Test
+    fun ps1ProfilesRequireDualShockAndAConfirmedLibretroRoute() {
+        val profile = MotionArcCapabilityRegistry.NativeProfile(enabled = true)
+        val saved = MotionArcSettings.Selection(ps1 = profile)
+        val legacy = ArcControlMode.STANDARD_GRIPARC
+        for (core in listOf(CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN)) {
+            val host = MotionArcCapabilityRegistry.libretroHost(core)
+            assertEquals(
+                ControllerType.MotionArc(MotionArcCapabilityRegistry.ps1DualShock),
+                ControllerType.resolve(legacy, saved, SystemID.PSX, TouchControllerID.PSX_DUALSHOCK, host),
+            )
+            assertEquals(
+                ControllerType.Legacy(legacy),
+                ControllerType.resolve(legacy, saved, SystemID.PSX, TouchControllerID.PSX, host),
+            )
+        }
+        assertEquals(
+            ControllerType.Legacy(legacy),
+            ControllerType.resolve(legacy, saved, SystemID.PSX, TouchControllerID.PSX_DUALSHOCK, null),
         )
     }
 

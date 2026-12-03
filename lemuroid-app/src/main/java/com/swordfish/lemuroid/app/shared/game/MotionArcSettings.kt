@@ -17,6 +17,7 @@ internal class MotionArcSettings(context: Context) {
         val sensitivity: Int = 45,
         val invertX: Boolean = false,
         val invertY: Boolean = false,
+        val ps1: MotionArcCapabilityRegistry.NativeProfile = MotionArcCapabilityRegistry.NativeProfile(),
     ) {
         fun active(
             system: SystemID,
@@ -49,7 +50,10 @@ internal class MotionArcSettings(context: Context) {
         selection: Selection,
     ): Boolean =
         synchronized(writeLock) {
-            if (cartridge.isBlank() || selection.primary !in PRIMARY_KEYS || selection.sensitivity !in 25..100) {
+            val ps1Actions = MotionArcCapabilityRegistry.ps1DualShock.actions.map { it.id }
+            if (cartridge.isBlank() || selection.primary !in PRIMARY_KEYS || selection.sensitivity !in 25..100 ||
+                selection.ps1.deadzonePercent !in 0..30 || selection.ps1.actionIds.values.any { it !in ps1Actions }
+            ) {
                 return@synchronized false
             }
             val stored = record(cartridge)
@@ -89,10 +93,36 @@ internal class MotionArcSettings(context: Context) {
                 sensitivity = sensitivity,
                 invertX = record.getBoolean("invertX"),
                 invertY = record.getBoolean("invertY"),
+                ps1 = decodePs1(record.optJSONObject("ps1")),
             )
         } catch (_: JSONException) {
             null
         }
+    }
+
+    private fun decodePs1(record: JSONObject?): MotionArcCapabilityRegistry.NativeProfile {
+        if (record == null) return MotionArcCapabilityRegistry.NativeProfile()
+        val actions = record.optJSONObject("actions")
+        val knownIds = MotionArcCapabilityRegistry.ps1DualShock.actions.map { it.id }
+        return MotionArcCapabilityRegistry.NativeProfile(
+            enabled = record.optBoolean("enabled"),
+            preset =
+                MotionArcCapabilityRegistry.Preset.entries.firstOrNull { it.name == record.optString("preset") }
+                    ?: MotionArcCapabilityRegistry.Preset.SHOOTER,
+            customStick =
+                MotionArcCapabilityRegistry.Stick.entries.firstOrNull { it.name == record.optString("stick") }
+                    ?: MotionArcCapabilityRegistry.Stick.RIGHT,
+            actionIds =
+                MotionArcCapabilityRegistry.Preset.entries.mapNotNull { preset ->
+                    actions?.optString(preset.name)?.takeIf { it in knownIds }?.let { preset to it }
+                }.toMap(),
+            invertX = record.optBoolean("invertX"),
+            invertY = record.optBoolean("invertY"),
+            deadzonePercent = record.optInt("deadzone").coerceIn(0, 30),
+            response =
+                MotionArcCapabilityRegistry.Response.entries.firstOrNull { it.name == record.optString("response") }
+                    ?: MotionArcCapabilityRegistry.Response.LINEAR,
+        )
     }
 
     private fun writeRecord(
@@ -109,6 +139,19 @@ internal class MotionArcSettings(context: Context) {
                 .put("sensitivity", selection.sensitivity)
                 .put("invertX", selection.invertX)
                 .put("invertY", selection.invertY)
+        val ps1 = selection.ps1
+        record.put(
+            "ps1",
+            JSONObject()
+                .put("enabled", ps1.enabled)
+                .put("preset", ps1.preset.name)
+                .put("stick", ps1.customStick.name)
+                .put("actions", JSONObject(ps1.actionIds.mapKeys { it.key.name }))
+                .put("invertX", ps1.invertX)
+                .put("invertY", ps1.invertY)
+                .put("deadzone", ps1.deadzonePercent)
+                .put("response", ps1.response.name),
+        )
         return preferences.edit().putString(recordKey(cartridge), record.toString()).commit()
     }
 

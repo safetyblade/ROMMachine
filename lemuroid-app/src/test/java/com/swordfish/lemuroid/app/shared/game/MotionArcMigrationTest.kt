@@ -50,4 +50,28 @@ class MotionArcMigrationTest {
         assertEquals(disabled, MotionArcSettings(context).read("first"))
         assertTrue(preferences.getBoolean("first.enabled", false))
     }
+
+    @Test
+    fun dualShockPresetsAreIndependentAndUnsupportedActionsAreRejected() {
+        val settings = MotionArcSettings(context)
+        val capability = MotionArcCapabilityRegistry.ps1DualShock
+        val shooter = MotionArcCapabilityRegistry.Preset.SHOOTER
+        val racer = MotionArcCapabilityRegistry.Preset.RACER
+        val profile =
+            MotionArcCapabilityRegistry.NativeProfile(
+                enabled = true,
+                preset = racer,
+                actionIds = mapOf(shooter to "ps1.r2", racer to "ps1.circle"),
+                invertY = true,
+            )
+        assertTrue(settings.save("dualshock", MotionArcSettings.Selection(ps1 = profile)))
+        val restored = settings.read("dualshock")
+        assertFalse(restored.enabled)
+        assertEquals(profile, restored.ps1)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, restored.ps1.action(capability).keyCode)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, restored.ps1.copy(preset = shooter).action(capability).keyCode)
+        val unsupported = profile.copy(actionIds = mapOf(racer to "ps1.menu"))
+        assertFalse(settings.save("dualshock", restored.copy(ps1 = unsupported)))
+        assertEquals(restored, settings.read("dualshock"))
+    }
 }
