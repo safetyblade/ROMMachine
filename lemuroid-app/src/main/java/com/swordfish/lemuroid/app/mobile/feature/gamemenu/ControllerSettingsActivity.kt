@@ -55,6 +55,12 @@ class ControllerSettingsActivity : ComponentActivity() {
                 session.updateController(selected?.touchControllerID ?: controller)
             }
         }
+        val nativeMotionHost =
+            when (engine?.host) {
+                NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
+                NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
+                else -> null
+            }
         setContent {
             GameMenuTheme {
                 GameMenuPanel(
@@ -73,10 +79,7 @@ class ControllerSettingsActivity : ComponentActivity() {
                                 game,
                                 core = config,
                                 libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
-                                nativeMotionArcHost =
-                                    MotionArcCapabilityRegistry.Host.HAKUX.takeIf {
-                                        engine?.host == NativeEngineRegistry.Host.HAKUX_SDL3
-                                    },
+                                nativeMotionArcHost = nativeMotionHost,
                                 physical = { session.Panel() },
                                 advanced = {
                                     PivotArcSettingsScreen(

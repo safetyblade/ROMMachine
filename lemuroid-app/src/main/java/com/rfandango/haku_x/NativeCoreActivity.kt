@@ -426,6 +426,7 @@ class NativeCoreActivity : SDLActivity() {
                             game = registryGame(),
                             onInput = ::onTouchInput,
                             nativeMotionArc = motionArc,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
                             canUseGrip = { ready && !leaving && !paused && !menuShowing },
                             onGripMenu = ::showMenu,
                             pivotGate = pivotGate,

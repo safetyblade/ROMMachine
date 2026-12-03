@@ -6,7 +6,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 
 internal object MotionArcCapabilityRegistry {
-    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX }
+    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX, ARMSX2 }
 
     fun libretroHost(core: CoreID?): Host? =
         when (core) {
@@ -144,7 +144,17 @@ internal object MotionArcCapabilityRegistry {
             profileKey = "xbox-hakux",
         )
 
-    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox)
+    val armsx2 =
+        dualShock(SystemID.PLAYSTATION_2, Host.ARMSX2, "ps2-armsx2").let { capability ->
+            capability.copy(
+                actions =
+                    capability.actions.map {
+                        it.copy(analogTrigger = it.keyCode in KeyEvent.KEYCODE_BUTTON_L2..KeyEvent.KEYCODE_BUTTON_R2)
+                    },
+            )
+        }
+
+    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox, armsx2)
     private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
 
     private fun dualShock(

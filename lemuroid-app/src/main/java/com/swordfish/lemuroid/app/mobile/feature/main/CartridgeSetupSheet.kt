@@ -150,25 +150,24 @@ private fun CartridgeControlChoices(
     val preferences = EngineSelectionPreferences(context)
     val preferred = preferences.preferred(system.id, game)
     val preferredEngine = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }
-    val xboxMotionHost =
-        if (system.id == SystemID.XBOX) {
-            val selected = runCatching { preferences.select(game, null).engine }.getOrNull()
-            MotionArcCapabilityRegistry.Host.HAKUX.takeIf { selected?.host == NativeEngineRegistry.Host.HAKUX_SDL3 }
+    val selected =
+        if (system.id == SystemID.XBOX || system.id == SystemID.PLAYSTATION_2) {
+            runCatching { preferences.select(game, null).engine }.getOrNull()
         } else {
             null
         }
-    val playHost =
-        if (system.id == SystemID.PLAYSTATION_2) {
-            val selected = runCatching { preferences.select(game, null).engine }.getOrNull()
-            selected?.config?.coreID == CoreID.PLAY_MODERN
-        } else {
-            true
+    val nativeMotionHost =
+        when (selected?.host) {
+            NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
+            NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
+            else -> null
         }
+    val playHost = system.id != SystemID.PLAYSTATION_2 || selected?.config?.coreID == CoreID.PLAY_MODERN
     UniversalControls(
         game,
         core = preferredEngine?.config,
         libretroMotionArc = playHost,
-        nativeMotionArcHost = xboxMotionHost,
+        nativeMotionArcHost = nativeMotionHost,
         physical = {
             GameMenuLink("Open controller mapper") {
                 context.startActivity(

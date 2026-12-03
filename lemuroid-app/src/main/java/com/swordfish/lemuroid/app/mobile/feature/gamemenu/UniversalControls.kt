@@ -393,7 +393,11 @@ internal fun UniversalControls(
                 }
             }
         }
-        val nativeCapability = MotionArcCapabilityRegistry.nativeCapabilities.firstOrNull { it.system == system }
+        val nativeCapabilities = MotionArcCapabilityRegistry.nativeCapabilities.filter { it.system == system }
+        val nativeCapability =
+            motionCapability?.takeIf { it.profileKey != null }
+                ?: nativeCapabilities.firstOrNull { it.host == motionHost }
+                ?: nativeCapabilities.firstOrNull()
         val nativeProfile = nativeCapability?.let(motion::profile)
         if (game != null && nativeCapability != null && nativeProfile != null &&
             (

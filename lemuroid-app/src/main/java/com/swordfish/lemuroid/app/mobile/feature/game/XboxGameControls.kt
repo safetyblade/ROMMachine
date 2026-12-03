@@ -66,6 +66,7 @@ internal fun XboxGameControls(
     pivotGate: PivotArcHeldInputGate? = null,
     onTogglePivotHold: (Int) -> Unit = {},
     nativeMotionArc: MotionArcNativeSession? = null,
+    nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
@@ -145,7 +146,7 @@ internal fun XboxGameControls(
                 selection,
                 hostSystem,
                 controllerId,
-                MotionArcCapabilityRegistry.Host.HAKUX.takeIf { nativeMotionArc != null && !useStandardForSession },
+                nativeMotionArcHost.takeIf { nativeMotionArc != null && !useStandardForSession },
             )
         val capability = (controllerType as? ControllerType.MotionArc)?.capability
         val useMotionArc = capability != null && !physicalControllerConnected && !isTv
