@@ -156,6 +156,7 @@ internal fun UniversalControls(
     var previewLandscape by remember { mutableStateOf(false) }
     var openPhysical by remember { mutableStateOf(false) }
     var openAdvanced by remember { mutableStateOf(false) }
+    var openPressure by remember { mutableStateOf(false) }
     var openProgrammer by remember { mutableStateOf(false) }
     var examplesOpen by remember { mutableStateOf(false) }
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
@@ -471,6 +472,10 @@ internal fun UniversalControls(
             if (openProgrammer) {
                 GripArcEditorScreen(game, embedded = true, controller = controller, assignmentMode = assignmentMode)
             }
+        }
+        if (game != null && motionHost == MotionArcCapabilityRegistry.Host.XENIA) {
+            GameMenuLink("Pressure & Triggers") { openPressure = !openPressure }
+            if (openPressure) XeniaTouchPressurePanel(game.cartridgeId)
         }
         GameMenuLink("Physical controller · Map and test") { openPhysical = !openPhysical }
         if (openPhysical) physical()

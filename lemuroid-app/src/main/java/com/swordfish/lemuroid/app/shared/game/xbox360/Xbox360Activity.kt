@@ -664,6 +664,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        loadTouchPressure()
         physicalMapping.start()
         foreground = true
         presence.start { devices ->
@@ -730,9 +731,19 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         syncPause()
     }
 
+    private fun loadTouchPressure() {
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val pressure = XeniaTouchPressureSettings(this, game?.cartridgeId)
+        touch.setTouchTriggerLimits(
+            pressure.limit(KeyEvent.KEYCODE_BUTTON_L2),
+            pressure.limit(KeyEvent.KEYCODE_BUTTON_R2),
+        )
+    }
+
     private fun closeMenu() {
         physicalMapping.discard()
         if (!menuOpen || failed || leaving) return
+        loadTouchPressure()
         menuOpen = false
         syncPause()
     }

@@ -85,4 +85,21 @@ class Xbox360PadTest {
         assertEquals(0, values[15])
         assertEquals(255, values[11])
     }
+
+    @Test
+    fun touchPressureCapPreservesPhysicalTriggersAndFinalRelease() {
+        val touch = XboxPadState()
+        val physical = XboxPadState()
+        touch.setTouchTriggerLimits(100, 50)
+        touch.key(KeyEvent.KEYCODE_BUTTON_R2, true)
+        assertEquals(127, Xbox360Pad.merged(physical, touch)[15])
+        physical.key(KeyEvent.KEYCODE_BUTTON_R2, true)
+        assertEquals(255, Xbox360Pad.merged(physical, touch)[15])
+        touch.key(KeyEvent.KEYCODE_BUTTON_R2, false)
+        touch.motionArcTrigger(KeyEvent.KEYCODE_BUTTON_R2, 0.25f)
+        physical.key(KeyEvent.KEYCODE_BUTTON_R2, false)
+        assertEquals(63, Xbox360Pad.merged(physical, touch)[15])
+        touch.clear()
+        assertEquals(0, Xbox360Pad.merged(physical, touch)[15])
+    }
 }
