@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
+import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
+import com.swordfish.lemuroid.lib.library.SystemID
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -102,5 +105,38 @@ class MotionArcMigrationTest {
         assertEquals(ps1, updated.profile(registry.ps1DualShock))
         assertEquals(play, updated.profile(registry.playDualShock))
         assertEquals("ps2-play.r2", updated.profile(registry.playDualShock).action(registry.playDualShock).id)
+    }
+
+    @Test
+    fun consolidatedSelectionOnlyUsesAProvenConsoleHostPair() {
+        val registry = MotionArcCapabilityRegistry
+        val active = MotionArcCapabilityRegistry.NativeProfile(enabled = true)
+        val allEnabled =
+            registry.nativeCapabilities.fold(MotionArcSettings.Selection(enabled = true)) { selection, capability ->
+                selection.withProfile(capability, active)
+            }
+        for (capability in registry.nativeCapabilities) {
+            assertEquals(
+                ControllerType.MotionArc(capability),
+                ControllerType.resolve(
+                    ArcControlMode.STANDARD,
+                    allEnabled,
+                    capability.system,
+                    capability.controller,
+                    capability.host,
+                ),
+            )
+        }
+        for (host in MotionArcCapabilityRegistry.Host.entries) {
+            for ((system, controller) in listOf(
+                SystemID.PLAYSTATION_3 to TouchControllerID.PSX_DUALSHOCK,
+                SystemID.NINTENDO_3DS to TouchControllerID.NINTENDO_3DS,
+            )) {
+                assertEquals(
+                    ControllerType.Legacy(ArcControlMode.STANDARD),
+                    ControllerType.resolve(ArcControlMode.STANDARD, allEnabled, system, controller, host),
+                )
+            }
+        }
     }
 }

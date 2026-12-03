@@ -74,15 +74,15 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | MX-05 | Xbox, hakuX | Owner approved consolidated build 92245849. |
 | MX-02B | PS2 DualShock 2, ARMSX2 | Owner approved consolidated build 92245849. |
 | MX-06 | Xbox 360, Xenia | Owner approved signed build 92248017. |
-| MX-07 | Wii U GamePad and Pro, Cemu | Candidate implemented. Physical acceptance pending separately for each controller. |
-| MX-08 | PS3 DualShock 3, each approved host | NOT TESTED. Packaging, boot and host input evidence required. |
-| MX-09 | New 3DS, Citra Libretro | Conditional. Actual C-stick and extra shoulder routes unverified. |
+| MX-07 | Wii U GamePad and Pro, Cemu | Owner approved signed build 92249957 for both variants. |
+| MX-08 | PS3 DualShock 3, ARMSX3 and RPCS3 Libretro | Not offered. Signed public APK excludes both engines. Per-host boot and input acceptance remain unverified. |
+| MX-09 | New 3DS, Citra Libretro | Not offered. The packaged C-stick and ZL/ZR routes remain unverified. |
 
 For each candidate record build, device, engine, game, preset, orientation, background and fixture result. Cover portrait and landscape with Hardware and Minimal, border Off where available, Shooter and Racer action lifecycles, axis and native control reach, lifecycle neutralization and legacy mode and physical pad regressions. Use the authoritative roadmap for exact fixture definitions. PS1, Play!, GameCube and Wii Classic are physically accepted on their listed builds.
 
 ## Next assignment
 
-Verify the signed connected MX-07 Cemu APK and UI gate. Complete GamePad and Pro device acceptance separately, including the GamePad touch aperture and Screen utility. Then evaluate MX-08 PS3 host eligibility.
+Verify the final MX-10 signed connected ARM64 candidate and UI gate on the exact PR head. Record consolidated owner acceptance and reconcile the independent regression evidence in #248. PCOMP-00A follows MotionARC closure, then SUP-DIAG-01.
 
 ## Owner defect — PS2 Standard controller Square/Triangle mapping (3 Dec 2026)
 
@@ -117,3 +117,12 @@ Verify the signed connected MX-07 Cemu APK and UI gate. Complete GamePad and Pro
 - Cemu GamePad and Pro have separate MotionARC profiles. The established RetroPad routes carry digital L/R/ZL/ZR and both analog sticks. MotionARC shares the existing manual-input gate. It uses the existing GamePad touchscreen aperture and screen switch, clears pad and pointer state on controller changes, and waits for the native controller to apply before accepting a coupled contact. Pro has no Screen seat. [Pinned Cemu input](https://github.com/WizzardSK/cemu-libretro/blob/444c585202302a7f4b319bafb4cf72156a8cac8b/src/libretro/CemuLibretro.cpp#L7039)
 - The local Free Bundle debug suite passed all 1,024 tests. The Cemu layout fixture covers both controller variants, both coupled sides and both orientations and checks the complete native seat inventory and viewport exclusion.
 - Device QA is pending for each variant. Use Mario Kart 8 and a compatible action title, test both orientations and backgrounds, both presets, digital ZR press/hold/release with manual overlap, stick directions and clicks, menu pause and controller changes. On GamePad, verify taps and drags inside the visible touch aperture and confirm that Screen switches displays without activating a coupled action.
+
+
+## MX-07 acceptance and MX-08 to MX-10 scope
+
+- Owner approved signed Cemu build `92249957` at PR head `0a950c94`, merge source `fda4f5233e61526caa586956239f70a20560b00e`. GamePad and Pro are accepted within that checkpoint. Device and title identifiers were not supplied. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/47122809083/artifacts/15730969899)
+- MX-08 is conditional per host. ARMSX3 and RPCS3 Libretro have source builds, and the repository has a gated PS3 owner APK path. The normal PR APK omits both engines. Neither host has recorded exact-candidate physical boot and input evidence for this scope. The current host also thresholds physical R2 to a digital button. Keep both variants outside the MotionARC capability registry. [PS3 owner packaging](../research/PS3_OWNER_TEST.md) [Host input](../../lemuroid-app/src/debug/java/com/swordfish/lemuroid/app/debug/ps3/Ps3RuntimeActivity.kt)
+- MX-09 remains conditional. The current CARTDECK touch configuration provides a left stick and L/R. The APK provenance verifier identifies the bundled legacy Citra ELF by blob and digest, with no proven upstream source revision. That receipt cannot establish the second axis or ZL/ZR for this binary. Keep New 3DS outside the MotionARC capability registry pending those actual routes and dual-screen QA. [Citra binary contract](../../scripts/ci/verify_citra_apk_provenance.py)
+- Whole-repository Kotlin lint and all 1,025 Free Bundle debug tests passed locally. The consolidated selector regression covers all registered native profiles and checks that PS3 and New 3DS retain the legacy selection even with all enabled profiles present.
+- MX-10 consolidates the owner-approved console checkpoints in one signed candidate. The consolidated device pass and independent #248 regressions remain open. The APK and its source and signing receipt will be recorded on PR #412.
