@@ -34,10 +34,12 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActi
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.UniversalControls
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.EngineFallbackControls
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
+import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -145,16 +147,37 @@ private fun CartridgeControlChoices(
     system: GameSystem,
 ) {
     val context = LocalContext.current
-    val preferred = EngineSelectionPreferences(context).preferred(system.id, game)
-    val config = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }?.config
-    UniversalControls(game, core = config, physical = {
-        GameMenuLink("Open controller mapper") {
-            context.startActivity(
-                android.content.Intent(context, ControllerSettingsActivity::class.java)
-                    .putExtra("cartdeck.game", game).putExtra("cartdeck.mapping_only", true),
-            )
+    val preferences = EngineSelectionPreferences(context)
+    val preferred = preferences.preferred(system.id, game)
+    val preferredEngine = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }
+    val selected =
+        if (system.id in setOf(SystemID.XBOX, SystemID.XBOX360, SystemID.PLAYSTATION_2)) {
+            runCatching { preferences.select(game, null).engine }.getOrNull()
+        } else {
+            null
         }
-    })
+    val nativeMotionHost =
+        when (selected?.host) {
+            NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
+            NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
+            NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
+            else -> null
+        }
+    val playHost = system.id != SystemID.PLAYSTATION_2 || selected?.config?.coreID == CoreID.PLAY_MODERN
+    UniversalControls(
+        game,
+        core = preferredEngine?.config,
+        libretroMotionArc = playHost,
+        nativeMotionArcHost = nativeMotionHost,
+        physical = {
+            GameMenuLink("Open controller mapper") {
+                context.startActivity(
+                    android.content.Intent(context, ControllerSettingsActivity::class.java)
+                        .putExtra("cartdeck.game", game).putExtra("cartdeck.mapping_only", true),
+                )
+            }
+        },
+    )
 }
 
 @Composable

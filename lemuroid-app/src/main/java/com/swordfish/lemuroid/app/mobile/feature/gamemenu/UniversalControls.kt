@@ -47,6 +47,9 @@ import com.swordfish.lemuroid.app.mobile.feature.game.GripArcAccessory
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcCombinedControls
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualEntryLayout
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcNativeControls
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcNativeEntries
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcBounds
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcControlGroup
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcHand
@@ -70,9 +73,12 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.game.ControllerType
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.library.GameSystem
@@ -109,6 +115,8 @@ internal fun UniversalControls(
     activeController: String? = null,
     onLiveController: ((String) -> Unit)? = null,
     orientationSupported: Boolean = true,
+    libretroMotionArc: Boolean = true,
+    nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     physical: @Composable () -> Unit = {},
     advanced: (@Composable () -> Unit)? = null,
 ) {
@@ -153,7 +161,16 @@ internal fun UniversalControls(
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
     val motionStore = remember(context) { MotionArcSettings(context) }
     var motion by remember(game?.cartridgeId) { mutableStateOf(motionStore.read(game?.cartridgeId)) }
-    val motionActive = motion.active(system, controller)
+    val motionHost =
+        nativeMotionArcHost ?: if (system == SystemID.WII_U && WiiuEngine.engineeringBuild) {
+            MotionArcCapabilityRegistry.cemuHost(wiiuPro)
+        } else {
+            MotionArcCapabilityRegistry.libretroHost(config?.coreID.takeIf { libretroMotionArc })
+        }
+    val motionCapability = MotionArcCapabilityRegistry.resolve(system, controller, motionHost)
+    val controllerType = ControllerType.resolve(selected, motion, system, controller, motionHost)
+    val legacyMotionDisabled = motion.disableMotion()
+    val motionActive = controllerType is ControllerType.MotionArc
     val motionSupported =
         controller == TouchControllerID.WII_NUNCHUK &&
             config?.exposedSettings?.any { option ->
@@ -215,14 +232,104 @@ internal fun UniversalControls(
                 )
             }
         }
-        if (game != null && system == SystemID.WII) {
-            Text("Control solution", style = MaterialTheme.typography.titleMedium)
+        val pointerMode =
+            if (motionActive) {
+                "0"
+            } else if (
+                controller in setOf(TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_SIDEWAYS) && config != null
+            ) {
+                WiiPointerControls(game, config) { feedback = it }
+            } else {
+                "2"
+            }
+        if (!motionActive && controller == TouchControllerID.WII_NUNCHUK && game != null) {
+            val firePreferences =
+                remember(context) {
+                    context.getSharedPreferences("cartdeck_wii_pointer_fire", android.content.Context.MODE_PRIVATE)
+                }
+            var fireKey by remember(game.cartridgeId) {
+                mutableStateOf(firePreferences.getInt(game.cartridgeId, android.view.KeyEvent.KEYCODE_BUTTON_B))
+            }
+            Text("Aim & Fire", style = MaterialTheme.typography.titleMedium)
+            Text("Starts in Aim Only. Arm during gameplay; fire releases with the pointer.")
+            if (pointerMode == "0") Text("Relative IR coupling is not yet verified.")
+            for ((code, name) in listOf(
+                android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
+                android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
+            )) {
+                GameMenuLink("Fire button $name" + if (fireKey == code) " · Selected" else "") {
+                    firePreferences.edit().putInt(game.cartridgeId, code).apply()
+                    fireKey = code
+                }
+            }
+        }
+        Text("Preview orientation", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!previewLandscape, { previewLandscape = false }, { Text("Preview portrait") })
+            FilterChip(previewLandscape, { previewLandscape = true }, { Text("Preview landscape") })
+        }
+        val supportedPivot =
+            controller != null && (
+                PivotArcSoloProfiles.forMode(system, controller) != null ||
+                    PivotArcSoloProfiles.forNativeHost(system, controller) != null ||
+                    PivotArcLayoutProfile.activeFor(system) != null
+            )
+        Text("Controller type", style = MaterialTheme.typography.titleMedium)
+        for (pair in ArcControlMode.selectable.chunked(2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (mode in pair) {
+                    ControllerLayoutCard(
+                        modifier = Modifier.weight(1f),
+                        mode = mode,
+                        selected = !motionActive && mode == selected,
+                        inheritsLayout = inheritsLayout,
+                        system = system,
+                        controller = controller,
+                        landscape = previewLandscape,
+                        supportedPivot = supportedPivot,
+                        pointerMode = pointerMode,
+                        gripProfile = modeProfile,
+                        wiiuPro = wiiuPro,
+                        onApply = {
+                            if (game != null) {
+                                val saved = store.saveLayout(game, mode)
+                                val switched =
+                                    motion == legacyMotionDisabled ||
+                                        (saved && motionStore.save(game.cartridgeId, legacyMotionDisabled))
+                                if (saved && switched) motion = legacyMotionDisabled
+                                feedback =
+                                    if (saved && switched) "Layout applied." else "Could not save controls."
+                            } else {
+                                val layout =
+                                    when (mode) {
+                                        ArcControlMode.STANDARD_GRIPARC -> CartdeckLayoutMode.GRIPARC
+                                        ArcControlMode.PIVOTARC -> CartdeckLayoutMode.ONE_HAND
+                                        else -> CartdeckLayoutMode.STANDARD
+                                    }
+                                globalStore.save(globalStore.read().copy(mode = layout))
+                                feedback =
+                                    if (layout == CartdeckLayoutMode.GRIPARC) {
+                                        "GripARC is the default for supported controllers."
+                                    } else {
+                                        "Default layout applied."
+                                    }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        if (game != null && system == SystemID.WII && controller != TouchControllerID.WII_CLASSIC &&
+            (motionSupported || motion.enabled)
+        ) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "MotionARC v1" + if (motionActive) " · Selected" else "",
+                        "MotionARC",
                         style = MaterialTheme.typography.titleMedium,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                     )
+                    if (motionActive) Text("Selected")
                     Text("Aim only or Fire + Aim. Touch to shoot, hold to charge and drag to track.")
                     if (!motionSupported) Text("Select Wii Remote + Nunchuk with relative IR support first.")
                     val selectionLabel = if (motion.enabled) "Return to previous layout" else "Use MotionARC"
@@ -233,17 +340,16 @@ internal fun UniversalControls(
                         val next = motion.copy(enabled = !motion.enabled)
                         if (motionStore.save(game.cartridgeId, next)) {
                             motion = next
-                            feedback = "Control solution saved. Resume the game to apply."
+                            feedback = "Controller type saved. Resume the game to apply."
                         } else {
-                            feedback = "Could not save control solution."
+                            feedback = "Could not save controller type."
                         }
                     }
                     if (motionActive) {
                         Text("Primary action · Fire + Aim / R2")
-                        for ((code, label) in listOf(
-                            android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
-                            android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
-                        )) {
+                        for (action in MotionArcCapabilityRegistry.wiiRelativePointer.actions) {
+                            val code = action.keyCode
+                            val label = action.label
                             GameMenuLink(label + if (motion.primary == code) " · Selected" else "") {
                                 val next = motion.copy(primary = code)
                                 if (motionStore.save(game.cartridgeId, next)) {
@@ -292,98 +398,41 @@ internal fun UniversalControls(
                 }
             }
         }
-        val pointerMode =
-            if (motionActive) {
-                "0"
-            } else if (
-                controller in setOf(TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_SIDEWAYS) && config != null
-            ) {
-                WiiPointerControls(game, config) { feedback = it }
-            } else {
-                "2"
-            }
-        if (!motionActive && controller == TouchControllerID.WII_NUNCHUK && game != null) {
-            val firePreferences =
-                remember(context) {
-                    context.getSharedPreferences("cartdeck_wii_pointer_fire", android.content.Context.MODE_PRIVATE)
-                }
-            var fireKey by remember(game.cartridgeId) {
-                mutableStateOf(firePreferences.getInt(game.cartridgeId, android.view.KeyEvent.KEYCODE_BUTTON_B))
-            }
-            Text("Aim & Fire", style = MaterialTheme.typography.titleMedium)
-            Text("Starts in Aim Only. Arm during gameplay; fire releases with the pointer.")
-            if (pointerMode == "0") Text("Relative IR coupling is not yet verified.")
-            for ((code, name) in listOf(
-                android.view.KeyEvent.KEYCODE_BUTTON_B to "B",
-                android.view.KeyEvent.KEYCODE_BUTTON_A to "A",
-            )) {
-                GameMenuLink("Fire button $name" + if (fireKey == code) " · Selected" else "") {
-                    firePreferences.edit().putInt(game.cartridgeId, code).apply()
-                    fireKey = code
-                }
-            }
-        }
-        Text("Preview orientation", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!previewLandscape, { previewLandscape = false }, { Text("Preview portrait") })
-            FilterChip(previewLandscape, { previewLandscape = true }, { Text("Preview landscape") })
-        }
-        val supportedPivot =
-            controller != null && (
-                PivotArcSoloProfiles.forMode(system, controller) != null ||
-                    PivotArcSoloProfiles.forNativeHost(system, controller) != null ||
-                    PivotArcLayoutProfile.activeFor(system) != null
+        val nativeCapabilities = MotionArcCapabilityRegistry.nativeCapabilities.filter { it.system == system }
+        val nativeCapability =
+            motionCapability?.takeIf { it.profileKey != null }
+                ?: nativeCapabilities.firstOrNull { it.host == motionHost }
+                ?: nativeCapabilities.firstOrNull()
+        val nativeProfile = nativeCapability?.let(motion::profile)
+        if (game != null && nativeCapability != null && nativeProfile != null &&
+            (
+                motionCapability == nativeCapability ||
+                    (nativeProfile.enabled && controller != TouchControllerID.WII_NUNCHUK)
             )
-        for (pair in ArcControlMode.entries.chunked(2)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (mode in pair) {
-                    ControllerLayoutCard(
-                        modifier = Modifier.weight(1f),
-                        mode = mode,
-                        selected = !motionActive && mode == selected,
-                        inheritsLayout = inheritsLayout,
-                        system = system,
-                        controller = controller,
-                        landscape = previewLandscape,
-                        supportedPivot = supportedPivot,
-                        pointerMode = pointerMode,
-                        gripProfile = modeProfile,
-                        wiiuPro = wiiuPro,
-                        onApply = {
-                            if (game != null) {
-                                val saved = store.saveLayout(game, mode)
-                                val switched =
-                                    !motion.enabled ||
-                                        (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
-                                if (saved && switched) motion = motion.copy(enabled = false)
-                                feedback =
-                                    if (saved && switched) "Layout applied." else "Could not save controls."
-                            } else {
-                                val layout =
-                                    when (mode) {
-                                        ArcControlMode.STANDARD_GRIPARC -> CartdeckLayoutMode.GRIPARC
-                                        ArcControlMode.PIVOTARC -> CartdeckLayoutMode.ONE_HAND
-                                        else -> CartdeckLayoutMode.STANDARD
-                                    }
-                                globalStore.save(globalStore.read().copy(mode = layout))
-                                feedback =
-                                    if (layout == CartdeckLayoutMode.GRIPARC) {
-                                        "GripARC is the default for supported controllers."
-                                    } else {
-                                        "Default layout applied."
-                                    }
-                            }
-                        },
-                    )
-                }
-            }
+        ) {
+            NativeMotionArcCard(
+                capability = nativeCapability,
+                profile = nativeProfile,
+                supported = motionCapability == nativeCapability,
+                landscape = previewLandscape,
+                onChange = { profile ->
+                    val next = motion.withProfile(nativeCapability, profile)
+                    if (motionStore.save(game.cartridgeId, next)) {
+                        motion = next
+                        feedback = "Controller type saved. Resume the game to apply."
+                    } else {
+                        feedback = "Could not save MotionARC settings."
+                    }
+                },
+            )
         }
         if (game != null && store.hasSelection(game)) {
             GameMenuLink("Use global layout default") {
                 val saved = store.useGlobalLayout(game)
                 val switched =
-                    !motion.enabled || (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
-                if (saved && switched) motion = motion.copy(enabled = false)
+                    motion == legacyMotionDisabled ||
+                        (saved && motionStore.save(game.cartridgeId, legacyMotionDisabled))
+                if (saved && switched) motion = legacyMotionDisabled
                 feedback = if (saved && switched) "Using the global layout." else "Could not save controls."
             }
         }
@@ -450,9 +499,8 @@ private fun ControllerLayoutCard(
     val (title, description) =
         when (mode) {
             ArcControlMode.STANDARD -> "Standard" to "Classic controls"
-            ArcControlMode.PIVOTARC -> "PivotARC" to "On-the-go play"
+            ArcControlMode.PIVOTARC, ArcControlMode.PIVOTARC_GRIPARC -> "PivotARC" to "On-the-go play"
             ArcControlMode.STANDARD_GRIPARC -> "GripARC" to "Power-user controls"
-            ArcControlMode.PIVOTARC_GRIPARC -> "PivotARC + GripARC" to "One-handed play with extra functions"
         }
     val availableGrip =
         mode == ArcControlMode.STANDARD_GRIPARC && supportsStandaloneGripActions(system) &&
@@ -747,3 +795,155 @@ internal fun ControlsLayoutPreview(
 }
 
 private fun PivotArcBounds.asRect() = Rect(left, top, right, bottom)
+
+@Composable
+private fun NativeMotionArcCard(
+    capability: MotionArcCapabilityRegistry.Capability,
+    profile: MotionArcCapabilityRegistry.NativeProfile,
+    supported: Boolean,
+    landscape: Boolean,
+    onChange: (MotionArcCapabilityRegistry.NativeProfile) -> Unit,
+) {
+    var hardwarePreview by remember { mutableStateOf(true) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "MotionARC",
+                style = MaterialTheme.typography.titleMedium,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            )
+            if (!supported) Text("MotionARC is unavailable with the selected engine or controller.")
+            if (supported) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(hardwarePreview, { hardwarePreview = true }, { Text("Hardware") })
+                    FilterChip(!hardwarePreview, { hardwarePreview = false }, { Text("Minimal") })
+                }
+                NativeMotionArcPreview(capability, profile, landscape, hardwarePreview)
+            }
+            GameMenuLink(
+                if (profile.enabled) "Return to previous layout" else "Use MotionARC",
+                enabled = supported || profile.enabled,
+            ) { onChange(profile.copy(enabled = !profile.enabled)) }
+            if (profile.enabled && supported) {
+                Text("Preset")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (preset in MotionArcCapabilityRegistry.Preset.entries) {
+                        FilterChip(profile.preset == preset, { onChange(profile.copy(preset = preset)) }, {
+                            Text(preset.name.lowercase().replaceFirstChar(Char::uppercaseChar))
+                        })
+                    }
+                }
+                if (profile.preset == MotionArcCapabilityRegistry.Preset.CUSTOM) {
+                    for (stick in MotionArcCapabilityRegistry.Stick.entries) {
+                        val name = stick.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+                        GameMenuLink("$name stick" + if (profile.stick == stick) " · Selected" else "") {
+                            onChange(profile.copy(customStick = stick))
+                        }
+                    }
+                }
+                var chooseAction by remember { mutableStateOf(false) }
+                GameMenuLink("Action button · ${profile.action(capability).label}") { chooseAction = true }
+                if (chooseAction) {
+                    AlertDialog(
+                        onDismissRequest = { chooseAction = false },
+                        title = { Text("Action button") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                for ((shoulder, actions) in capability.actions.groupBy { it.shoulder }) {
+                                    Text(if (shoulder) "Shoulder" else "Face")
+                                    for (action in actions) {
+                                        GameMenuLink(action.label) {
+                                            val selected = profile.actionIds + (profile.preset to action.id)
+                                            onChange(profile.copy(actionIds = selected))
+                                            chooseAction = false
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { chooseAction = false }) { Text("Cancel") } },
+                    )
+                }
+                if (profile.action(capability).analogTrigger) {
+                    GameMenuLink("Trigger level · ${profile.pressurePercent}%") {
+                        val levels = MotionArcSettings.TRIGGER_LEVELS
+                        val next = (levels.indexOf(profile.pressurePercent) + 1) % levels.size
+                        onChange(profile.copy(pressurePercent = levels[next]))
+                    }
+                }
+                GameMenuLink("Invert horizontal · ${if (profile.invertX) "On" else "Off"}") {
+                    onChange(profile.copy(invertX = !profile.invertX))
+                }
+                GameMenuLink("Invert vertical · ${if (profile.invertY) "On" else "Off"}") {
+                    onChange(profile.copy(invertY = !profile.invertY))
+                }
+                val responseName = profile.response.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+                GameMenuLink("Response · $responseName") {
+                    val response =
+                        if (profile.response == MotionArcCapabilityRegistry.Response.LINEAR) {
+                            MotionArcCapabilityRegistry.Response.PRECISE
+                        } else {
+                            MotionArcCapabilityRegistry.Response.LINEAR
+                        }
+                    onChange(profile.copy(response = response))
+                }
+                GameMenuLink("Deadzone · ${profile.deadzonePercent}%") {
+                    onChange(profile.copy(deadzonePercent = (profile.deadzonePercent + 10) % 40))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativeMotionArcPreview(
+    capability: MotionArcCapabilityRegistry.Capability,
+    profile: MotionArcCapabilityRegistry.NativeProfile,
+    landscape: Boolean,
+    hardware: Boolean,
+) {
+    val w = if (landscape) 680 else 356
+    val h = if (landscape) 340 else 420
+    val viewport =
+        if (landscape) {
+            PivotArcBounds(158f, 0f, 522f, 275f)
+        } else {
+            PivotArcBounds(0f, 0f, 356f, 90f)
+        }
+    val safe = PivotArcBounds(0f, 0f, w.toFloat(), h.toFloat())
+    val wiiuPro = capability.host == MotionArcCapabilityRegistry.Host.CEMU_PRO
+    val definition = MotionArcDualEntryLayout.native(landscape, profile.stick, capability.system, wiiuPro)
+    val fit = MotionArcDualEntryLayout.fit(safe, viewport, landscape, definition) ?: return
+    val density = LocalDensity.current
+    val width = with(density) { w.dp.roundToPx() }
+    val height = with(density) { h.dp.roundToPx() }
+    val appearance = rememberGameplayAppearance()
+    Layout(
+        modifier = Modifier.fillMaxWidth().height(if (landscape) 150.dp else 210.dp).clearAndSetSemantics {},
+        content = {
+            CompositionLocalProvider(LocalLemuroidPadTheme provides LemuroidPadTheme(appearance.controllerPalette)) {
+                Box(Modifier.fillMaxSize()) {
+                    PadKit(
+                        onInputEvents = {},
+                        hapticFeedbackType = HapticFeedbackType.NONE,
+                        simulatedState = remember { mutableStateOf(InputState()) },
+                        simulatedControlIds = remember { mutableStateOf(emptySet()) },
+                    ) {
+                        MotionArcNativeControls(fit, hardware, appearance.tokens, capability.system, wiiuPro)
+                    }
+                    MotionArcNativeEntries(fit, profile, session = null, capability = capability)
+                }
+            }
+        },
+    ) { children, constraints ->
+        val preview = children.single().measure(Constraints.fixed(width, height))
+        val scale = minOf(constraints.maxWidth.toFloat() / width, constraints.maxHeight.toFloat() / height)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            preview.placeWithLayer(((constraints.maxWidth - width * scale) / 2f).toInt(), 0) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
+}

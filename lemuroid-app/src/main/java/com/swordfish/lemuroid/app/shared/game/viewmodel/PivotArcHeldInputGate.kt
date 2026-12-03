@@ -27,6 +27,7 @@ class PivotArcHeldInputGate(
     val holds: StateFlow<Set<Int>> = mutableHolds
 
     internal var onNeutralized: (() -> Unit)? = null
+    private var motionArcKey: Int? = null
     private var wiiPointerEnabled = false
     private var pivotEnabled = false
     private var gripEnabled = false
@@ -59,6 +60,21 @@ class PivotArcHeldInputGate(
     }
 
     @Synchronized
+    internal fun setMotionArcKey(key: Int?) {
+        require(key == null || key in MANAGED_KEYS)
+        if (motionArcKey == key) return
+        clear()
+        motionArcKey = key
+    }
+
+    @Synchronized
+    internal fun setMotionArcAxisSource(
+        key: Int,
+        source: String,
+        pressed: Boolean,
+    ): Boolean = motionArcKey == key && setSource(key, source, pressed)
+
+    @Synchronized
     fun setGripEnabled(value: Boolean) {
         if (gripEnabled == value) return
         clear()
@@ -85,7 +101,7 @@ class PivotArcHeldInputGate(
         pressed: Boolean,
     ): Boolean {
         val owns =
-            (wiiPointerEnabled && keyCode in MANAGED_KEYS) ||
+            keyCode == motionArcKey || (wiiPointerEnabled && keyCode in MANAGED_KEYS) ||
                 (gripEnabled && keyCode in MANAGED_KEYS) ||
                 (pivotEnabled && (keyCode in pivotFaceKeys || keyCode in pivotCursorKeys)) || keyCode in trayKeys
         if (!owns) return false

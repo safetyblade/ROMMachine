@@ -230,6 +230,7 @@ internal fun XboxMenuControls(
     controllerId: TouchControllerID = TouchControllerID.XBOX,
     physicalMapping: @Composable () -> Unit = {},
     game: com.swordfish.lemuroid.lib.library.db.entity.Game? = null,
+    motionArcHost: com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Host? = null,
     onSave: (TouchControllerSettingsManager.Orientation, TouchControllerSettingsManager.Settings) -> Unit,
 ) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -240,6 +241,8 @@ internal fun XboxMenuControls(
             UniversalControls(
                 game,
                 orientationSupported = false,
+                libretroMotionArc = false,
+                nativeMotionArcHost = motionArcHost,
                 physical = physicalMapping,
                 advanced = { NativeTouchAdjustments(manager, controllerId, onSave) },
             )

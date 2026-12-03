@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSettingsScreen
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
@@ -54,6 +55,13 @@ class ControllerSettingsActivity : ComponentActivity() {
                 session.updateController(selected?.touchControllerID ?: controller)
             }
         }
+        val nativeMotionHost =
+            when (engine?.host) {
+                NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
+                NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
+                NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
+                else -> null
+            }
         setContent {
             GameMenuTheme {
                 GameMenuPanel(
@@ -71,6 +79,8 @@ class ControllerSettingsActivity : ComponentActivity() {
                             UniversalControls(
                                 game,
                                 core = config,
+                                libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
+                                nativeMotionArcHost = nativeMotionHost,
                                 physical = { session.Panel() },
                                 advanced = {
                                     PivotArcSettingsScreen(

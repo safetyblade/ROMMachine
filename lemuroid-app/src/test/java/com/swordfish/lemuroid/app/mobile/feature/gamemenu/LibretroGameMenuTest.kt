@@ -115,13 +115,21 @@ class LibretroGameMenuTest {
         assertEquals(custom.dx, store.read(game).dx)
     }
 
-    @Test fun switchingUntouchedLayoutsDoesNotSeedLegacyJointWithStandaloneAssignments() {
+    @Test fun legacyCombinedSelectionUsesPivotArcAndKeepsAssignments() {
         val game = request(SystemID.GBA).game
         val store = GripArcProfileStore(compose.activity)
         assertTrue(store.saveLayout(game, ArcControlMode.STANDARD_GRIPARC))
         assertEquals(store.defaultFor(game, ArcControlMode.STANDARD_GRIPARC), store.read(game))
-        assertTrue(store.saveLayout(game, ArcControlMode.PIVOTARC_GRIPARC))
-        assertEquals(store.defaultFor(game, ArcControlMode.PIVOTARC_GRIPARC), store.read(game))
+        val preferences =
+            compose.activity.getSharedPreferences(
+                "cartdeck_arc_cartridge_profiles_v1",
+                android.content.Context.MODE_PRIVATE,
+            )
+        val profileKey = "cartridge:${game.cartridgeId}"
+        val layoutKey = "$profileKey:layout"
+        assertTrue(preferences.edit().putString(layoutKey, ArcControlMode.PIVOTARC_GRIPARC.name).commit())
+        assertEquals(store.defaultFor(game, ArcControlMode.PIVOTARC), store.read(game))
+        assertEquals(ArcControlMode.PIVOTARC_GRIPARC.name, preferences.getString(layoutKey, null))
         val custom =
             store.read(
                 game,
@@ -134,7 +142,10 @@ class LibretroGameMenuTest {
                         emptyList(),
                     ),
             )
-        assertTrue(store.save(game, custom))
+        val legacyProfile = GripArcProfileStore.encode(custom.copy(mode = ArcControlMode.PIVOTARC_GRIPARC))
+        assertTrue(preferences.edit().remove(layoutKey).putString(profileKey, legacyProfile).commit())
+        assertEquals(custom, store.read(game))
+        assertEquals(legacyProfile, preferences.getString(profileKey, null))
         assertTrue(store.saveLayout(game, ArcControlMode.STANDARD_GRIPARC))
         assertEquals(custom.mappings, store.read(game).mappings)
     }

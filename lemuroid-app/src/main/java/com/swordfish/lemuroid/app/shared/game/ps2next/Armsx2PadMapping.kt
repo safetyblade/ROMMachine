@@ -15,6 +15,16 @@ object Armsx2PadMapping {
         val pressed: Boolean,
     )
 
+    /** PadKit face IDs are RetroPad positions. Hardware bindings already use ARMSX2 key IDs. */
+    fun touchKey(keyCode: Int): Int =
+        when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+            KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
+            KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
+            else -> keyCode
+        }
+
     fun button(
         keyCode: Int,
         pressed: Boolean,
@@ -39,6 +49,12 @@ object Armsx2PadMapping {
             magnitude > 0,
         )
     }
+
+    fun mergeTrigger(
+        existing: Int,
+        coupled: Float,
+        right: Boolean,
+    ): PadState = trigger(maxOf(existing / 255f, coupled), right)
 
     /** Always emit release events too; otherwise changing stick direction can remain latched. */
     fun stick(

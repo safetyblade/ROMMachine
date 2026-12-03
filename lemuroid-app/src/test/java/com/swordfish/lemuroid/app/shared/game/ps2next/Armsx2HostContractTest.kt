@@ -94,4 +94,33 @@ class Armsx2HostContractTest {
             assertFalse(released.pressed)
         }
     }
+
+    @Test
+    fun retroPadTouchFacesTranslateExactlyOnceForDownAndUp() {
+        val expected =
+            mapOf(
+                KeyEvent.KEYCODE_BUTTON_Y to 99,
+                KeyEvent.KEYCODE_BUTTON_X to 100,
+                KeyEvent.KEYCODE_BUTTON_B to 96,
+                KeyEvent.KEYCODE_BUTTON_A to 97,
+                KeyEvent.KEYCODE_BUTTON_START to 108,
+            )
+        for ((touchKey, nativeCode) in expected) {
+            for (pressed in listOf(false, true)) {
+                val mapped = Armsx2PadMapping.button(Armsx2PadMapping.touchKey(touchKey), pressed)
+                assertEquals(Armsx2PadMapping.PadState(nativeCode, 0, pressed), mapped)
+            }
+        }
+    }
+
+    @Test
+    fun coupledPressureTakesMaximumAndNativeReleaseIsZero() {
+        assertEquals(16384, Armsx2PadMapping.mergeTrigger(32, .5f, true).range)
+        assertEquals(32767, Armsx2PadMapping.mergeTrigger(255, .5f, true).range)
+        assertEquals(16448, Armsx2PadMapping.mergeTrigger(128, 0f, true).range)
+        assertEquals(
+            Armsx2PadMapping.PadState(KeyEvent.KEYCODE_BUTTON_R2, 0, false),
+            Armsx2PadMapping.mergeTrigger(0, 0f, true),
+        )
+    }
 }

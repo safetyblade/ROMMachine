@@ -51,6 +51,7 @@ import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
@@ -59,6 +60,7 @@ import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Engine
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2PadMapping
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.app.shared.game.ps2next.Ps2BiosFolder
+import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
@@ -72,6 +74,7 @@ import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
@@ -121,9 +124,34 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private val touch = XboxPadState()
     private val pivotGate =
         PivotArcHeldInputGate { action, code ->
-            touch.key(code, action == KeyEvent.ACTION_DOWN)
+            touch.key(Armsx2PadMapping.touchKey(code), action == KeyEvent.ACTION_DOWN)
             sendInput()
         }
+    private var coupledLeftTrigger = 0f
+    private var coupledRightTrigger = 0f
+    private val motionArc =
+        MotionArcNativeSession(
+            pivotGate,
+            pressure = { code, level ->
+                if (code == KeyEvent.KEYCODE_BUTTON_R2) coupledRightTrigger = level else coupledLeftTrigger = level
+                sendInput()
+            },
+            canBegin = { ready && started && !menu && hostForeground && !leaving },
+        ) { stick, x, down ->
+            val source =
+                if (stick == MotionArcCapabilityRegistry.Stick.LEFT) {
+                    ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK
+                } else {
+                    ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                }
+            touch.direction(source, x, -down)
+            sendInput()
+        }
+
+    init {
+        pivotGate.onNeutralized = motionArc::gateCleared
+    }
+
     private val grip = XboxPadState()
     private val slots = mutableMapOf<Int, Set<Int>>()
     private val presence by lazy { GameplayControllerPresence(this) }
@@ -238,6 +266,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             TouchControllerID.PSX_DUALSHOCK,
                             pivotSystem = SystemID.PLAYSTATION_2,
                             pivotGate = pivotGate,
+                            nativeMotionArc = motionArc,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
                             onTogglePivotHold = { code ->
                                 if (ready && started && !menu && hostForeground && !leaving) pivotGate.toggleHold(code)
                             },
@@ -335,6 +365,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     settings,
                                     TouchControllerID.PSX_DUALSHOCK,
                                     physicalMapping = { physicalMapping.Panel() },
+                                    motionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
                                     game = game,
                                 ) { orientation, edited ->
                                     lifecycleScope.launch {
@@ -580,7 +611,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     if (it.id == KeyEvent.KEYCODE_BUTTON_MODE) {
                         if (!it.pressed) openMenu()
                     } else if (!pivotGate.setSource(it.id, "native-touch", it.pressed)) {
-                        touch.key(it.id, it.pressed)
+                        touch.key(Armsx2PadMapping.touchKey(it.id), it.pressed)
                     }
                 is InputEvent.DiscreteDirection -> touch.direction(it.id, it.direction.x, it.direction.y)
                 is InputEvent.ContinuousDirection -> touch.direction(it.id, it.direction.x, it.direction.y)
@@ -612,8 +643,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             )?.let { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
         }
         val values =
-            Armsx2PadMapping.trigger(pad[14] / 255f, false).let { listOf(it) } +
-                Armsx2PadMapping.trigger(pad[15] / 255f, true) +
+            Armsx2PadMapping.mergeTrigger(pad[14], coupledLeftTrigger, false).let { listOf(it) } +
+                Armsx2PadMapping.mergeTrigger(pad[15], coupledRightTrigger, true) +
                 Armsx2PadMapping.stick((pad[16] + pad[18]) / 32767f, -(pad[17] + pad[19]) / 32767f, false) +
                 Armsx2PadMapping.stick((pad[20] + pad[22]) / 32767f, -(pad[21] + pad[23]) / 32767f, true)
         values.forEach { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
@@ -623,6 +654,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         pivotGate.clear()
         hardware.clear()
         touch.clear()
+        coupledLeftTrigger = 0f
+        coupledRightTrigger = 0f
         grip.clear()
         slots.clear()
         sendInput()

@@ -686,11 +686,16 @@ class GameViewModelInput(
                     code: Int,
                     action: Int,
                 ) {
-                    if (digitalWii && port == 0 &&
-                        pivotArcHoldGate.setSource(code, "axis:$port:$code", action == KeyEvent.ACTION_DOWN)
-                    ) {
-                        return
-                    }
+                    val source = "axis:$port:$code"
+                    val down = action == KeyEvent.ACTION_DOWN
+                    val captured =
+                        port == 0 &&
+                            if (digitalWii) {
+                                pivotArcHoldGate.setSource(code, source, down)
+                            } else {
+                                pivotArcHoldGate.setMotionArcAxisSource(code, source, down)
+                            }
+                    if (captured) return
                     view.sendKeyEvent(action, code, port)
                     retroGameView.onAcceptedMappedButton(
                         source = "axis:$port:$code",

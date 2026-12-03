@@ -120,7 +120,14 @@ internal object GripArcMaximumSize {
         }
 
         maximise(directionKeys)
-        maximise(faceKeys)
+        val gameCube = baseline.native.controller == TouchControllerID.GAMECUBE
+        if (gameCube) {
+            // Keep A/B equal and grow the primary pair before secondary actions.
+            growTogether(faceKeys.filter { it in setOf("A", "B") })
+            growTogether(faceKeys.filter { it in setOf("X", "Y", "Z") })
+        } else {
+            maximise(faceKeys)
+        }
 
         val visuals = baseline.visuals.toMutableMap()
         for (control in baseline.native.controls) {
@@ -147,8 +154,8 @@ internal object GripArcMaximumSize {
                     minOf(target.width, target.height) - 4f
                 }
             val limit =
-                if (baseline.native.controller == TouchControllerID.GAMECUBE && "A" !in members) {
-                    minOf(available, controls.getValue("A").width - 12f)
+                if (gameCube && members.none { it in setOf("A", "B") }) {
+                    minOf(available, minOf(controls.getValue("A").width, controls.getValue("B").width) - 12f)
                 } else {
                     available
                 }

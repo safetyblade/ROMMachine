@@ -51,9 +51,11 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.FramePixelSummary
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxButtonBindingStore
@@ -152,6 +154,29 @@ class NativeCoreActivity : SDLActivity() {
             touch.key(code, action == KeyEvent.ACTION_DOWN)
             if (ready) sendTouch()
         }
+    private val motionArc =
+        MotionArcNativeSession(
+            pivotGate,
+            pressure = { code, level ->
+                touch.motionArcTrigger(code, level)
+                if (ready) sendTouch()
+            },
+            canBegin = { ready && !leaving && !paused && !menuShowing },
+        ) { stick, x, down ->
+            val source =
+                if (stick == MotionArcCapabilityRegistry.Stick.LEFT) {
+                    com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK
+                } else {
+                    com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                }
+            touch.direction(source, x, -down)
+            if (ready) sendTouch()
+        }
+
+    init {
+        pivotGate.onNeutralized = motionArc::gateCleared
+    }
+
     private val watchdog = XboxLaunchWatchdog()
     private var lastPoll = 0L
 
@@ -400,6 +425,8 @@ class NativeCoreActivity : SDLActivity() {
                         XboxGameControls(
                             game = registryGame(),
                             onInput = ::onTouchInput,
+                            nativeMotionArc = motionArc,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
                             canUseGrip = { ready && !leaving && !paused && !menuShowing },
                             onGripMenu = ::showMenu,
                             pivotGate = pivotGate,
@@ -464,6 +491,7 @@ class NativeCoreActivity : SDLActivity() {
                             ) {
                                 XboxMenuControls(
                                     manager = settingsManager,
+                                    motionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
                                     onSave = { orientation, settings ->
                                         lifecycleScope.launch {
                                             settingsManager.storeSettings(

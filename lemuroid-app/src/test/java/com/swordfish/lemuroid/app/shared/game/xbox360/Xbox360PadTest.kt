@@ -1,9 +1,11 @@
 package com.swordfish.lemuroid.app.shared.game.xbox360
 
 import android.view.KeyEvent
+import android.view.MotionEvent
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class Xbox360PadTest {
@@ -60,5 +62,27 @@ class Xbox360PadTest {
         dispatch.invalidate()
         dispatch.send(values, submit)
         assertEquals(24, events.size)
+    }
+
+    @Test fun xeniaReceivesTriggerMaximumAndZeroReleaseWithoutGuestMenu() {
+        val hardware = XboxPadState()
+        val touch = XboxPadState()
+        val rt = KeyEvent.KEYCODE_BUTTON_R2
+        hardware.motion { axis -> if (axis == MotionEvent.AXIS_RTRIGGER) .75f else 0f }
+        touch.motionArcTrigger(rt, .5f)
+        touch.key(KeyEvent.KEYCODE_BUTTON_R1, true)
+        assertFalse(touch.key(KeyEvent.KEYCODE_BUTTON_MODE, true))
+        var values = Xbox360Pad.merged(hardware, touch)
+        assertEquals(255, values[11])
+        assertEquals(191, values[15])
+        touch.key(rt, true)
+        assertEquals(255, Xbox360Pad.merged(hardware, touch)[15])
+        touch.key(rt, false)
+        hardware.clear()
+        assertEquals(127, Xbox360Pad.merged(hardware, touch)[15])
+        touch.motionArcTrigger(rt, 0f)
+        values = Xbox360Pad.merged(hardware, touch)
+        assertEquals(0, values[15])
+        assertEquals(255, values[11])
     }
 }
