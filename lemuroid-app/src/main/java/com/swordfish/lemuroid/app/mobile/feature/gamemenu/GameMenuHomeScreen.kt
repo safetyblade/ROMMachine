@@ -52,6 +52,7 @@ fun GameMenuHomeScreen(
             GameMenuAction.RESUME -> onResult { }
             GameMenuAction.CONTROLS -> navController.navigateToRoute(GameMenuRoute.CONTROLS)
             GameMenuAction.DISPLAY -> navController.navigateToRoute(GameMenuRoute.DISPLAY)
+            GameMenuAction.AUDIO -> Unit
             GameMenuAction.STATES -> navController.navigateToRoute(GameMenuRoute.STATES)
             GameMenuAction.SETTINGS -> navController.navigateToRoute(GameMenuRoute.OPTIONS)
             GameMenuAction.REPORT_PROBLEM ->

@@ -2,6 +2,8 @@
 #include <algorithm>
 #include "WiiuRuntimeMetrics.h"
 
+std::atomic<int> wiiuGameplayAudioPercent{100};
+
 namespace {
 bool failed(std::string* error, const char* operation, aaudio_result_t result) {
     WiiuMetrics::audio_recovery_result.store(result);
@@ -41,6 +43,7 @@ bool WiiuAudio::openStream(std::string* error) {
     const auto sampleRate = sample_rate_;
     primed_ = false;
     played_once_ = false;
+    gain_.reset(wiiuGameplayAudioPercent.load(std::memory_order_relaxed));
     AAudioStreamBuilder* builder = nullptr;
     auto result = AAudio_createStreamBuilder(&builder);
     if (result != AAUDIO_OK) return failed(error, "BUILDER", result);
@@ -112,6 +115,7 @@ aaudio_data_callback_result_t WiiuAudio::render(AAudioStream*, void* user, void*
     }
     self->played_once_ = true;
     const auto count = self->fifo_.pop(stereo, frames);
+    self->gain_.apply(stereo, count, wiiuGameplayAudioPercent.load(std::memory_order_relaxed));
     WiiuMetrics::audio_played.fetch_add(count);
     WiiuMetrics::audio_underflow.fetch_add(static_cast<size_t>(frames) - count);
     WiiuMetrics::audio_buffered.store(static_cast<int>(self->fifo_.available()));

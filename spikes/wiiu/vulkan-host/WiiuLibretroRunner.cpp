@@ -565,6 +565,22 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePoint
         !screen_requests.load() && !tab_down.load() && applied_controller.load() == RETRO_DEVICE_JOYPAD);
 }
 
+// Accessed on the Activity UI thread. The audio callback reads only the atomic target.
+static jlong gameplay_audio_session = 0;
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeGameplayAudio(
+    JNIEnv*, jobject, jlong session, jint percent, jboolean begin) {
+    if (session <= 0 || percent < 0 || percent > 100) return JNI_FALSE;
+    if (begin) {
+        if (gameplay_audio_session != 0) return JNI_FALSE;
+        gameplay_audio_session = session;
+    }
+    if (gameplay_audio_session != session || stop_requested.load()) return JNI_FALSE;
+    wiiuGameplayAudioPercent.store(percent, std::memory_order_relaxed);
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepare(
     JNIEnv*, jobject) {

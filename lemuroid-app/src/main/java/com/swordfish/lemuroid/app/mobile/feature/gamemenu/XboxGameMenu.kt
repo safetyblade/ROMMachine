@@ -58,6 +58,7 @@ internal fun XboxGameMenu(
     recovery: @Composable () -> Unit = {},
     supportDiagnostic: (() -> String?)? = null,
     supportReportFactory: (() -> SupportReport)? = null,
+    audio: (@Composable () -> Unit)? = null,
     controls: @Composable () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -83,6 +84,7 @@ internal fun XboxGameMenu(
                 GameMenuRoute.HOME -> "Game menu"
                 GameMenuRoute.CONTROLS -> "Controls"
                 GameMenuRoute.DISPLAY -> "Display"
+                GameMenuRoute.AUDIO -> "Audio"
                 GameMenuRoute.STATES -> "Save & Load"
                 GameMenuRoute.DIAGNOSTICS -> "Diagnostics"
                 GameMenuRoute.TROUBLESHOOTING -> "Troubleshooting"
@@ -104,12 +106,17 @@ internal fun XboxGameMenu(
             NavHost(nav, startDestination = GameMenuRoute.HOME.route, modifier = Modifier.fillMaxSize()) {
                 composable(GameMenuRoute.HOME) {
                     SharedGameMenuHome(
-                        capabilities = capabilities.home.copy(reporting = supportDiagnostic != null),
+                        capabilities =
+                            capabilities.home.copy(
+                                reporting = supportDiagnostic != null,
+                                audio = audio != null,
+                            ),
                         onAction = { action ->
                             when (action) {
                                 GameMenuAction.RESUME -> if (safeResume) onResume()
                                 GameMenuAction.CONTROLS -> nav.navigateToRoute(GameMenuRoute.CONTROLS)
                                 GameMenuAction.DISPLAY -> nav.navigateToRoute(GameMenuRoute.DISPLAY)
+                                GameMenuAction.AUDIO -> nav.navigateToRoute(GameMenuRoute.AUDIO)
                                 GameMenuAction.STATES -> nav.navigateToRoute(GameMenuRoute.STATES)
                                 GameMenuAction.REPORT_PROBLEM ->
                                     context.startActivity(SupportActivity.intent(context, supportReport(), game))
@@ -123,6 +130,7 @@ internal fun XboxGameMenu(
                 }
                 composable(GameMenuRoute.CONTROLS) { controls() }
                 composable(GameMenuRoute.DISPLAY) { DisplaySettingsScreen(game, libretroHost = false) }
+                if (audio != null) composable(GameMenuRoute.AUDIO) { audio() }
                 composable(GameMenuRoute.STATES) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text(storageHelp, Modifier.padding(16.dp))

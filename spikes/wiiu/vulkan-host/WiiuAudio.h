@@ -6,8 +6,11 @@
 #include <mutex>
 #include <atomic>
 #include "StereoFifo.h"
+#include "GameplayPcmGain.h"
 
 // Producer never waits for the Android audio device. Callback never takes a lock.
+extern std::atomic<int> wiiuGameplayAudioPercent;
+
 class WiiuAudio {
 public:
     ~WiiuAudio() { stop(); }
@@ -29,6 +32,7 @@ private:
     uint64_t retry_at_us_ = 0;
     bool enabled_ = false;
     StereoFifo<8192> fifo_;
+    GameplayPcmGain gain_;
     bool played_once_ = false; // audio callback thread only
     bool primed_ = false; // audio callback thread only
     int32_t prebuffer_ = 0; // immutable while stream runs

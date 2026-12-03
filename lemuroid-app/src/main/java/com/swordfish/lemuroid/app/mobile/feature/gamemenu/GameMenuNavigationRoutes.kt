@@ -30,6 +30,7 @@ enum class GameMenuRoute(
         parent = null,
     ),
     DISPLAY("display", R.string.title_settings, HOME),
+    AUDIO("audio", R.string.title_settings, HOME),
     STATES("states", R.string.game_menu_title, HOME),
     ADVANCED("advanced", R.string.game_menu_settings, HOME),
     DIAGNOSTICS("diagnostics", R.string.game_menu_settings, ADVANCED),

@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.StandaloneGripArcLayout
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPauseGate
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -49,6 +50,8 @@ import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.GameplayAudio
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
@@ -95,6 +98,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private var failed = false
     private var vmThread: Thread? = null
     private var menuOpen by mutableStateOf(false)
+    private val audioSettings by lazy { GameplayAudioSettings(this) }
+    private val audioSession = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1)
+    private var gameplayAudio by mutableStateOf(GameplayAudio())
+    private var audioControlAvailable by mutableStateOf(false)
     private val pauseGate = GameMenuPauseGate()
     private val menuHost by lazy {
         GameplayMenuHostAdapter(
@@ -167,6 +174,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private external fun nativeSurface(surface: Surface?)
 
     private external fun nativePrepare()
+
+    private external fun nativeGameplayAudio(
+        session: Long,
+        percent: Int,
+        begin: Boolean,
+    ): Boolean
 
     private external fun nativeStop()
 
@@ -374,6 +387,18 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 onProbe = {},
                                 onPreviousEngine = { if (WiiuEngine.store(filesDir).rollback()) leave() },
                                 console = "Wii U",
+                                audio =
+                                    if (audioControlAvailable && game != null && !failed && !leaving) {
+                                        {
+                                            GameplayAudioPanel(
+                                                gameplayAudio,
+                                                onChange = ::updateGameplayAudio,
+                                                onReset = { updateGameplayAudio(null) },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 storageHelp =
                                     message.ifEmpty {
                                         "Saves persist in this cartridge's NAND. " +
@@ -600,7 +625,14 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         ) {
             return
         }
+        gameplayAudio = audioSettings.read(SystemID.WII_U, game?.cartridgeId)
         nativePrepare()
+        audioControlAvailable =
+            try {
+                nativeGameplayAudio(audioSession, gameplayAudio.effectivePercent, begin = true)
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            }
         nativeController(proController)
         started = true
         // Publish state after native preparation, before the VM can sample it.
@@ -623,6 +655,17 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                     }
                 }
             }, "cartdeck-wiiu-vm").also { it.start() }
+    }
+
+    private fun updateGameplayAudio(settingsOverride: GameplayAudio?) {
+        val cartridge = game?.cartridgeId ?: return
+        if (!audioControlAvailable || failed || leaving) return
+        val next = settingsOverride ?: audioSettings.inherited(SystemID.WII_U)
+        if (next == gameplayAudio && settingsOverride != null) return
+        if (nativeGameplayAudio(audioSession, next.effectivePercent, begin = false)) {
+            gameplayAudio = next
+            audioSettings.save(cartridge, settingsOverride)
+        }
     }
 
     private fun touchInput(events: List<InputEvent>) {
