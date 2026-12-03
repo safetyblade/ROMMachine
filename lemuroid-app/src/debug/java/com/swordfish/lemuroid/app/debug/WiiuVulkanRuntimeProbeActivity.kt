@@ -51,6 +51,7 @@ import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.GameplayAudio
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
@@ -99,6 +100,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private var vmThread: Thread? = null
     private var menuOpen by mutableStateOf(false)
     private val audioSettings by lazy { GameplayAudioSettings(this) }
+    private val audioFocus by lazy { GameplayAudioFocus(this, ::applyFocusedAudio) }
     private val audioSession = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1)
     private var gameplayAudio by mutableStateOf(GameplayAudio())
     private var audioControlAvailable by mutableStateOf(false)
@@ -629,12 +631,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         nativePrepare()
         audioControlAvailable =
             try {
-                nativeGameplayAudio(audioSession, gameplayAudio.effectivePercent, begin = true)
+                nativeGameplayAudio(audioSession, 0, begin = true)
             } catch (_: UnsatisfiedLinkError) {
                 false
             }
         nativeController(proController)
         started = true
+        if (audioControlAvailable) audioFocus.acquire()
         // Publish state after native preparation, before the VM can sample it.
         sendInput()
         vmThread =
@@ -647,6 +650,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         )
                     }.getOrElse { "WIIU_NATIVE_FAILED:${it.javaClass.simpleName}" }
                 runOnUiThread {
+                    if (audioControlAvailable) audioFocus.release()
                     report = engineReport(nativeReport()) + "\nnative_run_result=$result"
                     if (!leaving) {
                         failed = true
@@ -657,12 +661,18 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             }, "cartdeck-wiiu-vm").also { it.start() }
     }
 
+    private fun applyFocusedAudio() {
+        if (audioControlAvailable) {
+            nativeGameplayAudio(audioSession, audioFocus.effectivePercent(gameplayAudio), begin = false)
+        }
+    }
+
     private fun updateGameplayAudio(settingsOverride: GameplayAudio?) {
         val cartridge = game?.cartridgeId ?: return
         if (!audioControlAvailable || failed || leaving) return
         val next = settingsOverride ?: audioSettings.inherited(SystemID.WII_U)
         if (next == gameplayAudio && settingsOverride != null) return
-        if (nativeGameplayAudio(audioSession, next.effectivePercent, begin = false)) {
+        if (nativeGameplayAudio(audioSession, audioFocus.effectivePercent(next), begin = false)) {
             gameplayAudio = next
             audioSettings.save(cartridge, settingsOverride)
         }
@@ -877,6 +887,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         super.onResume()
         physicalMapping.start()
         hostForeground = true
+        if (audioControlAvailable) audioFocus.acquire()
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
@@ -891,6 +902,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         physicalMapping.stop()
         menuEdge.clear()
         hostForeground = false
+        if (audioControlAvailable) audioFocus.release()
         presence.stop()
         releaseInput()
         syncPause()
@@ -914,6 +926,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private fun leave() {
         if (leaving) return
         leaving = true
+        if (audioControlAvailable) audioFocus.release()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
         releaseInput()
@@ -957,6 +970,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     }
 
     override fun onDestroy() {
+        if (audioControlAvailable) audioFocus.release()
         if (loaded) nativeStop()
         presence.stop()
         super.onDestroy()
