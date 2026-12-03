@@ -27,6 +27,14 @@ The registry resolves only the accepted Wii Nunchuk enumeration for the Dolphin 
 
 The owner-approved product choices are Standard, GripARC, PivotARC, and MotionARC where supported. Global and cartridge previews use the standalone choice list. A legacy combined layout override or encoded profile resolves to PivotARC before gameplay and previews. Profile reads preserve the stored identifiers and programmable assignments. The whole-repository formatter and lint passed. All 37 focused unit and Compose tests passed, including compact portrait and landscape previews and legacy profile readback.
 
+## MX-00B / MX-00C / MX-01 PS1 candidate
+
+- Resumed from `d1550838`. Kotlin, Wii regression, connected ARM64 and UI merge gates passed on that head. Its merge-tree APK version is `92194967` with source `f350aebcfa4bc002ca9f442009f1f11ec35ef67b`. [Previous verified checkpoint](https://github.com/safetyblade/ROMMachine/actions/runs/46989228085)
+- Scoped the PS1 profile to PCSX ReARMed and DualShock. Shooter couples the right stick to R1 and Racer couples the left stick to Cross by default. Custom supports either stick. Action choices are saved per preset with deadzone, response and independent axis inversion. Wii preferences and relative IR retain their existing route. The native Xbox family still requires host-specific profile and dispatch wiring.
+- Verified the PCSX ReARMed pinned modern source declares left and right analog routes, Cross and native stick clicks. The app's controller descriptors and existing Libretro dispatch supply the actual axis and key IDs. The PS1 digital controller is excluded. [Pinned PCSX ReARMed frontend](https://github.com/libretro/pcsx_rearmed/blob/7b0e8f8fadfbce3d170d195b9d9eecaabfa08c8e/frontend/libretro.c)
+- The PS1 entry surface registers only after the authored geometry fits. A direct Compose gesture processes release before new down, uses one contact owner and sends native digital action edges through the existing key arbiter shared with manual input. Native coordinates use the existing Libretro axis dispatch. Analog trigger aggregation on native hosts and the full concurrent lifecycle harness remain outstanding.
+- The PS1 chassis includes Hardware and Minimal with portrait and landscape previews, the italic wordmark, separate L3/R3 seats and native utility controls. Real gameplay, device fit and appearance sweeps require physical QA. Draft enablement is for candidate testing. Release eligibility requires owner proof. Local whole-repository Kotlin format and lint passed. All 57 focused tests passed, including a real Compose tap with both edges, stale secondary contact rejection, preset migration and geometry fit.
+
 ## Visual identity and chassis acceptance
 
 - During MX-00B, use italic MotionARC typography as the official wordmark in Controller Type selection and previews. The final owner direction supersedes the symbol proposal.
@@ -38,7 +46,7 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | Stage | Controller and host | Physical result |
 | --- | --- | --- |
 | MX-00A | Wii Nunchuk, Dolphin Libretro | Owner accepted build 92153251 overall. Individual fixtures remain unverified here. |
-| MX-01 | PS1 DualShock, Libretro | NOT TESTED |
+| MX-01 | PS1 DualShock, PCSX ReARMed legacy and modern | Candidate implemented. NOT TESTED on device. |
 | MX-02A | PS2 DualShock 2, Play! Libretro | NOT TESTED |
 | MX-03 | GameCube, Dolphin Libretro | NOT TESTED |
 | MX-04 | Wii Classic, Dolphin Libretro | NOT TESTED |
@@ -53,4 +61,6 @@ For each candidate record build, device, engine, game, preset, orientation, back
 
 ## Next assignment
 
-Finish MX-00B by wiring the shared resolver to the native host boundary, implementing the host-scoped profile, preset configuration, and authored orientation previews. Verify the current draft head using the connected APK and UI gate. Use the italic MotionARC wordmark in selection and previews, and carry the printed or engraved finish into each authored chassis. No Android device was attached in this workspace. Refer to the matrix above for outstanding owner testing. Verify MX-00B before starting the reducer and UI contact work in MX-00C.
+Confirm the exact PR head's Kotlin, Wii, unit, connected APK and UI merge gates, and record the candidate version, source, APK digest and artifact. Run the PS1 DualShock physical gate on an Android device with known-working media before widening to Play! PS2. Verify both PCSX ReARMed builds, both presets, both orientations and Hardware and Minimal, including hold with simultaneous movement, tap, manual overlap, rotation, menu, device takeover and full control reach. Use Alien Resurrection and Gran Turismo 2 when available. Digital PS1 must retain the legacy selection. No device was attached in the workspace.
+
+Complete the shared reducer's concurrent lifecycle and analog source tests as the next adapter routes are exercised. Then proceed in the roadmap's approved order, beginning with MX-02A Play! PS2 once MX-01 physical QA passes. Continue native host resolver integration with the first verified native adapter. Apply the chassis and wordmark requirements in subsequent authored layouts. The full programme and final consolidated signed APK remain outstanding.

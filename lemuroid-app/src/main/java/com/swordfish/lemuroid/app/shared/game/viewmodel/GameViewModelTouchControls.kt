@@ -9,6 +9,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Stick
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
 import com.swordfish.lemuroid.common.coroutines.launchOnState
 import com.swordfish.lemuroid.common.coroutines.safeCollect
@@ -61,10 +62,22 @@ class GameViewModelTouchControls(
             action = { key, down -> pivotArcHoldGate.setSource(key, "motionarc-entry", down) },
         )
 
+    internal val nativeMotionArc =
+        MotionArcNativeSession(pivotArcHoldGate) { stick, x, y ->
+            val id =
+                if (stick == Stick.LEFT) {
+                    ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK
+                } else {
+                    ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                }
+            handleVirtualInputDirection(id, x, y)
+        }
+
     init {
         pivotArcHoldGate.onNeutralized = {
             wiiPointerFire.gateCleared()
             motionArcEntry.gateCleared()
+            nativeMotionArc.gateCleared()
         }
     }
 

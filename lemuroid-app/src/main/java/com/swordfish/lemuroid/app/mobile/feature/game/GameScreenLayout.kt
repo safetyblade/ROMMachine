@@ -114,10 +114,14 @@ object GameScreenLayout {
     internal fun motionArcLandscapeSideWidth(
         availableWidth: Dp,
         availableHeight: Dp,
+        nativeDualEntry: Boolean = false,
     ): Dp {
         val insets = landscapeHardwareInsets(availableWidth, availableHeight)
-        val budget = (availableWidth - 304.dp) / 2f - insets.sideInset - insets.screenHorizontal
-        return minOf(gripArcLandscapeSideWidth(availableWidth), budget.coerceAtLeast(108.dp))
+        val railWidth = if (nativeDualEntry) 260.dp else 304.dp
+        val sideFloor = if (nativeDualEntry) 152.dp else 108.dp
+        val budget = (availableWidth - railWidth) / 2f - insets.sideInset - insets.screenHorizontal
+        val preferred = gripArcLandscapeSideWidth(availableWidth).coerceAtLeast(sideFloor)
+        return minOf(preferred, budget.coerceAtLeast(sideFloor))
     }
 
     fun buildConstraintSet(
@@ -135,6 +139,7 @@ object GameScreenLayout {
         standaloneGripRailInset: Dp = 0.dp,
         standalonePortraitBottomReserve: Dp = 0.dp,
         motionArcLandscape: Boolean = false,
+        nativeMotionArc: Boolean = false,
     ): ConstraintSet {
         return when {
             !isLandscape ->
@@ -157,6 +162,7 @@ object GameScreenLayout {
                     availableHeight,
                     standaloneGripRailInset,
                     motionArcLandscape,
+                    nativeMotionArc,
                 )
         }
     }
@@ -304,6 +310,7 @@ object GameScreenLayout {
         availableHeight: Dp,
         standaloneGripRailInset: Dp,
         motionArcLandscape: Boolean,
+        nativeMotionArc: Boolean,
     ): ConstraintSet {
         val insets = landscapeHardwareInsets(availableWidth, availableHeight)
         return ConstraintSet {
@@ -318,7 +325,7 @@ object GameScreenLayout {
             val sideInset = if (hardwareLandscape) insets.sideInset else 0.dp
             val gripSideWidth =
                 if (motionArcLandscape) {
-                    motionArcLandscapeSideWidth(availableWidth, availableHeight)
+                    motionArcLandscapeSideWidth(availableWidth, availableHeight, nativeDualEntry = nativeMotionArc)
                 } else {
                     gripArcLandscapeSideWidth(availableWidth)
                 }

@@ -47,6 +47,9 @@ import com.swordfish.lemuroid.app.mobile.feature.game.GripArcAccessory
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcCombinedControls
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualEntryLayout
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcPs1Controls
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcPs1Entries
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcBounds
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcControlGroup
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcHand
@@ -155,8 +158,10 @@ internal fun UniversalControls(
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
     val motionStore = remember(context) { MotionArcSettings(context) }
     var motion by remember(game?.cartridgeId) { mutableStateOf(motionStore.read(game?.cartridgeId)) }
-    val controllerType =
-        ControllerType.resolve(selected, motion, system, controller, MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO)
+    val motionHost = MotionArcCapabilityRegistry.libretroHost(config?.coreID)
+    val motionCapability = MotionArcCapabilityRegistry.resolve(system, controller, motionHost)
+    val controllerType = ControllerType.resolve(selected, motion, system, controller, motionHost)
+    val legacyMotionDisabled = motion.copy(enabled = false, ps1 = motion.ps1.copy(enabled = false))
     val motionActive = controllerType is ControllerType.MotionArc
     val motionSupported =
         controller == TouchControllerID.WII_NUNCHUK &&
@@ -281,9 +286,9 @@ internal fun UniversalControls(
                             if (game != null) {
                                 val saved = store.saveLayout(game, mode)
                                 val switched =
-                                    !motion.enabled ||
-                                        (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
-                                if (saved && switched) motion = motion.copy(enabled = false)
+                                    motion == legacyMotionDisabled ||
+                                        (saved && motionStore.save(game.cartridgeId, legacyMotionDisabled))
+                                if (saved && switched) motion = legacyMotionDisabled
                                 feedback =
                                     if (saved && switched) "Layout applied." else "Could not save controls."
                             } else {
@@ -383,12 +388,29 @@ internal fun UniversalControls(
                 }
             }
         }
+        if (game != null && system == SystemID.PSX && (motionCapability != null || motion.ps1.enabled)) {
+            Ps1MotionArcCard(
+                profile = motion.ps1,
+                supported = motionCapability != null,
+                landscape = previewLandscape,
+                onChange = { profile ->
+                    val next = motion.copy(ps1 = profile)
+                    if (motionStore.save(game.cartridgeId, next)) {
+                        motion = next
+                        feedback = "Controller type saved. Resume the game to apply."
+                    } else {
+                        feedback = "Could not save MotionARC settings."
+                    }
+                },
+            )
+        }
         if (game != null && store.hasSelection(game)) {
             GameMenuLink("Use global layout default") {
                 val saved = store.useGlobalLayout(game)
                 val switched =
-                    !motion.enabled || (saved && motionStore.save(game.cartridgeId, motion.copy(enabled = false)))
-                if (saved && switched) motion = motion.copy(enabled = false)
+                    motion == legacyMotionDisabled ||
+                        (saved && motionStore.save(game.cartridgeId, legacyMotionDisabled))
+                if (saved && switched) motion = legacyMotionDisabled
                 feedback = if (saved && switched) "Using the global layout." else "Could not save controls."
             }
         }
@@ -751,3 +773,147 @@ internal fun ControlsLayoutPreview(
 }
 
 private fun PivotArcBounds.asRect() = Rect(left, top, right, bottom)
+
+@Composable
+private fun Ps1MotionArcCard(
+    profile: MotionArcCapabilityRegistry.NativeProfile,
+    supported: Boolean,
+    landscape: Boolean,
+    onChange: (MotionArcCapabilityRegistry.NativeProfile) -> Unit,
+) {
+    val capability = MotionArcCapabilityRegistry.ps1DualShock
+    var hardwarePreview by remember { mutableStateOf(true) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "MotionARC",
+                style = MaterialTheme.typography.titleMedium,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            )
+            if (!supported) Text("Select DualShock to use MotionARC with this cartridge.")
+            if (supported) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(hardwarePreview, { hardwarePreview = true }, { Text("Hardware") })
+                    FilterChip(!hardwarePreview, { hardwarePreview = false }, { Text("Minimal") })
+                }
+                Ps1MotionArcPreview(profile, landscape, hardwarePreview)
+            }
+            GameMenuLink(
+                if (profile.enabled) "Return to previous layout" else "Use MotionARC",
+                enabled = supported || profile.enabled,
+            ) { onChange(profile.copy(enabled = !profile.enabled)) }
+            if (profile.enabled && supported) {
+                Text("Preset")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (preset in MotionArcCapabilityRegistry.Preset.entries) {
+                        FilterChip(profile.preset == preset, { onChange(profile.copy(preset = preset)) }, {
+                            Text(preset.name.lowercase().replaceFirstChar(Char::uppercaseChar))
+                        })
+                    }
+                }
+                if (profile.preset == MotionArcCapabilityRegistry.Preset.CUSTOM) {
+                    for (stick in MotionArcCapabilityRegistry.Stick.entries) {
+                        val name = stick.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+                        GameMenuLink("$name stick" + if (profile.stick == stick) " · Selected" else "") {
+                            onChange(profile.copy(customStick = stick))
+                        }
+                    }
+                }
+                var chooseAction by remember { mutableStateOf(false) }
+                GameMenuLink("Action button · ${profile.action(capability).label}") { chooseAction = true }
+                if (chooseAction) {
+                    AlertDialog(
+                        onDismissRequest = { chooseAction = false },
+                        title = { Text("Action button") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                for ((index, action) in capability.actions.withIndex()) {
+                                    if (index == 0) Text("Shoulder")
+                                    if (index == 4) Text("Face")
+                                    GameMenuLink(action.label) {
+                                        onChange(
+                                            profile.copy(actionIds = profile.actionIds + (profile.preset to action.id)),
+                                        )
+                                        chooseAction = false
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { chooseAction = false }) { Text("Cancel") } },
+                    )
+                }
+                GameMenuLink("Invert horizontal · ${if (profile.invertX) "On" else "Off"}") {
+                    onChange(profile.copy(invertX = !profile.invertX))
+                }
+                GameMenuLink("Invert vertical · ${if (profile.invertY) "On" else "Off"}") {
+                    onChange(profile.copy(invertY = !profile.invertY))
+                }
+                val responseName = profile.response.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+                GameMenuLink("Response · $responseName") {
+                    val response =
+                        if (profile.response == MotionArcCapabilityRegistry.Response.LINEAR) {
+                            MotionArcCapabilityRegistry.Response.PRECISE
+                        } else {
+                            MotionArcCapabilityRegistry.Response.LINEAR
+                        }
+                    onChange(profile.copy(response = response))
+                }
+                GameMenuLink("Deadzone · ${profile.deadzonePercent}%") {
+                    onChange(profile.copy(deadzonePercent = (profile.deadzonePercent + 10) % 40))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Ps1MotionArcPreview(
+    profile: MotionArcCapabilityRegistry.NativeProfile,
+    landscape: Boolean,
+    hardware: Boolean,
+) {
+    val w = if (landscape) 680 else 356
+    val h = if (landscape) 340 else 420
+    val viewport =
+        if (landscape) {
+            PivotArcBounds(158f, 0f, 522f, 275f)
+        } else {
+            PivotArcBounds(0f, 0f, 356f, 90f)
+        }
+    val safe = PivotArcBounds(0f, 0f, w.toFloat(), h.toFloat())
+    val fit =
+        MotionArcDualEntryLayout.fit(safe, viewport, landscape, MotionArcDualEntryLayout.ps1(landscape, profile.stick))
+            ?: return
+    val density = LocalDensity.current
+    val width = with(density) { w.dp.roundToPx() }
+    val height = with(density) { h.dp.roundToPx() }
+    val appearance = rememberGameplayAppearance()
+    Layout(
+        modifier = Modifier.fillMaxWidth().height(if (landscape) 150.dp else 210.dp).clearAndSetSemantics {},
+        content = {
+            CompositionLocalProvider(LocalLemuroidPadTheme provides LemuroidPadTheme(appearance.controllerPalette)) {
+                Box(Modifier.fillMaxSize()) {
+                    PadKit(
+                        onInputEvents = {},
+                        hapticFeedbackType = HapticFeedbackType.NONE,
+                        simulatedState = remember { mutableStateOf(InputState()) },
+                        simulatedControlIds = remember { mutableStateOf(emptySet()) },
+                    ) {
+                        MotionArcPs1Controls(fit, hardware, appearance.tokens)
+                    }
+                    MotionArcPs1Entries(fit, profile, session = null)
+                }
+            }
+        },
+    ) { children, constraints ->
+        val preview = children.single().measure(Constraints.fixed(width, height))
+        val scale = minOf(constraints.maxWidth.toFloat() / width, constraints.maxHeight.toFloat() / height)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            preview.placeWithLayer(((constraints.maxWidth - width * scale) / 2f).toInt(), 0) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
+}

@@ -237,6 +237,9 @@ class BaseGameScreenViewModel(
     private val motionArcStore = MotionArcSettings(appContext)
     private val motionArcState = MutableStateFlow(motionArcStore.read(cartridgeId))
 
+    internal val motionArcHost = MotionArcCapabilityRegistry.libretroHost(systemCoreConfig.coreID)
+    internal val nativeMotionArc get() = touchControls.nativeMotionArc
+
     internal fun motionArcSelection(): StateFlow<MotionArcSettings.Selection> = motionArcState
 
     fun wiiFireTarget(): StateFlow<Int> = wiiFireKey
@@ -568,8 +571,8 @@ class BaseGameScreenViewModel(
     }
 
     override fun onResume(owner: LifecycleOwner) {
+        if (motionArcHost != null) motionArcState.value = motionArcStore.read(cartridgeId)
         if (systemId == SystemID.WII) {
-            motionArcState.value = motionArcStore.read(cartridgeId)
             wiiFireKey.value =
                 wiiFirePreferences.getInt(cartridgeId, KeyEvent.KEYCODE_BUTTON_B)
                     .takeIf { it in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) }

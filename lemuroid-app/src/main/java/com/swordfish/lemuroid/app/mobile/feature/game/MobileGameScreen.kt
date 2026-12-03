@@ -78,6 +78,7 @@ import com.swordfish.lemuroid.app.shared.game.ControllerType
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls.Companion.MENU_LOADING_ANIMATION_MILLIS
+import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
 import com.swordfish.lemuroid.lib.controller.ControllerConfig
@@ -134,9 +135,12 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 motionSelection,
                 viewModel.systemId,
                 controllerConfigState.value?.touchControllerID,
-                MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO,
+                viewModel.motionArcHost,
             )
-        val motionArc = controllerType is ControllerType.MotionArc
+        val capability = (controllerType as? ControllerType.MotionArc)?.capability
+        val motionArc = capability != null
+        val nativeMotionArc = capability?.host == MotionArcCapabilityRegistry.Host.PCSX_REARMED
+        val wiiMotionArc = motionArc && !nativeMotionArc
         val effectiveArcMode =
             when (controllerType) {
                 is ControllerType.Legacy -> controllerType.mode
@@ -258,6 +262,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 HapticFeedbackMode.PRESS_RELEASE -> HapticFeedbackType.PRESS_RELEASE
             }
 
+        val ps1EntryFit = remember { mutableStateOf<LockedControllerGeometry.Fit?>(null) }
         PadKit(
             modifier = Modifier.fillMaxSize(),
             onInputEvents = { viewModel.handleVirtualInputEvent(it) },
@@ -363,7 +368,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 effectiveArcSide,
                 isLandscape,
             ) {
-                viewModel.configureWiiPointer(wiiPointerActive, wiiPointerMode, motionArc)
+                viewModel.configureWiiPointer(wiiPointerActive, wiiPointerMode, wiiMotionArc)
                 onDispose { viewModel.configureWiiPointer(false, wiiPointerMode) }
             }
             val standardWiiProfile =
@@ -417,12 +422,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             val motionFit =
                 if (motionArc && safeBounds != null && viewportBounds != null) {
-                    MotionArcDualEntryLayout.fit(safeBounds, viewportBounds, isLandscape)
+                    if (nativeMotionArc) {
+                        val definition = MotionArcDualEntryLayout.ps1(isLandscape, motionSelection.ps1.stick)
+                        MotionArcDualEntryLayout.fit(safeBounds, viewportBounds, isLandscape, definition)
+                    } else {
+                        MotionArcDualEntryLayout.fit(safeBounds, viewportBounds, isLandscape)
+                    }
                 } else {
                     null
                 }
             val motionEntryActive =
-                motionFit != null && wiiPointerActive && wiiPointerMode == "0" && touchControlsVisibleState.value
+                wiiMotionArc && motionFit != null && wiiPointerActive &&
+                    wiiPointerMode == "0" && touchControlsVisibleState.value
             DisposableEffect(
                 viewModel,
                 motionEntryActive,
@@ -435,13 +446,31 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 viewModel.configureMotionArcEntry(motionEntryActive)
                 onDispose { viewModel.configureMotionArcEntry(false) }
             }
+            val ps1Fit =
+                motionFit.takeIf {
+                    nativeMotionArc && !isLoading && isResumed.value &&
+                        touchControlsVisibleState.value && touchControllerSettings != null
+                }
+            DisposableEffect(viewModel, ps1Fit, motionSelection.ps1) {
+                val session = viewModel.nativeMotionArc
+                if (ps1Fit != null) {
+                    val profile = motionSelection.ps1
+                    val action = profile.action(MotionArcCapabilityRegistry.ps1DualShock).keyCode
+                    session.configure(MotionArcNativeSession.Route(profile, action))
+                }
+                ps1EntryFit.value = ps1Fit
+                onDispose {
+                    session.configure(null)
+                    ps1EntryFit.value = null
+                }
+            }
             val motionProfile =
                 remember {
                     val native = PivotArcSoloProfiles.wiiNunchuk(true, fixedHolds = false)
                     PivotArcSoloProfile(native.seats.filterNot { it.id == "AnalogR" })
                 }
             val motionNativePlacement =
-                motionFit?.let { fit ->
+                motionFit?.takeIf { wiiMotionArc }?.let { fit ->
                     val nativeIds = motionProfile.seats.map { it.id }.toSet()
                     PivotArcPlacement(
                         fit.bounds.filterKeys { it in nativeIds },
@@ -959,6 +988,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         hardwareLandscape = dedicatedHardwareLayout,
                         gripArcLandscape = gripArcLandscape || (motionArc && touchControlsVisibleState.value),
                         motionArcLandscape = isLandscape && motionArc && touchControlsVisibleState.value,
+                        nativeMotionArc = nativeMotionArc,
                         standaloneGripRailInset =
                             if (motionArc && touchControlsVisibleState.value && isLandscape) {
                                 val bottom =
@@ -996,7 +1026,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             if (motionArc && touchControlsVisibleState.value && !isLandscape) {
                                 val bottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
-                                (bottom / currentDensity.density + 332f).dp
+                                (bottom / currentDensity.density + if (nativeMotionArc) 342f else 332f).dp
                             } else if (StandaloneGripArcLayout.densePortrait(standaloneInventory?.controller)) {
                                 val bottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
@@ -1115,6 +1145,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         touchController = currentControllerConfig.touchControllerID,
                         soloProfile = soloProfile,
                     )
+                }
+            }
+            if (ps1Fit != null) {
+                CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
+                    MotionArcPs1Controls(ps1Fit, hardwareBorder, shellTokens)
                 }
             }
             if (motionNativePlacement != null && motionFit != null && touchControllerSettings != null &&
@@ -1300,6 +1335,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
         }
 
+        ps1EntryFit.value?.let { fit ->
+            CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
+                MotionArcPs1Entries(fit, motionSelection.ps1, viewModel.nativeMotionArc)
+            }
+        }
         WiiControllerLaunchChoice(viewModel, currentControllerConfig, isLoading)
 
         if (isLoading) {

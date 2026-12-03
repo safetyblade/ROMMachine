@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Stick
+
 /**
  * MotionARC-only authored geometry. Standard, GripARC and PivotARC retain their locked definitions.
  * Action and aim entry have equal-sized independent hit targets; neither is a sector of the other.
@@ -82,10 +84,75 @@ internal object MotionArcDualEntryLayout {
             ),
         )
 
+    /** Authored DualShock body with shoulder pairs, the original face diamond and click seats. */
+    fun ps1(
+        landscape: Boolean,
+        coupled: Stick,
+    ): LockedControllerGeometry.Definition {
+        fun sticks(
+            left: Boolean,
+            center: Int,
+            y: Int,
+        ): List<LockedControllerGeometry.Seat> =
+            if ((coupled == Stick.LEFT) == left) {
+                listOf(seat("AimEntry", center - 37, y, 64f), seat("ActionEntry", center + 37, y, 64f))
+            } else {
+                listOf(seat(if (left) "AnalogL" else "AnalogR", center, y, 68f))
+            }
+        val rail = listOf("L3", "Select", "Menu", "Start", "R3")
+        val zones =
+            if (landscape) {
+                listOf(
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.LEFT,
+                        152f,
+                        270f,
+                        listOf(seat("L2", 33, 28), seat("L", 119, 28), seat("D", 76, 123, 80f)) +
+                            sticks(true, 76, 231),
+                    ),
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.RIGHT,
+                        152f,
+                        270f,
+                        listOf(
+                            seat("R", 33, 28), seat("R2", 119, 28),
+                            seat("X", 76, 77), seat("Y", 26, 126), seat("A", 126, 126), seat("B", 76, 176),
+                        ) + sticks(false, 76, 236),
+                    ),
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.RAIL,
+                        260f,
+                        48f,
+                        rail.mapIndexed { index, id -> seat(id, 26 + index * 52, 24) },
+                    ),
+                )
+            } else {
+                listOf(
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.PANEL,
+                        344f,
+                        322f,
+                        listOf(
+                            seat("L2", 27, 28), seat("L", 89, 28), seat("R", 267, 28), seat("R2", 317, 28),
+                            seat("D", 72, 124, 80f), seat("X", 272, 76), seat("Y", 222, 126),
+                            seat("A", 318, 126), seat("B", 272, 176),
+                        ) + sticks(true, 84, 236) + sticks(false, 272, 236) +
+                            rail.mapIndexed { index, id -> seat(id, 26 + index * 73, 296) },
+                        bottomAligned = true,
+                    ),
+                )
+            }
+        return LockedControllerGeometry.Definition(
+            "motionarc-ps1-${if (landscape) "landscape" else "portrait"}-$coupled",
+            zones,
+        )
+    }
+
     fun fit(
         safe: PivotArcBounds,
         viewport: PivotArcBounds,
         isLandscape: Boolean,
+        definition: LockedControllerGeometry.Definition = if (isLandscape) landscape else portrait,
     ): LockedControllerGeometry.Fit? {
         val regions =
             if (isLandscape) {
@@ -103,6 +170,6 @@ internal object MotionArcDualEntryLayout {
                         PivotArcBounds(safe.left, maxOf(safe.top, viewport.bottom + 8f), safe.right, safe.bottom),
                 )
             }
-        return LockedControllerGeometry.fit(if (isLandscape) landscape else portrait, regions, safe, viewport)
+        return LockedControllerGeometry.fit(definition, regions, safe, viewport)
     }
 }
