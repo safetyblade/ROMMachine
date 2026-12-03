@@ -52,7 +52,7 @@ class MotionArcSettingsTest {
     @Test
     fun ps1ProfilesRequireDualShockAndAConfirmedLibretroRoute() {
         val profile = MotionArcCapabilityRegistry.NativeProfile(enabled = true)
-        val saved = MotionArcSettings.Selection(ps1 = profile)
+        val saved = MotionArcSettings.Selection().withProfile(MotionArcCapabilityRegistry.ps1DualShock, profile)
         val legacy = ArcControlMode.STANDARD_GRIPARC
         for (core in listOf(CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN)) {
             val host = MotionArcCapabilityRegistry.libretroHost(core)
@@ -68,6 +68,29 @@ class MotionArcSettingsTest {
         assertEquals(
             ControllerType.Legacy(legacy),
             ControllerType.resolve(legacy, saved, SystemID.PSX, TouchControllerID.PSX_DUALSHOCK, null),
+        )
+    }
+
+    @Test
+    fun playProfileRequiresThePlayLibretroHost() {
+        val capability = MotionArcCapabilityRegistry.playDualShock
+        val profile = MotionArcCapabilityRegistry.NativeProfile(enabled = true)
+        val selection = MotionArcSettings.Selection().withProfile(capability, profile)
+        val native = TouchControllerID.PSX_DUALSHOCK
+        val host = MotionArcCapabilityRegistry.libretroHost(CoreID.PLAY_MODERN)
+        val legacy = ArcControlMode.STANDARD
+        assertEquals(
+            ControllerType.MotionArc(capability),
+            ControllerType.resolve(legacy, selection, SystemID.PLAYSTATION_2, native, host),
+        )
+        assertEquals(
+            ControllerType.Legacy(legacy),
+            ControllerType.resolve(legacy, selection, SystemID.PLAYSTATION_2, native, null),
+        )
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R1, profile.action(capability).keyCode)
+        assertEquals(
+            KeyEvent.KEYCODE_BUTTON_B,
+            profile.copy(preset = MotionArcCapabilityRegistry.Preset.RACER).action(capability).keyCode,
         )
     }
 

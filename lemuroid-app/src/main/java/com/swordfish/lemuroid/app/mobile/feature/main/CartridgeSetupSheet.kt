@@ -38,6 +38,7 @@ import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
+import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -145,16 +146,29 @@ private fun CartridgeControlChoices(
     system: GameSystem,
 ) {
     val context = LocalContext.current
-    val preferred = EngineSelectionPreferences(context).preferred(system.id, game)
-    val config = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }?.config
-    UniversalControls(game, core = config, physical = {
-        GameMenuLink("Open controller mapper") {
-            context.startActivity(
-                android.content.Intent(context, ControllerSettingsActivity::class.java)
-                    .putExtra("cartdeck.game", game).putExtra("cartdeck.mapping_only", true),
-            )
+    val preferences = EngineSelectionPreferences(context)
+    val preferred = preferences.preferred(system.id, game)
+    val preferredEngine = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }
+    val playHost =
+        if (system.id == SystemID.PLAYSTATION_2) {
+            val selected = runCatching { preferences.select(game, null).engine }.getOrNull()
+            selected?.config?.coreID == CoreID.PLAY_MODERN
+        } else {
+            true
         }
-    })
+    UniversalControls(
+        game,
+        core = preferredEngine?.config,
+        libretroMotionArc = playHost,
+        physical = {
+            GameMenuLink("Open controller mapper") {
+                context.startActivity(
+                    android.content.Intent(context, ControllerSettingsActivity::class.java)
+                        .putExtra("cartdeck.game", game).putExtra("cartdeck.mapping_only", true),
+                )
+            }
+        },
+    )
 }
 
 @Composable

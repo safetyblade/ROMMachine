@@ -71,6 +71,7 @@ class ControllerSettingsActivity : ComponentActivity() {
                             UniversalControls(
                                 game,
                                 core = config,
+                                libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
                                 physical = { session.Panel() },
                                 advanced = {
                                     PivotArcSettingsScreen(

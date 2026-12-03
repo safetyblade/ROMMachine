@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Stick
+import com.swordfish.lemuroid.lib.library.SystemID
 
 /**
  * MotionARC-only authored geometry. Standard, GripARC and PivotARC retain their locked definitions.
@@ -85,10 +86,13 @@ internal object MotionArcDualEntryLayout {
         )
 
     /** Authored DualShock body with shoulder pairs, the original face diamond and click seats. */
-    fun ps1(
+    fun dualShock(
         landscape: Boolean,
         coupled: Stick,
+        system: SystemID = SystemID.PSX,
     ): LockedControllerGeometry.Definition {
+        val ps2 = system == SystemID.PLAYSTATION_2
+
         fun sticks(
             left: Boolean,
             center: Int,
@@ -107,7 +111,11 @@ internal object MotionArcDualEntryLayout {
                         LockedControllerGeometry.Region.LEFT,
                         152f,
                         270f,
-                        listOf(seat("L2", 33, 28), seat("L", 119, 28), seat("D", 76, 123, 80f)) +
+                        listOf(
+                            seat("L2", if (ps2) 30 else 33, 28),
+                            seat("L", if (ps2) 122 else 119, 28),
+                            seat("D", 76, 123, 80f),
+                        ) +
                             sticks(true, 76, 231),
                     ),
                     LockedControllerGeometry.Zone(
@@ -115,7 +123,7 @@ internal object MotionArcDualEntryLayout {
                         152f,
                         270f,
                         listOf(
-                            seat("R", 33, 28), seat("R2", 119, 28),
+                            seat("R", if (ps2) 30 else 33, 28), seat("R2", if (ps2) 122 else 119, 28),
                             seat("X", 76, 77), seat("Y", 26, 126), seat("A", 126, 126), seat("B", 76, 176),
                         ) + sticks(false, 76, 236),
                     ),
@@ -133,7 +141,8 @@ internal object MotionArcDualEntryLayout {
                         344f,
                         322f,
                         listOf(
-                            seat("L2", 27, 28), seat("L", 89, 28), seat("R", 267, 28), seat("R2", 317, 28),
+                            seat("L2", 27, 28), seat("L", if (ps2) 95 else 89, 28),
+                            seat("R", if (ps2) 262 else 267, 28), seat("R2", 317, 28),
                             seat("D", 72, 124, 80f), seat("X", 272, 76), seat("Y", 222, 126),
                             seat("A", 318, 126), seat("B", 272, 176),
                         ) + sticks(true, 84, 236) + sticks(false, 272, 236) +
@@ -143,7 +152,7 @@ internal object MotionArcDualEntryLayout {
                 )
             }
         return LockedControllerGeometry.Definition(
-            "motionarc-ps1-${if (landscape) "landscape" else "portrait"}-$coupled",
+            "motionarc-${system.dbname}-${if (landscape) "landscape" else "portrait"}-$coupled",
             zones,
         )
     }

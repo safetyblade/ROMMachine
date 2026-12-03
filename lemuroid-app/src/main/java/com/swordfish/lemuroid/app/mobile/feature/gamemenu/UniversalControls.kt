@@ -48,8 +48,8 @@ import com.swordfish.lemuroid.app.mobile.feature.game.GripArcCombinedControls
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualEntryLayout
-import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcPs1Controls
-import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcPs1Entries
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualShockControls
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualShockEntries
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcBounds
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcControlGroup
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcHand
@@ -114,6 +114,7 @@ internal fun UniversalControls(
     activeController: String? = null,
     onLiveController: ((String) -> Unit)? = null,
     orientationSupported: Boolean = true,
+    libretroMotionArc: Boolean = true,
     physical: @Composable () -> Unit = {},
     advanced: (@Composable () -> Unit)? = null,
 ) {
@@ -158,10 +159,10 @@ internal fun UniversalControls(
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
     val motionStore = remember(context) { MotionArcSettings(context) }
     var motion by remember(game?.cartridgeId) { mutableStateOf(motionStore.read(game?.cartridgeId)) }
-    val motionHost = MotionArcCapabilityRegistry.libretroHost(config?.coreID)
+    val motionHost = MotionArcCapabilityRegistry.libretroHost(config?.coreID.takeIf { libretroMotionArc })
     val motionCapability = MotionArcCapabilityRegistry.resolve(system, controller, motionHost)
     val controllerType = ControllerType.resolve(selected, motion, system, controller, motionHost)
-    val legacyMotionDisabled = motion.copy(enabled = false, ps1 = motion.ps1.copy(enabled = false))
+    val legacyMotionDisabled = motion.disableMotion()
     val motionActive = controllerType is ControllerType.MotionArc
     val motionSupported =
         controller == TouchControllerID.WII_NUNCHUK &&
@@ -388,13 +389,18 @@ internal fun UniversalControls(
                 }
             }
         }
-        if (game != null && system == SystemID.PSX && (motionCapability != null || motion.ps1.enabled)) {
-            Ps1MotionArcCard(
-                profile = motion.ps1,
-                supported = motionCapability != null,
+        val nativeCapability = MotionArcCapabilityRegistry.nativeCapabilities.firstOrNull { it.system == system }
+        val nativeProfile = nativeCapability?.let(motion::profile)
+        if (game != null && nativeCapability != null && nativeProfile != null &&
+            (motionCapability == nativeCapability || nativeProfile.enabled)
+        ) {
+            DualShockMotionArcCard(
+                capability = nativeCapability,
+                profile = nativeProfile,
+                supported = motionCapability == nativeCapability,
                 landscape = previewLandscape,
                 onChange = { profile ->
-                    val next = motion.copy(ps1 = profile)
+                    val next = motion.withProfile(nativeCapability, profile)
                     if (motionStore.save(game.cartridgeId, next)) {
                         motion = next
                         feedback = "Controller type saved. Resume the game to apply."
@@ -775,13 +781,13 @@ internal fun ControlsLayoutPreview(
 private fun PivotArcBounds.asRect() = Rect(left, top, right, bottom)
 
 @Composable
-private fun Ps1MotionArcCard(
+private fun DualShockMotionArcCard(
+    capability: MotionArcCapabilityRegistry.Capability,
     profile: MotionArcCapabilityRegistry.NativeProfile,
     supported: Boolean,
     landscape: Boolean,
     onChange: (MotionArcCapabilityRegistry.NativeProfile) -> Unit,
 ) {
-    val capability = MotionArcCapabilityRegistry.ps1DualShock
     var hardwarePreview by remember { mutableStateOf(true) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -790,13 +796,13 @@ private fun Ps1MotionArcCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
             )
-            if (!supported) Text("Select DualShock to use MotionARC with this cartridge.")
+            if (!supported) Text("MotionARC is unavailable with the selected engine or controller.")
             if (supported) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(hardwarePreview, { hardwarePreview = true }, { Text("Hardware") })
                     FilterChip(!hardwarePreview, { hardwarePreview = false }, { Text("Minimal") })
                 }
-                Ps1MotionArcPreview(profile, landscape, hardwarePreview)
+                DualShockMotionArcPreview(capability, profile, landscape, hardwarePreview)
             }
             GameMenuLink(
                 if (profile.enabled) "Return to previous layout" else "Use MotionARC",
@@ -867,7 +873,8 @@ private fun Ps1MotionArcCard(
 }
 
 @Composable
-private fun Ps1MotionArcPreview(
+private fun DualShockMotionArcPreview(
+    capability: MotionArcCapabilityRegistry.Capability,
     profile: MotionArcCapabilityRegistry.NativeProfile,
     landscape: Boolean,
     hardware: Boolean,
@@ -881,9 +888,8 @@ private fun Ps1MotionArcPreview(
             PivotArcBounds(0f, 0f, 356f, 90f)
         }
     val safe = PivotArcBounds(0f, 0f, w.toFloat(), h.toFloat())
-    val fit =
-        MotionArcDualEntryLayout.fit(safe, viewport, landscape, MotionArcDualEntryLayout.ps1(landscape, profile.stick))
-            ?: return
+    val definition = MotionArcDualEntryLayout.dualShock(landscape, profile.stick, capability.system)
+    val fit = MotionArcDualEntryLayout.fit(safe, viewport, landscape, definition) ?: return
     val density = LocalDensity.current
     val width = with(density) { w.dp.roundToPx() }
     val height = with(density) { h.dp.roundToPx() }
@@ -899,9 +905,9 @@ private fun Ps1MotionArcPreview(
                         simulatedState = remember { mutableStateOf(InputState()) },
                         simulatedControlIds = remember { mutableStateOf(emptySet()) },
                     ) {
-                        MotionArcPs1Controls(fit, hardware, appearance.tokens)
+                        MotionArcDualShockControls(fit, hardware, appearance.tokens, capability.system)
                     }
-                    MotionArcPs1Entries(fit, profile, session = null)
+                    MotionArcDualShockEntries(fit, profile, session = null, capability = capability)
                 }
             }
         },

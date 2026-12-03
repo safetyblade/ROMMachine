@@ -35,6 +35,11 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 - The PS1 entry surface registers only after the authored geometry fits. A direct Compose gesture processes release before new down, uses one contact owner and sends native digital action edges through the existing key arbiter shared with manual input. Native coordinates use the existing Libretro axis dispatch. Analog trigger aggregation on native hosts and the full concurrent lifecycle harness remain outstanding.
 - The PS1 chassis includes Hardware and Minimal with portrait and landscape previews, the italic wordmark, separate L3/R3 seats and native utility controls. Real gameplay, device fit and appearance sweeps require physical QA. Draft enablement is for candidate testing. Release eligibility requires owner proof. Local whole-repository Kotlin format and lint passed. All 57 focused tests passed, including a real Compose tap with both edges, stale secondary contact rejection, preset migration and geometry fit.
 
+## MX-01 acceptance and MX-02A Play! candidate
+
+- Owner reported that PS1 DualShock build `92224900` passed in full. CI-verified APK SHA-256 `6f2a0ceb044a59386968b5952096c17e7050e7863a038ec17351593018226f1d`, merge-tree source `5e0253b903aeb7629535303c40a9f78f41ed113f`, PR head `8ee6ff6b`. Device and game identifiers were not supplied. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/47055579137/artifacts/15695433688)
+- Play! uses the existing Libretro axes and digital R1/R2 and Cross dispatch. The pinned Play! source reads both stick pairs and dispatches buttons as booleans. Per-cartridge profiles are scoped to the host, and the PS1 record format remains readable unchanged. ARMSX2 eligibility is deferred to its own adapter and acceptance stage. Whole-repository Kotlin formatting and lint passed, along with all 1,008 local tests. [Pinned Play! input handler](https://github.com/jpd002/Play-/blob/1f27232772e484bfb79364b751b84f41f4c87481/Source/ui_libretro/PH_Libretro_Input.cpp)
+
 ## Visual identity and chassis acceptance
 
 - During MX-00B, use italic MotionARC typography as the official wordmark in Controller Type selection and previews. The final owner direction supersedes the symbol proposal.
@@ -46,8 +51,8 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | Stage | Controller and host | Physical result |
 | --- | --- | --- |
 | MX-00A | Wii Nunchuk, Dolphin Libretro | Owner accepted build 92153251 overall. Individual fixtures remain unverified here. |
-| MX-01 | PS1 DualShock, PCSX ReARMed legacy and modern | Candidate implemented. NOT TESTED on device. |
-| MX-02A | PS2 DualShock 2, Play! Libretro | NOT TESTED |
+| MX-01 | PS1 DualShock, PCSX ReARMed legacy and modern | Owner PASS in full on build 92224900. |
+| MX-02A | PS2 DualShock 2, Play! Libretro | Candidate implemented. Physical acceptance pending. |
 | MX-03 | GameCube, Dolphin Libretro | NOT TESTED |
 | MX-04 | Wii Classic, Dolphin Libretro | NOT TESTED |
 | MX-05 | Xbox, Haku | NOT TESTED |
@@ -57,10 +62,8 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | MX-08 | PS3 DualShock 3, each approved host | NOT TESTED. Packaging, boot and host input evidence required. |
 | MX-09 | New 3DS, Citra Libretro | Conditional. Actual C-stick and extra shoulder routes unverified. |
 
-For each candidate record build, device, engine, game, preset, orientation, background and fixture result. Cover portrait and landscape with Hardware and Minimal, border Off where available, Shooter and Racer action lifecycles, axis and native control reach, lifecycle neutralization and legacy mode and physical pad regressions. Use the authoritative roadmap for exact fixture definitions. No expansion variant has physical acceptance.
+For each candidate record build, device, engine, game, preset, orientation, background and fixture result. Cover portrait and landscape with Hardware and Minimal, border Off where available, Shooter and Racer action lifecycles, axis and native control reach, lifecycle neutralization and legacy mode and physical pad regressions. Use the authoritative roadmap for exact fixture definitions. PS1 is physically accepted on the build listed above.
 
 ## Next assignment
 
-Confirm the exact PR head's Kotlin, Wii, unit, connected APK and UI merge gates, and record the candidate version, source, APK digest and artifact. Run the PS1 DualShock physical gate on an Android device with known-working media before widening to Play! PS2. Verify both PCSX ReARMed builds, both presets, both orientations and Hardware and Minimal, including hold with simultaneous movement, tap, manual overlap, rotation, menu, device takeover and full control reach. Use Alien Resurrection and Gran Turismo 2 when available. Digital PS1 must retain the legacy selection. No device was attached in the workspace.
-
-Complete the shared reducer's concurrent lifecycle and analog source tests as the next adapter routes are exercised. Then proceed in the roadmap's approved order, beginning with MX-02A Play! PS2 once MX-01 physical QA passes. Continue native host resolver integration with the first verified native adapter. Apply the chassis and wordmark requirements in subsequent authored layouts. The full programme and final consolidated signed APK remain outstanding.
+Verify the exact PR head's signed connected APK and UI gate, then run MX-02A on Play! with a known-working PS2 game. Use Black or TimeSplitters 2 for Shooter and Gran Turismo 4 for Racer if they boot on the fixture. Check both orientations in Hardware and Minimal, R1/R2 and Cross release and overlap, handheld fit, and controller takeover. Record the device and titles exercised. Play! pressure is digital. MX-03 GameCube follows after Play! physical acceptance. MX-02B ARMSX2 remains scheduled after MX-05 Xbox and requires separate analog ownership proof.

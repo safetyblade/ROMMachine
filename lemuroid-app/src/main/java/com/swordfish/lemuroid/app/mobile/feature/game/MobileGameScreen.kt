@@ -76,7 +76,6 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppea
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.game.ControllerType
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
-import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls.Companion.MENU_LOADING_ANIMATION_MILLIS
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
@@ -139,7 +138,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             )
         val capability = (controllerType as? ControllerType.MotionArc)?.capability
         val motionArc = capability != null
-        val nativeMotionArc = capability?.host == MotionArcCapabilityRegistry.Host.PCSX_REARMED
+        val nativeCapability = capability?.takeIf { it.profileKey != null }
+        val nativeProfile = nativeCapability?.let(motionSelection::profile)
+        val nativeMotionArc = nativeCapability != null
         val wiiMotionArc = motionArc && !nativeMotionArc
         val effectiveArcMode =
             when (controllerType) {
@@ -262,7 +263,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 HapticFeedbackMode.PRESS_RELEASE -> HapticFeedbackType.PRESS_RELEASE
             }
 
-        val ps1EntryFit = remember { mutableStateOf<LockedControllerGeometry.Fit?>(null) }
+        val nativeEntryFit = remember { mutableStateOf<LockedControllerGeometry.Fit?>(null) }
         PadKit(
             modifier = Modifier.fillMaxSize(),
             onInputEvents = { viewModel.handleVirtualInputEvent(it) },
@@ -422,8 +423,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             val motionFit =
                 if (motionArc && safeBounds != null && viewportBounds != null) {
-                    if (nativeMotionArc) {
-                        val definition = MotionArcDualEntryLayout.ps1(isLandscape, motionSelection.ps1.stick)
+                    if (nativeProfile != null) {
+                        val definition =
+                            MotionArcDualEntryLayout.dualShock(isLandscape, nativeProfile.stick, viewModel.systemId)
                         MotionArcDualEntryLayout.fit(safeBounds, viewportBounds, isLandscape, definition)
                     } else {
                         MotionArcDualEntryLayout.fit(safeBounds, viewportBounds, isLandscape)
@@ -446,22 +448,21 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 viewModel.configureMotionArcEntry(motionEntryActive)
                 onDispose { viewModel.configureMotionArcEntry(false) }
             }
-            val ps1Fit =
+            val nativeFit =
                 motionFit.takeIf {
                     nativeMotionArc && !isLoading && isResumed.value &&
                         touchControlsVisibleState.value && touchControllerSettings != null
                 }
-            DisposableEffect(viewModel, ps1Fit, motionSelection.ps1) {
+            DisposableEffect(viewModel, nativeFit, nativeProfile, nativeCapability) {
                 val session = viewModel.nativeMotionArc
-                if (ps1Fit != null) {
-                    val profile = motionSelection.ps1
-                    val action = profile.action(MotionArcCapabilityRegistry.ps1DualShock).keyCode
-                    session.configure(MotionArcNativeSession.Route(profile, action))
+                if (nativeFit != null && nativeProfile != null && nativeCapability != null) {
+                    val action = nativeProfile.action(nativeCapability).keyCode
+                    session.configure(MotionArcNativeSession.Route(nativeProfile, action))
                 }
-                ps1EntryFit.value = ps1Fit
+                nativeEntryFit.value = nativeFit
                 onDispose {
                     session.configure(null)
-                    ps1EntryFit.value = null
+                    nativeEntryFit.value = null
                 }
             }
             val motionProfile =
@@ -1147,9 +1148,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     )
                 }
             }
-            if (ps1Fit != null) {
+            if (nativeFit != null) {
                 CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
-                    MotionArcPs1Controls(ps1Fit, hardwareBorder, shellTokens)
+                    MotionArcDualShockControls(nativeFit, hardwareBorder, shellTokens, viewModel.systemId)
                 }
             }
             if (motionNativePlacement != null && motionFit != null && touchControllerSettings != null &&
@@ -1335,9 +1336,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
         }
 
-        ps1EntryFit.value?.let { fit ->
-            CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
-                MotionArcPs1Entries(fit, motionSelection.ps1, viewModel.nativeMotionArc)
+        nativeEntryFit.value?.let { fit ->
+            if (nativeProfile != null && nativeCapability != null) {
+                CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
+                    MotionArcDualShockEntries(fit, nativeProfile, viewModel.nativeMotionArc, nativeCapability)
+                }
             }
         }
         WiiControllerLaunchChoice(viewModel, currentControllerConfig, isLoading)

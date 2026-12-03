@@ -19,10 +19,10 @@ internal sealed interface ControllerType {
         ): ControllerType {
             val capability = MotionArcCapabilityRegistry.resolve(system, controller, host)
             val enabled =
-                when (capability?.host) {
-                    MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO -> motion.enabled
-                    MotionArcCapabilityRegistry.Host.PCSX_REARMED -> motion.ps1.enabled
-                    null -> false
+                when {
+                    capability == null -> false
+                    capability.profileKey == null -> motion.enabled
+                    else -> motion.profile(capability).enabled
                 }
             return if (enabled && capability != null) MotionArc(capability) else Legacy(legacy.effectiveLayout())
         }

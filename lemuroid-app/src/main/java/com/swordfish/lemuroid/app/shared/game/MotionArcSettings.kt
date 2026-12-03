@@ -17,8 +17,22 @@ internal class MotionArcSettings(context: Context) {
         val sensitivity: Int = 45,
         val invertX: Boolean = false,
         val invertY: Boolean = false,
-        val ps1: MotionArcCapabilityRegistry.NativeProfile = MotionArcCapabilityRegistry.NativeProfile(),
+        val nativeProfiles: Map<String, MotionArcCapabilityRegistry.NativeProfile> = emptyMap(),
     ) {
+        fun profile(capability: MotionArcCapabilityRegistry.Capability): MotionArcCapabilityRegistry.NativeProfile =
+            nativeProfiles[capability.profileKey] ?: MotionArcCapabilityRegistry.NativeProfile()
+
+        fun withProfile(
+            capability: MotionArcCapabilityRegistry.Capability,
+            profile: MotionArcCapabilityRegistry.NativeProfile,
+        ): Selection = copy(nativeProfiles = nativeProfiles + (checkNotNull(capability.profileKey) to profile))
+
+        fun disableMotion(): Selection =
+            copy(
+                enabled = false,
+                nativeProfiles = nativeProfiles.mapValues { (_, profile) -> profile.copy(enabled = false) },
+            )
+
         fun active(
             system: SystemID,
             controller: TouchControllerID?,
@@ -50,9 +64,8 @@ internal class MotionArcSettings(context: Context) {
         selection: Selection,
     ): Boolean =
         synchronized(writeLock) {
-            val ps1Actions = MotionArcCapabilityRegistry.ps1DualShock.actions.map { it.id }
             if (cartridge.isBlank() || selection.primary !in PRIMARY_KEYS || selection.sensitivity !in 25..100 ||
-                selection.ps1.deadzonePercent !in 0..30 || selection.ps1.actionIds.values.any { it !in ps1Actions }
+                !selection.nativeProfiles.all { (key, profile) -> validNativeProfile(key, profile) }
             ) {
                 return@synchronized false
             }
@@ -93,17 +106,36 @@ internal class MotionArcSettings(context: Context) {
                 sensitivity = sensitivity,
                 invertX = record.getBoolean("invertX"),
                 invertY = record.getBoolean("invertY"),
-                ps1 = decodePs1(record.optJSONObject("ps1")),
+                nativeProfiles =
+                    MotionArcCapabilityRegistry.nativeCapabilities.mapNotNull { capability ->
+                        val key = checkNotNull(capability.profileKey)
+                        record.optJSONObject(key)?.let { key to decodeNative(it, capability) }
+                    }.toMap(),
             )
         } catch (_: JSONException) {
             null
         }
     }
 
-    private fun decodePs1(record: JSONObject?): MotionArcCapabilityRegistry.NativeProfile {
-        if (record == null) return MotionArcCapabilityRegistry.NativeProfile()
+    private fun validNativeProfile(
+        key: String,
+        profile: MotionArcCapabilityRegistry.NativeProfile,
+    ): Boolean {
+        val capability =
+            MotionArcCapabilityRegistry.nativeCapabilities.firstOrNull { it.profileKey == key } ?: return false
+        return profile.deadzonePercent in 0..30 &&
+            profile.actionIds.values.all {
+                    id ->
+                capability.actions.any { it.id == id }
+            }
+    }
+
+    private fun decodeNative(
+        record: JSONObject,
+        capability: MotionArcCapabilityRegistry.Capability,
+    ): MotionArcCapabilityRegistry.NativeProfile {
         val actions = record.optJSONObject("actions")
-        val knownIds = MotionArcCapabilityRegistry.ps1DualShock.actions.map { it.id }
+        val knownIds = capability.actions.map { it.id }
         return MotionArcCapabilityRegistry.NativeProfile(
             enabled = record.optBoolean("enabled"),
             preset =
@@ -139,19 +171,20 @@ internal class MotionArcSettings(context: Context) {
                 .put("sensitivity", selection.sensitivity)
                 .put("invertX", selection.invertX)
                 .put("invertY", selection.invertY)
-        val ps1 = selection.ps1
-        record.put(
-            "ps1",
-            JSONObject()
-                .put("enabled", ps1.enabled)
-                .put("preset", ps1.preset.name)
-                .put("stick", ps1.customStick.name)
-                .put("actions", JSONObject(ps1.actionIds.mapKeys { it.key.name }))
-                .put("invertX", ps1.invertX)
-                .put("invertY", ps1.invertY)
-                .put("deadzone", ps1.deadzonePercent)
-                .put("response", ps1.response.name),
-        )
+        selection.nativeProfiles.forEach { (key, profile) ->
+            record.put(
+                key,
+                JSONObject()
+                    .put("enabled", profile.enabled)
+                    .put("preset", profile.preset.name)
+                    .put("stick", profile.customStick.name)
+                    .put("actions", JSONObject(profile.actionIds.mapKeys { it.key.name }))
+                    .put("invertX", profile.invertX)
+                    .put("invertY", profile.invertY)
+                    .put("deadzone", profile.deadzonePercent)
+                    .put("response", profile.response.name),
+            )
+        }
         return preferences.edit().putString(recordKey(cartridge), record.toString()).commit()
     }
 

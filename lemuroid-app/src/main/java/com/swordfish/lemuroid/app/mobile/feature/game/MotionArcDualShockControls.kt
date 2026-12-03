@@ -37,7 +37,7 @@ import com.swordfish.touchinput.radial.ui.LemuroidControlBackground
 import gg.padkit.PadKitScope
 import kotlin.math.roundToInt
 
-private val ps1Seats =
+private val dualShockSeats =
     PivotArcSoloProfile(
         checkNotNull(NativeControlInventory.forController(TouchControllerID.PSX_DUALSHOCK)).controls.map { control ->
             val label =
@@ -65,10 +65,11 @@ private val ps1Seats =
     )
 
 @Composable
-internal fun PadKitScope.MotionArcPs1Controls(
+internal fun PadKitScope.MotionArcDualShockControls(
     fit: LockedControllerGeometry.Fit,
     hardware: Boolean,
     tokens: CartdeckEditionTokens,
+    system: SystemID,
 ) {
     if (hardware) {
         Canvas(Modifier.fillMaxSize()) {
@@ -116,25 +117,26 @@ internal fun PadKitScope.MotionArcPs1Controls(
             fontSize = 10.sp,
         )
     }
-    val native = fit.bounds.filterKeys { ps1Seats.seat(it) != null }
+    val native = fit.bounds.filterKeys { dualShockSeats.seat(it) != null }
     PivotArcControlGroup(
         PivotArcPlacement(native, fit.visuals.filterKeys { it in native }, 0f, 0f, fit.scale),
-        system = SystemID.PSX,
+        system = system,
         heldKeys = emptySet(),
         accent = tokens.accent,
         onToggleHold = {},
-        soloProfile = ps1Seats,
+        soloProfile = dualShockSeats,
     )
 }
 
 @Composable
-internal fun MotionArcPs1Entries(
+internal fun MotionArcDualShockEntries(
     fit: LockedControllerGeometry.Fit,
     profile: MotionArcCapabilityRegistry.NativeProfile,
     session: MotionArcNativeSession?,
+    capability: MotionArcCapabilityRegistry.Capability,
 ) {
     val stick = if (profile.stick == MotionArcCapabilityRegistry.Stick.RIGHT) "Aim" else "Steer"
-    val action = profile.action(MotionArcCapabilityRegistry.ps1DualShock)
+    val action = profile.action(capability)
     val plain = fit.bounds.getValue("AimEntry")
     val coupled = fit.bounds.getValue("ActionEntry")
     val left = minOf(plain.left, coupled.left)

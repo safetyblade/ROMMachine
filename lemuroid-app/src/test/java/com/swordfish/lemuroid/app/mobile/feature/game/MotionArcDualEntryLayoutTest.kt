@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.mobile.feature.game
 
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Stick
+import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -60,12 +61,14 @@ class MotionArcDualEntryLayoutTest {
                     } else {
                         PivotArcBounds(8f, 88f, 352f, 458f)
                     }
-                val definition = MotionArcDualEntryLayout.ps1(landscape, stick)
-                val fit = checkNotNull(MotionArcDualEntryLayout.fit(safe, glass, landscape, definition))
-                val otherStick = if (stick == Stick.LEFT) "AnalogR" else "AnalogL"
-                assertEquals(native + setOf(otherStick, "AimEntry", "ActionEntry"), fit.bounds.keys)
-                assertTrue(fit.bounds.values.none { it.intersects(glass) })
-                assertTrue(fit.bounds.values.all { it.width >= 48f && it.height >= 48f })
+                for (system in listOf(SystemID.PSX, SystemID.PLAYSTATION_2)) {
+                    val definition = MotionArcDualEntryLayout.dualShock(landscape, stick, system)
+                    val fit = checkNotNull(MotionArcDualEntryLayout.fit(safe, glass, landscape, definition))
+                    val otherStick = if (stick == Stick.LEFT) "AnalogR" else "AnalogL"
+                    assertEquals(native + setOf(otherStick, "AimEntry", "ActionEntry"), fit.bounds.keys)
+                    assertTrue(fit.bounds.values.none { it.intersects(glass) })
+                    assertTrue(fit.bounds.values.all { it.width >= 48f && it.height >= 48f })
+                }
             }
         }
     }

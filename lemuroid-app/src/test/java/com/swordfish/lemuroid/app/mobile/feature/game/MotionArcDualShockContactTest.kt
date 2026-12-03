@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.NativeProfile
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Stick
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
@@ -27,29 +28,42 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class, qualifiers = "w400dp-h850dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class MotionArcPs1ContactTest {
+class MotionArcDualShockContactTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun shortTapEmitsBothEdgesAndAimOnlyEmitsNeither() {
+    fun ps1ShortTapEmitsBothEdgesAndAimOnlyEmitsNeither() =
+        checkShortTap(MotionArcCapabilityRegistry.ps1DualShock, NativeProfile())
+
+    @Test
+    fun playR2UsesDigitalOwnershipForOverlappingContacts() =
+        checkShortTap(
+            MotionArcCapabilityRegistry.playDualShock,
+            NativeProfile(actionIds = mapOf(MotionArcCapabilityRegistry.Preset.SHOOTER to "ps2-play.r2")),
+        )
+
+    private fun checkShortTap(
+        capability: MotionArcCapabilityRegistry.Capability,
+        profile: NativeProfile,
+    ) {
         val buttons = mutableListOf<Pair<Int, Int>>()
         val gate = PivotArcHeldInputGate { action, code -> buttons += action to code }
         val session = MotionArcNativeSession(gate) { _, _, _ -> }
-        val profile = NativeProfile()
+        val action = profile.action(capability)
         val fit =
             checkNotNull(
                 MotionArcDualEntryLayout.fit(
                     PivotArcBounds(0f, 0f, 356f, 680f),
                     PivotArcBounds(0f, 0f, 356f, 340f),
                     false,
-                    MotionArcDualEntryLayout.ps1(false, Stick.RIGHT),
+                    MotionArcDualEntryLayout.dualShock(false, Stick.RIGHT, capability.system),
                 ),
             )
-        session.configure(MotionArcNativeSession.Route(profile, KeyEvent.KEYCODE_BUTTON_R1))
+        session.configure(MotionArcNativeSession.Route(profile, action.keyCode))
         compose.setContent {
             CompositionLocalProvider(LocalLemuroidPadTheme provides LemuroidPadTheme()) {
                 Box(Modifier.fillMaxSize()) {
-                    MotionArcPs1Entries(fit, profile, session)
+                    MotionArcDualShockEntries(fit, profile, session, capability)
                 }
             }
         }
@@ -59,7 +73,7 @@ class MotionArcPs1ContactTest {
             up()
         }
         compose.runOnIdle { assertEquals(emptyList<Pair<Int, Int>>(), buttons) }
-        compose.onNodeWithContentDescription("Aim + R1").performTouchInput {
+        compose.onNodeWithContentDescription("Aim + ${action.label}").performTouchInput {
             down(0, center)
             down(1, center)
             up(0)
@@ -69,8 +83,8 @@ class MotionArcPs1ContactTest {
         compose.runOnIdle {
             assertEquals(
                 listOf(
-                    KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_BUTTON_R1,
-                    KeyEvent.ACTION_UP to KeyEvent.KEYCODE_BUTTON_R1,
+                    KeyEvent.ACTION_DOWN to action.keyCode,
+                    KeyEvent.ACTION_UP to action.keyCode,
                 ),
                 buttons,
             )

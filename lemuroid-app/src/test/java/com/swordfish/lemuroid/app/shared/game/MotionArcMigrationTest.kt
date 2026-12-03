@@ -64,14 +64,43 @@ class MotionArcMigrationTest {
                 actionIds = mapOf(shooter to "ps1.r2", racer to "ps1.circle"),
                 invertY = true,
             )
-        assertTrue(settings.save("dualshock", MotionArcSettings.Selection(ps1 = profile)))
+        val selection = MotionArcSettings.Selection().withProfile(capability, profile)
+        assertTrue(settings.save("dualshock", selection))
         val restored = settings.read("dualshock")
         assertFalse(restored.enabled)
-        assertEquals(profile, restored.ps1)
-        assertEquals(KeyEvent.KEYCODE_BUTTON_A, restored.ps1.action(capability).keyCode)
-        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, restored.ps1.copy(preset = shooter).action(capability).keyCode)
+        assertEquals(profile, restored.profile(capability))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, restored.profile(capability).action(capability).keyCode)
+        assertEquals(
+            KeyEvent.KEYCODE_BUTTON_R2,
+            restored.profile(capability).copy(preset = shooter).action(capability).keyCode,
+        )
         val unsupported = profile.copy(actionIds = mapOf(racer to "ps1.menu"))
-        assertFalse(settings.save("dualshock", restored.copy(ps1 = unsupported)))
+        assertFalse(settings.save("dualshock", restored.withProfile(capability, unsupported)))
         assertEquals(restored, settings.read("dualshock"))
+    }
+
+    @Test
+    fun playProfileAndPreviousPs1RecordStayIndependent() {
+        val registry = MotionArcCapabilityRegistry
+        val settings = MotionArcSettings(context)
+        val legacyPs1 =
+            """{"version":1,"enabled":false,"action":"wii.a","sensitivity":45,"invertX":false,"invertY":false,
+                "ps1":{"enabled":true,"preset":"SHOOTER","actions":{"SHOOTER":"ps1.r2"}}}"""
+        assertTrue(preferences.edit().putString("both.selection", legacyPs1).commit())
+        val previous = settings.read("both")
+        val ps1 = previous.profile(registry.ps1DualShock)
+        assertTrue(ps1.enabled)
+        assertEquals("ps1.r2", ps1.action(registry.ps1DualShock).id)
+        val play =
+            MotionArcCapabilityRegistry.NativeProfile(
+                enabled = true,
+                preset = MotionArcCapabilityRegistry.Preset.RACER,
+                actionIds = mapOf(MotionArcCapabilityRegistry.Preset.RACER to "ps2-play.r2"),
+            )
+        assertTrue(settings.save("both", previous.withProfile(registry.playDualShock, play)))
+        val updated = settings.read("both")
+        assertEquals(ps1, updated.profile(registry.ps1DualShock))
+        assertEquals(play, updated.profile(registry.playDualShock))
+        assertEquals("ps2-play.r2", updated.profile(registry.playDualShock).action(registry.playDualShock).id)
     }
 }

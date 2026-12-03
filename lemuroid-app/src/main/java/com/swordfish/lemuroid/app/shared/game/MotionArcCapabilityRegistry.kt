@@ -6,12 +6,13 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 
 internal object MotionArcCapabilityRegistry {
-    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED }
+    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO }
 
     fun libretroHost(core: CoreID?): Host? =
         when (core) {
             CoreID.DOLPHIN_MODERN -> Host.DOLPHIN_LIBRETRO
             CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN -> Host.PCSX_REARMED
+            CoreID.PLAY_MODERN -> Host.PLAY_LIBRETRO
             else -> null
         }
 
@@ -56,6 +57,7 @@ internal object MotionArcCapabilityRegistry {
         val host: Host,
         val actions: List<Action>,
         val defaults: Map<Preset, String> = emptyMap(),
+        val profileKey: String? = null,
     )
 
     val wiiRelativePointer =
@@ -70,26 +72,35 @@ internal object MotionArcCapabilityRegistry {
                 ),
         )
 
-    val ps1DualShock =
+    val ps1DualShock = dualShock(SystemID.PSX, Host.PCSX_REARMED, "ps1")
+    val playDualShock = dualShock(SystemID.PLAYSTATION_2, Host.PLAY_LIBRETRO, "ps2-play")
+
+    val nativeCapabilities = listOf(ps1DualShock, playDualShock)
+    private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
+
+    private fun dualShock(
+        system: SystemID,
+        host: Host,
+        key: String,
+    ): Capability =
         Capability(
-            system = SystemID.PSX,
+            system = system,
             controller = TouchControllerID.PSX_DUALSHOCK,
-            host = Host.PCSX_REARMED,
+            host = host,
             actions =
                 listOf(
-                    Action("ps1.r1", "R1", KeyEvent.KEYCODE_BUTTON_R1),
-                    Action("ps1.r2", "R2", KeyEvent.KEYCODE_BUTTON_R2),
-                    Action("ps1.l1", "L1", KeyEvent.KEYCODE_BUTTON_L1),
-                    Action("ps1.l2", "L2", KeyEvent.KEYCODE_BUTTON_L2),
-                    Action("ps1.circle", "Circle", KeyEvent.KEYCODE_BUTTON_A),
-                    Action("ps1.cross", "Cross", KeyEvent.KEYCODE_BUTTON_B),
-                    Action("ps1.triangle", "Triangle", KeyEvent.KEYCODE_BUTTON_X),
-                    Action("ps1.square", "Square", KeyEvent.KEYCODE_BUTTON_Y),
+                    Action("$key.r1", "R1", KeyEvent.KEYCODE_BUTTON_R1),
+                    Action("$key.r2", "R2", KeyEvent.KEYCODE_BUTTON_R2),
+                    Action("$key.l1", "L1", KeyEvent.KEYCODE_BUTTON_L1),
+                    Action("$key.l2", "L2", KeyEvent.KEYCODE_BUTTON_L2),
+                    Action("$key.circle", "Circle", KeyEvent.KEYCODE_BUTTON_A),
+                    Action("$key.cross", "Cross", KeyEvent.KEYCODE_BUTTON_B),
+                    Action("$key.triangle", "Triangle", KeyEvent.KEYCODE_BUTTON_X),
+                    Action("$key.square", "Square", KeyEvent.KEYCODE_BUTTON_Y),
                 ),
-            defaults = mapOf(Preset.SHOOTER to "ps1.r1", Preset.RACER to "ps1.cross", Preset.CUSTOM to "ps1.r1"),
+            defaults = mapOf(Preset.SHOOTER to "$key.r1", Preset.RACER to "$key.cross", Preset.CUSTOM to "$key.r1"),
+            profileKey = key,
         )
-
-    private val capabilities = listOf(wiiRelativePointer, ps1DualShock)
 
     fun resolve(
         system: SystemID,

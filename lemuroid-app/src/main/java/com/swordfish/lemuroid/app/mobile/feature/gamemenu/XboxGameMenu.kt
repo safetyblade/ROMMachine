@@ -240,6 +240,7 @@ internal fun XboxMenuControls(
             UniversalControls(
                 game,
                 orientationSupported = false,
+                libretroMotionArc = false,
                 physical = physicalMapping,
                 advanced = { NativeTouchAdjustments(manager, controllerId, onSave) },
             )
