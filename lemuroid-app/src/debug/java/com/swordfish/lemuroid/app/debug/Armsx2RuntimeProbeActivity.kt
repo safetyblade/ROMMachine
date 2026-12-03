@@ -53,6 +53,7 @@ import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.TouchPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Content
@@ -127,6 +128,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             touch.key(Armsx2PadMapping.touchKey(code), action == KeyEvent.ACTION_DOWN)
             sendInput()
         }
+    private var touchLeftLimit = 1f
+    private var touchRightLimit = 1f
     private var coupledLeftTrigger = 0f
     private var coupledRightTrigger = 0f
     private val motionArc =
@@ -642,9 +645,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 pad[index] != 0,
             )?.let { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
         }
+        val left = Armsx2PadMapping.mergeTrigger(pad[14], minOf(coupledLeftTrigger, touchLeftLimit), false)
+        val right = Armsx2PadMapping.mergeTrigger(pad[15], minOf(coupledRightTrigger, touchRightLimit), true)
         val values =
-            Armsx2PadMapping.mergeTrigger(pad[14], coupledLeftTrigger, false).let { listOf(it) } +
-                Armsx2PadMapping.mergeTrigger(pad[15], coupledRightTrigger, true) +
+            listOf(left, right) +
                 Armsx2PadMapping.stick((pad[16] + pad[18]) / 32767f, -(pad[17] + pad[19]) / 32767f, false) +
                 Armsx2PadMapping.stick((pad[20] + pad[22]) / 32767f, -(pad[21] + pad[23]) / 32767f, true)
         values.forEach { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
@@ -693,9 +697,20 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         syncPause()
     }
 
+    private fun loadTouchPressure() {
+        val pressure = TouchPressureSettings(this, game?.cartridgeId, TouchPressureSettings.Host.ARMSX2)
+        val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
+        val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
+        touchLeftLimit = left / 100f
+        touchRightLimit = right / 100f
+        touch.setTouchTriggerLimits(left, right)
+        grip.setTouchTriggerLimits(left, right)
+    }
+
     private fun closeMenu() {
         physicalMapping.discard()
         if (!menu || failed || leaving) return
+        loadTouchPressure()
         menu = false
         syncPause()
         startIfReady()
@@ -794,6 +809,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        loadTouchPressure()
         physicalMapping.start()
         hostForeground = true
         presence.start { devices ->

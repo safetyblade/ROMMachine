@@ -78,6 +78,7 @@ import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.game.TouchPressureSettings
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
@@ -473,9 +474,16 @@ internal fun UniversalControls(
                 GripArcEditorScreen(game, embedded = true, controller = controller, assignmentMode = assignmentMode)
             }
         }
-        if (game != null && motionHost == MotionArcCapabilityRegistry.Host.XENIA) {
+        val pressureHost =
+            when (motionHost) {
+                MotionArcCapabilityRegistry.Host.XENIA -> TouchPressureSettings.Host.XENIA
+                MotionArcCapabilityRegistry.Host.HAKUX -> TouchPressureSettings.Host.HAKUX
+                MotionArcCapabilityRegistry.Host.ARMSX2 -> TouchPressureSettings.Host.ARMSX2
+                else -> null
+            }
+        if (game != null && pressureHost != null) {
             GameMenuLink("Pressure & Triggers") { openPressure = !openPressure }
-            if (openPressure) XeniaTouchPressurePanel(game.cartridgeId)
+            if (openPressure) TouchPressurePanel(game.cartridgeId, pressureHost)
         }
         GameMenuLink("Physical controller · Map and test") { openPhysical = !openPhysical }
         if (openPhysical) physical()

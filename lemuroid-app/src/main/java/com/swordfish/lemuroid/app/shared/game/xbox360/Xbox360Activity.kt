@@ -49,6 +49,7 @@ import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.TouchPressureSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
@@ -733,7 +734,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun loadTouchPressure() {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
-        val pressure = XeniaTouchPressureSettings(this, game?.cartridgeId)
+        val pressure = TouchPressureSettings(this, game?.cartridgeId, TouchPressureSettings.Host.XENIA)
         touch.setTouchTriggerLimits(
             pressure.limit(KeyEvent.KEYCODE_BUTTON_L2),
             pressure.limit(KeyEvent.KEYCODE_BUTTON_R2),

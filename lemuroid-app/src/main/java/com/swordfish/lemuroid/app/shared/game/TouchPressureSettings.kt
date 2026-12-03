@@ -1,9 +1,19 @@
-package com.swordfish.lemuroid.app.shared.game.xbox360
+package com.swordfish.lemuroid.app.shared.game
 
 import android.content.Context
 import android.view.KeyEvent
 
-internal class XeniaTouchPressureSettings(context: Context, private val cartridge: String?) {
+internal class TouchPressureSettings(
+    context: Context,
+    private val cartridge: String?,
+    private val host: Host,
+) {
+    enum class Host(val key: String, val leftLabel: String, val rightLabel: String) {
+        HAKUX("hakux", "LT", "RT"),
+        XENIA("xenia", "LT", "RT"),
+        ARMSX2("armsx2", "L2", "R2"),
+    }
+
     private val preferences = context.getSharedPreferences("cartdeck_touch_pressure", Context.MODE_PRIVATE)
 
     fun limit(button: Int): Int =
@@ -27,8 +37,8 @@ internal class XeniaTouchPressureSettings(context: Context, private val cartridg
             when (button) {
                 KeyEvent.KEYCODE_BUTTON_L2 -> "lt"
                 KeyEvent.KEYCODE_BUTTON_R2 -> "rt"
-                else -> error("Unsupported Xenia trigger")
+                else -> error("Unsupported trigger")
             }
-        return "xenia.$channel.$cartridge"
+        return "${host.key}.$channel.$cartridge"
     }
 }

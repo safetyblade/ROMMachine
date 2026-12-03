@@ -53,6 +53,7 @@ import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.TouchPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
@@ -519,6 +520,7 @@ class NativeCoreActivity : SDLActivity() {
 
     override fun onResume() {
         super.onResume()
+        loadTouchPressure()
         physicalMapping.start()
         paused = false
         lastPoll = 0L
@@ -733,12 +735,21 @@ class NativeCoreActivity : SDLActivity() {
         syncPause()
     }
 
+    private fun loadTouchPressure() {
+        val pressure = TouchPressureSettings(this, registryGame()?.cartridgeId, TouchPressureSettings.Host.HAKUX)
+        touch.setTouchTriggerLimits(
+            pressure.limit(KeyEvent.KEYCODE_BUTTON_L2),
+            pressure.limit(KeyEvent.KEYCODE_BUTTON_R2),
+        )
+    }
+
     private fun closeMenu() {
         nativeMappingDraft?.cancel()
         mappingCaptureEdge.clear()
         mappingProbe.clear()
         mappingRevision++
         if (!menuOpen) return
+        loadTouchPressure()
         captureMappingTarget = null
         menuOpen = false
         syncPause()
