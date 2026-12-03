@@ -71,9 +71,9 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | MX-02A | PS2 DualShock 2, Play! Libretro | Owner PASS on build 92227466. |
 | MX-03 | GameCube, Dolphin Libretro | Owner PASS on build 92229444. |
 | MX-04 | Wii Classic, Dolphin Libretro | Owner PASS on build 92232807. |
-| MX-05 | Xbox, hakuX | Candidate implemented. Physical acceptance pending. |
-| MX-02B | PS2 DualShock 2, ARMSX2 | Candidate implemented. Physical acceptance pending. |
-| MX-06 | Xbox 360, Xenia | NOT TESTED |
+| MX-05 | Xbox, hakuX | Owner approved consolidated build 92245849. |
+| MX-02B | PS2 DualShock 2, ARMSX2 | Owner approved consolidated build 92245849. |
+| MX-06 | Xbox 360, Xenia | Candidate implemented. Physical acceptance pending. |
 | MX-07 | Wii U GamePad and Pro, Cemu | NOT TESTED for either controller |
 | MX-08 | PS3 DualShock 3, each approved host | NOT TESTED. Packaging, boot and host input evidence required. |
 | MX-09 | New 3DS, Citra Libretro | Conditional. Actual C-stick and extra shoulder routes unverified. |
@@ -82,7 +82,7 @@ For each candidate record build, device, engine, game, preset, orientation, back
 
 ## Next assignment
 
-Verify the exact PR head's signed connected APK and UI gate. Run MX-05 on original Xbox through hakuX with known-working games such as Halo: Combat Evolved and Project Gotham Racing 2. Check native right/left stick signs, RT/LT output and release at multiple levels, simultaneous manual input, controller takeover, Black/White and stick clicks, and portrait and landscape in Hardware and Minimal. Spot-check the shared visual update on accepted controller families and report any clipping or artwork over the viewport. The next combined QA build also includes MX-02B ARMSX2. Record original Xbox and ARMSX2 acceptance independently before advancing to Xenia.
+Verify the signed connected MX-06 Xenia APK and UI gate. Complete physical Xbox 360 acceptance using the checks below, then resume with MX-07 Cemu GamePad and Pro Controller.
 
 ## Owner defect — PS2 Standard controller Square/Triangle mapping (3 Dec 2026)
 
@@ -98,5 +98,13 @@ Verify the exact PR head's signed connected APK and UI gate. Run MX-05 on origin
 - Resumed from live head `76226053`. Signed baseline `92243272` passed Kotlin, Room, Wii regression, connected APK and UI gates and includes the GameCube GripARC geometry correction and its formatting follow-up. Keep the compact inventory, A/B priority, and Y/X/Z ordering. The corrected GameCube GripARC deck still needs physical Beach Spikers acceptance. [Previous verified archive](https://github.com/safetyblade/ROMMachine/actions/runs/47103764644/artifacts/15720220022)
 - The ARMSX2 runtime supplies its explicit host identity and a separate per-cartridge profile. Coupled LT/RT demand is merged by maximum at the existing ARMSX2 trigger adapter. Manual and physical demand retain their existing normalization. The coupled path reaches the native 0–32767 range without conversion into Xbox guest button codes, and ARMSX2 uses its existing positive-down directional ABI.
 - ARMSX2 Standard touch, PivotARC, GripARC and MotionARC touch faces use one RetroPad-to-native translation. The pinned native ABI is Square 99, Triangle 100, Cross 96 and Circle 97. Physical bindings already use those codes. Play!'s pinned source instead declares the same RetroPad face positions as CARTDECK's touch controls, so its adapter is unchanged. Retest both engines on the exact signed device build before closing the defect. [ARMSX2 native input](https://github.com/ARMSX2/ARMSX2/blob/7a999782377e61fb96eca65e476b5ec0d182058e/platforms/android/app/src/main/cpp/native-lib.cpp#L1706) [Play! descriptors](https://github.com/jpd002/Play-/blob/1f27232772e484bfb79364b751b84f41f4c87481/Source/ui_libretro/main_libretro.cpp#L136)
-- Outstanding owner gate on the next signed build includes hakuX, ARMSX2 and the corrected GameCube GripARC deck, including hardware and minimal orientations and Play!/ARMSX2 Standard face labels. Xenia follows the native acceptance sequence. Cemu, PS3 and New 3DS retain their roadmap gates. PCOMP-00A and SUP-DIAG-01 follow controller closure. [Controlling continuation](https://github.com/safetyblade/ROMMachine/pull/412#issuecomment-7377211677)
+- The consolidated owner gate covered hakuX, ARMSX2 and the corrected GameCube GripARC deck, including hardware and minimal orientations and Play!/ARMSX2 Standard face labels. The owner subsequently approved that build as recorded below. Cemu, PS3 and New 3DS retain their roadmap gates. PCOMP-00A and SUP-DIAG-01 follow controller closure. [Controlling continuation](https://github.com/safetyblade/ROMMachine/pull/412#issuecomment-7377211677)
 - Local whole-repository formatting and lint passed. All 1,020 app tests passed, including all 17 GripARC rendering fixtures, native face down/up and trigger maximum/neutral tests. No Android device was attached, so measured on-device layout and gameplay acceptance remain open.
+
+
+## Consolidated owner approval and MX-06 Xenia candidate
+
+- Owner approved the consolidated native build `92245849` at PR head `b87d7149`, including the hakuX and ARMSX2 MotionARC checkpoint, GameCube GripARC correction and PS2 touch recheck. No device or title identifiers were supplied. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/47110704530/artifacts/15721959970)
+- Xenia uses a separate host-scoped profile and the existing 24-entry Android input bridge. LT/RT merge individual sources by maximum and dispatch 0–255. The pinned upstream driver originally treated triggers as digital full pressure, and the repository's existing source preparation preserves both analog ranges. The existing signed stick order, LB/RB, thumb clicks and host Menu route are preserved. The pinned bridge exposes no guest Guide slot. [Xenia preparation](../../scripts/ci/xbox360/prepare_source.py)
+- Local Kotlin lint and the full Free Bundle debug unit suite passed (1,023 tests, 0 skipped), including Xenia pressure arbitration, contact ownership and both authored layouts.
+- Verify a known-working Xbox 360 title in Shooter and Racer, Hardware and Minimal, both orientations, LT/RT levels, overlap and zero release, stick signs, controller takeover and menu pause. Cemu GamePad and Pro follow physical acceptance.

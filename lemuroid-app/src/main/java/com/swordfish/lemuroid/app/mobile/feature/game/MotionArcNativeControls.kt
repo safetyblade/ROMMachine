@@ -69,6 +69,7 @@ private val dualShockSeats =
 internal val motionArcGameCubeSeats = nativeSeats(SystemID.GAMECUBE, TouchControllerID.GAMECUBE)
 internal val motionArcWiiClassicSeats = nativeSeats(SystemID.WII, TouchControllerID.WII_CLASSIC)
 internal val motionArcXboxSeats = nativeSeats(SystemID.XBOX, TouchControllerID.XBOX)
+internal val motionArcXeniaSeats = nativeSeats(SystemID.XBOX360, TouchControllerID.XBOX360)
 
 private fun nativeSeats(
     system: SystemID,
@@ -102,6 +103,7 @@ internal fun PadKitScope.MotionArcNativeControls(
             SystemID.GAMECUBE -> motionArcGameCubeSeats
             SystemID.WII -> motionArcWiiClassicSeats
             SystemID.XBOX -> motionArcXboxSeats
+            SystemID.XBOX360 -> motionArcXeniaSeats
             else -> dualShockSeats
         }
     val native = fit.bounds.filterKeys { seats.seat(it) != null }

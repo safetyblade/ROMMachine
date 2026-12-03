@@ -54,6 +54,10 @@ class MotionArcNativeContactTest {
     fun xboxRtEmitsOnlyConfiguredAnalogPressureAndRelease() =
         checkShortTap(MotionArcCapabilityRegistry.originalXbox, NativeProfile(pressurePercent = 50))
 
+    @Test
+    fun xeniaRtUsesConfiguredPressureWithoutEmittingMenuOrButtonEdges() =
+        checkShortTap(MotionArcCapabilityRegistry.xenia, NativeProfile(pressurePercent = 50))
+
     private fun checkShortTap(
         capability: MotionArcCapabilityRegistry.Capability,
         profile: NativeProfile,

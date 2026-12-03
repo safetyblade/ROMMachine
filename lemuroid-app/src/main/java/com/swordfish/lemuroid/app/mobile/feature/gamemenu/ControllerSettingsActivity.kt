@@ -59,6 +59,7 @@ class ControllerSettingsActivity : ComponentActivity() {
             when (engine?.host) {
                 NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
                 NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
+                NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
                 else -> null
             }
         setContent {

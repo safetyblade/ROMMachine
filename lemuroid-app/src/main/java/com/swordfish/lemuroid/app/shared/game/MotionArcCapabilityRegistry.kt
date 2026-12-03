@@ -6,7 +6,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 
 internal object MotionArcCapabilityRegistry {
-    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX, ARMSX2 }
+    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX, ARMSX2, XENIA }
 
     fun libretroHost(core: CoreID?): Host? =
         when (core) {
@@ -154,7 +154,24 @@ internal object MotionArcCapabilityRegistry {
             )
         }
 
-    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox, armsx2)
+    val xenia =
+        originalXbox.copy(
+            system = SystemID.XBOX360,
+            controller = TouchControllerID.XBOX360,
+            host = Host.XENIA,
+            actions =
+                originalXbox.actions.map { action ->
+                    when (action.keyCode) {
+                        KeyEvent.KEYCODE_BUTTON_R1 -> Action("x360.rb", "RB", action.keyCode)
+                        KeyEvent.KEYCODE_BUTTON_L1 -> Action("x360.lb", "LB", action.keyCode)
+                        else -> action.copy(id = action.id.replace("xbox.", "x360."))
+                    }
+                },
+            defaults = Preset.entries.associateWith { "x360.rt" },
+            profileKey = "x360-xenia",
+        )
+
+    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox, armsx2, xenia)
     private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
 
     private fun dualShock(

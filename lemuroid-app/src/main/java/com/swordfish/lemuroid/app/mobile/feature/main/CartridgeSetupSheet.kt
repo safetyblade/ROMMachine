@@ -151,7 +151,7 @@ private fun CartridgeControlChoices(
     val preferred = preferences.preferred(system.id, game)
     val preferredEngine = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }
     val selected =
-        if (system.id == SystemID.XBOX || system.id == SystemID.PLAYSTATION_2) {
+        if (system.id in setOf(SystemID.XBOX, SystemID.XBOX360, SystemID.PLAYSTATION_2)) {
             runCatching { preferences.select(game, null).engine }.getOrNull()
         } else {
             null
@@ -160,6 +160,7 @@ private fun CartridgeControlChoices(
         when (selected?.host) {
             NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
             NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
+            NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
             else -> null
         }
     val playHost = system.id != SystemID.PLAYSTATION_2 || selected?.config?.coreID == CoreID.PLAY_MODERN

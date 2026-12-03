@@ -221,7 +221,8 @@ internal object MotionArcDualEntryLayout {
         system: SystemID = SystemID.PSX,
     ): LockedControllerGeometry.Definition {
         val ps2 = system == SystemID.PLAYSTATION_2
-        val xbox = system == SystemID.XBOX
+        val xenia = system == SystemID.XBOX360
+        val xbox = system == SystemID.XBOX || xenia
 
         val rail =
             if (xbox) {
@@ -245,7 +246,17 @@ internal object MotionArcDualEntryLayout {
                         listOf(
                             seat("L2", if (ps2) 30 else 33, 28),
                             seat("L", if (ps2) 122 else 119, 28),
-                            seat("D", 76, if (xbox) 111 else 123, 80f),
+                            seat(
+                                "D", 76,
+                                if (xenia) {
+                                    131
+                                } else if (xbox) {
+                                    111
+                                } else {
+                                    123
+                                },
+                                80f,
+                            ),
                         ) +
                             sticks(coupled, true, 76, 231),
                     ),
@@ -277,7 +288,7 @@ internal object MotionArcDualEntryLayout {
                         listOf(
                             seat("L2", 27, 28), seat("L", if (ps2) 95 else 89, 28),
                             seat("R", if (ps2) 262 else 267, 28), seat("R2", 317, 28),
-                            seat("D", if (xbox) 81 else 72, 124, 80f),
+                            seat("D", if (xbox) 81 else 72, if (xenia) 137 else 124, 80f),
                             seat("X", if (xbox) 222 else 272, if (xbox) 126 else 76),
                             seat("Y", if (xbox) 272 else 222, if (xbox) 76 else 126),
                             seat("A", if (xbox) 272 else 318, if (xbox) 176 else 126),

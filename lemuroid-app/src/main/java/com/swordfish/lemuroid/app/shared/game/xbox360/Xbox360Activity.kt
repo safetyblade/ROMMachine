@@ -47,7 +47,9 @@ import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
@@ -59,6 +61,7 @@ import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.storage.scanner.Xbox360ContentIdentity
+import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
@@ -90,6 +93,29 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             touch.key(code, action == KeyEvent.ACTION_DOWN)
             sendInputs()
         }
+    private val motionArc =
+        MotionArcNativeSession(
+            pivotGate,
+            pressure = { code, level ->
+                touch.motionArcTrigger(code, level)
+                sendInputs()
+            },
+            canBegin = { booted && subsystemsReady && foreground && !leaving && !menuOpen && !failed },
+        ) { stick, x, down ->
+            val source =
+                if (stick == MotionArcCapabilityRegistry.Stick.LEFT) {
+                    ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK
+                } else {
+                    ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                }
+            touch.direction(source, x, -down)
+            sendInputs()
+        }
+
+    init {
+        pivotGate.onNeutralized = motionArc::gateCleared
+    }
+
     private val hardware = XboxPadState()
     private var emulator: XeniaEmulator? = null
     private lateinit var engine: XboxEngineStore.Selection
@@ -263,6 +289,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                             settings,
                             TouchControllerID.XBOX360,
                             pivotGate = pivotGate,
+                            nativeMotionArc = motionArc,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
                             onTogglePivotHold = { code ->
                                 if (!leaving && !menuOpen && this@Xbox360Activity.foreground) pivotGate.toggleHold(code)
                             },
@@ -404,6 +432,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                     settings,
                                     TouchControllerID.XBOX360,
                                     physicalMapping = { physicalMapping.Panel() },
+                                    motionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
                                     game =
                                         intent.getSerializableExtra(
                                             "cartdeck.game",
