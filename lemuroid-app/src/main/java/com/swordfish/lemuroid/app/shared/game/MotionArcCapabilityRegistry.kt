@@ -49,7 +49,10 @@ internal object MotionArcCapabilityRegistry {
         val id: String,
         val label: String,
         val keyCode: Int,
-    )
+    ) {
+        val shoulder: Boolean
+            get() = keyCode in KeyEvent.KEYCODE_BUTTON_L1..KeyEvent.KEYCODE_BUTTON_R2
+    }
 
     data class Capability(
         val system: SystemID,
@@ -75,7 +78,26 @@ internal object MotionArcCapabilityRegistry {
     val ps1DualShock = dualShock(SystemID.PSX, Host.PCSX_REARMED, "ps1")
     val playDualShock = dualShock(SystemID.PLAYSTATION_2, Host.PLAY_LIBRETRO, "ps2-play")
 
-    val nativeCapabilities = listOf(ps1DualShock, playDualShock)
+    val gameCube =
+        Capability(
+            system = SystemID.GAMECUBE,
+            controller = TouchControllerID.GAMECUBE,
+            host = Host.DOLPHIN_LIBRETRO,
+            actions =
+                listOf(
+                    Action("gc.r", "R", KeyEvent.KEYCODE_BUTTON_R2),
+                    Action("gc.l", "L", KeyEvent.KEYCODE_BUTTON_L2),
+                    Action("gc.z", "Z", KeyEvent.KEYCODE_BUTTON_R1),
+                    Action("gc.a", "A", KeyEvent.KEYCODE_BUTTON_A),
+                    Action("gc.b", "B", KeyEvent.KEYCODE_BUTTON_B),
+                    Action("gc.x", "X", KeyEvent.KEYCODE_BUTTON_X),
+                    Action("gc.y", "Y", KeyEvent.KEYCODE_BUTTON_Y),
+                ),
+            defaults = mapOf(Preset.SHOOTER to "gc.r", Preset.RACER to "gc.a", Preset.CUSTOM to "gc.r"),
+            profileKey = "gc-dolphin",
+        )
+
+    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube)
     private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
 
     private fun dualShock(

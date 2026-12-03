@@ -85,6 +85,78 @@ internal object MotionArcDualEntryLayout {
             ),
         )
 
+    fun native(
+        landscape: Boolean,
+        coupled: Stick,
+        system: SystemID,
+    ): LockedControllerGeometry.Definition =
+        if (system == SystemID.GAMECUBE) gameCube(landscape, coupled) else dualShock(landscape, coupled, system)
+
+    private fun sticks(
+        coupled: Stick,
+        left: Boolean,
+        center: Int,
+        y: Int,
+    ): List<LockedControllerGeometry.Seat> =
+        if ((coupled == Stick.LEFT) == left) {
+            listOf(seat("AimEntry", center - 37, y, 64f), seat("ActionEntry", center + 37, y, 64f))
+        } else {
+            listOf(seat(if (left) "AnalogL" else "AnalogR", center, y, 68f))
+        }
+
+    private fun gameCube(
+        landscape: Boolean,
+        coupled: Stick,
+    ): LockedControllerGeometry.Definition {
+        val zones =
+            if (landscape) {
+                listOf(
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.LEFT,
+                        152f,
+                        270f,
+                        listOf(seat("L", 28, 28), seat("HalfL", 124, 28), seat("D", 76, 121, 74f)) +
+                            sticks(coupled, true, 76, 232),
+                    ),
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.RIGHT,
+                        152f,
+                        270f,
+                        listOf(
+                            seat("HalfR", 28, 28), seat("Z", 76, 28), seat("R", 124, 28),
+                            seat("Y", 76, 78), seat("A", 76, 130, 52f), seat("X", 126, 130), seat("B", 26, 176),
+                        ) + sticks(coupled, false, 76, 236),
+                    ),
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.RAIL,
+                        260f,
+                        48f,
+                        listOf(seat("Start", 78, 24), seat("Menu", 182, 24)),
+                    ),
+                )
+            } else {
+                listOf(
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.PANEL,
+                        344f,
+                        322f,
+                        listOf(
+                            seat("L", 26, 28), seat("HalfL", 80, 28), seat("Z", 172, 28),
+                            seat("HalfR", 264, 28), seat("R", 318, 28),
+                            seat("D", 76, 125, 74f), seat("Y", 263, 79), seat("A", 263, 132, 52f),
+                            seat("X", 316, 132), seat("B", 209, 177),
+                        ) + sticks(coupled, true, 84, 236) + sticks(coupled, false, 272, 236) +
+                            listOf(seat("Start", 104, 296), seat("Menu", 240, 296)),
+                        bottomAligned = true,
+                    ),
+                )
+            }
+        return LockedControllerGeometry.Definition(
+            "motionarc-gc-${if (landscape) "landscape" else "portrait"}-$coupled",
+            zones,
+        )
+    }
+
     /** Authored DualShock body with shoulder pairs, the original face diamond and click seats. */
     fun dualShock(
         landscape: Boolean,
@@ -93,16 +165,6 @@ internal object MotionArcDualEntryLayout {
     ): LockedControllerGeometry.Definition {
         val ps2 = system == SystemID.PLAYSTATION_2
 
-        fun sticks(
-            left: Boolean,
-            center: Int,
-            y: Int,
-        ): List<LockedControllerGeometry.Seat> =
-            if ((coupled == Stick.LEFT) == left) {
-                listOf(seat("AimEntry", center - 37, y, 64f), seat("ActionEntry", center + 37, y, 64f))
-            } else {
-                listOf(seat(if (left) "AnalogL" else "AnalogR", center, y, 68f))
-            }
         val rail = listOf("L3", "Select", "Menu", "Start", "R3")
         val zones =
             if (landscape) {
@@ -116,7 +178,7 @@ internal object MotionArcDualEntryLayout {
                             seat("L", if (ps2) 122 else 119, 28),
                             seat("D", 76, 123, 80f),
                         ) +
-                            sticks(true, 76, 231),
+                            sticks(coupled, true, 76, 231),
                     ),
                     LockedControllerGeometry.Zone(
                         LockedControllerGeometry.Region.RIGHT,
@@ -125,7 +187,7 @@ internal object MotionArcDualEntryLayout {
                         listOf(
                             seat("R", if (ps2) 30 else 33, 28), seat("R2", if (ps2) 122 else 119, 28),
                             seat("X", 76, 77), seat("Y", 26, 126), seat("A", 126, 126), seat("B", 76, 176),
-                        ) + sticks(false, 76, 236),
+                        ) + sticks(coupled, false, 76, 236),
                     ),
                     LockedControllerGeometry.Zone(
                         LockedControllerGeometry.Region.RAIL,
@@ -145,7 +207,7 @@ internal object MotionArcDualEntryLayout {
                             seat("R", if (ps2) 262 else 267, 28), seat("R2", 317, 28),
                             seat("D", 72, 124, 80f), seat("X", 272, 76), seat("Y", 222, 126),
                             seat("A", 318, 126), seat("B", 272, 176),
-                        ) + sticks(true, 84, 236) + sticks(false, 272, 236) +
+                        ) + sticks(coupled, true, 84, 236) + sticks(coupled, false, 272, 236) +
                             rail.mapIndexed { index, id -> seat(id, 26 + index * 73, 296) },
                         bottomAligned = true,
                     ),

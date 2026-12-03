@@ -64,8 +64,24 @@ private val dualShockSeats =
             ),
     )
 
+internal val motionArcGameCubeSeats =
+    PivotArcSoloProfile(
+        checkNotNull(StandaloneGripArcLayout.inventoryFor(TouchControllerID.GAMECUBE, SystemID.GAMECUBE)).controls.map {
+                control ->
+            PivotArcSoloSeat(
+                control.key,
+                0f,
+                0f,
+                label = control.label,
+                keyCode = control.keyCode,
+                direction = control.motionSource,
+                analog = control.kind == NativeControlKind.ANALOG,
+            )
+        },
+    )
+
 @Composable
-internal fun PadKitScope.MotionArcDualShockControls(
+internal fun PadKitScope.MotionArcNativeControls(
     fit: LockedControllerGeometry.Fit,
     hardware: Boolean,
     tokens: CartdeckEditionTokens,
@@ -117,19 +133,20 @@ internal fun PadKitScope.MotionArcDualShockControls(
             fontSize = 10.sp,
         )
     }
-    val native = fit.bounds.filterKeys { dualShockSeats.seat(it) != null }
+    val seats = if (system == SystemID.GAMECUBE) motionArcGameCubeSeats else dualShockSeats
+    val native = fit.bounds.filterKeys { seats.seat(it) != null }
     PivotArcControlGroup(
         PivotArcPlacement(native, fit.visuals.filterKeys { it in native }, 0f, 0f, fit.scale),
         system = system,
         heldKeys = emptySet(),
         accent = tokens.accent,
         onToggleHold = {},
-        soloProfile = dualShockSeats,
+        soloProfile = seats,
     )
 }
 
 @Composable
-internal fun MotionArcDualShockEntries(
+internal fun MotionArcNativeEntries(
     fit: LockedControllerGeometry.Fit,
     profile: MotionArcCapabilityRegistry.NativeProfile,
     session: MotionArcNativeSession?,

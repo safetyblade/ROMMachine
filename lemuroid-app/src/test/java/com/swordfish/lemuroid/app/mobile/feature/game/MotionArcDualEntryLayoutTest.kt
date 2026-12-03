@@ -73,6 +73,37 @@ class MotionArcDualEntryLayoutTest {
         }
     }
 
+    @Test
+    fun gameCubeKeepsSoftAndFullTriggersAndItsCStickForBothPresetSides() {
+        val seatIds = motionArcGameCubeSeats.seats.map { it.id }.toSet()
+        assertEquals(android.view.KeyEvent.KEYCODE_BUTTON_R2, motionArcGameCubeSeats.seat("R")?.keyCode)
+        assertEquals(android.view.KeyEvent.KEYCODE_BUTTON_THUMBR, motionArcGameCubeSeats.seat("HalfR")?.keyCode)
+        assertEquals(android.view.KeyEvent.KEYCODE_BUTTON_R1, motionArcGameCubeSeats.seat("Z")?.keyCode)
+        assertEquals(null, motionArcGameCubeSeats.seat("R3"))
+        for (stick in Stick.entries) {
+            for (landscape in listOf(false, true)) {
+                val safe =
+                    if (landscape) {
+                        PivotArcBounds(8f, 8f, 732f, 352f)
+                    } else {
+                        PivotArcBounds(8f, 8f, 352f, 792f)
+                    }
+                val glass =
+                    if (landscape) {
+                        PivotArcBounds(166f, 20f, 574f, 294f)
+                    } else {
+                        PivotArcBounds(8f, 88f, 352f, 458f)
+                    }
+                val definition = MotionArcDualEntryLayout.native(landscape, stick, SystemID.GAMECUBE)
+                val fit = checkNotNull(MotionArcDualEntryLayout.fit(safe, glass, landscape, definition))
+                val replaced = if (stick == Stick.LEFT) "AnalogL" else "AnalogR"
+                assertEquals(seatIds - replaced + setOf("AimEntry", "ActionEntry"), fit.bounds.keys)
+                assertTrue(fit.bounds.values.none { it.intersects(glass) })
+                assertTrue(fit.bounds.values.all { it.width >= 48f && it.height >= 48f })
+            }
+        }
+    }
+
     private fun checkFit(
         candidate: LockedControllerGeometry.Fit?,
         glass: PivotArcBounds,

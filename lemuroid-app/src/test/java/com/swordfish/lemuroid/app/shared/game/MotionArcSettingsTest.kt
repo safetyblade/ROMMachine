@@ -95,6 +95,25 @@ class MotionArcSettingsTest {
     }
 
     @Test
+    fun dolphinGameCubeProfileDoesNotEnableWiiRelativeInput() {
+        val capability = MotionArcCapabilityRegistry.gameCube
+        val profile = MotionArcCapabilityRegistry.NativeProfile(enabled = true)
+        val selected = MotionArcSettings.Selection(enabled = true).withProfile(capability, profile)
+        val host = MotionArcCapabilityRegistry.libretroHost(CoreID.DOLPHIN_MODERN)
+        val controller = TouchControllerID.GAMECUBE
+        assertFalse(selected.active(SystemID.GAMECUBE, controller))
+        assertEquals(
+            ControllerType.MotionArc(capability),
+            ControllerType.resolve(ArcControlMode.STANDARD, selected, SystemID.GAMECUBE, controller, host),
+        )
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, profile.action(capability).keyCode)
+        assertEquals(
+            KeyEvent.KEYCODE_BUTTON_A,
+            profile.copy(preset = MotionArcCapabilityRegistry.Preset.RACER).action(capability).keyCode,
+        )
+    }
+
+    @Test
     fun gamepadPrimarySwapsWithoutLosingOtherActionOrHostMenu() {
         val a = KeyEvent.KEYCODE_BUTTON_A
         val b = KeyEvent.KEYCODE_BUTTON_B

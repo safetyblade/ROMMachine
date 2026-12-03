@@ -425,7 +425,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 if (motionArc && safeBounds != null && viewportBounds != null) {
                     if (nativeProfile != null) {
                         val definition =
-                            MotionArcDualEntryLayout.dualShock(isLandscape, nativeProfile.stick, viewModel.systemId)
+                            MotionArcDualEntryLayout.native(isLandscape, nativeProfile.stick, viewModel.systemId)
                         MotionArcDualEntryLayout.fit(safeBounds, viewportBounds, isLandscape, definition)
                     } else {
                         MotionArcDualEntryLayout.fit(safeBounds, viewportBounds, isLandscape)
@@ -1150,7 +1150,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
             if (nativeFit != null) {
                 CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
-                    MotionArcDualShockControls(nativeFit, hardwareBorder, shellTokens, viewModel.systemId)
+                    MotionArcNativeControls(nativeFit, hardwareBorder, shellTokens, viewModel.systemId)
                 }
             }
             if (motionNativePlacement != null && motionFit != null && touchControllerSettings != null &&
@@ -1339,7 +1339,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
         nativeEntryFit.value?.let { fit ->
             if (nativeProfile != null && nativeCapability != null) {
                 CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
-                    MotionArcDualShockEntries(fit, nativeProfile, viewModel.nativeMotionArc, nativeCapability)
+                    MotionArcNativeEntries(fit, nativeProfile, viewModel.nativeMotionArc, nativeCapability)
                 }
             }
         }

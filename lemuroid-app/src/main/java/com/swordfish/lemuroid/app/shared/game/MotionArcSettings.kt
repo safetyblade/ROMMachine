@@ -42,7 +42,7 @@ internal class MotionArcSettings(context: Context) {
                     system,
                     controller,
                     MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO,
-                ) != null
+                ) == MotionArcCapabilityRegistry.wiiRelativePointer
     }
 
     fun read(cartridge: String?): Selection =

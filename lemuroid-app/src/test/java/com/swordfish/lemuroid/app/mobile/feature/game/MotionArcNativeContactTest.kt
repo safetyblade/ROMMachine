@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class, qualifiers = "w400dp-h850dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class MotionArcDualShockContactTest {
+class MotionArcNativeContactTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
@@ -41,6 +41,10 @@ class MotionArcDualShockContactTest {
             MotionArcCapabilityRegistry.playDualShock,
             NativeProfile(actionIds = mapOf(MotionArcCapabilityRegistry.Preset.SHOOTER to "ps2-play.r2")),
         )
+
+    @Test
+    fun gameCubeFullRUsesItsDolphinKeyWithoutReplayingASecondContact() =
+        checkShortTap(MotionArcCapabilityRegistry.gameCube, NativeProfile())
 
     private fun checkShortTap(
         capability: MotionArcCapabilityRegistry.Capability,
@@ -56,14 +60,14 @@ class MotionArcDualShockContactTest {
                     PivotArcBounds(0f, 0f, 356f, 680f),
                     PivotArcBounds(0f, 0f, 356f, 340f),
                     false,
-                    MotionArcDualEntryLayout.dualShock(false, Stick.RIGHT, capability.system),
+                    MotionArcDualEntryLayout.native(false, Stick.RIGHT, capability.system),
                 ),
             )
         session.configure(MotionArcNativeSession.Route(profile, action.keyCode))
         compose.setContent {
             CompositionLocalProvider(LocalLemuroidPadTheme provides LemuroidPadTheme()) {
                 Box(Modifier.fillMaxSize()) {
-                    MotionArcDualShockEntries(fit, profile, session, capability)
+                    MotionArcNativeEntries(fit, profile, session, capability)
                 }
             }
         }

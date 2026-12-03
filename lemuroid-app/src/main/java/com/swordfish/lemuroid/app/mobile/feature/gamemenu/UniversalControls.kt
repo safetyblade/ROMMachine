@@ -48,8 +48,8 @@ import com.swordfish.lemuroid.app.mobile.feature.game.GripArcCombinedControls
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualEntryLayout
-import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualShockControls
-import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualShockEntries
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcNativeControls
+import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcNativeEntries
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcBounds
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcControlGroup
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcHand
@@ -394,7 +394,7 @@ internal fun UniversalControls(
         if (game != null && nativeCapability != null && nativeProfile != null &&
             (motionCapability == nativeCapability || nativeProfile.enabled)
         ) {
-            DualShockMotionArcCard(
+            NativeMotionArcCard(
                 capability = nativeCapability,
                 profile = nativeProfile,
                 supported = motionCapability == nativeCapability,
@@ -781,7 +781,7 @@ internal fun ControlsLayoutPreview(
 private fun PivotArcBounds.asRect() = Rect(left, top, right, bottom)
 
 @Composable
-private fun DualShockMotionArcCard(
+private fun NativeMotionArcCard(
     capability: MotionArcCapabilityRegistry.Capability,
     profile: MotionArcCapabilityRegistry.NativeProfile,
     supported: Boolean,
@@ -802,7 +802,7 @@ private fun DualShockMotionArcCard(
                     FilterChip(hardwarePreview, { hardwarePreview = true }, { Text("Hardware") })
                     FilterChip(!hardwarePreview, { hardwarePreview = false }, { Text("Minimal") })
                 }
-                DualShockMotionArcPreview(capability, profile, landscape, hardwarePreview)
+                NativeMotionArcPreview(capability, profile, landscape, hardwarePreview)
             }
             GameMenuLink(
                 if (profile.enabled) "Return to previous layout" else "Use MotionARC",
@@ -833,14 +833,14 @@ private fun DualShockMotionArcCard(
                         title = { Text("Action button") },
                         text = {
                             Column(Modifier.verticalScroll(rememberScrollState())) {
-                                for ((index, action) in capability.actions.withIndex()) {
-                                    if (index == 0) Text("Shoulder")
-                                    if (index == 4) Text("Face")
-                                    GameMenuLink(action.label) {
-                                        onChange(
-                                            profile.copy(actionIds = profile.actionIds + (profile.preset to action.id)),
-                                        )
-                                        chooseAction = false
+                                for ((shoulder, actions) in capability.actions.groupBy { it.shoulder }) {
+                                    Text(if (shoulder) "Shoulder" else "Face")
+                                    for (action in actions) {
+                                        GameMenuLink(action.label) {
+                                            val selected = profile.actionIds + (profile.preset to action.id)
+                                            onChange(profile.copy(actionIds = selected))
+                                            chooseAction = false
+                                        }
                                     }
                                 }
                             }
@@ -873,7 +873,7 @@ private fun DualShockMotionArcCard(
 }
 
 @Composable
-private fun DualShockMotionArcPreview(
+private fun NativeMotionArcPreview(
     capability: MotionArcCapabilityRegistry.Capability,
     profile: MotionArcCapabilityRegistry.NativeProfile,
     landscape: Boolean,
@@ -888,7 +888,7 @@ private fun DualShockMotionArcPreview(
             PivotArcBounds(0f, 0f, 356f, 90f)
         }
     val safe = PivotArcBounds(0f, 0f, w.toFloat(), h.toFloat())
-    val definition = MotionArcDualEntryLayout.dualShock(landscape, profile.stick, capability.system)
+    val definition = MotionArcDualEntryLayout.native(landscape, profile.stick, capability.system)
     val fit = MotionArcDualEntryLayout.fit(safe, viewport, landscape, definition) ?: return
     val density = LocalDensity.current
     val width = with(density) { w.dp.roundToPx() }
@@ -905,9 +905,9 @@ private fun DualShockMotionArcPreview(
                         simulatedState = remember { mutableStateOf(InputState()) },
                         simulatedControlIds = remember { mutableStateOf(emptySet()) },
                     ) {
-                        MotionArcDualShockControls(fit, hardware, appearance.tokens, capability.system)
+                        MotionArcNativeControls(fit, hardware, appearance.tokens, capability.system)
                     }
-                    MotionArcDualShockEntries(fit, profile, session = null, capability = capability)
+                    MotionArcNativeEntries(fit, profile, session = null, capability = capability)
                 }
             }
         },
