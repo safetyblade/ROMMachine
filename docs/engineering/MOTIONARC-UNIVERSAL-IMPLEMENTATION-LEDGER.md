@@ -82,7 +82,7 @@ For each candidate record build, device, engine, game, preset, orientation, back
 
 ## Next assignment
 
-Verify the final MX-10 signed connected ARM64 candidate and UI gate on the exact PR head. Record consolidated owner acceptance and reconcile the independent regression evidence in #248. PCOMP-00A follows MotionARC closure, then SUP-DIAG-01.
+On `engineering/pcomp-00a`, extend Universal Audio to the pinned LibretroDroid sink and complete the host capability audit. Finish the remaining Pressure and Quick Setup requirements and publish one signed PCOMP-00A candidate for the existing #248 device matrix. SUP-DIAG-01 follows PCOMP-00A.
 
 ## Owner defect — PS2 Standard controller Square/Triangle mapping (3 Dec 2026)
 
@@ -126,3 +126,10 @@ Verify the final MX-10 signed connected ARM64 candidate and UI gate on the exact
 - MX-09 remains conditional. The current CARTDECK touch configuration provides a left stick and L/R. The APK provenance verifier identifies the bundled legacy Citra ELF by blob and digest, with no proven upstream source revision. That receipt cannot establish the second axis or ZL/ZR for this binary. Keep New 3DS outside the MotionARC capability registry pending those actual routes and dual-screen QA. [Citra binary contract](../../scripts/ci/verify_citra_apk_provenance.py)
 - Whole-repository Kotlin lint and all 1,025 Free Bundle debug tests passed locally. The consolidated selector regression covers all registered native profiles and checks that PS3 and New 3DS retain the legacy selection even with all enabled profiles present.
 - MX-10 consolidates the owner-approved console checkpoints in one signed candidate. The consolidated device pass and independent #248 regressions remain open. The APK and its source and signing receipt will be recorded on PR #412.
+
+
+## MX-10 handoff to PCOMP-00A
+
+- Owner accepted consolidated build `92251576` and authorized the exact-head merge and #414 closure. PR #412 merged at `1102495cb5803f98e504a3fb87342178fa19f704`. Its tree matches the recomputed approved prospective merge. Broader independent regressions remain open in #248. [Approved APK](https://github.com/safetyblade/ROMMachine/actions/runs/47128082369/artifacts/15734618649) [Master verification](https://github.com/safetyblade/ROMMachine/actions/runs/47192788171)
+- PCOMP-00A is separate from #412. Verified source checkpoints through `6ae58be7` cover Cemu final-output gain/mute and audio focus, fixed per-trigger touch limits on Xenia, hakuX and ARMSX2, and optional offline GEM guidance on first mobile play. Kotlin lint, 1,026 local app tests, 31 standalone Xbox 360 tests and the Cemu host callback fixture passed. One overlapping local test invocation collided on Gradle XML output. The serial combined suite passed.
+- PCOMP-00A still needs the LibretroDroid Oboe output adapter, remaining eligible host and routing audits, the broader pressure policy and settings scopes, and full setup launch coverage, choice and rollback. Reuse the pinned LibretroDroid revision `8835c3098514390a271e36983957f7bb5f40abf1` and keep its audio clock running. The next native build needs the existing pinned NDK tooling. No PCOMP-00A signed candidate or device acceptance exists yet. [Universal Audio contract](https://github.com/safetyblade/ROMMachine/issues/262#issuecomment-7372184252) [Pressure and Quick Setup contract](https://github.com/safetyblade/ROMMachine/issues/262#issuecomment-7371490597)
