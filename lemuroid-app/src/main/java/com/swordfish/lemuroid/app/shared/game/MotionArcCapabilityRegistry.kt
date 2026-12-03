@@ -97,7 +97,32 @@ internal object MotionArcCapabilityRegistry {
             profileKey = "gc-dolphin",
         )
 
-    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube)
+    val wiiClassic =
+        Capability(
+            system = SystemID.WII,
+            controller = TouchControllerID.WII_CLASSIC,
+            host = Host.DOLPHIN_LIBRETRO,
+            actions =
+                listOf(
+                    Action("classic.zr", "ZR", KeyEvent.KEYCODE_BUTTON_R1),
+                    Action("classic.zl", "ZL", KeyEvent.KEYCODE_BUTTON_L1),
+                    Action("classic.r", "R", KeyEvent.KEYCODE_BUTTON_R2),
+                    Action("classic.l", "L", KeyEvent.KEYCODE_BUTTON_L2),
+                    Action("classic.a", "A", KeyEvent.KEYCODE_BUTTON_A),
+                    Action("classic.b", "B", KeyEvent.KEYCODE_BUTTON_B),
+                    Action("classic.x", "X", KeyEvent.KEYCODE_BUTTON_X),
+                    Action("classic.y", "Y", KeyEvent.KEYCODE_BUTTON_Y),
+                ),
+            defaults =
+                mapOf(
+                    Preset.SHOOTER to "classic.zr",
+                    Preset.RACER to "classic.a",
+                    Preset.CUSTOM to "classic.zr",
+                ),
+            profileKey = "wii-classic-dolphin",
+        )
+
+    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic)
     private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
 
     private fun dualShock(

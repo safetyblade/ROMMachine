@@ -114,6 +114,30 @@ class MotionArcSettingsTest {
     }
 
     @Test
+    fun classicProfileKeepsNunchukRelativeIrAndOtherWiiControllersSeparate() {
+        val capability = MotionArcCapabilityRegistry.wiiClassic
+        val profile = MotionArcCapabilityRegistry.NativeProfile(enabled = true)
+        val selection = MotionArcSettings.Selection().withProfile(capability, profile)
+        val host = MotionArcCapabilityRegistry.Host.DOLPHIN_LIBRETRO
+        val classic = TouchControllerID.WII_CLASSIC
+        val legacy = ArcControlMode.STANDARD
+        assertFalse(selection.copy(enabled = true).active(SystemID.WII, classic))
+        assertEquals(
+            ControllerType.MotionArc(capability),
+            ControllerType.resolve(legacy, selection, SystemID.WII, classic, host),
+        )
+        assertEquals(
+            ControllerType.Legacy(legacy),
+            ControllerType.resolve(legacy, selection, SystemID.WII, TouchControllerID.WII_NUNCHUK, host),
+        )
+        assertEquals(
+            ControllerType.Legacy(legacy),
+            ControllerType.resolve(legacy, selection, SystemID.WII, TouchControllerID.WII_SIDEWAYS, host),
+        )
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R1, profile.action(capability).keyCode)
+    }
+
+    @Test
     fun gamepadPrimarySwapsWithoutLosingOtherActionOrHostMenu() {
         val a = KeyEvent.KEYCODE_BUTTON_A
         val b = KeyEvent.KEYCODE_BUTTON_B

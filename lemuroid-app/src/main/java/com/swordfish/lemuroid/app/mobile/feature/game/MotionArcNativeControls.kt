@@ -64,10 +64,15 @@ private val dualShockSeats =
             ),
     )
 
-internal val motionArcGameCubeSeats =
+internal val motionArcGameCubeSeats = nativeSeats(SystemID.GAMECUBE, TouchControllerID.GAMECUBE)
+internal val motionArcWiiClassicSeats = nativeSeats(SystemID.WII, TouchControllerID.WII_CLASSIC)
+
+private fun nativeSeats(
+    system: SystemID,
+    controller: TouchControllerID,
+): PivotArcSoloProfile =
     PivotArcSoloProfile(
-        checkNotNull(StandaloneGripArcLayout.inventoryFor(TouchControllerID.GAMECUBE, SystemID.GAMECUBE)).controls.map {
-                control ->
+        checkNotNull(StandaloneGripArcLayout.inventoryFor(controller, system)).controls.map { control ->
             PivotArcSoloSeat(
                 control.key,
                 0f,
@@ -76,6 +81,7 @@ internal val motionArcGameCubeSeats =
                 keyCode = control.keyCode,
                 direction = control.motionSource,
                 analog = control.kind == NativeControlKind.ANALOG,
+                utility = control.kind == NativeControlKind.UTILITY,
             )
         },
     )
@@ -133,7 +139,12 @@ internal fun PadKitScope.MotionArcNativeControls(
             fontSize = 10.sp,
         )
     }
-    val seats = if (system == SystemID.GAMECUBE) motionArcGameCubeSeats else dualShockSeats
+    val seats =
+        when (system) {
+            SystemID.GAMECUBE -> motionArcGameCubeSeats
+            SystemID.WII -> motionArcWiiClassicSeats
+            else -> dualShockSeats
+        }
     val native = fit.bounds.filterKeys { seats.seat(it) != null }
     PivotArcControlGroup(
         PivotArcPlacement(native, fit.visuals.filterKeys { it in native }, 0f, 0f, fit.scale),

@@ -46,6 +46,10 @@ class MotionArcNativeContactTest {
     fun gameCubeFullRUsesItsDolphinKeyWithoutReplayingASecondContact() =
         checkShortTap(MotionArcCapabilityRegistry.gameCube, NativeProfile())
 
+    @Test
+    fun classicZrUsesTheNativeKeyAndReleasesAfterAQuickTap() =
+        checkShortTap(MotionArcCapabilityRegistry.wiiClassic, NativeProfile())
+
     private fun checkShortTap(
         capability: MotionArcCapabilityRegistry.Capability,
         profile: NativeProfile,

@@ -90,7 +90,11 @@ internal object MotionArcDualEntryLayout {
         coupled: Stick,
         system: SystemID,
     ): LockedControllerGeometry.Definition =
-        if (system == SystemID.GAMECUBE) gameCube(landscape, coupled) else dualShock(landscape, coupled, system)
+        when (system) {
+            SystemID.GAMECUBE -> gameCube(landscape, coupled)
+            SystemID.WII -> wiiClassic(landscape, coupled)
+            else -> dualShock(landscape, coupled, system)
+        }
 
     private fun sticks(
         coupled: Stick,
@@ -153,6 +157,59 @@ internal object MotionArcDualEntryLayout {
             }
         return LockedControllerGeometry.Definition(
             "motionarc-gc-${if (landscape) "landscape" else "portrait"}-$coupled",
+            zones,
+        )
+    }
+
+    private fun wiiClassic(
+        landscape: Boolean,
+        coupled: Stick,
+    ): LockedControllerGeometry.Definition {
+        val rail = listOf("Select", "Home", "Start", "Menu")
+        val zones =
+            if (landscape) {
+                listOf(
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.LEFT,
+                        152f,
+                        270f,
+                        listOf(seat("L2", 29, 28), seat("L", 123, 28), seat("D", 76, 121, 76f)) +
+                            sticks(coupled, true, 76, 232),
+                    ),
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.RIGHT,
+                        152f,
+                        270f,
+                        listOf(
+                            seat("R", 29, 28), seat("R2", 123, 28), seat("X", 76, 79),
+                            seat("Y", 26, 128), seat("A", 126, 128), seat("B", 76, 177),
+                        ) + sticks(coupled, false, 76, 236),
+                    ),
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.RAIL,
+                        260f,
+                        48f,
+                        rail.mapIndexed { index, id -> seat(id, 40 + index * 60, 24) },
+                    ),
+                )
+            } else {
+                listOf(
+                    LockedControllerGeometry.Zone(
+                        LockedControllerGeometry.Region.PANEL,
+                        344f,
+                        322f,
+                        listOf(
+                            seat("L2", 28, 28), seat("L", 91, 28), seat("R", 253, 28), seat("R2", 316, 28),
+                            seat("D", 76, 125, 76f), seat("X", 270, 79),
+                            seat("Y", 220, 128), seat("A", 320, 128), seat("B", 270, 177),
+                        ) + sticks(coupled, true, 84, 236) + sticks(coupled, false, 269, 236) +
+                            rail.mapIndexed { index, id -> seat(id, 41 + index * 87, 296) },
+                        bottomAligned = true,
+                    ),
+                )
+            }
+        return LockedControllerGeometry.Definition(
+            "motionarc-wii-classic-${if (landscape) "landscape" else "portrait"}-$coupled",
             zones,
         )
     }

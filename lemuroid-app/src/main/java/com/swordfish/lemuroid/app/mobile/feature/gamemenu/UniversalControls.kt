@@ -312,7 +312,9 @@ internal fun UniversalControls(
                 }
             }
         }
-        if (game != null && system == SystemID.WII && (motionSupported || motion.enabled)) {
+        if (game != null && system == SystemID.WII && controller != TouchControllerID.WII_CLASSIC &&
+            (motionSupported || motion.enabled)
+        ) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -392,7 +394,10 @@ internal fun UniversalControls(
         val nativeCapability = MotionArcCapabilityRegistry.nativeCapabilities.firstOrNull { it.system == system }
         val nativeProfile = nativeCapability?.let(motion::profile)
         if (game != null && nativeCapability != null && nativeProfile != null &&
-            (motionCapability == nativeCapability || nativeProfile.enabled)
+            (
+                motionCapability == nativeCapability ||
+                    (nativeProfile.enabled && controller != TouchControllerID.WII_NUNCHUK)
+            )
         ) {
             NativeMotionArcCard(
                 capability = nativeCapability,

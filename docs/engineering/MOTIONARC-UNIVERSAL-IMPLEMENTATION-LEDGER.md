@@ -45,6 +45,11 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 - Owner accepted Play! DualShock 2 build `92227466`. CI-verified APK SHA-256 `0a96dcb0e61222aa0e6bc9b7416dd55e8f4515dc1a18f966f8d082481c9e53e4`, merge-tree source `08fe6af4b4eacc772b24bdba44dde9ad8bab4f16`, PR head `87a36401`. Device and game identifiers were not supplied. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/47061298228/artifacts/15697618912)
 - The GameCube profile is specific to Dolphin and uses its separate main and C-stick axes. Shooter defaults to full R and Racer to A. The MotionARC chassis retains the native face cluster, D-pad, Z, Start, Menu, and distinct soft and full L/R controls. Coupled shoulder actions use the existing full-click bindings. The physical analog route remains available through the existing adapter and the layout preserves the GameCube control inventory. Whole-repository Kotlin formatting and lint passed, along with all 1,011 local tests. [Pinned Dolphin mapping](https://github.com/libretro/dolphin/blob/32c61f9d0e933331bb7087ba57e96883241b4960/Source/Core/DolphinLibretro/Input.cpp)
 
+## MX-03 acceptance and MX-04 Wii Classic candidate
+
+- Owner accepted the GameCube QA candidate on signed build `92229444`. CI-verified SHA-256 `fbba7db03e1b41d16d60276d8e8d22e61ff7804e798c075c8a167c2df0647383`, source `de392f1ed689b3a77a7799177df8a069c7248788`, PR head `99c5b97f`. The report did not include device or title identifiers. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/47066364487/artifacts/15701005160)
+- Wii Nunchuk relative IR is the previously accepted baseline. Wii Classic uses a separate Dolphin profile and authored dual-stick chassis. Shooter defaults to ZR and Racer to A. Both shoulder pairs and the Home, Minus, Plus and Menu controls retain their native bindings. Sideways Wii and Wii U are outside this controller profile. Whole-repository Kotlin format and lint passed, along with all 1,014 tests. [Pinned Dolphin input descriptors](https://github.com/libretro/dolphin/blob/32c61f9d0e933331bb7087ba57e96883241b4960/Source/Core/DolphinLibretro/Input.cpp)
+
 ## Visual identity and chassis acceptance
 
 - During MX-00B, use italic MotionARC typography as the official wordmark in Controller Type selection and previews. The final owner direction supersedes the symbol proposal.
@@ -58,8 +63,8 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | MX-00A | Wii Nunchuk, Dolphin Libretro | Owner accepted build 92153251 overall. Individual fixtures remain unverified here. |
 | MX-01 | PS1 DualShock, PCSX ReARMed legacy and modern | Owner PASS in full on build 92224900. |
 | MX-02A | PS2 DualShock 2, Play! Libretro | Owner PASS on build 92227466. |
-| MX-03 | GameCube, Dolphin Libretro | Candidate implemented. Physical acceptance pending. |
-| MX-04 | Wii Classic, Dolphin Libretro | NOT TESTED |
+| MX-03 | GameCube, Dolphin Libretro | Owner PASS on build 92229444. |
+| MX-04 | Wii Classic, Dolphin Libretro | Candidate implemented. Physical acceptance pending. |
 | MX-05 | Xbox, Haku | NOT TESTED |
 | MX-02B | PS2 DualShock 2, ARMSX2 | NOT TESTED |
 | MX-06 | Xbox 360, Xenia | NOT TESTED |
@@ -67,8 +72,8 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | MX-08 | PS3 DualShock 3, each approved host | NOT TESTED. Packaging, boot and host input evidence required. |
 | MX-09 | New 3DS, Citra Libretro | Conditional. Actual C-stick and extra shoulder routes unverified. |
 
-For each candidate record build, device, engine, game, preset, orientation, background and fixture result. Cover portrait and landscape with Hardware and Minimal, border Off where available, Shooter and Racer action lifecycles, axis and native control reach, lifecycle neutralization and legacy mode and physical pad regressions. Use the authoritative roadmap for exact fixture definitions. PS1 and Play! are physically accepted on their listed builds.
+For each candidate record build, device, engine, game, preset, orientation, background and fixture result. Cover portrait and landscape with Hardware and Minimal, border Off where available, Shooter and Racer action lifecycles, axis and native control reach, lifecycle neutralization and legacy mode and physical pad regressions. Use the authoritative roadmap for exact fixture definitions. PS1, Play! and GameCube are physically accepted on their listed builds.
 
 ## Next assignment
 
-Verify the exact PR head's signed connected APK and UI gate, then run MX-03 GameCube with known-working media. The roadmap suggests TimeSplitters 2 and Mario Kart: Double Dash!!. Test both orientations in Hardware and Minimal, the C-stick and main stick, digital shoulder action release and overlap, separate full and soft L/R, and device takeover. Record the device and titles exercised. MX-04 Wii Classic follows GameCube physical acceptance. Wii Nunchuk relative IR remains independent.
+Verify the exact PR head's signed connected APK and UI gate, then run MX-04 on Wii Classic with a known-working compatible title. Use a compatible shooter and Mario Kart Wii where available. Check Hardware and Minimal in portrait and landscape, both sticks, ZR/R action release and overlap, Home/Minus/Plus, and device takeover. Verify switching a cartridge between Classic and Nunchuk restores the profile specific to that controller. MX-05 Xbox follows Wii Classic physical acceptance.
