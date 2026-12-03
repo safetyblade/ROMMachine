@@ -34,10 +34,10 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
         get() {
             var result = 0L
             keys.forEach { key -> face[key]?.let { result = result or (255L shl (8 * it)) } }
-            val lt = if (KeyEvent.KEYCODE_BUTTON_L2 in keys) 255 else maxOf(leftTrigger, motionArcLeftTrigger)
-            val rt = if (KeyEvent.KEYCODE_BUTTON_R2 in keys) 255 else maxOf(rightTrigger, motionArcRightTrigger)
-            val leftByte = minOf(lt, leftTriggerLimit).toLong() shl 48
-            val rightByte = minOf(rt, rightTriggerLimit).toLong() shl 56
+            val leftDigital = if (KeyEvent.KEYCODE_BUTTON_L2 in keys) leftTriggerLimit else 0
+            val rightDigital = if (KeyEvent.KEYCODE_BUTTON_R2 in keys) rightTriggerLimit else 0
+            val leftByte = maxOf(leftDigital, leftTrigger, motionArcLeftTrigger).toLong() shl 48
+            val rightByte = maxOf(rightDigital, rightTrigger, motionArcRightTrigger).toLong() shl 56
             return result or leftByte or rightByte
         }
 
@@ -123,7 +123,7 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
         }
     }
 
-    internal fun setTouchTriggerLimits(
+    internal fun setTriggerLimits(
         leftPercent: Int,
         rightPercent: Int,
     ) {

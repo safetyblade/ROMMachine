@@ -147,6 +147,7 @@ int main() {
 # Extract the actual patched writer and reader: the fake FIFO reproduces Oboe's
 # accepted-sample count and zero-fill contract, not Android's physical output.
 AUDIO_FIXTURE = r'''
+#include "cartdeck_gameplay_gain.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -185,7 +186,9 @@ struct Resampler {
     }
 };
 struct Tuner { void tune() {} };
+CartdeckGameplayAudioSession gameplayAudio;
 struct Audio {
+    GameplayPcmGain gameplayGain;
     std::unique_ptr<Fifo> fifoBuffer = std::make_unique<Fifo>();
     std::unique_ptr<int16_t[]> temporaryAudioBuffer = std::make_unique<int16_t[]>(8);
     Resampler resampler;
@@ -247,6 +250,23 @@ int main() {
     assert(host.handleAudioCallback(samples, 6) == 3);
     audio.onAudioReady(nullptr, output, 4);
     assert((Audio::performanceCounters() == std::array<uint64_t, 4>{6, 3, 3, 1}));
+
+    assert(gameplayAudio.command(1, 50, true));
+    assert(!gameplayAudio.command(2, 100, false));
+    audio.gameplayGain.reset(gameplayAudio.percent());
+    audio.onAudioReady(nullptr, output, 4);
+    assert(output[0] == 8 && output[1] == 8 && output[2] == 0);
+    assert(gameplayAudio.command(1, 0, false));
+    int16_t ramp[512];
+    std::fill_n(ramp, 512, 12000);
+    audio.gameplayGain.apply(ramp, 256, gameplayAudio.percent());
+    assert(ramp[0] > 0 && ramp[0] < 6000 && ramp[510] == 0 && ramp[511] == 0);
+    assert(gameplayAudio.command(1, -1, false));
+    assert(!gameplayAudio.command(1, 100, false));
+    assert(!gameplayAudio.command(1, 100, true));
+    assert(gameplayAudio.command(2, 100, true));
+    assert(!gameplayAudio.command(1, -1, false));
+    assert(gameplayAudio.percent() == 100);
 }
 '''
 
@@ -255,7 +275,7 @@ def main(source):
     cpp = pathlib.Path(source) / "libretrodroid/src/main/cpp"
     with tempfile.TemporaryDirectory(prefix="cartdeck-perf03-") as tmp:
         work = pathlib.Path(tmp)
-        for name in ("fpssync.cpp", "fpssync.h", "coreframesignal.h", "cartdeck_av_timing.h"):
+        for name in ("fpssync.cpp", "fpssync.h", "coreframesignal.h", "cartdeck_av_timing.h", "cartdeck_gameplay_gain.h"):
             shutil.copy2(cpp / name, work / name)
         shutil.copytree(cpp / "resamplers", work / "resamplers")
         (work / "log.h").write_text("#pragma once\n#define LOGI(...) ((void)0)\n")
@@ -282,7 +302,7 @@ def main(source):
                              host.index("int16_t LibretroDroid::handleSetInputState(")]
         (work / "audio-fixture.cpp").write_text(AUDIO_FIXTURE + audio_methods + host_callback + AUDIO_ASSERTIONS)
         subprocess.run(
-            ["c++", "-std=c++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror",
+            ["c++", "-std=c++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", "-pthread",
              "audio-fixture.cpp", "-o", "audio-fixture"],
             cwd=work, check=True, timeout=120,
         )

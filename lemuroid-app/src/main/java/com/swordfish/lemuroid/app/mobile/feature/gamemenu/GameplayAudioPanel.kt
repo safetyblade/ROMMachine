@@ -29,3 +29,28 @@ internal fun GameplayAudioPanel(
         GameMenuLink("Reset to inherited volume", onClick = onReset)
     }
 }
+
+@Composable
+internal fun LibretroGameplayAudioSettings(game: com.swordfish.lemuroid.lib.library.db.entity.Game) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val system = com.swordfish.lemuroid.lib.library.GameSystem.findById(game.systemId).id
+    val store =
+        androidx.compose.runtime.remember(context) {
+            com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings(context)
+        }
+    val state =
+        androidx.compose.runtime.remember(store, game.cartridgeId) {
+            androidx.compose.runtime.mutableStateOf(store.read(system, game.cartridgeId))
+        }
+    GameplayAudioPanel(
+        state.value,
+        onChange = { next ->
+            store.save(game.cartridgeId, next)
+            state.value = next
+        },
+        onReset = {
+            store.save(game.cartridgeId, null)
+            state.value = store.inherited(system)
+        },
+    )
+}

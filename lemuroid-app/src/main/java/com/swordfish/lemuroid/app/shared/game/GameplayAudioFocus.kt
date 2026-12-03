@@ -13,11 +13,37 @@ internal class GameplayAudioFocus(context: Context, private val onGainChanged: (
     private val manager = context.getSystemService(AudioManager::class.java)
     private var request: AudioFocusRequest? = null
     private var focusGain = 0
+    private var legacyListener: AudioManager.OnAudioFocusChangeListener? = null
+
+    private fun focusChanged(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> setGain(100)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setGain(25)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> setGain(0)
+        }
+    }
 
     fun effectivePercent(settings: GameplayAudio): Int = settings.effectivePercent * focusGain / 100
 
+    @Suppress("DEPRECATION")
     fun acquire() {
-        if (Build.VERSION.SDK_INT < 26 || request != null || manager == null) return
+        if (request != null || legacyListener != null || manager == null) return
+        if (Build.VERSION.SDK_INT < 26) {
+            lateinit var owner: AudioManager.OnAudioFocusChangeListener
+            owner =
+                AudioManager.OnAudioFocusChangeListener { change ->
+                    if (legacyListener === owner) focusChanged(change)
+                }
+            legacyListener = owner
+            if (manager.requestAudioFocus(owner, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) ==
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            ) {
+                setGain(100)
+            } else {
+                legacyListener = null
+            }
+            return
+        }
         val attributes =
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
@@ -30,13 +56,7 @@ internal class GameplayAudioFocus(context: Context, private val onGainChanged: (
                 .setAcceptsDelayedFocusGain(true)
                 .setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener({ change ->
-                    if (request === owner) {
-                        when (change) {
-                            AudioManager.AUDIOFOCUS_GAIN -> setGain(100)
-                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setGain(25)
-                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> setGain(0)
-                        }
-                    }
+                    if (request === owner) focusChanged(change)
                 }, Handler(Looper.getMainLooper()))
                 .build()
         request = owner
@@ -46,11 +66,17 @@ internal class GameplayAudioFocus(context: Context, private val onGainChanged: (
         }
     }
 
+    @Suppress("DEPRECATION")
     fun release() {
-        if (Build.VERSION.SDK_INT < 26) return
-        val previous = request
-        request = null
-        previous?.let { manager?.abandonAudioFocusRequest(it) }
+        if (Build.VERSION.SDK_INT >= 26) {
+            val previous = request
+            request = null
+            previous?.let { manager?.abandonAudioFocusRequest(it) }
+        } else {
+            val previous = legacyListener
+            legacyListener = null
+            previous?.let { manager?.abandonAudioFocus(it) }
+        }
         setGain(0)
     }
 

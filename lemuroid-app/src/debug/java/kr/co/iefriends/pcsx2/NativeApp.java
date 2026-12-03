@@ -100,6 +100,7 @@ public final class NativeApp {
     public static native void onNativeSurfaceChanged(Surface surface, int width, int height);
     public static native void onNativeSurfaceDestroyed();
     public static native void setDisplayRefreshRate(float hertz);
+    public static native void setAudioVolume(int percent);
     public static native boolean runVMThread(String discPath);
     public static native void pause();
     public static native void resume();

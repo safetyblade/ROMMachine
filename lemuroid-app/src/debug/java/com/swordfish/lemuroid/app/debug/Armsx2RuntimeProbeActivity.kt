@@ -36,6 +36,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPauseGate
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -52,8 +53,9 @@ import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
-import com.swordfish.lemuroid.app.shared.game.TouchPressureSettings
+import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Content
@@ -121,6 +123,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var report = "ARMSX2_PREPARING; gameplay=UNVERIFIED"
     private var presentationRecorded = false
     private val reportCheckpoint = NativeReportCheckpoint()
+    private val gameplayAudio by lazy {
+        NativeGameplayAudio(this, SystemID.PLAYSTATION_2, game?.cartridgeId, NativeApp::setAudioVolume)
+    }
     private val hardware = XboxPadState()
     private val touch = XboxPadState()
     private val pivotGate =
@@ -128,8 +133,6 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             touch.key(Armsx2PadMapping.touchKey(code), action == KeyEvent.ACTION_DOWN)
             sendInput()
         }
-    private var touchLeftLimit = 1f
-    private var touchRightLimit = 1f
     private var coupledLeftTrigger = 0f
     private var coupledRightTrigger = 0f
     private val motionArc =
@@ -328,6 +331,18 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     GameMenuLink("Use Play! fallback and reopen") { usePlay() }
                                 },
                                 console = "PlayStation 2",
+                                audio =
+                                    if (gameplayAudio.available && game != null && !failed && !leaving) {
+                                        {
+                                            GameplayAudioPanel(
+                                                gameplayAudio.selection,
+                                                onChange = { gameplayAudio.update(it) },
+                                                onReset = { gameplayAudio.update(null) },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 storageHelp = message.ifEmpty { "Independent ARMSX2 memory cards and in-game saves." },
                             ) {
                                 GameMenuLink("Use Play! on next Open (separate memory cards)") {
@@ -591,11 +606,13 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         NativeApp.onNativeSurfaceCreated()
         NativeApp.onNativeSurfaceChanged(surface.holder.surface, surface.width, surface.height)
         surface.display?.refreshRate?.let { NativeApp.setDisplayRefreshRate(it) }
+        gameplayAudio.start()
         started = true
         vm =
             Thread({
                 val outcome = runCatching { NativeApp.runVMThread(disc.absolutePath) }
                 runOnUiThread {
+                    gameplayAudio.close()
                     if (!leaving) {
                         failed = true
                         report = "ARMSX2_VM_RETURNED=${outcome.getOrDefault(false)}\n" + NativeApp.getLastBootError()
@@ -645,8 +662,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 pad[index] != 0,
             )?.let { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
         }
-        val left = Armsx2PadMapping.mergeTrigger(pad[14], minOf(coupledLeftTrigger, touchLeftLimit), false)
-        val right = Armsx2PadMapping.mergeTrigger(pad[15], minOf(coupledRightTrigger, touchRightLimit), true)
+        val left = Armsx2PadMapping.mergeTrigger(pad[14], coupledLeftTrigger, false)
+        val right = Armsx2PadMapping.mergeTrigger(pad[15], coupledRightTrigger, true)
         val values =
             listOf(left, right) +
                 Armsx2PadMapping.stick((pad[16] + pad[18]) / 32767f, -(pad[17] + pad[19]) / 32767f, false) +
@@ -697,20 +714,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         syncPause()
     }
 
-    private fun loadTouchPressure() {
-        val pressure = TouchPressureSettings(this, game?.cartridgeId, TouchPressureSettings.Host.ARMSX2)
+    private fun loadTriggerPressure() {
+        val pressure = TriggerPressureSettings(this, game?.cartridgeId, TriggerPressureSettings.Host.ARMSX2)
         val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
         val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
-        touchLeftLimit = left / 100f
-        touchRightLimit = right / 100f
-        touch.setTouchTriggerLimits(left, right)
-        grip.setTouchTriggerLimits(left, right)
+        touch.setTriggerLimits(left.touch, right.touch)
+        grip.setTriggerLimits(left.touch, right.touch)
+        hardware.setTriggerLimits(left.physical, right.physical)
     }
 
     private fun closeMenu() {
         physicalMapping.discard()
         if (!menu || failed || leaving) return
-        loadTouchPressure()
+        loadTriggerPressure()
         menu = false
         syncPause()
         startIfReady()
@@ -809,9 +825,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
-        loadTouchPressure()
+        loadTriggerPressure()
         physicalMapping.start()
         hostForeground = true
+        if (started) gameplayAudio.foreground()
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
@@ -826,6 +843,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         physicalMapping.stop()
         menuEdge.clear()
         hostForeground = false
+        if (started) gameplayAudio.background()
         presence.stop()
         releaseInput()
         syncPause()
@@ -848,6 +866,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun leave() {
         if (leaving) return
         leaving = true
+        if (started) gameplayAudio.close()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
         releaseInput()
@@ -887,6 +906,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        if (started) gameplayAudio.close()
         presence.stop()
         super.onDestroy()
         Thread(

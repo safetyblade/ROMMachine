@@ -6,6 +6,8 @@
 namespace cartdeck {
 inline std::atomic<unsigned> stages{0}, error{0};
 inline std::atomic<bool> exited{false};
+inline std::atomic<int> gameplay_audio_percent{-1};
+inline std::atomic<bool> gameplay_audio_supported{false};
 inline std::atomic<unsigned> gpu_vendor{0}, gpu_device{0}, gpu_driver{0}, vulkan_api{0};
 inline std::atomic<int> device_result{0}, present_result{0};
 inline std::atomic<const char*> missing_capability{"NONE_RECORDED"};

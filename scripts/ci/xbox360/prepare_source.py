@@ -42,6 +42,19 @@ int register_xendroid_Emulator(JNIEnv* env)''')
     text = text.replace('g_launch_args.push_back(env->GetStringUTFChars(arg,NULL) );',
                         'const char* p = env->GetStringUTFChars(arg,nullptr);\n'
                         '        g_launch_args.emplace_back(p); env->ReleaseStringUTFChars(arg,p); env->DeleteLocalRef(arg);')
+    text += """
+extern "C" JNIEXPORT void JNICALL
+Java_com_swordfish_lemuroid_app_shared_game_xbox360_Xbox360Activity_nativeSetGameplayVolume(
+    JNIEnv*, jobject, jint percent) {
+    if (percent >= 0 && percent <= 100)
+        cartdeck::gameplay_audio_percent.store(percent, std::memory_order_relaxed);
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_swordfish_lemuroid_app_shared_game_xbox360_Xbox360Activity_nativeGameplayAudioSupported(
+    JNIEnv*, jobject) {
+    return cartdeck::gameplay_audio_supported.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
+}
+"""
     jni.write_text(text)
     host = cpp / 'xendroid_emu.cpp'
     text = '#include "cartdeck_progress.h"\n' + host.read_text()
@@ -70,6 +83,13 @@ int register_xendroid_Emulator(JNIEnv* env)''')
         g_windowed_app.reset();
         g_windowed_app_ref = nullptr; g_app_context = nullptr;
         cartdeck::exited = true;''')
+    audio_factory = '    return factory.Create(cvars::apu, processor);'
+    assert text.count(audio_factory) == 1
+    text = text.replace(audio_factory,
+        '    auto system = factory.Create(cvars::apu, processor);\n'
+        '    const auto driver = system ? system->name() : "";\n'
+        '    cartdeck::gameplay_audio_supported.store(driver == "AAudio" || driver == "OpenSLES", std::memory_order_relaxed);\n'
+        '    return system;')
     host.write_text(text)
     jit = cpp / 'xenia/src/xenia/cpu/backend/a64/a64_code_cache.cc'
     text = '#include "cartdeck_progress.h"\n' + jit.read_text()
@@ -128,6 +148,25 @@ int register_xendroid_Emulator(JNIEnv* env)''')
     from shader_translation_wait import apply as apply_shader_wait
     apply_shader_wait(cpp)
     from instrument_performance import instrument
+    aaudio = cpp / 'xe_aaudio_audio_driver.cpp'
+    text = aaudio.read_text()
+    master = '  const uint32_t master = std::min<uint32_t>(cvars::volume, 100);'
+    assert text.count(master) == 1
+    aaudio.write_text('#include "cartdeck_progress.h"\n' + text.replace(master,
+        '  const int selected = cartdeck::gameplay_audio_percent.load(std::memory_order_relaxed);\n'
+        '  const uint32_t master = selected >= 0 ? selected : std::min<uint32_t>(cvars::volume, 100);'))
+    opensles = cpp / 'xe_opensles_audio_driver.cpp'
+    text = opensles.read_text()
+    mute = '    if (cvars::volume == 0) {'
+    assert text.count(mute) == 1
+    text = text.replace(mute, '    const int selected = cartdeck::gameplay_audio_percent.load(std::memory_order_relaxed);\n'
+                       '    if (selected == 0 || (selected < 0 && cvars::volume == 0)) {')
+    callback_output = '          output_frame, buffer, driver->channel_samples_);'
+    assert text.count(callback_output) == 1
+    opensles.write_text('#include "cartdeck_progress.h"\n' + text.replace(callback_output, callback_output +
+        '\n      if (selected > 0 && selected < 100) {\n'
+        '        for (auto& sample : output_frame) sample *= selected / 100.0f;\n'
+        '      }'))
     instrument(cpp, support)
     # Upstream Xendroid+ #123: don't yield on every guest audio change-bit query.
     from remove_audio_stub_yield import apply as remove_audio_yield

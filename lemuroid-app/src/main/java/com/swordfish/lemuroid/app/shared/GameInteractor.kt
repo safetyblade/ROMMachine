@@ -11,7 +11,6 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shortcuts.ShortcutsGenerator
 import com.swordfish.lemuroid.app.shared.game.GameLauncher
 import com.swordfish.lemuroid.app.shared.main.BusyActivity
-import com.swordfish.lemuroid.app.shared.main.CartridgeQuickSetup
 import com.swordfish.lemuroid.common.displayToast
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
@@ -30,8 +29,6 @@ class GameInteractor(
     private val gameLauncher: GameLauncher,
     private val customCoverManager: CustomCoverManager,
 ) {
-    private val quickSetup = CartridgeQuickSetup()
-
     fun onGamePlay(game: Game) {
         if (!ensureNotBusy()) {
             return
@@ -39,13 +36,7 @@ class GameInteractor(
         if (!ensureNotificationsPermissionAvailable()) {
             return
         }
-        val host = activity.activity()
-        val play: () -> Unit = {
-            if (!host.isFinishing && !host.isDestroyed && ensureNotBusy()) {
-                gameLauncher.launchGameAsync(host, game, true, useLeanback)
-            }
-        }
-        if (useLeanback || !quickSetup.offer(host, game, play)) play()
+        gameLauncher.launchGameAsync(activity.activity(), game, true, useLeanback)
     }
 
     fun onGameRestart(game: Game) {

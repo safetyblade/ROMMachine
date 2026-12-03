@@ -37,6 +37,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.NativeRendererAudit
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPauseGate
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -52,8 +53,9 @@ import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
-import com.swordfish.lemuroid.app.shared.game.TouchPressureSettings
+import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
@@ -73,6 +75,7 @@ import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -149,6 +152,12 @@ class NativeCoreActivity : SDLActivity() {
     private val mappingProbe = ControllerInputProbe()
     private var selectedMappingId by mutableStateOf(-1)
     private var mappingNotice by mutableStateOf<String?>(null)
+    private val gameplayAudio by lazy {
+        NativeGameplayAudio(this, SystemID.XBOX, registryGame()?.cartridgeId, ::nativeSetGameplayVolume)
+    }
+
+    private external fun nativeSetGameplayVolume(percent: Int)
+
     private val touch = XboxPadState(stickDeadzone = 0f)
     private val pivotGate =
         PivotArcHeldInputGate { action, code ->
@@ -317,6 +326,7 @@ class NativeCoreActivity : SDLActivity() {
         startupFailure?.let { throw IllegalStateException(it.message, it) }
         System.load(engine.sdl.absolutePath)
         System.load(engine.core.absolutePath)
+        gameplayAudio.start(inForeground = false)
     }
 
     override fun getMainSharedObject(): String = engine.core.absolutePath
@@ -489,6 +499,18 @@ class NativeCoreActivity : SDLActivity() {
                                 supportDiagnostic = { diagnosticReport("Manual diagnostic snapshot", null) },
                                 onProbe = ::requestPixelStageProbe,
                                 onPreviousEngine = ::rollbackEngine,
+                                audio =
+                                    if (gameplayAudio.available && registryGame() != null && !leaving) {
+                                        {
+                                            GameplayAudioPanel(
+                                                gameplayAudio.selection,
+                                                onChange = { gameplayAudio.update(it) },
+                                                onReset = { gameplayAudio.update(null) },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                             ) {
                                 XboxMenuControls(
                                     manager = settingsManager,
@@ -520,9 +542,10 @@ class NativeCoreActivity : SDLActivity() {
 
     override fun onResume() {
         super.onResume()
-        loadTouchPressure()
+        loadTriggerPressure()
         physicalMapping.start()
         paused = false
+        gameplayAudio.foreground()
         lastPoll = 0L
         if (ready) {
             syncPause()
@@ -532,6 +555,7 @@ class NativeCoreActivity : SDLActivity() {
     }
 
     override fun onPause() {
+        gameplayAudio.background()
         physicalMapping.stop()
         backEdge.clear()
         menuEdge.clear()
@@ -735,12 +759,12 @@ class NativeCoreActivity : SDLActivity() {
         syncPause()
     }
 
-    private fun loadTouchPressure() {
-        val pressure = TouchPressureSettings(this, registryGame()?.cartridgeId, TouchPressureSettings.Host.HAKUX)
-        touch.setTouchTriggerLimits(
-            pressure.limit(KeyEvent.KEYCODE_BUTTON_L2),
-            pressure.limit(KeyEvent.KEYCODE_BUTTON_R2),
-        )
+    private fun loadTriggerPressure() {
+        val pressure = TriggerPressureSettings(this, registryGame()?.cartridgeId, TriggerPressureSettings.Host.HAKUX)
+        val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
+        val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
+        touch.setTriggerLimits(left.touch, right.touch)
+        hardware.setTriggerLimits(left.physical, right.physical)
     }
 
     private fun closeMenu() {
@@ -749,7 +773,7 @@ class NativeCoreActivity : SDLActivity() {
         mappingProbe.clear()
         mappingRevision++
         if (!menuOpen) return
-        loadTouchPressure()
+        loadTriggerPressure()
         captureMappingTarget = null
         menuOpen = false
         syncPause()
@@ -976,6 +1000,7 @@ class NativeCoreActivity : SDLActivity() {
     ) {
         if (leaving) return
         leaving = true
+        gameplayAudio.close()
         EngineShutdownDeadline.arm(applicationContext)
         syncPause()
         main.removeCallbacksAndMessages(null)
@@ -1015,6 +1040,7 @@ class NativeCoreActivity : SDLActivity() {
     }
 
     override fun onDestroy() {
+        gameplayAudio.close()
         gameplayControllers.stop()
         hardwareOwners.clear()
         main.removeCallbacksAndMessages(null)

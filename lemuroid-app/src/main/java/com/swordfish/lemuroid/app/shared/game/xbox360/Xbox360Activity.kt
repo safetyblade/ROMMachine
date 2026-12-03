@@ -32,6 +32,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.NativeRendererAudit
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPauseGate
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -48,8 +49,9 @@ import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
-import com.swordfish.lemuroid.app.shared.game.TouchPressureSettings
+import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
@@ -59,6 +61,7 @@ import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.app.shared.support.SupportReport
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.storage.scanner.Xbox360ContentIdentity
@@ -88,6 +91,19 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
     private var menuPauseFeedback by mutableStateOf("Menu open. Engine pause is not confirmed.")
     private val viewportAudit = NativeRendererAudit.Tracker(NativeViewportPolicy.Host.XBOX360)
+    private val gameplayAudio by lazy {
+        NativeGameplayAudio(
+            this,
+            SystemID.XBOX360,
+            (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId,
+            ::nativeSetGameplayVolume,
+        )
+    }
+
+    private external fun nativeSetGameplayVolume(percent: Int)
+
+    private external fun nativeGameplayAudioSupported(): Boolean
+
     private val touch = XboxPadState()
     private val pivotGate =
         PivotArcHeldInputGate { action, code ->
@@ -422,6 +438,20 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 onPreviousEngine = { if (Xbox360Engine.store(filesDir).rollback()) leave() },
                                 appearance = null,
                                 console = "Xbox 360",
+                                audio =
+                                    if (gameplayAudio.available && !failed && !leaving &&
+                                        intent.hasExtra("cartdeck.game") && nativeGameplayAudioSupported()
+                                    ) {
+                                        {
+                                            GameplayAudioPanel(
+                                                gameplayAudio.selection,
+                                                onChange = { gameplayAudio.update(it) },
+                                                onReset = { gameplayAudio.update(null) },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 storageHelp =
                                     message.ifEmpty {
                                         "Xbox 360 saves in-game to persistent console storage. " +
@@ -634,6 +664,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private fun bootIfReady() {
         if (!contentReady || !surfaceReady || booted || leaving) return
         emulator!!.setup_surface(surface.holder.surface)
+        gameplayAudio.start(inForeground = foreground)
         booted = true
         emulator!!.boot()
         saveReport("stage=ENGINE_LOADED; native_boot_requested=true; gameplay=UNVERIFIED")
@@ -665,9 +696,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
-        loadTouchPressure()
+        loadTriggerPressure()
         physicalMapping.start()
         foreground = true
+        if (booted) gameplayAudio.foreground()
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
@@ -686,6 +718,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         physicalMapping.stop()
         menuEdge.clear()
         foreground = false
+        if (booted) gameplayAudio.background()
         presence.stop()
         syncPause()
         super.onPause()
@@ -732,24 +765,25 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         syncPause()
     }
 
-    private fun loadTouchPressure() {
+    private fun loadTriggerPressure() {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
-        val pressure = TouchPressureSettings(this, game?.cartridgeId, TouchPressureSettings.Host.XENIA)
-        touch.setTouchTriggerLimits(
-            pressure.limit(KeyEvent.KEYCODE_BUTTON_L2),
-            pressure.limit(KeyEvent.KEYCODE_BUTTON_R2),
-        )
+        val pressure = TriggerPressureSettings(this, game?.cartridgeId, TriggerPressureSettings.Host.XENIA)
+        val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
+        val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
+        touch.setTriggerLimits(left.touch, right.touch)
+        hardware.setTriggerLimits(left.physical, right.physical)
     }
 
     private fun closeMenu() {
         physicalMapping.discard()
         if (!menuOpen || failed || leaving) return
-        loadTouchPressure()
+        loadTriggerPressure()
         menuOpen = false
         syncPause()
     }
 
     private fun fail(reason: String) {
+        if (booted) gameplayAudio.close()
         failed = true
         message = reason
         openMenu()
@@ -990,6 +1024,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         runCatching { emulator?.cartdeck_set_xgfx_diagnostics(false) }
         xgfxDiagnosticsEnabled = false
         leaving = true
+        if (booted) gameplayAudio.close()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
         releaseInputs()
@@ -1022,6 +1057,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        if (booted) gameplayAudio.close()
         presence.stop()
         main.removeCallbacksAndMessages(null)
         if (booted) {
