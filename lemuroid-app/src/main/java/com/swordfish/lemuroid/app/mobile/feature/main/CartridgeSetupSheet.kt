@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActi
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.UniversalControls
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.EngineFallbackControls
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
@@ -149,6 +150,13 @@ private fun CartridgeControlChoices(
     val preferences = EngineSelectionPreferences(context)
     val preferred = preferences.preferred(system.id, game)
     val preferredEngine = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }
+    val xboxMotionHost =
+        if (system.id == SystemID.XBOX) {
+            val selected = runCatching { preferences.select(game, null).engine }.getOrNull()
+            MotionArcCapabilityRegistry.Host.HAKUX.takeIf { selected?.host == NativeEngineRegistry.Host.HAKUX_SDL3 }
+        } else {
+            null
+        }
     val playHost =
         if (system.id == SystemID.PLAYSTATION_2) {
             val selected = runCatching { preferences.select(game, null).engine }.getOrNull()
@@ -160,6 +168,7 @@ private fun CartridgeControlChoices(
         game,
         core = preferredEngine?.config,
         libretroMotionArc = playHost,
+        nativeMotionArcHost = xboxMotionHost,
         physical = {
             GameMenuLink("Open controller mapper") {
                 context.startActivity(

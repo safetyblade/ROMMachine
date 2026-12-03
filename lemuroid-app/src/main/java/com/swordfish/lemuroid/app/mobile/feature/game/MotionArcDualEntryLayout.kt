@@ -221,8 +221,20 @@ internal object MotionArcDualEntryLayout {
         system: SystemID = SystemID.PSX,
     ): LockedControllerGeometry.Definition {
         val ps2 = system == SystemID.PLAYSTATION_2
+        val xbox = system == SystemID.XBOX
 
-        val rail = listOf("L3", "Select", "Menu", "Start", "R3")
+        val rail =
+            if (xbox) {
+                listOf(
+                    "LS",
+                    "Select",
+                    "Menu",
+                    "Start",
+                    "RS",
+                )
+            } else {
+                listOf("L3", "Select", "Menu", "Start", "R3")
+            }
         val zones =
             if (landscape) {
                 listOf(
@@ -233,7 +245,7 @@ internal object MotionArcDualEntryLayout {
                         listOf(
                             seat("L2", if (ps2) 30 else 33, 28),
                             seat("L", if (ps2) 122 else 119, 28),
-                            seat("D", 76, 123, 80f),
+                            seat("D", 76, if (xbox) 111 else 123, 80f),
                         ) +
                             sticks(coupled, true, 76, 231),
                     ),
@@ -243,7 +255,10 @@ internal object MotionArcDualEntryLayout {
                         270f,
                         listOf(
                             seat("R", if (ps2) 30 else 33, 28), seat("R2", if (ps2) 122 else 119, 28),
-                            seat("X", 76, 77), seat("Y", 26, 126), seat("A", 126, 126), seat("B", 76, 176),
+                            seat("X", if (xbox) 26 else 76, if (xbox) 126 else 77),
+                            seat("Y", if (xbox) 76 else 26, if (xbox) 77 else 126),
+                            seat("A", if (xbox) 76 else 126, if (xbox) 176 else 126),
+                            seat("B", if (xbox) 126 else 76, if (xbox) 126 else 176),
                         ) + sticks(coupled, false, 76, 236),
                     ),
                     LockedControllerGeometry.Zone(
@@ -262,8 +277,11 @@ internal object MotionArcDualEntryLayout {
                         listOf(
                             seat("L2", 27, 28), seat("L", if (ps2) 95 else 89, 28),
                             seat("R", if (ps2) 262 else 267, 28), seat("R2", 317, 28),
-                            seat("D", 72, 124, 80f), seat("X", 272, 76), seat("Y", 222, 126),
-                            seat("A", 318, 126), seat("B", 272, 176),
+                            seat("D", if (xbox) 81 else 72, 124, 80f),
+                            seat("X", if (xbox) 222 else 272, if (xbox) 126 else 76),
+                            seat("Y", if (xbox) 272 else 222, if (xbox) 76 else 126),
+                            seat("A", if (xbox) 272 else 318, if (xbox) 176 else 126),
+                            seat("B", if (xbox) 318 else 272, if (xbox) 126 else 176),
                         ) + sticks(coupled, true, 84, 236) + sticks(coupled, false, 272, 236) +
                             rail.mapIndexed { index, id -> seat(id, 26 + index * 73, 296) },
                         bottomAligned = true,

@@ -16,6 +16,8 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
     private var hat = 0
     private var leftTrigger = 0
     private var rightTrigger = 0
+    private var motionArcLeftTrigger = 0
+    private var motionArcRightTrigger = 0
     var lx = 0
         private set
     var ly = 0
@@ -30,8 +32,8 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
         get() {
             var result = 0L
             keys.forEach { key -> face[key]?.let { result = result or (255L shl (8 * it)) } }
-            val lt = if (KeyEvent.KEYCODE_BUTTON_L2 in keys) 255 else leftTrigger
-            val rt = if (KeyEvent.KEYCODE_BUTTON_R2 in keys) 255 else rightTrigger
+            val lt = if (KeyEvent.KEYCODE_BUTTON_L2 in keys) 255 else maxOf(leftTrigger, motionArcLeftTrigger)
+            val rt = if (KeyEvent.KEYCODE_BUTTON_R2 in keys) 255 else maxOf(rightTrigger, motionArcRightTrigger)
             return result or (lt.toLong() shl 48) or (rt.toLong() shl 56)
         }
 
@@ -117,11 +119,23 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
         }
     }
 
+    internal fun motionArcTrigger(
+        code: Int,
+        level: Float,
+    ) {
+        when (code) {
+            KeyEvent.KEYCODE_BUTTON_L2 -> motionArcLeftTrigger = trigger(level, 0f)
+            KeyEvent.KEYCODE_BUTTON_R2 -> motionArcRightTrigger = trigger(level, 0f)
+        }
+    }
+
     fun clear() {
         keys.clear()
         hat = 0
         leftTrigger = 0
         rightTrigger = 0
+        motionArcLeftTrigger = 0
+        motionArcRightTrigger = 0
         lx = 0
         ly = 0
         rx = 0

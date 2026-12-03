@@ -1156,6 +1156,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             if (motionNativePlacement != null && motionFit != null && touchControllerSettings != null &&
                 touchControlsVisibleState.value
             ) {
+                if (hardwareBorder) MotionArcChassis(motionFit, shellTokens)
                 CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
                     PivotArcControlGroup(
                         placement = motionNativePlacement,

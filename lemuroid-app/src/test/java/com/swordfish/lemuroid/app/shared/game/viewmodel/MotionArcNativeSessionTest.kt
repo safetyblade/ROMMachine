@@ -1,9 +1,11 @@
 package com.swordfish.lemuroid.app.shared.game.viewmodel
 
 import android.view.KeyEvent
+import android.view.MotionEvent
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.NativeProfile
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Preset
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry.Stick
+import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,5 +53,38 @@ class MotionArcNativeSessionTest {
         assertEquals(cleared, axes)
         assertEquals(Triple(Stick.LEFT, 0f, 0f), axes.last())
         assertEquals(listOf(KeyEvent.ACTION_DOWN to key, KeyEvent.ACTION_UP to key), buttons)
+    }
+
+    @Test
+    fun nativeTriggerMergesWithManualAndPhysicalPressureAndNeutralizesOnClear() {
+        val pad = XboxPadState(stickDeadzone = 0f)
+        val controllerGate = PivotArcHeldInputGate { edge, code -> pad.key(code, edge == KeyEvent.ACTION_DOWN) }
+        val rt = KeyEvent.KEYCODE_BUTTON_R2
+        val motion =
+            MotionArcNativeSession(controllerGate, pressure = pad::motionArcTrigger) { stick, x, down ->
+                pad.direction(if (stick == Stick.LEFT) 1 else 2, x, -down)
+            }
+        controllerGate.onNeutralized = motion::gateCleared
+        val route = MotionArcNativeSession.Route(NativeProfile(pressurePercent = 50), rt, analogTrigger = true)
+        motion.configure(route)
+        assertTrue(motion.begin(1, true, 64, 64))
+        motion.move(1, 0f, -1f)
+        assertEquals(32767, pad.ry)
+
+        fun rightTrigger(): Int = (pad.analog ushr 56).toInt()
+        assertEquals(127, rightTrigger())
+        pad.key(rt, true)
+        assertEquals(255, rightTrigger())
+        pad.key(rt, false)
+        assertEquals(127, rightTrigger())
+        pad.motion { axis -> if (axis == MotionEvent.AXIS_RTRIGGER) .75f else 0f }
+        assertEquals(191, rightTrigger())
+        motion.move(1, 0f, -1f)
+        assertEquals(32767, pad.ry)
+        controllerGate.clear()
+        assertEquals(0, pad.ry)
+        assertEquals(191, rightTrigger())
+        pad.motion { 0f }
+        assertEquals(0, rightTrigger())
     }
 }

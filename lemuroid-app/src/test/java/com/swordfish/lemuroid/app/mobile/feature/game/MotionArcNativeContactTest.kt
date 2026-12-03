@@ -50,13 +50,18 @@ class MotionArcNativeContactTest {
     fun classicZrUsesTheNativeKeyAndReleasesAfterAQuickTap() =
         checkShortTap(MotionArcCapabilityRegistry.wiiClassic, NativeProfile())
 
+    @Test
+    fun xboxRtEmitsOnlyConfiguredAnalogPressureAndRelease() =
+        checkShortTap(MotionArcCapabilityRegistry.originalXbox, NativeProfile(pressurePercent = 50))
+
     private fun checkShortTap(
         capability: MotionArcCapabilityRegistry.Capability,
         profile: NativeProfile,
     ) {
         val buttons = mutableListOf<Pair<Int, Int>>()
         val gate = PivotArcHeldInputGate { action, code -> buttons += action to code }
-        val session = MotionArcNativeSession(gate) { _, _, _ -> }
+        val pressure = mutableListOf<Pair<Int, Float>>()
+        val session = MotionArcNativeSession(gate, pressure = { key, level -> pressure += key to level }) { _, _, _ -> }
         val action = profile.action(capability)
         val fit =
             checkNotNull(
@@ -67,7 +72,7 @@ class MotionArcNativeContactTest {
                     MotionArcDualEntryLayout.native(false, Stick.RIGHT, capability.system),
                 ),
             )
-        session.configure(MotionArcNativeSession.Route(profile, action.keyCode))
+        session.configure(MotionArcNativeSession.Route(profile, action.keyCode, action.analogTrigger))
         compose.setContent {
             CompositionLocalProvider(LocalLemuroidPadTheme provides LemuroidPadTheme()) {
                 Box(Modifier.fillMaxSize()) {
@@ -89,13 +94,15 @@ class MotionArcNativeContactTest {
             up(1)
         }
         compose.runOnIdle {
-            assertEquals(
-                listOf(
-                    KeyEvent.ACTION_DOWN to action.keyCode,
-                    KeyEvent.ACTION_UP to action.keyCode,
-                ),
-                buttons,
-            )
+            if (action.analogTrigger) {
+                assertEquals(emptyList<Pair<Int, Int>>(), buttons)
+                assertEquals(listOf(action.keyCode to 0.5f, action.keyCode to 0f), pressure)
+            } else {
+                assertEquals(
+                    listOf(KeyEvent.ACTION_DOWN to action.keyCode, KeyEvent.ACTION_UP to action.keyCode),
+                    buttons,
+                )
+            }
         }
     }
 }

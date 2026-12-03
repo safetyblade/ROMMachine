@@ -45,6 +45,14 @@ internal class MotionArcSettings(context: Context) {
                 ) == MotionArcCapabilityRegistry.wiiRelativePointer
     }
 
+    fun listen(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unlisten(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        preferences.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
     fun read(cartridge: String?): Selection =
         synchronized(writeLock) {
             if (cartridge.isNullOrBlank()) return@synchronized Selection()
@@ -123,7 +131,7 @@ internal class MotionArcSettings(context: Context) {
     ): Boolean {
         val capability =
             MotionArcCapabilityRegistry.nativeCapabilities.firstOrNull { it.profileKey == key } ?: return false
-        return profile.deadzonePercent in 0..30 &&
+        return profile.deadzonePercent in 0..30 && profile.pressurePercent in TRIGGER_LEVELS &&
             profile.actionIds.values.all {
                     id ->
                 capability.actions.any { it.id == id }
@@ -151,6 +159,7 @@ internal class MotionArcSettings(context: Context) {
             invertX = record.optBoolean("invertX"),
             invertY = record.optBoolean("invertY"),
             deadzonePercent = record.optInt("deadzone").coerceIn(0, 30),
+            pressurePercent = record.optInt("pressure", 100).takeIf { it in TRIGGER_LEVELS } ?: 100,
             response =
                 MotionArcCapabilityRegistry.Response.entries.firstOrNull { it.name == record.optString("response") }
                     ?: MotionArcCapabilityRegistry.Response.LINEAR,
@@ -182,7 +191,8 @@ internal class MotionArcSettings(context: Context) {
                     .put("invertX", profile.invertX)
                     .put("invertY", profile.invertY)
                     .put("deadzone", profile.deadzonePercent)
-                    .put("response", profile.response.name),
+                    .put("response", profile.response.name)
+                    .put("pressure", profile.pressurePercent),
             )
         }
         return preferences.edit().putString(recordKey(cartridge), record.toString()).commit()
@@ -192,6 +202,7 @@ internal class MotionArcSettings(context: Context) {
 
     companion object {
         private const val RECORD_VERSION = 1
+        val TRIGGER_LEVELS = listOf(25, 50, 75, 100)
         private val writeLock = Any()
         private val actions = MotionArcCapabilityRegistry.wiiRelativePointer.actions
         val PRIMARY_KEYS = actions.map { it.keyCode }.toSet()

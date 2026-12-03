@@ -115,6 +115,7 @@ internal fun UniversalControls(
     onLiveController: ((String) -> Unit)? = null,
     orientationSupported: Boolean = true,
     libretroMotionArc: Boolean = true,
+    nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     physical: @Composable () -> Unit = {},
     advanced: (@Composable () -> Unit)? = null,
 ) {
@@ -159,7 +160,8 @@ internal fun UniversalControls(
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
     val motionStore = remember(context) { MotionArcSettings(context) }
     var motion by remember(game?.cartridgeId) { mutableStateOf(motionStore.read(game?.cartridgeId)) }
-    val motionHost = MotionArcCapabilityRegistry.libretroHost(config?.coreID.takeIf { libretroMotionArc })
+    val motionHost =
+        nativeMotionArcHost ?: MotionArcCapabilityRegistry.libretroHost(config?.coreID.takeIf { libretroMotionArc })
     val motionCapability = MotionArcCapabilityRegistry.resolve(system, controller, motionHost)
     val controllerType = ControllerType.resolve(selected, motion, system, controller, motionHost)
     val legacyMotionDisabled = motion.disableMotion()
@@ -852,6 +854,13 @@ private fun NativeMotionArcCard(
                         },
                         confirmButton = { TextButton(onClick = { chooseAction = false }) { Text("Cancel") } },
                     )
+                }
+                if (profile.action(capability).analogTrigger) {
+                    GameMenuLink("Trigger level · ${profile.pressurePercent}%") {
+                        val levels = MotionArcSettings.TRIGGER_LEVELS
+                        val next = (levels.indexOf(profile.pressurePercent) + 1) % levels.size
+                        onChange(profile.copy(pressurePercent = levels[next]))
+                    }
                 }
                 GameMenuLink("Invert horizontal · ${if (profile.invertX) "On" else "Off"}") {
                     onChange(profile.copy(invertX = !profile.invertX))

@@ -6,7 +6,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 
 internal object MotionArcCapabilityRegistry {
-    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO }
+    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX }
 
     fun libretroHost(core: CoreID?): Host? =
         when (core) {
@@ -31,6 +31,7 @@ internal object MotionArcCapabilityRegistry {
         val invertY: Boolean = false,
         val deadzonePercent: Int = 0,
         val response: Response = Response.LINEAR,
+        val pressurePercent: Int = 100,
     ) {
         val stick: Stick
             get() =
@@ -49,6 +50,7 @@ internal object MotionArcCapabilityRegistry {
         val id: String,
         val label: String,
         val keyCode: Int,
+        val analogTrigger: Boolean = false,
     ) {
         val shoulder: Boolean
             get() = keyCode in KeyEvent.KEYCODE_BUTTON_L1..KeyEvent.KEYCODE_BUTTON_R2
@@ -122,7 +124,27 @@ internal object MotionArcCapabilityRegistry {
             profileKey = "wii-classic-dolphin",
         )
 
-    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic)
+    val originalXbox =
+        Capability(
+            system = SystemID.XBOX,
+            controller = TouchControllerID.XBOX,
+            host = Host.HAKUX,
+            actions =
+                listOf(
+                    Action("xbox.rt", "RT", KeyEvent.KEYCODE_BUTTON_R2, analogTrigger = true),
+                    Action("xbox.lt", "LT", KeyEvent.KEYCODE_BUTTON_L2, analogTrigger = true),
+                    Action("xbox.black", "Black", KeyEvent.KEYCODE_BUTTON_R1),
+                    Action("xbox.white", "White", KeyEvent.KEYCODE_BUTTON_L1),
+                    Action("xbox.a", "A", KeyEvent.KEYCODE_BUTTON_A),
+                    Action("xbox.b", "B", KeyEvent.KEYCODE_BUTTON_B),
+                    Action("xbox.x", "X", KeyEvent.KEYCODE_BUTTON_X),
+                    Action("xbox.y", "Y", KeyEvent.KEYCODE_BUTTON_Y),
+                ),
+            defaults = Preset.entries.associateWith { "xbox.rt" },
+            profileKey = "xbox-hakux",
+        )
+
+    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox)
     private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
 
     private fun dualShock(

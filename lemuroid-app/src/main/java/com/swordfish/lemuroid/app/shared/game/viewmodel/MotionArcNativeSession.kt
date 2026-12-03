@@ -8,9 +8,11 @@ import kotlin.math.abs
 /** Shares the existing native key arbiter's monitor with lifecycle clears and manual input. */
 internal class MotionArcNativeSession(
     private val gate: PivotArcHeldInputGate,
+    private val pressure: ((Int, Float) -> Unit)? = null,
+    private val canBegin: () -> Boolean = { true },
     private val axis: (Stick, Float, Float) -> Unit,
 ) {
-    data class Route(val profile: NativeProfile, val action: Int)
+    data class Route(val profile: NativeProfile, val action: Int, val analogTrigger: Boolean = false)
 
     private data class Contact(val id: Long, val action: Boolean)
 
@@ -22,7 +24,7 @@ internal class MotionArcNativeSession(
             if (route == next) return
             release()
             route = next
-            gate.setMotionArcKey(next?.action)
+            gate.setMotionArcKey(next?.takeUnless { it.analogTrigger }?.action)
         }
     }
 
@@ -34,10 +36,10 @@ internal class MotionArcNativeSession(
     ): Boolean =
         synchronized(gate) {
             val active = route ?: return@synchronized false
-            if (width <= 0 || height <= 0 || owner != null) return@synchronized false
+            if (width <= 0 || height <= 0 || owner != null || !canBegin()) return@synchronized false
             owner = Contact(id, action)
             axis(active.profile.stick, 0f, 0f)
-            if (action) gate.setSource(active.action, SOURCE, true)
+            if (action) applyAction(active, true)
             true
         }
 
@@ -73,7 +75,10 @@ internal class MotionArcNativeSession(
 
     fun gateCleared() {
         synchronized(gate) {
-            if (owner != null) route?.let { axis(it.profile.stick, 0f, 0f) }
+            route?.takeIf { owner != null }?.let {
+                axis(it.profile.stick, 0f, 0f)
+                if (owner?.action == true && it.analogTrigger) applyAction(it, false)
+            }
             owner = null
         }
     }
@@ -83,7 +88,18 @@ internal class MotionArcNativeSession(
         val active = checkNotNull(route)
         owner = null
         axis(active.profile.stick, 0f, 0f)
-        if (contact.action) gate.setSource(active.action, SOURCE, false)
+        if (contact.action) applyAction(active, false)
+    }
+
+    private fun applyAction(
+        route: Route,
+        down: Boolean,
+    ) {
+        if (route.analogTrigger) {
+            checkNotNull(pressure)(route.action, if (down) route.profile.pressurePercent / 100f else 0f)
+        } else {
+            gate.setSource(route.action, SOURCE, down)
+        }
     }
 
     companion object {

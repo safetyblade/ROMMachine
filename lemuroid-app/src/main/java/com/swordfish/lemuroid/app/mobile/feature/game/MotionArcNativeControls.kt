@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +68,7 @@ private val dualShockSeats =
 
 internal val motionArcGameCubeSeats = nativeSeats(SystemID.GAMECUBE, TouchControllerID.GAMECUBE)
 internal val motionArcWiiClassicSeats = nativeSeats(SystemID.WII, TouchControllerID.WII_CLASSIC)
+internal val motionArcXboxSeats = nativeSeats(SystemID.XBOX, TouchControllerID.XBOX)
 
 private fun nativeSeats(
     system: SystemID,
@@ -93,56 +96,12 @@ internal fun PadKitScope.MotionArcNativeControls(
     tokens: CartdeckEditionTokens,
     system: SystemID,
 ) {
-    if (hardware) {
-        Canvas(Modifier.fillMaxSize()) {
-            fun inset(
-                rect: Rect,
-                chamfer: Float,
-            ) {
-                drawControllerInset(
-                    chamferedIsland(rect, chamfer),
-                    chamferedIsland(rect.deflate(2.dp.toPx()), chamfer / 2f),
-                    rect,
-                    tokens,
-                    1.dp.toPx(),
-                )
-            }
-            for (zone in fit.definition.zones) {
-                val seats = zone.seats.map { fit.bounds.getValue(it.id) }
-                val shell =
-                    Rect(
-                        seats.minOf { it.left }.dp.toPx(),
-                        seats.minOf { it.top }.dp.toPx(),
-                        seats.maxOf { it.right }.dp.toPx(),
-                        seats.maxOf { it.bottom }.dp.toPx(),
-                    )
-                inset(shell, 14.dp.toPx())
-            }
-            fit.bounds.forEach { (id, bounds) ->
-                val cap = fit.visuals.getValue(id)
-                val center = Offset(bounds.centerX.dp.toPx(), bounds.centerY.dp.toPx())
-                val radius = minOf(bounds.width / 2f, cap.w / 2f + 3f).dp.toPx()
-                if (id in setOf("D", "A", "B", "X", "Y", "AnalogL", "AnalogR", "AimEntry", "ActionEntry")) {
-                    drawCircle(tokens.bezel, radius, center)
-                    drawCircle(tokens.secondary, radius, center, style = Stroke(1.dp.toPx()))
-                } else {
-                    inset(Rect(center, radius).deflate(2.dp.toPx()), 5.dp.toPx())
-                }
-            }
-        }
-        val dpad = fit.bounds.getValue("D")
-        Text(
-            "MotionARC",
-            modifier = Modifier.offset((dpad.left + 5f).dp, (dpad.bottom + 4f).dp),
-            color = tokens.onChassis,
-            fontStyle = FontStyle.Italic,
-            fontSize = 10.sp,
-        )
-    }
+    if (hardware) MotionArcChassis(fit, tokens)
     val seats =
         when (system) {
             SystemID.GAMECUBE -> motionArcGameCubeSeats
             SystemID.WII -> motionArcWiiClassicSeats
+            SystemID.XBOX -> motionArcXboxSeats
             else -> dualShockSeats
         }
     val native = fit.bounds.filterKeys { seats.seat(it) != null }
@@ -154,6 +113,123 @@ internal fun PadKitScope.MotionArcNativeControls(
         onToggleHold = {},
         soloProfile = seats,
     )
+}
+
+@Composable
+internal fun MotionArcChassis(
+    fit: LockedControllerGeometry.Fit,
+    tokens: CartdeckEditionTokens,
+) {
+    val panels =
+        fit.definition.zones.map { zone ->
+            val first = zone.seats.first()
+            val target = fit.bounds.getValue(first.id)
+            val x = target.centerX - first.x * fit.scale
+            val y = target.centerY - first.y * fit.scale
+            zone.region to PivotArcBounds(x, y, x + zone.width * fit.scale, y + zone.height * fit.scale)
+        }
+    Canvas(Modifier.fillMaxSize()) {
+        fun seatInset(
+            rect: Rect,
+            chamfer: Float,
+        ) {
+            drawControllerInset(
+                chamferedIsland(rect, chamfer),
+                chamferedIsland(rect.deflate(3.dp.toPx()), chamfer / 2f),
+                rect,
+                tokens,
+                1.dp.toPx(),
+            )
+        }
+        for ((region, bounds) in panels) {
+            val panel =
+                Rect(bounds.left.dp.toPx(), bounds.top.dp.toPx(), bounds.right.dp.toPx(), bounds.bottom.dp.toPx())
+            val corner = 16.dp.toPx()
+            val lip = if (region == LockedControllerGeometry.Region.RAIL) 4.dp.toPx() else 7.dp.toPx()
+            val trim = lerp(tokens.secondary, tokens.onChassis, 0.32f)
+            drawControllerInset(
+                chamferedIsland(panel, corner),
+                chamferedIsland(panel.deflate(lip), corner / 2f),
+                panel,
+                tokens,
+                2.dp.toPx(),
+                housing = lerp(tokens.chassis, tokens.secondary, 0.27f),
+            )
+            drawPath(
+                chamferedIsland(panel.deflate(3.dp.toPx()), corner - 2.dp.toPx()),
+                trim,
+                style = Stroke(1.4.dp.toPx()),
+            )
+            drawPath(
+                chamferedIsland(panel.deflate(lip + 3.dp.toPx()), corner / 2f),
+                tokens.bezel.copy(alpha = .62f),
+                style = Stroke(1.2.dp.toPx()),
+            )
+            if (region != LockedControllerGeometry.Region.RAIL) {
+                val railInset = 23.dp.toPx()
+                for (y in listOf(panel.top + 8.dp.toPx(), panel.bottom - 8.dp.toPx())) {
+                    drawLine(
+                        tokens.accent.copy(alpha = .72f),
+                        Offset(panel.left + railInset, y),
+                        Offset(panel.right - railInset, y),
+                        1.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+                for (x in listOf(panel.left + 10.dp.toPx(), panel.right - 10.dp.toPx())) {
+                    for (y in listOf(panel.top + 16.dp.toPx(), panel.bottom - 16.dp.toPx())) {
+                        val screw = Offset(x, y)
+                        val clear =
+                            fit.bounds.values.none {
+                                x / density in it.left..it.right && y / density in it.top..it.bottom
+                            }
+                        if (clear) {
+                            drawCircle(tokens.bezel, 3.2.dp.toPx(), screw)
+                            drawCircle(trim, 2.9.dp.toPx(), screw, style = Stroke(1.dp.toPx()))
+                            drawLine(
+                                tokens.onChassis.copy(alpha = .52f),
+                                screw - Offset(1.2.dp.toPx(), 0f),
+                                screw + Offset(1.2.dp.toPx(), 0f),
+                                1.dp.toPx(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        fit.bounds.forEach { (id, bounds) ->
+            val cap = fit.visuals.getValue(id)
+            val center = Offset(bounds.centerX.dp.toPx(), bounds.centerY.dp.toPx())
+            val radius = minOf(bounds.width / 2f - 1f, cap.w / 2f + 4f).dp.toPx()
+            if (id in setOf("D", "A", "B", "X", "Y", "AnalogL", "AnalogR", "AimEntry", "ActionEntry")) {
+                drawCircle(tokens.bezel, radius, center)
+                drawCircle(tokens.secondary, radius, center, style = Stroke(1.5.dp.toPx()))
+                drawCircle(
+                    tokens.onChassis.copy(alpha = .29f),
+                    radius - 2.5.dp.toPx(),
+                    center,
+                    style = Stroke(1.dp.toPx()),
+                )
+            } else {
+                seatInset(Rect(center, radius), 6.dp.toPx())
+            }
+        }
+    }
+    val panel = panels.first().second
+    val wordmark =
+        generateSequence(panel.top + 18f) { it + 5f }
+            .takeWhile { it + 18f < panel.bottom - 8f }
+            .map { y -> PivotArcBounds(panel.centerX - 37f, y, panel.centerX + 37f, y + 16f) }
+            .firstOrNull { slot -> fit.bounds.values.none { it.inset(3f).intersects(slot) } }
+    if (wordmark != null) {
+        Text(
+            "MotionARC",
+            modifier = Modifier.offset(wordmark.left.dp, wordmark.top.dp),
+            color = tokens.accent,
+            fontStyle = FontStyle.Italic,
+            fontSize = 11.sp,
+        )
+    }
 }
 
 @Composable

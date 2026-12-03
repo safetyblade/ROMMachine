@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSettingsScreen
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
@@ -72,6 +73,10 @@ class ControllerSettingsActivity : ComponentActivity() {
                                 game,
                                 core = config,
                                 libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
+                                nativeMotionArcHost =
+                                    MotionArcCapabilityRegistry.Host.HAKUX.takeIf {
+                                        engine?.host == NativeEngineRegistry.Host.HAKUX_SDL3
+                                    },
                                 physical = { session.Panel() },
                                 advanced = {
                                     PivotArcSettingsScreen(
