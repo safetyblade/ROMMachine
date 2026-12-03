@@ -78,6 +78,7 @@ import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.library.GameSystem
@@ -161,7 +162,11 @@ internal fun UniversalControls(
     val motionStore = remember(context) { MotionArcSettings(context) }
     var motion by remember(game?.cartridgeId) { mutableStateOf(motionStore.read(game?.cartridgeId)) }
     val motionHost =
-        nativeMotionArcHost ?: MotionArcCapabilityRegistry.libretroHost(config?.coreID.takeIf { libretroMotionArc })
+        nativeMotionArcHost ?: if (system == SystemID.WII_U && WiiuEngine.engineeringBuild) {
+            MotionArcCapabilityRegistry.cemuHost(wiiuPro)
+        } else {
+            MotionArcCapabilityRegistry.libretroHost(config?.coreID.takeIf { libretroMotionArc })
+        }
     val motionCapability = MotionArcCapabilityRegistry.resolve(system, controller, motionHost)
     val controllerType = ControllerType.resolve(selected, motion, system, controller, motionHost)
     val legacyMotionDisabled = motion.disableMotion()
@@ -906,7 +911,8 @@ private fun NativeMotionArcPreview(
             PivotArcBounds(0f, 0f, 356f, 90f)
         }
     val safe = PivotArcBounds(0f, 0f, w.toFloat(), h.toFloat())
-    val definition = MotionArcDualEntryLayout.native(landscape, profile.stick, capability.system)
+    val wiiuPro = capability.host == MotionArcCapabilityRegistry.Host.CEMU_PRO
+    val definition = MotionArcDualEntryLayout.native(landscape, profile.stick, capability.system, wiiuPro)
     val fit = MotionArcDualEntryLayout.fit(safe, viewport, landscape, definition) ?: return
     val density = LocalDensity.current
     val width = with(density) { w.dp.roundToPx() }
@@ -923,7 +929,7 @@ private fun NativeMotionArcPreview(
                         simulatedState = remember { mutableStateOf(InputState()) },
                         simulatedControlIds = remember { mutableStateOf(emptySet()) },
                     ) {
-                        MotionArcNativeControls(fit, hardware, appearance.tokens, capability.system)
+                        MotionArcNativeControls(fit, hardware, appearance.tokens, capability.system, wiiuPro)
                     }
                     MotionArcNativeEntries(fit, profile, session = null, capability = capability)
                 }

@@ -6,7 +6,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 
 internal object MotionArcCapabilityRegistry {
-    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX, ARMSX2, XENIA }
+    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX, ARMSX2, XENIA, CEMU_GAMEPAD, CEMU_PRO }
 
     fun libretroHost(core: CoreID?): Host? =
         when (core) {
@@ -171,7 +171,21 @@ internal object MotionArcCapabilityRegistry {
             profileKey = "x360-xenia",
         )
 
-    val nativeCapabilities = listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox, armsx2, xenia)
+    fun cemuHost(pro: Boolean): Host = if (pro) Host.CEMU_PRO else Host.CEMU_GAMEPAD
+
+    private fun cemu(pro: Boolean): Capability {
+        val key = if (pro) "cemu-pro" else "cemu-gamepad"
+        return wiiClassic.copy(
+            system = SystemID.WII_U,
+            host = cemuHost(pro),
+            actions = wiiClassic.actions.map { it.copy(id = it.id.replace("classic.", "$key.")) },
+            defaults = mapOf(Preset.SHOOTER to "$key.zr", Preset.RACER to "$key.a", Preset.CUSTOM to "$key.zr"),
+            profileKey = key,
+        )
+    }
+
+    val nativeCapabilities =
+        listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox, armsx2, xenia, cemu(false), cemu(true))
     private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
 
     private fun dualShock(

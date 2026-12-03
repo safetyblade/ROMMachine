@@ -73,8 +73,8 @@ The owner-approved product choices are Standard, GripARC, PivotARC, and MotionAR
 | MX-04 | Wii Classic, Dolphin Libretro | Owner PASS on build 92232807. |
 | MX-05 | Xbox, hakuX | Owner approved consolidated build 92245849. |
 | MX-02B | PS2 DualShock 2, ARMSX2 | Owner approved consolidated build 92245849. |
-| MX-06 | Xbox 360, Xenia | Candidate implemented. Physical acceptance pending. |
-| MX-07 | Wii U GamePad and Pro, Cemu | NOT TESTED for either controller |
+| MX-06 | Xbox 360, Xenia | Owner approved signed build 92248017. |
+| MX-07 | Wii U GamePad and Pro, Cemu | Candidate implemented. Physical acceptance pending separately for each controller. |
 | MX-08 | PS3 DualShock 3, each approved host | NOT TESTED. Packaging, boot and host input evidence required. |
 | MX-09 | New 3DS, Citra Libretro | Conditional. Actual C-stick and extra shoulder routes unverified. |
 
@@ -82,7 +82,7 @@ For each candidate record build, device, engine, game, preset, orientation, back
 
 ## Next assignment
 
-Verify the signed connected MX-06 Xenia APK and UI gate. Complete physical Xbox 360 acceptance using the checks below, then resume with MX-07 Cemu GamePad and Pro Controller.
+Verify the signed connected MX-07 Cemu APK and UI gate. Complete GamePad and Pro device acceptance separately, including the GamePad touch aperture and Screen utility. Then evaluate MX-08 PS3 host eligibility.
 
 ## Owner defect — PS2 Standard controller Square/Triangle mapping (3 Dec 2026)
 
@@ -109,3 +109,11 @@ Verify the signed connected MX-06 Xenia APK and UI gate. Complete physical Xbox 
 - Local Kotlin lint and the full Free Bundle debug unit suite passed (1,023 tests, 0 skipped), including Xenia pressure arbitration, contact ownership and both authored layouts.
 - The standalone Xbox 360 preflight initially failed to compile the arcade evidence test. Its JVM source list now includes the production class exercised by that test. All 30 standalone tests passed locally.
 - Verify a known-working Xbox 360 title in Shooter and Racer, Hardware and Minimal, both orientations, LT/RT levels, overlap and zero release, stick signs, controller takeover and menu pause. Cemu GamePad and Pro follow physical acceptance.
+
+
+## Owner-approved Xenia and MX-07 Cemu candidate
+
+- Owner approved Xenia build `92248017` at PR head `f6277bed`, merge source `efc04a92c4b9dbceb1d68c67f140e0ece03b52b0`. Connected ARM64, UI merge, Xbox 360 preflight, Kotlin, Room and Wii gates passed. [Accepted archive](https://github.com/safetyblade/ROMMachine/actions/runs/47117063241/artifacts/15727134034)
+- Cemu GamePad and Pro have separate MotionARC profiles. The established RetroPad routes carry digital L/R/ZL/ZR and both analog sticks. MotionARC shares the existing manual-input gate. It uses the existing GamePad touchscreen aperture and screen switch, clears pad and pointer state on controller changes, and waits for the native controller to apply before accepting a coupled contact. Pro has no Screen seat. [Pinned Cemu input](https://github.com/WizzardSK/cemu-libretro/blob/444c585202302a7f4b319bafb4cf72156a8cac8b/src/libretro/CemuLibretro.cpp#L7039)
+- The local Free Bundle debug suite passed all 1,024 tests. The Cemu layout fixture covers both controller variants, both coupled sides and both orientations and checks the complete native seat inventory and viewport exclusion.
+- Device QA is pending for each variant. Use Mario Kart 8 and a compatible action title, test both orientations and backgrounds, both presets, digital ZR press/hold/release with manual overlap, stick directions and clicks, menu pause and controller changes. On GamePad, verify taps and drags inside the visible touch aperture and confirm that Screen switches displays without activating a coupled action.

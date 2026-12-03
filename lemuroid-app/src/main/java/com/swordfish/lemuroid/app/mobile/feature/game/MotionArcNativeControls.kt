@@ -71,12 +71,16 @@ internal val motionArcWiiClassicSeats = nativeSeats(SystemID.WII, TouchControlle
 internal val motionArcXboxSeats = nativeSeats(SystemID.XBOX, TouchControllerID.XBOX)
 internal val motionArcXeniaSeats = nativeSeats(SystemID.XBOX360, TouchControllerID.XBOX360)
 
+internal val motionArcCemuGamePadSeats = nativeSeats(SystemID.WII_U, TouchControllerID.WII_CLASSIC)
+internal val motionArcCemuProSeats = nativeSeats(SystemID.WII_U, TouchControllerID.WII_CLASSIC, wiiuPro = true)
+
 private fun nativeSeats(
     system: SystemID,
     controller: TouchControllerID,
+    wiiuPro: Boolean = false,
 ): PivotArcSoloProfile =
     PivotArcSoloProfile(
-        checkNotNull(StandaloneGripArcLayout.inventoryFor(controller, system)).controls.map { control ->
+        checkNotNull(StandaloneGripArcLayout.inventoryFor(controller, system, wiiuPro)).controls.map { control ->
             PivotArcSoloSeat(
                 control.key,
                 0f,
@@ -96,12 +100,14 @@ internal fun PadKitScope.MotionArcNativeControls(
     hardware: Boolean,
     tokens: CartdeckEditionTokens,
     system: SystemID,
+    wiiuPro: Boolean = false,
 ) {
     if (hardware) MotionArcChassis(fit, tokens)
     val seats =
         when (system) {
             SystemID.GAMECUBE -> motionArcGameCubeSeats
             SystemID.WII -> motionArcWiiClassicSeats
+            SystemID.WII_U -> if (wiiuPro) motionArcCemuProSeats else motionArcCemuGamePadSeats
             SystemID.XBOX -> motionArcXboxSeats
             SystemID.XBOX360 -> motionArcXeniaSeats
             else -> dualShockSeats

@@ -49,7 +49,9 @@ import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuContent
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
@@ -66,6 +68,7 @@ import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
@@ -120,6 +123,28 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             touch.key(WiiuPad.touchKey(code), action == KeyEvent.ACTION_DOWN)
             sendInput()
         }
+    private val motionArc =
+        MotionArcNativeSession(
+            pivotGate,
+            canBegin = {
+                loaded && started && hostForeground && !menuOpen && !leaving && !failed &&
+                    appliedControllerDevice == if (proController) 513 else 1
+            },
+        ) { stick, x, down ->
+            val source =
+                if (stick == MotionArcCapabilityRegistry.Stick.LEFT) {
+                    ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK
+                } else {
+                    ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK
+                }
+            touch.direction(source, x, -down)
+            sendInput()
+        }
+
+    init {
+        pivotGate.onNeutralized = motionArc::gateCleared
+    }
+
     private val hardware = XboxPadState()
     private val grip = XboxPadState()
     private val gripSlots = mutableMapOf<Int, Set<Int>>()
@@ -304,6 +329,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             canUseGrip = { loaded && started && !menuOpen && hostForeground && !leaving },
                             onGripMenu = ::openMenu,
                             wiiuPro = proController,
+                            nativeMotionArc = motionArc,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
                         ) { viewport ->
                             viewportAudit.request(viewport.width(), viewport.height())
                             if (viewport.width() > 0 && viewport.height() > 0) {
@@ -361,6 +388,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 GameMenuLink(
                                     "Controller: ${if (proController) "Pro Controller" else "GamePad"} (next frame)",
                                 ) {
+                                    releaseInput()
                                     clearGamePadPointer()
                                     proController = !proController
                                     getSharedPreferences(
@@ -377,6 +405,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                     settings,
                                     TouchControllerID.WII_CLASSIC,
                                     physicalMapping = { physicalMapping.Panel() },
+                                    motionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
                                     game = game,
                                 ) { orientation, edited ->
                                     lifecycleScope.launch {

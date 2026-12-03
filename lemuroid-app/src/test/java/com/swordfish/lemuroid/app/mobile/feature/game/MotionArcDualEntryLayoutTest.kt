@@ -195,6 +195,30 @@ class MotionArcDualEntryLayoutTest {
         }
     }
 
+    @Test
+    fun cemuGamePadAndProKeepDistinctUtilitiesOutsideTheViewport() {
+        for (pro in listOf(false, true)) {
+            val seats = if (pro) motionArcCemuProSeats else motionArcCemuGamePadSeats
+            assertEquals(!pro, seats.seat("Screen") != null)
+            assertEquals(android.view.KeyEvent.KEYCODE_BUTTON_R1, seats.seat("R2")?.keyCode)
+            assertEquals(android.view.KeyEvent.KEYCODE_BUTTON_THUMBR, seats.seat("RS")?.keyCode)
+            for (side in Stick.entries) {
+                for (landscape in listOf(false, true)) {
+                    val safe =
+                        if (landscape) PivotArcBounds(8f, 8f, 732f, 352f) else PivotArcBounds(8f, 8f, 352f, 792f)
+                    val glass =
+                        if (landscape) PivotArcBounds(166f, 20f, 574f, 294f) else PivotArcBounds(8f, 88f, 352f, 458f)
+                    val definition = MotionArcDualEntryLayout.native(landscape, side, SystemID.WII_U, pro)
+                    val fit = checkNotNull(MotionArcDualEntryLayout.fit(safe, glass, landscape, definition))
+                    val replaced = if (side == Stick.LEFT) "AnalogL" else "AnalogR"
+                    val expected = seats.seats.map { it.id }.toSet() - replaced + setOf("AimEntry", "ActionEntry")
+                    assertEquals(expected, fit.bounds.keys)
+                    assertTrue(fit.bounds.values.none { it.intersects(glass) })
+                }
+            }
+        }
+    }
+
     private fun checkFit(
         candidate: LockedControllerGeometry.Fit?,
         glass: PivotArcBounds,

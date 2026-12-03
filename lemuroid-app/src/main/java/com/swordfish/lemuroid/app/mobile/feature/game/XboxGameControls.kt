@@ -199,7 +199,7 @@ internal fun XboxGameControls(
                         (viewport.right - origin.left) / scale,
                         (viewport.bottom - origin.top) / scale,
                     )
-                val definition = MotionArcDualEntryLayout.native(landscape, motionProfile.stick, hostSystem)
+                val definition = MotionArcDualEntryLayout.native(landscape, motionProfile.stick, hostSystem, wiiuPro)
                 MotionArcDualEntryLayout.fit(safe, aperture, landscape, definition)
             } else {
                 null
@@ -214,7 +214,7 @@ internal fun XboxGameControls(
             onDispose { nativeMotionArc?.configure(null) }
         }
         val placement =
-            if ((arc?.mode == ArcControlMode.STANDARD_GRIPARC || wiiuStandard) && inventory != null &&
+            if (motionFit == null && (arc?.mode == ArcControlMode.STANDARD_GRIPARC || wiiuStandard) && inventory != null &&
                 viewport != null && origin != null && !physicalControllerConnected && !isTv
             ) {
                 val scale = density.density
@@ -539,7 +539,7 @@ internal fun XboxGameControls(
                     }
                 }
                 if (motionFit != null) {
-                    MotionArcNativeControls(motionFit, hardwareBorder, tokens, hostSystem)
+                    MotionArcNativeControls(motionFit, hardwareBorder, tokens, hostSystem, wiiuPro)
                 }
                 if (pivotPlacement != null && pivotProfile != null) {
                     PivotArcControlGroup(

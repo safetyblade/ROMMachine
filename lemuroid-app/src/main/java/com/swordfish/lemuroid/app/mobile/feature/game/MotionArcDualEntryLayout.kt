@@ -89,8 +89,10 @@ internal object MotionArcDualEntryLayout {
         landscape: Boolean,
         coupled: Stick,
         system: SystemID,
+        wiiuPro: Boolean = false,
     ): LockedControllerGeometry.Definition =
         when (system) {
+            SystemID.WII_U -> wiiClassic(landscape, coupled, wiiuPro)
             SystemID.GAMECUBE -> gameCube(landscape, coupled)
             SystemID.WII -> wiiClassic(landscape, coupled)
             else -> dualShock(landscape, coupled, system)
@@ -164,8 +166,20 @@ internal object MotionArcDualEntryLayout {
     private fun wiiClassic(
         landscape: Boolean,
         coupled: Stick,
+        wiiuPro: Boolean? = null,
     ): LockedControllerGeometry.Definition {
-        val rail = listOf("Select", "Home", "Start", "Menu")
+        val rail =
+            when (wiiuPro) {
+                null -> listOf("Select", "Home", "Start", "Menu")
+                true -> listOf("LS", "Select", "Menu", "Start", "RS")
+                false -> listOf("LS", "Select", "Screen", "Menu", "Start", "RS")
+            }
+        val family =
+            when (wiiuPro) {
+                null -> "wii-classic"
+                true -> "wiiu-pro"
+                false -> "wiiu-gamepad"
+            }
         val zones =
             if (landscape) {
                 listOf(
@@ -187,9 +201,11 @@ internal object MotionArcDualEntryLayout {
                     ),
                     LockedControllerGeometry.Zone(
                         LockedControllerGeometry.Region.RAIL,
-                        260f,
+                        if (wiiuPro == null) 260f else (rail.size * 52).toFloat(),
                         48f,
-                        rail.mapIndexed { index, id -> seat(id, 40 + index * 60, 24) },
+                        rail.mapIndexed { index, id ->
+                            seat(id, if (wiiuPro == null) 40 + index * 60 else 26 + index * 52, 24)
+                        },
                     ),
                 )
             } else {
@@ -203,13 +219,16 @@ internal object MotionArcDualEntryLayout {
                             seat("D", 76, 125, 76f), seat("X", 270, 79),
                             seat("Y", 220, 128), seat("A", 320, 128), seat("B", 270, 177),
                         ) + sticks(coupled, true, 84, 236) + sticks(coupled, false, 269, 236) +
-                            rail.mapIndexed { index, id -> seat(id, 41 + index * 87, 296) },
+                            rail.mapIndexed { index, id ->
+                                val x = if (wiiuPro == null) 41 + index * 87 else 42 + index * 260 / (rail.size - 1)
+                                seat(id, x, 296)
+                            },
                         bottomAligned = true,
                     ),
                 )
             }
         return LockedControllerGeometry.Definition(
-            "motionarc-wii-classic-${if (landscape) "landscape" else "portrait"}-$coupled",
+            "motionarc-$family-${if (landscape) "landscape" else "portrait"}-$coupled",
             zones,
         )
     }
