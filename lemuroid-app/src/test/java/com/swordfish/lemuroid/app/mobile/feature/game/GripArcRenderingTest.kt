@@ -143,13 +143,45 @@ class GripArcRenderingTest {
         // Larger directional and analogue controls; no compact shrink.
         assertTrue("D-pad was compact-shrunk", placement.controls.getValue("D").width >= 80f)
         assertTrue("Analogue stick was compact-shrunk", placement.controls.getValue("AnalogL").width >= 88f)
-        // Console-authentic face cluster: A is the large central button.
-        val a = placement.visuals.getValue("A")
-        for (key in setOf("B", "X", "Y")) {
-            assertTrue("GameCube A must stay larger than $key", a.w > placement.visuals.getValue(key).w)
-        }
+        assertGameCubePrimaryActions(placement)
         // The gameplay aperture itself is untouched by the allocation.
         assertEquals(viewport, placement.standaloneGeometry?.viewport)
+    }
+
+    private fun assertGameCubePrimaryActions(placement: GripArcCombinedPlacement) {
+        val a = placement.controls.getValue("A")
+        val b = placement.controls.getValue("B")
+        assertEquals(a.width, b.width, 0.01f)
+        assertEquals(a.centerY, b.centerY, 0.01f)
+        assertTrue(b.centerX < a.centerX)
+        assertEquals(placement.visuals.getValue("A").w, placement.visuals.getValue("B").w, 0.01f)
+        for (key in setOf("X", "Y", "Z")) {
+            val secondary = placement.controls.getValue(key)
+            assertTrue(secondary.centerY < a.centerY)
+            assertTrue(a.width > secondary.width)
+            assertTrue(placement.visuals.getValue("A").w > placement.visuals.getValue(key).w)
+        }
+    }
+
+    @Test
+    fun gameCubeLandscapeFitsCompactMeasuredPanelsAndRail() {
+        val inventory =
+            checkNotNull(StandaloneGripArcLayout.inventoryFor(TouchControllerID.GAMECUBE, SystemID.GAMECUBE))
+        // Deliberately narrower and shorter than the previous reference fixture.
+        val safe = PivotArcBounds(28f, 8f, 672f, 298f)
+        val viewport = PivotArcBounds(178f, 25f, 522f, 244f)
+        val placement =
+            checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, true))
+        assertTrue(placement.complete)
+        assertEquals(18, placement.controls.size + placement.dock.targets.size)
+        assertEquals(StandaloneGripArcLayout.GAMECUBE_LANDSCAPE_FIT, placement.standaloneGeometry?.fit)
+        assertGameCubePrimaryActions(placement)
+        val targets = placement.controls.values.toList() + placement.dock.targets.values
+        for ((index, target) in targets.withIndex()) {
+            assertTrue(target.inside(safe))
+            assertTrue(!target.intersects(viewport))
+            assertTrue(targets.drop(index + 1).none { target.intersects(it) })
+        }
     }
 
     /**
@@ -202,6 +234,7 @@ class GripArcRenderingTest {
         // must not be compact-shrunk below them.
         assertTrue("D-pad below its authored size", placement.controls.getValue("D").width >= 74f)
         assertTrue("Analogue below its authored size", placement.controls.getValue("AnalogL").width >= 78f)
+        assertGameCubePrimaryActions(placement)
         // C07-C01: larger wells and moving caps retain the distinct C-stick.
         assertEquals(
             placement.controls.getValue("AnalogL").width * 0.94f,

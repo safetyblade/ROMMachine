@@ -367,13 +367,14 @@ internal object StandaloneGripArcLayout {
             "HalfL" to Seat(124, 35),
             "HalfR" to Seat(236, 35),
             "R" to Seat(312, 35),
-            "Z" to Seat(236, 91),
             "AnalogL" to Seat(78, 177, 78f),
             "D" to Seat(78, 292, 74f),
-            "A" to Seat(255, 205),
-            "B" to Seat(192, 242),
-            "Y" to Seat(227, 140),
-            "X" to Seat(313, 164),
+            // GripARC prioritises the frequently used pair over replica proportions.
+            "B" to Seat(200, 221, 70f),
+            "A" to Seat(286, 221, 70f),
+            "Y" to Seat(190, 148, 44f),
+            "X" to Seat(245, 148, 44f),
+            "Z" to Seat(300, 148, 44f),
             "AnalogR" to Seat(267, 310, 66f),
             "Menu" to Seat(115, 430),
             "Start" to Seat(245, 430),
@@ -1614,8 +1615,6 @@ internal object StandaloneGripArcLayout {
         val visuals =
             native.controls.associate { control ->
                 val cap = capWidths.getValue(control.key)
-                val gameCubeFace =
-                    native.controller == TouchControllerID.GAMECUBE && control.kind == NativeControlKind.FACE
                 // C05-B: analogue thumb caps come from the explicit
                 // per-console authored table, not the derived formula.
                 val size =
@@ -1626,7 +1625,6 @@ internal object StandaloneGripArcLayout {
                                     ?: DEFAULT_ANALOGUE_CAP_FRACTION
                             controls.getValue(control.key).width * fraction
                         }
-                        gameCubeFace && control.key in setOf("B", "X", "Y") -> cap - 5f
                         else -> cap
                     }
                 val visualHeight =
@@ -1808,11 +1806,11 @@ internal object StandaloneGripArcLayout {
      * rail for Menu and Start. Every target is authored inside one of
      * those three zones, so no target can cross a panel outline, sit on
      * the aperture, or be shrunk by the legacy projection / compact
-     * fallback. Directional and analogue controls are deliberately larger
-     * than the face buttons; the GameCube face cluster keeps its console
-     * arrangement (large central A, B low-left, X/Y kidneys above), and
-     * the programmable GripARC seats are contained in the panels.
-     * Returns null when the measured zones cannot hold this arrangement.
+     * fallback. A and B share the primary action row; X, Y and Z share
+     * a secondary row. Vertical row spacing follows the actual safe
+     * height instead of a fixed reference handset. All four programmable
+     * seats and both independent triggers per side remain accessible.
+     * Returns null only when the measured zones cannot hold these targets.
      */
     private fun resolveGameCubeLandscape(
         native: NativeControlInventory,
@@ -1824,8 +1822,22 @@ internal object StandaloneGripArcLayout {
         val rightPanel = PivotArcBounds(viewport.right + gap, safe.top, safe.right, safe.bottom)
         val rail = PivotArcBounds(viewport.left, viewport.bottom + gap, viewport.right, safe.bottom)
         if (!leftPanel.isFiniteArea() || !rightPanel.isFiniteArea() || !rail.isFiniteArea()) return null
-        if (leftPanel.width < 160f || rightPanel.width < 160f) return null
+        if (leftPanel.width < 140f || rightPanel.width < 140f) return null
         if (rail.height < 48f || rail.width < 120f) return null
+
+        fun rowCenters(panel: PivotArcBounds, sizes: List<Float>): List<Float>? {
+            val spacing = (panel.height - sizes.sum()) / (sizes.size + 1)
+            if (spacing < 2f) return null
+            var cursor = panel.top + spacing
+            return sizes.map { size ->
+                val center = cursor + size / 2f
+                cursor += size + spacing
+                center
+            }
+        }
+
+        val leftRows = rowCenters(leftPanel, listOf(48f, 88f, 80f, 48f)) ?: return null
+        val rightRows = rowCenters(rightPanel, listOf(48f, 42f, 64f, 64f, 48f)) ?: return null
 
         fun target(
             centerX: Float,
@@ -1856,32 +1868,32 @@ internal object StandaloneGripArcLayout {
         }
 
         // Left hardware panel: shoulders, large analogue stick, large D-pad.
-        place("L", panelX(leftPanel, 0.181f), safe.top + 28f, 48f)
-        place("HalfL", panelX(leftPanel, 0.819f), safe.top + 28f, 48f)
-        place("AnalogL", panelX(leftPanel, 0.5f), safe.top + 110f, 92f)
-        place("D", panelX(leftPanel, 0.5f), safe.top + 228f, 88f)
-        // Right hardware panel: shoulders and Z, then the face cluster
-        // (Y/X kidneys above the large central A, B low-left) and C-stick.
-        place("HalfR", panelX(rightPanel, 0.181f), safe.top + 28f, 48f)
-        place("Z", panelX(rightPanel, 0.5f), safe.top + 28f, 44f)
-        place("R", panelX(rightPanel, 0.819f), safe.top + 28f, 48f)
-        place("Y", panelX(rightPanel, 0.229f), safe.top + 96f, 52f)
-        place("X", panelX(rightPanel, 0.771f), safe.top + 96f, 52f)
-        place("A", panelX(rightPanel, 0.5f), safe.top + 168f, 72f)
-        place("B", panelX(rightPanel, 0.211f), safe.top + 240f, 52f)
-        place("AnalogR", panelX(rightPanel, 0.711f), safe.top + 240f, 66f)
-        // Utility rail below the aperture: Menu and Start, contained.
-        place("Menu", viewport.centerX - 40f, safe.bottom - 26f, 46f)
-        place("Start", viewport.centerX + 40f, safe.bottom - 26f, 46f)
+        place("L", panelX(leftPanel, 0.25f), leftRows[0], 48f)
+        place("HalfL", panelX(leftPanel, 0.75f), leftRows[0], 48f)
+        place("AnalogL", leftPanel.centerX, leftRows[1], 88f)
+        place("D", leftPanel.centerX, leftRows[2], 80f)
+        // Right panel: shoulders, secondary actions, equal primary actions, C-stick.
+        place("HalfR", panelX(rightPanel, 0.25f), rightRows[0], 48f)
+        place("R", panelX(rightPanel, 0.75f), rightRows[0], 48f)
+        place("Y", panelX(rightPanel, 1f / 6f), rightRows[1], 42f)
+        place("X", rightPanel.centerX, rightRows[1], 42f)
+        place("Z", panelX(rightPanel, 5f / 6f), rightRows[1], 42f)
+        place("B", panelX(rightPanel, 0.25f), rightRows[2], 64f)
+        place("A", panelX(rightPanel, 0.75f), rightRows[2], 64f)
+        place("AnalogR", rightPanel.centerX, rightRows[3], 64f)
+        // Centre both independent utility targets within the measured rail.
+        val utilityOffset = minOf(40f, rail.width / 4f)
+        place("Menu", rail.centerX - utilityOffset, rail.centerY, 46f)
+        place("Start", rail.centerX + utilityOffset, rail.centerY, 46f)
         if (controls.keys != native.controls.map { it.key }.toSet()) return null
 
         // Programmable GripARC seats stay inside the hardware panels.
         val programmable =
             linkedMapOf(
-                1 to target(panelX(leftPanel, 0.181f), safe.bottom - 32f, 48f),
-                2 to target(panelX(leftPanel, 0.819f), safe.bottom - 32f, 48f),
-                3 to target(panelX(rightPanel, 0.181f), safe.bottom - 32f, 48f),
-                4 to target(panelX(rightPanel, 0.819f), safe.bottom - 32f, 48f),
+                1 to target(panelX(leftPanel, 0.25f), leftRows[3], 48f),
+                2 to target(panelX(leftPanel, 0.75f), leftRows[3], 48f),
+                3 to target(panelX(rightPanel, 0.25f), rightRows[4], 48f),
+                4 to target(panelX(rightPanel, 0.75f), rightRows[4], 48f),
             )
         val leftKeys = setOf("L", "HalfL", "AnalogL", "D")
         val rightKeys = setOf("HalfR", "Z", "R", "Y", "X", "A", "B", "AnalogR")
@@ -1905,7 +1917,7 @@ internal object StandaloneGripArcLayout {
         val visuals =
             native.controls.associate { control ->
                 val cap = capWidths.getValue(control.key)
-                val size = if (control.key in setOf("B", "X", "Y")) cap - 5f else cap
+                val size = cap
                 val height =
                     when (control.kind) {
                         NativeControlKind.SHOULDER, NativeControlKind.UTILITY -> size * 0.72f

@@ -1002,7 +1002,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
                                 val railReserve =
                                     if (standaloneInventory?.controller in
-                                        setOf(TouchControllerID.N64, TouchControllerID.WII_NUNCHUK)
+                                        setOf(
+                                            TouchControllerID.N64,
+                                            TouchControllerID.WII_NUNCHUK,
+                                            TouchControllerID.GAMECUBE,
+                                        )
                                     ) {
                                         66f
                                     } else {
