@@ -1825,7 +1825,10 @@ internal object StandaloneGripArcLayout {
         if (leftPanel.width < 140f || rightPanel.width < 140f) return null
         if (rail.height < 48f || rail.width < 120f) return null
 
-        fun rowCenters(panel: PivotArcBounds, sizes: List<Float>): List<Float>? {
+        fun rowCenters(
+            panel: PivotArcBounds,
+            sizes: List<Float>,
+        ): List<Float>? {
             val spacing = (panel.height - sizes.sum()) / (sizes.size + 1)
             if (spacing < 2f) return null
             var cursor = panel.top + spacing
