@@ -355,6 +355,30 @@ class SupportReport private constructor(
                 "graphicsDriver",
             )
 
+        private val numericKeys =
+            setOf("schemaVersion", "diagnosticSchemaVersion", "createdAtMillis", "versionCode", "androidApi")
+
+        private val reportTextKeys =
+            evidenceKeys + setOf(
+                "id", "createdAt", "source", "category", "description", "frequency",
+                "game", "console", "engine", "session", "discSerial", "cartridgeId",
+                "mediaFormat", "launchStage", "version", "buildRevision", "buildChannel",
+                "manufacturer", "deviceModel", "androidVersion", "abis", "diagnostic",
+                "replyAddress", "screenshot", "screenshotSha256", "sourceDiscId", "sourceDiscConfidence",
+                "hostBuild", "androidExitReason", "androidExitCode", "androidExitPid",
+                "androidExitTimestamp", "androidShutdownIntent",
+            )
+
+        private val diagnosticV2Required =
+            setOf(
+                "processName", "selectedEngineSHA256", "host", "hostBuild", "exitMatchStatus",
+                "saveScope", "saveWriteAt", "captureUnavailableReason", "androidExitReason",
+                "androidExitCode", "androidExitPid", "androidExitTimestamp", "androidShutdownIntent",
+            )
+
+        private val redactionExempt =
+            setOf("id", "createdAt", "replyAddress", "screenshot", "screenshotSha256")
+
         private fun diagnosticField(
             diagnostic: String,
             key: String,
@@ -384,11 +408,13 @@ class SupportReport private constructor(
             UUID.fromString(values.getString("id"))
             values.getLong("createdAtMillis")
             values.getString("diagnostic")
-            val version = values.optInt("diagnosticSchemaVersion", 1)
-            require(version == 1 || version == DIAGNOSTIC_SCHEMA_VERSION)
+            val rawVersion = values.opt("diagnosticSchemaVersion") ?: 1
+            require(rawVersion is Int || rawVersion is Long)
+            val version = (rawVersion as Number).toLong()
+            require(version == 1L || version == DIAGNOSTIC_SCHEMA_VERSION.toLong())
             // Migrate the draft-only nested representation without relabelling historical evidence.
             val legacyExit = values.optJSONObject("androidExitStatus")
-            if (version == 1 && legacyExit != null) {
+            if (version == 1L && legacyExit != null) {
                 val fields =
                     mapOf(
                         "reason" to "androidExitReason",
@@ -398,7 +424,10 @@ class SupportReport private constructor(
                         "shutdownIntent" to "androidShutdownIntent",
                     )
                 fields.forEach { (old, new) ->
-                    values.put(new, firstCaptured(values.optString(new), legacyExit.optString(old)))
+                    values.put(
+                        new,
+                        firstCaptured(values.opt(new) as? String, legacyExit.opt(old) as? String),
+                    )
                 }
                 values.remove("androidExitStatus")
             }
@@ -406,10 +435,18 @@ class SupportReport private constructor(
             val keys = values.keys().asSequence().toList()
             keys.forEach { key ->
                 val value = values.opt(key)
-                require(value is String || value is Number || value is Boolean)
-                if (value is String && key !in setOf("id", "createdAt", "replyAddress", "screenshot", "screenshotSha256")) {
-                    values.put(key, sanitise(value))
+                when {
+                    key in numericKeys -> require(value is Int || value is Long)
+                    key in reportTextKeys -> {
+                        require(value is String)
+                        if (key !in redactionExempt) values.put(key, sanitise(value))
+                    }
+                    version == 1L -> values.remove(key)
+                    else -> error("Unexpected diagnostic report field")
                 }
+            }
+            if (version == DIAGNOSTIC_SCHEMA_VERSION.toLong()) {
+                require(diagnosticV2Required.all { values.opt(it) is String && values.getString(it).isNotBlank() })
             }
             return SupportReport(values)
         }

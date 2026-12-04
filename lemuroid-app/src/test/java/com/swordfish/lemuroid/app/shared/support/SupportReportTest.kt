@@ -202,6 +202,14 @@ class SupportReportTest {
         assertEquals("true", report["pipeline_ab_active"])
         json.put("androidExitStatus", JSONObject().put("reason", "1"))
         assertTrue(runCatching { SupportReport.parse(json.toString()) }.isFailure)
+        json.remove("androidExitStatus")
+        json.put("unexpectedField", "fixture")
+        assertTrue(runCatching { SupportReport.parse(json.toString()) }.isFailure)
+        json.remove("unexpectedField")
+        json.put("androidExitPid", 42)
+        assertTrue(runCatching { SupportReport.parse(json.toString()) }.isFailure)
+        json.remove("androidExitPid")
+        assertTrue(runCatching { SupportReport.parse(json.toString()) }.isFailure)
     }
 
     @Test
