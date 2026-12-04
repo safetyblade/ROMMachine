@@ -44,7 +44,10 @@ internal object SessionExitEvidence {
 
     fun summary(session: String): ByteArray = "$SUMMARY_PREFIX$session".toByteArray(Charsets.UTF_8)
 
-    fun sessionMatches(summary: ByteArray?, expectedSession: String?): Boolean {
+    fun sessionMatches(
+        summary: ByteArray?,
+        expectedSession: String?,
+    ): Boolean {
         if (expectedSession == null || summary == null) return true
         val observed = summary.decodeToString()
         return !observed.startsWith(SUMMARY_PREFIX) || observed == "$SUMMARY_PREFIX$expectedSession"
@@ -68,20 +71,22 @@ internal object SessionExitEvidence {
     ): Disposition =
         when {
             explicitFailure || shutdownIntent == "FAILURE_EXIT" -> Disposition.FAILURE
-            reason in setOf(
-                ApplicationExitInfo.REASON_CRASH,
-                ApplicationExitInfo.REASON_CRASH_NATIVE,
-                ApplicationExitInfo.REASON_ANR,
-                ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
-            ) -> Disposition.FAILURE
-            reason in setOf(
-                ApplicationExitInfo.REASON_USER_REQUESTED,
-                ApplicationExitInfo.REASON_USER_STOPPED,
-                ApplicationExitInfo.REASON_LOW_MEMORY,
-                ApplicationExitInfo.REASON_DEPENDENCY_DIED,
-                ApplicationExitInfo.REASON_PACKAGE_UPDATED,
-                ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE,
-            ) -> Disposition.INTERRUPTION
+            reason in
+                setOf(
+                    ApplicationExitInfo.REASON_CRASH,
+                    ApplicationExitInfo.REASON_CRASH_NATIVE,
+                    ApplicationExitInfo.REASON_ANR,
+                    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+                ) -> Disposition.FAILURE
+            reason in
+                setOf(
+                    ApplicationExitInfo.REASON_USER_REQUESTED,
+                    ApplicationExitInfo.REASON_USER_STOPPED,
+                    ApplicationExitInfo.REASON_LOW_MEMORY,
+                    ApplicationExitInfo.REASON_DEPENDENCY_DIED,
+                    ApplicationExitInfo.REASON_PACKAGE_UPDATED,
+                    ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE,
+                ) -> Disposition.INTERRUPTION
             shutdownIntent in setOf("USER_EXIT", "TASK_REMOVED", "RELAUNCH") -> Disposition.INTERRUPTION
             reason == null -> Disposition.UNRESOLVED
             reason == ApplicationExitInfo.REASON_EXIT_SELF && !background -> Disposition.FAILURE

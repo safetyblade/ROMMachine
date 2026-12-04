@@ -188,7 +188,9 @@ class SupportReportTest {
         val session = "9a7e405d-4d9a-412b-9a39-996be5d06790"
         val report =
             SupportReport.create(
-                "failure recovery", "Crash", "pid=4242",
+                "failure recovery",
+                "Crash",
+                "pid=4242",
                 session = session,
                 androidExitStatus = SupportReport.AndroidExitStatus(),
             )

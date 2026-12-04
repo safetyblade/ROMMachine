@@ -50,7 +50,12 @@ object NativeSessionJournal {
         consume: Boolean = true,
     ): String? {
         val file = journal(context)
-        val props = runCatching { Properties().apply { file.baseFile.inputStream().use { load(it) } } }.getOrNull() ?: return null
+        val props =
+            runCatching {
+                Properties().apply {
+                    file.baseFile.inputStream().use { load(it) }
+                }
+            }.getOrNull() ?: return null
         val pid = props.getProperty("pid")?.toIntOrNull() ?: return null
         val started = props.getProperty("started")?.toLongOrNull() ?: return null
         if ((expectedPid != null && pid != expectedPid) || (notBefore != null && started < notBefore)) return null

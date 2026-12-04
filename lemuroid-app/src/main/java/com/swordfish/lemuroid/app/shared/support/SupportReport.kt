@@ -53,6 +53,7 @@ class SupportReport private constructor(
                     shutdownIntent = this["androidShutdownIntent"],
                 )
             }
+
             fun captured(name: String): String? = firstCapturedOrNull(data.optString(name, ""))
             val legacyExit = this["androidProcessExit"]
             val legacyReason =
@@ -308,6 +309,7 @@ class SupportReport private constructor(
                     firstCaptured(supplied.shutdownIntent),
                 )
             }
+
             fun suppliedField(value: String?): String? = value?.takeIf { it.isNotBlank() && it != NOT_CAPTURED }
             val legacyReason =
                 diagnosticField(cleanDiagnostic, "androidProcessExit")?.let { raw ->

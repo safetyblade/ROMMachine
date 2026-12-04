@@ -105,7 +105,8 @@ class PS2RecoveryActivity : ComponentActivity() {
             setResult(resultCode, data)
             finish()
         } else if (resultCode == Activity.RESULT_CANCELED &&
-            PlayFailureEvidence.disposition(applicationContext, currentRecord()) != SessionExitEvidence.Disposition.FAILURE
+            PlayFailureEvidence.disposition(applicationContext, currentRecord()) !=
+                SessionExitEvidence.Disposition.FAILURE
         ) {
             completed = true
             if (PlayFailureEvidence.disposition(applicationContext, currentRecord()) ==

@@ -123,14 +123,15 @@ internal class GameSessionCheckpoint(private val context: Context) {
         Unit
     }
 
-    fun shutdown(intent: String) = synchronized(writerLock) {
-        val record = current() ?: return@synchronized
-        if (record.getProperty("shutdownIntent") == null) {
-            record.setProperty("shutdownIntent", intent)
-            runCatching { write(record) }
+    fun shutdown(intent: String) =
+        synchronized(writerLock) {
+            val record = current() ?: return@synchronized
+            if (record.getProperty("shutdownIntent") == null) {
+                record.setProperty("shutdownIntent", intent)
+                runCatching { write(record) }
+            }
+            Unit
         }
-        Unit
-    }
 
     fun isLive(record: Properties): Boolean {
         val pid = record.getProperty("pid")?.toIntOrNull() ?: return false

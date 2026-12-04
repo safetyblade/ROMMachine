@@ -43,7 +43,8 @@ class GameLaunchTaskHandler(
                 val checkpoint = GameSessionCheckpoint(context)
                 val record = checkpoint.read()
                 val explicitFailure =
-                    resultCode == BaseGameActivity.RESULT_ERROR || resultCode == BaseGameActivity.RESULT_UNEXPECTED_ERROR
+                    resultCode == BaseGameActivity.RESULT_ERROR ||
+                        resultCode == BaseGameActivity.RESULT_UNEXPECTED_ERROR
                 val disposition = record?.let { checkpoint.disposition(it, explicitFailure) }
                 val crash =
                     if (record != null && resultCode != Activity.RESULT_OK &&
@@ -80,8 +81,10 @@ class GameLaunchTaskHandler(
                     }
                 val persisted = captured != null && (existing == true || runCatching { store.save(captured) }.isSuccess)
                 if (record != null &&
-                    (persisted || resultCode == Activity.RESULT_OK ||
-                        disposition == SessionExitEvidence.Disposition.INTERRUPTION)
+                    (
+                        persisted || resultCode == Activity.RESULT_OK ||
+                            disposition == SessionExitEvidence.Disposition.INTERRUPTION
+                    )
                 ) {
                     if (persisted && crash != null) {
                         runCatching {
@@ -165,8 +168,9 @@ class GameLaunchTaskHandler(
                             expectedSession = record.getProperty("session"),
                             consume = false,
                         )
-                    val captured = checkpoint.failure(record, tail, restart = true, confirmedFailure = false)
-                        ?: return@runCatching null
+                    val captured =
+                        checkpoint.failure(record, tail, restart = true, confirmedFailure = false)
+                            ?: return@runCatching null
                     val store = SupportReportStore(context)
                     val existing = store.list().any { it.id == captured.id }
                     if (!existing) store.save(captured)
