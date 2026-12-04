@@ -5,6 +5,8 @@ const PRODUCER = '.github/workflows/cartdeck-ci01-native-engine.yml';
 const RECOVERY = '.github/workflows/cartdeck-emu-recovery.yml';
 const PC = '.github/workflows/cartdeck-pc-host-recovery.yml';
 const JOB = 'Verify and retain one genuine native component';
+const PRODUCT_PR = 417;
+const PRODUCT_BASE = '4188ed5c59876e683b8291739507530f3af0b9e0';
 const fullName = context => context.repo.owner + '/' + context.repo.repo;
 const prefix = engine => 'native-ci01-' + engine + '-';
 const suffix = (engine, artifact) => artifact.name.slice(prefix(engine).length);
@@ -31,15 +33,23 @@ async function trusted({github, context, engine, artifact, run, jobs}) {
     // Verify the merge parents against the immutable run head and master ancestry.
     // The linked PR object's head/base metadata is mutable even on historical runs.
     // Bind to the immutable run head and the actual merge commit's parents instead.
+    const currentPr = context.payload?.pull_request;
+    // #417 is explicitly stacked on the owner-accepted immutable #415 checkpoint.
+    // Permit a retained successful producer from that same PR and exact base only.
+    const productBase = p => p.number === PRODUCT_PR && currentPr?.number === PRODUCT_PR &&
+      p.base?.ref === 'engineering/pcomp-00a' && currentPr.base?.ref === p.base.ref &&
+      p.base.sha === PRODUCT_BASE && currentPr.base.sha === PRODUCT_BASE &&
+      p.head?.ref === 'engineering/gem-id-02-quick-setup' && p.head.ref === currentPr.head?.ref;
     const pr = (run.pull_requests || []).find(p =>
       p.head?.repo?.id === run.head_repository?.id && p.base?.repo?.id === run.head_repository?.id &&
-      p.base?.ref === 'master');
+      (p.base?.ref === 'master' || productBase(p)));
     if (!pr || !/^[0-9a-f]{40}$/.test(run.head_sha) ||
         !/^[0-9a-f]{40}$/.test(pr.base?.sha || '')) return false;
     try {
       const commit = (await github.rest.git.getCommit({...context.repo, commit_sha: sha})).data;
       if (commit.parents?.length !== 2 || commit.parents[1].sha !== run.head_sha) return false;
       const base = commit.parents[0].sha;
+      if (pr.base.ref !== 'master') return base === PRODUCT_BASE;
       if (base === pr.base.sha) return true;
       // Master may also advance. Require ancestry of the merge's first parent
       // against the linked master base, not an arbitrary first parent.

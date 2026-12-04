@@ -326,7 +326,7 @@ internal fun GemLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(
-                        listOf("For You", "Browse", "My Gems", "Manage"),
+                        listOf("For You", "Browse", "Game Intelligence", "My Ratings", "My Gems", "Manage"),
                     ) { destination ->
                         val title =
                             when (destination) {

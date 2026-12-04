@@ -69,3 +69,19 @@ test('advancing master requires the actual merge first parent to be its ancestor
   assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('diverged',base)),false);
   assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('ahead',head)),false);
 });
+
+test('stacked product receipts require the same approved PR and both exact parents',async()=>{
+  const pinned = '4188ed5c59876e683b8291739507530f3af0b9e0';
+  const product = {number:417,head:{ref:'engineering/gem-id-02-quick-setup', repo:{id:2}},
+    base:{ref:'engineering/pcomp-00a',sha:pinned,repo:{id:2}}};
+  const prRun = {...run,path:'.github/workflows/cartdeck-standalone-debug.yml',event:'pull_request',
+    head_sha:head,pull_requests:[product]};
+  const verify = (current, firstParent, secondParent) => trusted({
+    github:{rest:{git:{getCommit:async()=>({data:{parents:[{sha:firstParent},{sha:secondParent}]}})}}},
+    context:{...context,payload:{pull_request:current}},engine:'cemu',artifact,run:prRun,
+    jobs:async()=>[{name:'Refresh native (cemu) / '+job,conclusion:'success'}]});
+  assert.equal(await verify(product,pinned,head),true);
+  assert.equal(await verify({...product,number:418},pinned,head),false);
+  assert.equal(await verify(product,base,head),false);
+  assert.equal(await verify(product,pinned,base),false);
+});
