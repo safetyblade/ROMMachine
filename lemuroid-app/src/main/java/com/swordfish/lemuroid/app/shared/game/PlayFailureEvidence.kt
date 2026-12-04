@@ -60,6 +60,8 @@ internal object PlayFailureEvidence {
                 "advertisedGLES=$gles; lastVerifiedStage=$stage",
                 "GL_VENDOR=$glVendor; GL_RENDERER=$glRenderer; GL_VERSION=$glVersion",
                 "failure=$code; containedError=$error",
+                "nativeError=${error.takeIf { it.startsWith("LIBRETRO_HOST_ERROR_") } ?: SupportReport.NOT_CAPTURED}",
+                "diagnosticTail=${record.getProperty("diagnosticTail", SupportReport.NOT_CAPTURED)}",
                 "requestedEngine=Play!",
                 "actualEngine=${if (stage == "CORE_FRAME" || stage == "CLEAN_EXIT") "Play!" else "UNKNOWN"}",
                 "stageTime=${record.getProperty("stageTime", "NOT_CAPTURED")}",

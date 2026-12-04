@@ -114,8 +114,11 @@ class PS2LaunchJournal(context: Context) {
             }
             writeUpdate(
                 record.apply {
-                    fields.filterKeys { it in setOf("coreFrameCount", "lastCoreFrameAt", "frameProgress") }
-                        .forEach { (key, value) -> setProperty(key, value) }
+                    fields.filterKeys {
+                        it in setOf("coreFrameCount", "lastCoreFrameAt", "frameProgress", "diagnosticTail")
+                    }.forEach { (key, value) ->
+                        setProperty(key, SupportReport.sanitise(value).take(512).replace('\n', ' ').replace(';', '|'))
+                    }
                 },
             )
         }

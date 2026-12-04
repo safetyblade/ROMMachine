@@ -359,8 +359,9 @@ class GameViewModelRetroGameView(
                     } else {
                         ""
                     }
+                val code = if (it is GameLoaderException) it.error.javaClass.simpleName else it.javaClass.simpleName
+                GameSessionCheckpoint(applicationContext).observe(fields = mapOf("nativeState" to "LOAD_FAILURE_$code"))
                 if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
-                    val code = if (it is GameLoaderException) it.error.javaClass.simpleName else it.javaClass.simpleName
                     PS2LaunchJournal(applicationContext).failure(code)
                 }
                 sideEffects.requestFailureFinish(message)
@@ -613,6 +614,26 @@ class GameViewModelRetroGameView(
                 val sample = progress.sample(now, resumed, supportsCoreSignal)
                 val interval = playInterval.sample(now, sample.count, resumed && supportsCoreSignal)
                 val audio = if (observesPerformance) audioPerformanceSnapshot() else null
+                val settings =
+                    if (resumed && reportCoreFrameObserved) {
+                        runCatching {
+                            val allowed =
+                                (systemCoreConfig.exposedSettings + systemCoreConfig.exposedAdvancedSettings)
+                                    .map { it.key }.toSet()
+                            val pairs =
+                                result.getVariables().mapNotNull { variable ->
+                                    variable.key?.let { key ->
+                                        variable.value?.let { value -> key to value }
+                                    }
+                                }.filter { (key, value) ->
+                                    key in allowed && value.matches(Regex("[A-Za-z0-9_. +%-]{1,64}"))
+                                }
+                            LibretroEngineReport.safeOptions(pairs).joinToString(" | ").take(160)
+                                .takeIf { it.isNotBlank() }?.let { "frontend_reported=$it" }
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
                 withContext(Dispatchers.IO) {
                     if (interval != null && checkpointSession != null && statsPlayer != null &&
                         statsCartridge != null && checkpoint.current()?.getProperty("session") == checkpointSession
@@ -634,10 +655,11 @@ class GameViewModelRetroGameView(
                             "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
                             "frameProgress" to sample.status,
                         )
-                    val runtimeFields = fields + audio?.let { mapOf("diagnosticTail" to it) }.orEmpty()
+                    val tail = listOfNotNull(settings, audio).joinToString(" | ").take(400)
+                    val runtimeFields = fields + if (tail.isNotBlank()) mapOf("diagnosticTail" to tail) else emptyMap()
                     checkpointSession?.let { checkpoint.observe(fields = runtimeFields, expectedSession = it) }
                     if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
-                        PS2LaunchJournal(appContext).progress(fields)
+                        PS2LaunchJournal(appContext).progress(runtimeFields)
                     }
                 }
                 delay(10_000)
@@ -905,6 +927,11 @@ class GameViewModelRetroGameView(
 
     private fun handleRetroViewError(errorCode: Int) {
         Timber.e("Error in GLRetroView $errorCode")
+        val nativeError = "LIBRETRO_HOST_ERROR_$errorCode"
+        GameSessionCheckpoint(appContext).observe(fields = mapOf("nativeError" to nativeError))
+        if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
+            PS2LaunchJournal(appContext).failure(nativeError)
+        }
         val gameLoaderError =
             when (errorCode) {
                 GLRetroView.ERROR_GL_NOT_COMPATIBLE -> GameLoaderError.GLIncompatible
