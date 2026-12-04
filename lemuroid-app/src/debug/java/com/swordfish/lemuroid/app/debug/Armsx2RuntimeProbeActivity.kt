@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -543,8 +544,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         "actualEngine" to "ARMSX2",
                                         "selectedEngineVersion" to (engine?.id ?: "UNKNOWN"),
                                         "presentedFrameCount" to frames.toString(),
+                                        "nativePresentation" to "native presented-frame counter",
                                         "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                                    ),
+                                    ) + NativeRuntimeEvidence.nativeAudio(snapshot)
+                                        ?.let { mapOf("diagnosticTail" to it) }.orEmpty(),
                                 )
                             }
                         }
@@ -629,6 +632,13 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     if (!leaving) {
                         failed = true
                         report = "ARMSX2_VM_RETURNED=${outcome.getOrDefault(false)}\n" + NativeApp.getLastBootError()
+                        GameSessionCheckpoint(applicationContext).observe(
+                            fields =
+                                mapOf(
+                                    "nativeError" to "ARMSX2_VM_RETURNED_${outcome.getOrDefault(false)}",
+                                    "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                ),
+                        )
                         message = "ARMSX2 session ended. Copy the report or return to Shelf."
                         openMenu()
                     }

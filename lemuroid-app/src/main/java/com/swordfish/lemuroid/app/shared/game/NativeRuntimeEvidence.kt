@@ -57,11 +57,16 @@ internal object NativeRuntimeEvidence {
         guest?.let { fields["frameProgress"] = "guest_swaps=$it" }
         host?.let {
             fields["presentedFrameCount"] = it
-            fields["nativePresentation"] = "host_presents=$it; guest image not established"
+            fields["nativePresentation"] = "host_presents=$it | guest image not established"
         }
         value(report, "gpu_name", deviceName)?.let { fields["graphics"] = it }
         value(report, "driver_version", token)?.let { fields["graphicsDriver"] = it }
-        fields["renderer"] = "Vulkan"
+        if (fields.containsKey("graphics") || fields.containsKey("graphicsDriver") ||
+            fields.containsKey("vulkan_async_skip_draws")
+        ) {
+            fields["renderer"] = "Vulkan"
+        }
+        nativeAudio(report)?.let { fields["diagnosticTail"] = it }
         return Sample(stage, fields)
     }
 
@@ -76,6 +81,16 @@ internal object NativeRuntimeEvidence {
             value(report, "distinct_guest_presents", count)?.let {
                 put("frameProgress", "distinct_guest_presents=$it")
             }
+        }
+
+    fun cemu(report: String): Map<String, String> =
+        buildMap {
+            value(report, "presented_image_callbacks", count)?.let {
+                put("frameProgress", "presented_image_callbacks=$it")
+                put("nativePresentation", "image callbacks=$it | display not established")
+            }
+            value(report, "native_error", token)?.let { put("nativeError", it) }
+            nativeAudio(report)?.let { put("diagnosticTail", it) }
         }
 
     // Structured allowlisted tail only; the value is not a raw log excerpt.

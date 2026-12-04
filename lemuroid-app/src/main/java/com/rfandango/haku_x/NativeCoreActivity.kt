@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -280,10 +281,20 @@ class NativeCoreActivity : SDLActivity() {
                             "lastNativeSampleAt" to System.currentTimeMillis().toString(),
                         )
                     if (bootState > 0 || watchdog.presented) fields["actualEngine"] = "hakuX"
+                    fields.putAll(NativeRuntimeEvidence.hakuGpu(gpuReport()))
                     checkpoint.observe(watchdog.stage, fields)
                 }
-                val fatal = nativeGetFatal() ?: timeout
+                val nativeFatal = nativeGetFatal()
+                val fatal = nativeFatal ?: timeout
                 if (fatal != null) {
+                    val fields =
+                        NativeRuntimeEvidence.hakuGpu(gpuReport()) +
+                            mapOf(
+                                "nativeError" to
+                                    if (nativeFatal != null) "HAKUX_FATAL_KIND_${nativeGetFatalKind()}" else "HOST_TIMEOUT",
+                                "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                            )
+                    GameSessionCheckpoint(applicationContext).observe(watchdog.stage, fields)
                     showFailure(fatal)
                     return
                 }

@@ -612,6 +612,7 @@ class GameViewModelRetroGameView(
                 val resumed = lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 val sample = progress.sample(now, resumed, supportsCoreSignal)
                 val interval = playInterval.sample(now, sample.count, resumed && supportsCoreSignal)
+                val audio = if (observesPerformance) audioPerformanceSnapshot() else null
                 withContext(Dispatchers.IO) {
                     if (interval != null && checkpointSession != null && statsPlayer != null &&
                         statsCartridge != null && checkpoint.current()?.getProperty("session") == checkpointSession
@@ -633,7 +634,8 @@ class GameViewModelRetroGameView(
                             "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
                             "frameProgress" to sample.status,
                         )
-                    checkpointSession?.let { checkpoint.observe(fields = fields, expectedSession = it) }
+                    val runtimeFields = fields + audio?.let { mapOf("diagnosticTail" to it) }.orEmpty()
+                    checkpointSession?.let { checkpoint.observe(fields = runtimeFields, expectedSession = it) }
                     if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                         PS2LaunchJournal(appContext).progress(fields)
                     }

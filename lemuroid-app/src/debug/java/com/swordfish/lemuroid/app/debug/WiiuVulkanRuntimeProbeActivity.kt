@@ -55,9 +55,10 @@ import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
-import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuContent
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuLaunchStatus
@@ -593,13 +594,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 File(dataRoot, "last-report.txt").writeText(snapshot)
                                 GameSessionCheckpoint(applicationContext).observe(
                                     if (frames > 0) "PRESENTED" else "NATIVE_HOST_START",
-                                    mapOf(
-                                        "actualEngine" to "Cemu",
-                                        "selectedEngineVersion" to (selection?.id ?: "UNKNOWN"),
-                                        "presentedFrameCount" to frames.toString(),
-                                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                                        "nativeError" to status.error.ifBlank { "NONE_REPORTED" },
-                                    ),
+                                    NativeRuntimeEvidence.cemu(snapshot) +
+                                        mapOf(
+                                            "actualEngine" to "Cemu",
+                                            "selectedEngineVersion" to (selection?.id ?: "UNKNOWN"),
+                                            "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                        ),
                                 )
                             }
                         }
