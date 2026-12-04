@@ -70,15 +70,19 @@ internal object GemQualityOverlay {
         val index = releases.associateBy { it.releaseId }
         val knownSources = setOf("Metacritic", "GameRankings", "OpenCritic", "CriticDB", "Kritikanstvo")
         val knownScopes = setOf("platform-qualified", "work-single-platform", "work-aggregate")
-        require(candidates.all {
-            it.score.isFinite() && it.score in 0.0..100.0 && it.source in knownSources && it.scope in knownScopes &&
-                it.statement.startsWith("http://www.wikidata.org/entity/statement/") &&
-                it.entity.startsWith("http://www.wikidata.org/entity/Q")
-        })
-        require(candidates.all {
-            val release = index[it.releaseId]
-            release != null && release.title == it.title && release.systemId == it.system
-        })
+        require(
+            candidates.all {
+                it.score.isFinite() && it.score in 0.0..100.0 && it.source in knownSources && it.scope in knownScopes &&
+                    it.statement.startsWith("http://www.wikidata.org/entity/statement/") &&
+                    it.entity.startsWith("http://www.wikidata.org/entity/Q")
+            },
+        )
+        require(
+            candidates.all {
+                val release = index[it.releaseId]
+                release != null && release.title == it.title && release.systemId == it.system
+            },
+        )
         return candidates.groupBy { it.releaseId }.mapNotNull { (id, rows) ->
             if (rows.map { it.entity }.distinct().size != 1) return@mapNotNull null
             val platform = rows.filter { it.scope == "platform-qualified" }

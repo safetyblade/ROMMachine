@@ -9,8 +9,14 @@ class GemQualityOverlayTest {
     private val release = GemCataloguePackage.Release("r", "psx", "Title", "s", "record", "Action")
     private val candidate =
         GemQualityOverlay.Candidate(
-            "r", "Title", "psx", "http://www.wikidata.org/entity/statement/Q1-a",
-            "http://www.wikidata.org/entity/Q1", "Metacritic", 80.0, "platform-qualified",
+            "r",
+            "Title",
+            "psx",
+            "http://www.wikidata.org/entity/statement/Q1-a",
+            "http://www.wikidata.org/entity/Q1",
+            "Metacritic",
+            80.0,
+            "platform-qualified",
         )
 
     @Test
@@ -34,7 +40,12 @@ class GemQualityOverlayTest {
     @Test
     fun starterNeverRecommendsIneligibleOrExcludedCandidates() {
         val base = GemRatingRecommender.Game("r", "Title", "psx", eligibility = GemRatingRecommender.Eligibility.GAME)
-        val rows = listOf(base, base.copy(releaseId = "excluded"), base.copy(releaseId = "non", eligibility = GemRatingRecommender.Eligibility.EXCLUDED))
+        val rows =
+            listOf(
+                base,
+                base.copy(releaseId = "excluded"),
+                base.copy(releaseId = "non", eligibility = GemRatingRecommender.Eligibility.EXCLUDED),
+            )
         val picks = GemRatingRecommender.starter(rows, setOf("r", "non"))
         assertEquals(listOf("r"), picks.map { it.game.releaseId })
         assertFalse(picks.single().wildcard)

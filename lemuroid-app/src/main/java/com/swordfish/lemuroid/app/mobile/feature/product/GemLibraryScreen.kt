@@ -243,11 +243,15 @@ internal fun GemLibraryScreen(
                             ).primary.orEmpty().contains(genreFilter.trim(), ignoreCase = true)
                     }
                     .filter { release ->
-                        selected != null || when (libraryFilter) {
-                            "Linked" -> installedByRelease[release.releaseId].orEmpty().isNotEmpty()
-                            "Unplayed" -> installedByRelease[release.releaseId].orEmpty().any { it.lastPlayedAt == null }
-                            else -> true
-                        }
+                        selected != null ||
+                            when (libraryFilter) {
+                                "Linked" -> installedByRelease[release.releaseId].orEmpty().isNotEmpty()
+                                "Unplayed" ->
+                                    installedByRelease[release.releaseId].orEmpty().any {
+                                        it.lastPlayedAt == null
+                                    }
+                                else -> true
+                            }
                     }
                     .filter {
                         if (term.isEmpty()) {
@@ -257,13 +261,19 @@ internal fun GemLibraryScreen(
                             val fallback = GemGameplayFeatures.find(it.releaseId, it.title)
                             val tags =
                                 (feature?.mechanics ?: fallback?.mechanics.orEmpty()) +
-                                    listOfNotNull(feature?.playstyle ?: fallback?.playstyle, feature?.crossoverGenre ?: fallback?.crossover)
+                                    listOfNotNull(
+                                        feature?.playstyle ?: fallback?.playstyle,
+                                        feature?.crossoverGenre ?: fallback?.crossover,
+                                    )
                             it.title.contains(term, ignoreCase = true) ||
                                 (
                                     selected == null &&
                                         (
                                             it.releaseId.equals(term, ignoreCase = true) ||
-                                                it.verifiedSerials.any { serial -> serial.contains(term, ignoreCase = true) } ||
+                                                it.verifiedSerials.any {
+                                                        serial ->
+                                                    serial.contains(term, ignoreCase = true)
+                                                } ||
                                                 tags.any { mechanic -> mechanic.contains(term, ignoreCase = true) }
                                         )
                                 )
@@ -289,6 +299,7 @@ internal fun GemLibraryScreen(
             }
         searching = false
     }
+
     fun returnToGem() {
         linkingReleaseId = null
         page =
@@ -463,7 +474,10 @@ internal fun GemLibraryScreen(
                                             singleLine = true,
                                         )
                                     }
-                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
                                         listOf("All", "Linked", "Unplayed").forEach { option ->
                                             FilterChip(
                                                 selected = libraryFilter == option,
@@ -476,7 +490,10 @@ internal fun GemLibraryScreen(
                                             )
                                         }
                                     }
-                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
                                         listOf("Title", "Console").forEach { option ->
                                             FilterChip(
                                                 selected = catalogueSort == option,

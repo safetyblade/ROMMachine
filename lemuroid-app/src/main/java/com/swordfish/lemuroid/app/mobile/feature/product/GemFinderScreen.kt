@@ -38,10 +38,10 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.gemrating.GemCataloguePackage
 import com.swordfish.lemuroid.app.gemrating.GemDeckFit
 import com.swordfish.lemuroid.app.gemrating.GemDiscovery
-import com.swordfish.lemuroid.app.gemrating.GemQualityOverlay
 import com.swordfish.lemuroid.app.gemrating.GemDiscoveryPreferences
 import com.swordfish.lemuroid.app.gemrating.GemFeatureContributions
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
+import com.swordfish.lemuroid.app.gemrating.GemQualityOverlay
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.GemRatingRecommender
 import com.swordfish.lemuroid.app.gemrating.GemShelfPresentation
@@ -248,7 +248,7 @@ internal fun GemFinderScreen(
                             deckFitOnly -> "Touchscreen suitability · research estimates"
                             scope == GemDiscovery.Scope.MY_SHELF -> "Rediscover games linked to your shelf"
                             scope == GemDiscovery.Scope.DISCOVER -> "Explore games beyond your linked collection"
-                            data.ratings.isEmpty() -> "Explore a varied selection. Rate games to personalise your picks."
+                            data.ratings.isEmpty() -> "Rate games to personalise this selection."
                             data.ratings.size < 3 -> "Early picks based on your ratings"
                             else -> "Selected for your taste"
                         },

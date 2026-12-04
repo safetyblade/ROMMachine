@@ -87,11 +87,27 @@ async function historical({github, context, engine, artifact}) {
       {...context.repo,run_id:id,per_page:100})});
 }
 
+async function listWithRateLimitRetry(list, warn, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  try {
+    return await list();
+  } catch (error) {
+    const headers = error.response?.headers;
+    if (error.status !== 403 || headers?.['x-ratelimit-remaining'] !== '0') throw error;
+    const delay = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 5000;
+    if (!Number.isFinite(delay) || delay < 0 || delay > 25 * 60_000) throw error;
+    warn('Artifact API quota exhausted. Retrying verified discovery after the installation quota resets.');
+    await sleep(delay);
+    return list();
+  }
+}
+
 async function preflight({github,context,core,engine}) {
   if (!ENGINES.includes(engine)) throw new Error('Unknown native component');
   const {spawnSync} = require('node:child_process');
   const fs = require('node:fs');
-  const all = await github.paginate(github.rest.actions.listArtifactsForRepo,{...context.repo,per_page:100});
+  const all = await listWithRateLimitRetry(
+    () => github.paginate(github.rest.actions.listArtifactsForRepo,{...context.repo,per_page:100}),
+    message => core.warning(message));
   const candidates = all.filter(a => validName(engine,a)).sort((a,b) => new Date(b.created_at)-new Date(a.created_at));
   const directory = 'work/native-preflight/' + engine;
   const started = Date.now();
@@ -156,4 +172,4 @@ async function selectForAssembly({github,context,core,engine,manifest}) {
   core.setOutput(engine+'_run',String(runId));
   core.setOutput(engine+'_name',artifact.name);
 }
-module.exports = {ENGINES,trusted,historical,preflight,selectForAssembly};
+module.exports = {ENGINES,trusted,historical,listWithRateLimitRetry,preflight,selectForAssembly};

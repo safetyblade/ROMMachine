@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.shared.support
 
 import android.os.Build
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.gemrating.GemDiscIdentity
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -38,6 +39,23 @@ class SupportReport private constructor(private val data: JSONObject) {
 
     val screenshotDigest: String?
         get() = data.optString("screenshotSha256").takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+
+    internal fun withSourceDisc(match: GemDiscIdentity.Match?): SupportReport =
+        SupportReport(
+            JSONObject(json).apply {
+                remove("sourceDiscId")
+                val confidence =
+                    when (match) {
+                        is GemDiscIdentity.Match.Confirmed -> {
+                            put("sourceDiscId", sanitise(match.disc.id).take(128))
+                            "Verified source disc"
+                        }
+                        is GemDiscIdentity.Match.Review -> "Source disc needs review"
+                        else -> "No verified source-disc match"
+                    }
+                put("sourceDiscConfidence", confidence)
+            },
+        )
 
     fun withScreenshot(digest: String?): SupportReport =
         SupportReport(

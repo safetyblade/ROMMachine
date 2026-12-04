@@ -235,14 +235,25 @@ class GameLauncher(
                     return@launch
                 }
                 if (system.nativeBackend == "hakux") {
-                    if (com.swordfish.lemuroid.app.shared.game.xbox.XboxGameLauncher.launch(activity, game, leanback, recommendation)) {
+                    if (com.swordfish.lemuroid.app.shared.game.xbox.XboxGameLauncher.launch(
+                            activity,
+                            game,
+                            leanback,
+                            recommendation,
+                        )
+                    ) {
                         runCatching { enginePreferences.beginLaunch(game, selection.engine) }
                         gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                     }
                     return@launch
                 }
                 if (system.nativeBackend == "xenia") {
-                    com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360GameLauncher.launch(activity, game, leanback, recommendation)
+                    com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360GameLauncher.launch(
+                        activity,
+                        game,
+                        leanback,
+                        recommendation,
+                    )
                     enginePreferences.beginLaunch(game, selection.engine)
                     gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                     return@launch
@@ -279,7 +290,12 @@ class GameLauncher(
                 enginePreferences.beginLaunch(game, selection.engine)
                 gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                 BaseGameActivity.launchGame(
-                    activity, coreConfig, game, loadSave && !selection.changedEngine, leanback, recommendation,
+                    activity,
+                    coreConfig,
+                    game,
+                    loadSave && !selection.changedEngine,
+                    leanback,
+                    recommendation,
                 )
             } catch (error: Exception) {
                 // A failure before GameActivity starts was previously lost in an

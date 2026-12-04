@@ -124,6 +124,7 @@ internal fun CartridgeSetupSheet(
                     "Advanced / Troubleshooting" -> {
                         EngineFallbackControls(system)
                         CartridgeDiagnostics(game, system)
+                        com.swordfish.lemuroid.app.mobile.feature.product.DiscIdentityLookup(game)
                     }
                 }
             }

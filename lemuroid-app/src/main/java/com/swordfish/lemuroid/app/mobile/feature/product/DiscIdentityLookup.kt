@@ -16,13 +16,16 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun DiscIdentityLookup(game: Game) {
+internal fun DiscIdentityLookup(
+    game: Game,
+    allowAlternateMedia: Boolean = true,
+) {
     val context = LocalContext.current
     val store = remember(context) { GemDiscIdentity(context) }
     val scope = rememberCoroutineScope()
     var pending by remember(game.cartridgeId) { mutableStateOf(false) }
     var report by remember(game.cartridgeId) { mutableStateOf<String?>(null) }
-    if (!store.isInstalled()) return
+    if (game.systemId !in store.routedSystems() || !store.isInstalled()) return
 
     fun identify(lookup: suspend () -> GemDiscIdentity.Match) {
         if (pending) return
@@ -49,12 +52,12 @@ internal fun DiscIdentityLookup(game: Game) {
     TextButton(enabled = !pending, onClick = { identify { store.resolveRaw(game) } }) {
         Text(if (pending) "Checking disc…" else "Identify source disc")
     }
-    if (game.systemId in GemDiscIdentity.TRACK_SYSTEMS) {
+    if (allowAlternateMedia && game.systemId in GemDiscIdentity.TRACK_SYSTEMS) {
         TextButton(enabled = !pending, onClick = { tracks.launch(arrayOf("*/*")) }) {
             Text("Identify from all numbered tracks")
         }
     }
-    if (game.systemId == "ps3") {
+    if (allowAlternateMedia && game.systemId == "ps3") {
         TextButton(enabled = !pending, onClick = { decrypted.launch(arrayOf("*/*")) }) {
             Text("Identify decrypted PS3 disc")
         }

@@ -169,6 +169,7 @@ object GemRatingRecommender {
             }
         val selected = mutableListOf<Game>()
         val seen = mutableSetOf<String>()
+
         fun add(game: Game) {
             if (seen.add(game.verifiedWorkId ?: game.releaseId)) selected += game
         }
@@ -182,7 +183,10 @@ object GemRatingRecommender {
         return selected.map { game ->
             val boost = game.qualityPrior?.boost(0) ?: 0.0
             Recommendation(
-                game, boost, if (boost > 0.0) "Discovery pick" else "Explore the catalogue", false,
+                game,
+                boost,
+                if (boost > 0.0) "Discovery pick" else "Explore the catalogue",
+                false,
             )
         }
     }

@@ -39,7 +39,7 @@ import com.swordfish.touchinput.radial.ui.LemuroidControlBackground
 import gg.padkit.PadKitScope
 import kotlin.math.roundToInt
 
-private val dualShockSeats =
+internal val motionArcDualShockSeats =
     PivotArcSoloProfile(
         checkNotNull(NativeControlInventory.forController(TouchControllerID.PSX_DUALSHOCK)).controls.map { control ->
             val label =
@@ -110,7 +110,7 @@ internal fun PadKitScope.MotionArcNativeControls(
             SystemID.WII_U -> if (wiiuPro) motionArcCemuProSeats else motionArcCemuGamePadSeats
             SystemID.XBOX -> motionArcXboxSeats
             SystemID.XBOX360 -> motionArcXeniaSeats
-            else -> dualShockSeats
+            else -> motionArcDualShockSeats
         }
     val native = fit.bounds.filterKeys { seats.seat(it) != null }
     PivotArcControlGroup(

@@ -437,7 +437,8 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                         SnackbarHost(refreshMessages)
                         GemAchievementReveal(
                             pending = if (safeReveal) reveal.value?.pending.orEmpty() else emptyList(),
-                            reducedMotion = shelfAppearance.reducedMotion || reveal.value?.snapshot?.reducedMotion == true,
+                            reducedMotion =
+                                shelfAppearance.reducedMotion || reveal.value?.snapshot?.reducedMotion == true,
                             onView = {
                                 val result = reveal.value
                                 reveal.value = null
@@ -540,6 +541,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.CARTMOD) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
+                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
                             modifier = Modifier.padding(padding),
                         )
                     }

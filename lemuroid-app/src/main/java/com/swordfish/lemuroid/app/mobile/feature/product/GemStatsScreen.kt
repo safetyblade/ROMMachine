@@ -144,7 +144,10 @@ internal fun GemStatsScreen(
                 }
             }
             if (category == "Console") {
-                items(mastery.entries.sortedBy { cartridgeSystemLabel(it.key) }, key = { "console:${it.key}" }) { entry ->
+                items(
+                    mastery.entries.sortedBy { cartridgeSystemLabel(it.key) },
+                    key = { "console:${it.key}" },
+                ) { entry ->
                     val count = entry.value.count { it.id in earned }
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
@@ -189,7 +192,13 @@ internal fun GemStatsScreen(
                 )
             }
             item { Text("Playtime by console", style = MaterialTheme.typography.titleMedium) }
-            items(systems.entries.sortedByDescending { row -> row.value.sumOf { it.millis } }, key = { "time:${it.key}" }) { row ->
+            items(
+                systems.entries.sortedByDescending {
+                        row ->
+                    row.value.sumOf { it.millis }
+                },
+                key = { "time:${it.key}" },
+            ) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(cartridgeSystemLabel(row.key))
                     Text(durationText(row.value.sumOf { it.millis }))
@@ -224,7 +233,15 @@ internal fun GemStatsScreen(
                                     }
                                 },
                                 modifier = Modifier.gemFocusTarget(),
-                            ) { Text(if (complete) "Completed (self-reported) · Undo" else "Mark complete (self-reported)") }
+                            ) {
+                                Text(
+                                    if (complete) {
+                                        "Completed (self-reported) · Undo"
+                                    } else {
+                                        "Mark complete (self-reported)"
+                                    },
+                                )
+                            }
                         }
                     }
                 }

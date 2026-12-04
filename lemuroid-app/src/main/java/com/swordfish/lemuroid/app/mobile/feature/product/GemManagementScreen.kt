@@ -78,9 +78,10 @@ internal fun GemManagementScreen(
 
     LaunchedEffect(refresh) {
         status = withContext(Dispatchers.IO) { runCatching { versions.status() }.getOrNull() }
-        qualityCount = withContext(Dispatchers.IO) {
-            runCatching { GemQualityOverlay.load(context, versions.load()).size }.getOrNull()
-        }
+        qualityCount =
+            withContext(Dispatchers.IO) {
+                runCatching { GemQualityOverlay.load(context, versions.load()).size }.getOrNull()
+            }
         achievementPrefs =
             withContext(Dispatchers.IO) {
                 runCatching {

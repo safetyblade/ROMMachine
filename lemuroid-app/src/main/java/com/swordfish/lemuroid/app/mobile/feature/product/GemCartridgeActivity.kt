@@ -55,7 +55,11 @@ internal fun GemCartridgeActivity(game: Game) {
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Your activity", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Your activity",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
             val rows = recorded
             when {
                 failed -> Text("Personal statistics unavailable.")
@@ -67,7 +71,9 @@ internal fun GemCartridgeActivity(game: Game) {
                     val time = if (minutes == 0L && total > 0) "Under 1m" else "${minutes / 60}h ${minutes % 60}m"
                     val sessions = rows.count { it.millis >= GemMilestones.QUALIFYING_MS }
                     Text("$time recorded · $sessions qualifying sessions")
-                    Text("Last recorded: ${DateFormat.getDateTimeInstance().format(Date(rows.maxOf { it.lastPlayed }))}")
+                    Text(
+                        "Last recorded: ${DateFormat.getDateTimeInstance().format(Date(rows.maxOf { it.lastPlayed }))}",
+                    )
                     if (completed) Text("Completed · self-reported")
                 }
             }

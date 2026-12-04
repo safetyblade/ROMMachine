@@ -80,7 +80,7 @@ object XboxGameLauncher {
                         .putExtra("cartdeck.game", game)
                         .putExtra("cartdeck.leanback", leanback)
                         .putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime())
-                    .putExtra("cartdeck.gemOrigin", recommendation),
+                        .putExtra("cartdeck.gemOrigin", recommendation),
                     game,
                     "hakux",
                 )

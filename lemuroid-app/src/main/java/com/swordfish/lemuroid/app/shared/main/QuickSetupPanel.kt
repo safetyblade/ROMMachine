@@ -83,7 +83,10 @@ internal fun QuickSetupPanel(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 game.displayName().replace(
-                                    Regex("\\.(?:iso|xiso|chd|rvz|gcm|bin|cue|wbfs|cso|zip|7z)$", RegexOption.IGNORE_CASE),
+                                    Regex(
+                                        "\\.(?:iso|xiso|chd|rvz|gcm|bin|cue|wbfs|cso|zip|7z)$",
+                                        RegexOption.IGNORE_CASE,
+                                    ),
                                     "",
                                 ),
                                 style = MaterialTheme.typography.titleMedium,

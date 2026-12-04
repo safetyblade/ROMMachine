@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.swordfish.lemuroid.app.gemrating.GemDiscIdentity
 import com.swordfish.lemuroid.app.shared.game.SessionExitEvidence
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -23,6 +24,21 @@ import java.util.zip.ZipFile
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class SupportReportTest {
+    @Test
+    fun sourceDiscEvidenceRetainsCartridgeAndOnlyExportsConfirmedId() {
+        val cartridge = "78bb531a-8ef3-4390-9713-3e6dfb7852e1"
+        val disc = GemDiscIdentity.SourceDisc("redump:123", "Source title", "verified", false)
+        val report = SupportReport.create("gameplay", "Input", null, cartridgeId = cartridge)
+        val confirmed = report.withSourceDisc(GemDiscIdentity.Match.Confirmed(disc))
+        assertEquals(cartridge, confirmed["cartridgeId"])
+        assertEquals(disc.id, confirmed["sourceDiscId"])
+        assertFalse(confirmed.json.contains(disc.title))
+        val review = SupportReport.parse(confirmed.json).withSourceDisc(GemDiscIdentity.Match.Review(listOf(disc)))
+        assertEquals("Source disc needs review", review["sourceDiscConfidence"])
+        assertEquals(SupportReport.NOT_CAPTURED, review["sourceDiscId"])
+        assertEquals(cartridge, review["cartridgeId"])
+    }
+
     @Test
     fun structuredEvidenceSurvivesPlayerEditsAndRoundTrip() {
         val report =

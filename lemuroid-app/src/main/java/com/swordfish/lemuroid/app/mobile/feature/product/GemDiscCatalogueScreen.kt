@@ -61,43 +61,67 @@ internal fun GemDiscCatalogueScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text("Disc editions", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Disc editions",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
             Text("Redump source records · offline · not a compatibility or ownership claim")
             if (!installed) {
                 Text("Import the disc identity database in Manage GEM to explore editions.")
             } else {
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it.take(160); limit = 48 },
+                    onValueChange = {
+                        query = it.take(160)
+                        limit = 48
+                    },
                     label = { Text("Title, serial, edition or revision") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = region,
-                    onValueChange = { region = it.take(16); limit = 48 },
+                    onValueChange = {
+                        region = it.take(16)
+                        limit = 48
+                    },
                     label = { Text("Region code · us, jp, xe, au") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     FilterChip(
                         selected = console == null,
-                        onClick = { console = null; limit = 48 },
+                        onClick = {
+                            console = null
+                            limit = 48
+                        },
                         label = { Text("All systems") },
                         modifier = Modifier.gemFocusTarget(),
                     )
                     identity.routedSystems().sortedBy { cartridgeSystemLabel(it) }.forEach { system ->
                         FilterChip(
                             selected = console == system,
-                            onClick = { console = system; limit = 48 },
+                            onClick = {
+                                console = system
+                                limit = 48
+                            },
                             label = { Text(cartridgeSystemLabel(system)) },
                             modifier = Modifier.gemFocusTarget(),
                         )
                     }
                 }
                 TextButton(
-                    onClick = { query = ""; region = ""; console = null; limit = 48 },
+                    onClick = {
+                        query = ""
+                        region = ""
+                        console = null
+                        limit = 48
+                    },
                     modifier = Modifier.gemFocusTarget(),
                 ) { Text("Clear filters") }
                 Text(
@@ -117,7 +141,11 @@ internal fun GemDiscCatalogueScreen(modifier: Modifier = Modifier) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(edition.title, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        listOfNotNull(cartridgeSystemLabel(edition.system), arrayText(edition.regions), edition.revision?.let { "Rev $it" })
+                        listOfNotNull(
+                            cartridgeSystemLabel(edition.system),
+                            arrayText(edition.regions),
+                            edition.revision?.let { "Rev $it" },
+                        )
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                     )
