@@ -1,0 +1,18 @@
+# SUP-DIAG-01D — crash persistence, correlation and lifecycle
+
+Active consolidated draft PR #417; source implementation, not accepted. Parent 01C f754ccaf. No engine binary or emulator settings changes. Two owner additions: preserve a paused game while switching to a guide, and stop false boot-failure popups after app closure.
+
+## Delivered
+- Android exit correlation uses package-private process, PID, start timestamp and a random per-session process-state token (API 30+, if available). Mismatched CARTDECK token rejects recycled PID; historical Android records without token use legacy correlation.
+- Track bound gameplay Activity visibility; no new launch on menu or shelf lifecycle. Distinguish user/OS interruptions, explicit shutdown, unresolved exit and actual failures. Confirmed failure, ANR and Java/native crash still win over closure context. Foreground unexpected self-exit remains a failure (Perfect Dark); ambiguous background exit stays unresolved rather than auto-reporting.
+- Record deliberate shutdown before the existing kill deadline, distinguish caught Libretro failure shutdown. Typed Android exit snapshot is authoritative; session PID cannot impersonate an unmatched exit PID.
+- Same recovery report ID for the session, including Play! supervisor; save before consuming correlated checkpoint and native journal. Existing report content retained; duplicate automatic presentation suppressed in shared handler. Normal interruption clears or marks the matching session handled; no automatic relaunch. No support ticket automatically submitted.
+- User-visible, non-sticky, same-process foreground retention for Xbox, X360, ARMSX2, Cemu, integrated DOSBox, Wine; existing Libretro foreground service uses appropriate specialUse category. Start only from the bound visible Activity, stop with task, retain existing pause/input/save lifecycle. Notification returns to existing game. Optional PS3 not expanded. No battery exemption or forced background execution.
+- Regression fixtures cover reason classification, exact session-token match, stable recovery report ID, and unavailable matched exit fields. Prior 01C formatting gap in checkpoint addressed.
+
+## Release gates and limitations
+- Fresh exact-head Kotlin/Room/APK/engine CI plus device tests; no local pinned Gradle execution or device verification.
+- Android can still kill retained processes or refuse service startup. specialUse requires declared service purpose and distribution/Play policy review before release (Android Developers foreground service types); no policy approval claimed. Verify notification, no background audio/input, and foreground service behavior on target Android devices.
+- Verify browser/guide switching 30 seconds and several minutes, screen off/on, recents return and notification return on Play!/ARMSX2, Xenia, Cemu, hakuX and PC optional builds. Force-stop/swipe-away should return to Shelf normally; low-memory interruption is not a failed boot. Verify save retention and no unexpected resume of guest execution.
+- Verify real PS2 freeze and Xenia Perfect Dark self-exit; genuine ANR/native crash even in background remains reportable, report is persisted exactly once, and process/session details correlate. Android exit availability may be delayed; unknown exits remain unclassified. A new launch may replace the single unresolved checkpoint; a durable multi-session queue and complete old-Android/explicit native shutdown audit remain work for full acceptance. Existing native VM teardown and save guarantees are not changed.
+- 01E transport/preview/privacy/end-to-end intake, native receipt work from 01C and isolated PC native build recovery remain open. Do not merge or claim physical acceptance.

@@ -215,13 +215,14 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 null
             }
         val exitReason = if (Build.VERSION.SDK_INT >= 30) exit?.reason else null
-        if (SessionExitEvidence.disposition(
+        val disposition =
+            SessionExitEvidence.disposition(
                 exitReason,
                 confirmedFailure,
                 record.getProperty("shutdownIntent"),
                 record.getProperty("visibility") == "BACKGROUND",
-            ) != SessionExitEvidence.Disposition.FAILURE
-        ) return null
+            )
+        if (disposition != SessionExitEvidence.Disposition.FAILURE) return null
         val stoppedResponding = exitReason == ApplicationExitInfo.REASON_ANR
         val exitDetails = if (Build.VERSION.SDK_INT >= 30) exit?.let(SessionExitEvidence::render) else null
         return SupportReport.create(
@@ -297,6 +298,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
 
         // Journal-only components combined into the existing flat v2 diagnosticTail.
         private val receiptKeys = setOf("audioReceipt", "settingsReceipt")
+
         private val runtimeKeys =
             setOf(
                 "nativeError", "nativeState", "graphics", "graphicsDriver", "renderer",

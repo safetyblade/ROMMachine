@@ -161,12 +161,17 @@ class PS2RecoveryActivity : ComponentActivity() {
                     val recovered =
                         context.getSharedPreferences(GameCrashActivity.RECOVERY_PREFS, Context.MODE_PRIVATE)
                             .getString(GameCrashActivity.RECOVERED_START, null)
-                    if (recovered == start || last.getProperty("stage") == PS2LaunchJournal.Stage.CLEAN_EXIT.name ||
-                        PlayFailureEvidence.disposition(context, last) != SessionExitEvidence.Disposition.FAILURE
-                    ) {
-                        null
-                    } else {
-                        last
+                    if (recovered == start || last.getProperty("stage") == PS2LaunchJournal.Stage.CLEAN_EXIT.name) {
+                        return@withContext null
+                    }
+                    when (PlayFailureEvidence.disposition(context, last)) {
+                        SessionExitEvidence.Disposition.FAILURE -> last
+                        SessionExitEvidence.Disposition.INTERRUPTION -> {
+                            context.getSharedPreferences(GameCrashActivity.RECOVERY_PREFS, Context.MODE_PRIVATE)
+                                .edit().putString(GameCrashActivity.RECOVERED_START, start).apply()
+                            null
+                        }
+                        SessionExitEvidence.Disposition.UNRESOLVED -> null
                     }
                 } ?: return false
             if (activity.isFinishing || activity.isDestroyed) return false

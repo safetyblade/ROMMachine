@@ -24,8 +24,9 @@ abstract class GameRetentionService : Service() {
     ): Int {
         val checkpoint = GameSessionCheckpoint(this).current()
         val target = intent?.getParcelableExtra<Intent>(EXTRA_TARGET)
+        val session = intent?.getStringExtra(EXTRA_SESSION)
         if (target == null || checkpoint == null ||
-            checkpoint.getProperty("session") != intent?.getStringExtra(EXTRA_SESSION) ||
+            checkpoint.getProperty("session") != session ||
             checkpoint.getProperty("component") != target.component?.className
         ) {
             stopSelf(startId)

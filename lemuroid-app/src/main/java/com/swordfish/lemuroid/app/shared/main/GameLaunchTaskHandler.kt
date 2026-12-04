@@ -74,7 +74,10 @@ class GameLaunchTaskHandler(
                         }.getOrNull()
                     }
                 val store = SupportReportStore(context)
-                val existing = captured?.let { value -> runCatching { store.list().any { it.id == value.id } }.getOrDefault(false) }
+                val existing =
+                    captured?.let { value ->
+                        runCatching { store.list().any { it.id == value.id } }.getOrDefault(false)
+                    }
                 val persisted = captured != null && (existing == true || runCatching { store.save(captured) }.isSuccess)
                 if (record != null &&
                     (persisted || resultCode == Activity.RESULT_OK ||
@@ -145,9 +148,13 @@ class GameLaunchTaskHandler(
                 runCatching { SupportReportStore(context).list() }
                 val record = checkpoint.read() ?: return@withContext null
                 if (checkpoint.isLive(record)) return@withContext null
-                if (checkpoint.disposition(record, false) == SessionExitEvidence.Disposition.INTERRUPTION) {
-                    runCatching { checkpoint.clear(record.getProperty("session")) }
-                    return@withContext null
+                when (checkpoint.disposition(record, false)) {
+                    SessionExitEvidence.Disposition.INTERRUPTION -> {
+                        runCatching { checkpoint.clear(record.getProperty("session")) }
+                        return@withContext null
+                    }
+                    SessionExitEvidence.Disposition.UNRESOLVED -> return@withContext null
+                    SessionExitEvidence.Disposition.FAILURE -> Unit
                 }
                 runCatching {
                     val tail =
