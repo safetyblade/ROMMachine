@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.gemrating
 
+import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
@@ -10,6 +11,7 @@ import java.security.MessageDigest
 object GemProfileBackup {
     const val MAX_BYTES = 16 * 1024 * 1024
     private const val FORMAT = "cartdeck.gem.profile"
+    private const val ACTIVITY_FORMAT = "cartdeck.gem.activity"
     private val json = Json { ignoreUnknownKeys = false }
 
     @Serializable
@@ -28,23 +30,95 @@ object GemProfileBackup {
         val unchanged: Int,
     )
 
+    @Serializable
+    internal data class Activity(
+        val player: String,
+        val receipts: List<GemActivityStats.Receipt>,
+        val achievements: GemAchievementLedger.Snapshot,
+    )
+
     fun encode(snapshot: GemRatingRepository.Snapshot): ByteArray {
         GemRatingRepository.validateSnapshot(snapshot)
         val payload = json.encodeToString(GemRatingRepository.Snapshot.serializer(), snapshot)
-        val envelope = Envelope(FORMAT, 1, payload, digest(payload.encodeToByteArray()))
+        return encodeEnvelope(FORMAT, payload)
+    }
+
+    private fun encodeEnvelope(
+        format: String,
+        payload: String,
+    ): ByteArray {
+        val envelope = Envelope(format, 1, payload, digest(payload.encodeToByteArray()))
         return json.encodeToString(Envelope.serializer(), envelope).encodeToByteArray().also {
             require(it.size <= MAX_BYTES)
         }
     }
 
     fun decode(bytes: ByteArray): GemRatingRepository.Snapshot {
-        require(bytes.size in 1..MAX_BYTES)
-        val envelope = json.decodeFromString(Envelope.serializer(), bytes.decodeToString(throwOnInvalidSequence = true))
-        require(envelope.format == FORMAT && envelope.schemaVersion == 1)
-        require(envelope.sha256 == digest(envelope.payload.encodeToByteArray())) { "Backup integrity check failed" }
-        return json.decodeFromString(GemRatingRepository.Snapshot.serializer(), envelope.payload).also {
+        return json.decodeFromString(GemRatingRepository.Snapshot.serializer(), decodeEnvelope(FORMAT, bytes)).also {
             GemRatingRepository.validateSnapshot(it)
         }
+    }
+
+    private fun decodeEnvelope(
+        format: String,
+        bytes: ByteArray,
+    ): String {
+        require(bytes.size in 1..MAX_BYTES)
+        val envelope = json.decodeFromString(Envelope.serializer(), bytes.decodeToString(throwOnInvalidSequence = true))
+        require(envelope.format == format && envelope.schemaVersion == 1)
+        require(envelope.sha256 == digest(envelope.payload.encodeToByteArray())) { "Backup integrity check failed" }
+        return envelope.payload
+    }
+
+    internal fun captureActivity(
+        context: Context,
+        player: String,
+    ): ByteArray {
+        val archive =
+            Activity(
+                player,
+                GemActivityStats(context).receipts(player),
+                GemAchievementLedger(context, player).snapshot(),
+            )
+        validateActivity(archive)
+        return encodeEnvelope(ACTIVITY_FORMAT, json.encodeToString(Activity.serializer(), archive))
+    }
+
+    internal fun readActivity(
+        bytes: ByteArray,
+        player: String,
+    ): Activity =
+        json.decodeFromString(Activity.serializer(), decodeEnvelope(ACTIVITY_FORMAT, bytes)).also {
+            require(it.player == player)
+            validateActivity(it)
+        }
+
+    internal fun restoreActivity(
+        context: Context,
+        player: String,
+        archive: Activity,
+    ): Int {
+        require(archive.player == player)
+        validateActivity(archive)
+        val receipts = GemActivityStats(context).restoreMissing(player, archive.receipts)
+        GemAchievementLedger(context, player).restoreRecords(archive.achievements)
+        return receipts
+    }
+
+    private fun validateActivity(archive: Activity) {
+        require(GemActivityStats.uuid(archive.player))
+        require(archive.receipts.size == archive.receipts.map { it.session }.toSet().size)
+        require(archive.receipts.all { GemActivityStats.isValid(it) })
+        val ledger = archive.achievements
+        val id = Regex("[a-z0-9_.-]{1,100}")
+        require(ledger.earned.all { (key, at) -> id.matches(key) && at > 0 })
+        require(ledger.notified.all { it in ledger.earned })
+        require(ledger.completed.all { GemActivityStats.uuid(it) })
+        require(
+            ledger.personalScores.all { (key, value) ->
+                GemActivityStats.uuid(key) && value.score in 1..10 && value.recordedAt > 0
+            },
+        )
     }
 
     fun read(input: InputStream): ByteArray {

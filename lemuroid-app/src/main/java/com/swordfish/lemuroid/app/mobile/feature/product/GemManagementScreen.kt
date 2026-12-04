@@ -49,6 +49,7 @@ internal fun GemManagementScreen(
     var qualityCount by remember { mutableStateOf<Int?>(null) }
     var candidate by remember { mutableStateOf<GemCatalogueVersions.Candidate?>(null) }
     var backup by remember { mutableStateOf<GemProfileBackup.Preview?>(null) }
+    var activityBackup by remember { mutableStateOf<GemProfileBackup.Activity?>(null) }
     val discIdentity = remember(context) { com.swordfish.lemuroid.app.gemrating.GemDiscIdentity(context) }
     var installedIdentity by remember { mutableStateOf(discIdentity.installedVersion()) }
     var rollback by remember { mutableStateOf(false) }
@@ -164,6 +165,40 @@ internal fun GemManagementScreen(
                         copy = false
                         backup = it
                     },
+                )
+            }
+        }
+
+    val activityExportPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            if (uri != null) {
+                operation(
+                    "Activity backup could not be exported and verified.",
+                    {
+                        val player = GemRatingLocalStore.open(context).session.profileId
+                        val bytes = GemProfileBackup.captureActivity(context, player)
+                        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                        requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                            check(GemProfileBackup.read(it).contentEquals(bytes))
+                        }
+                    },
+                    { message = "Activity and achievements backup verified." },
+                )
+            }
+        }
+
+    val activityImportPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                operation(
+                    "Activity backup is unreadable or belongs to a different player.",
+                    {
+                        val player = GemRatingLocalStore.open(context).session.profileId
+                        requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                            GemProfileBackup.readActivity(GemProfileBackup.read(it), player)
+                        }
+                    },
+                    { activityBackup = it },
                 )
             }
         }
@@ -300,6 +335,16 @@ internal fun GemManagementScreen(
             onClick = { importPicker.launch(arrayOf("application/octet-stream", "application/json", "*/*")) },
         )
         CartdeckMenuRow(
+            title = { Text("Export activity and achievements") },
+            enabled = !busy,
+            onClick = { activityExportPicker.launch("CARTDECK-activity.gembackup") },
+        )
+        CartdeckMenuRow(
+            title = { Text("Restore activity and achievements") },
+            enabled = !busy,
+            onClick = { activityImportPicker.launch(arrayOf("application/octet-stream", "application/json", "*/*")) },
+        )
+        CartdeckMenuRow(
             title = { Text("Review previous local recovery copy") },
             enabled = !busy,
             onClick = {
@@ -368,6 +413,38 @@ internal fun GemManagementScreen(
                 ) { Text("Roll back") }
             },
             dismissButton = { TextButton(onClick = { rollback = false }) { Text("Cancel") } },
+        )
+    }
+
+    activityBackup?.let { archive ->
+        AlertDialog(
+            onDismissRequest = { activityBackup = null },
+            title = { Text("Review activity restore") },
+            text = {
+                Column {
+                    Text("${archive.receipts.size} session records · ${archive.achievements.earned.size} achievements")
+                    Text(
+                        "Add missing records. Keep your current records and notification preferences.",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    activityBackup = null
+                    operation(
+                        "Restore did not finish. Reopen the backup to retry without duplicating sessions.",
+                        {
+                            val player = GemRatingLocalStore.open(context).session.profileId
+                            GemProfileBackup.restoreActivity(context, player, archive)
+                        },
+                        {
+                            message = "Restored activity and achievements · $it new sessions"
+                            refresh++
+                        },
+                    )
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { activityBackup = null }) { Text("Cancel") } },
         )
     }
 

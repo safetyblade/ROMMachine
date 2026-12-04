@@ -18,6 +18,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class MotionArcMigrationTest {
+    @Test
+    fun quickSetupPressurePresetAppliesOnlyToUnconfiguredTouchTriggers() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val host = TriggerPressureSettings.Host.ARMSX2
+        val store = TriggerPressureSettings(context, "quick-setup", host)
+        assertTrue(store.applyTouchPreset(50))
+        for (trigger in listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)) {
+            assertEquals(50, store.limit(trigger).touch)
+            assertEquals(100, store.limit(trigger).physical)
+        }
+        assertFalse(store.applyTouchPreset(75))
+        val other = TriggerPressureSettings(context, "other", host)
+        val inherited = TriggerPressureSettings.Limit(72, TriggerPressureSettings.Scope.PHYSICAL)
+        other.save(KeyEvent.KEYCODE_BUTTON_R2, inherited, TriggerPressureSettings.Defaults.CONSOLE)
+        assertFalse(other.canOfferTouchPreset())
+        assertEquals(inherited, other.limit(KeyEvent.KEYCODE_BUTTON_R2))
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val preferences = context.getSharedPreferences("cartdeck_motionarc_v1", Context.MODE_PRIVATE)
 

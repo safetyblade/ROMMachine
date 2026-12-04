@@ -38,6 +38,23 @@ internal class TriggerPressureSettings(
         val physical: Int get() = if (scope == Scope.TOUCH) 100 else percent
     }
 
+    fun canOfferTouchPreset(): Boolean =
+        cartridge != null &&
+            triggerButtons.all { button ->
+                !preferences.contains(key("player.$player.game.$cartridge", button)) &&
+                    !preferences.contains(key(cartridge, button)) && limit(button) == Limit()
+            }
+
+    fun applyTouchPreset(percent: Int): Boolean {
+        val game = cartridge ?: return false
+        val limit = Limit(percent)
+        if (!canOfferTouchPreset()) return false
+        val editor = preferences.edit()
+        triggerButtons.forEach { button -> write(editor, key("player.$player.game.$game", button), limit) }
+        editor.apply()
+        return true
+    }
+
     fun limit(
         button: Int,
         target: Defaults = Defaults.CARTRIDGE,
@@ -81,9 +98,20 @@ internal class TriggerPressureSettings(
                 Defaults.CONSOLE -> "$owner.console"
                 Defaults.PLAYER -> owner
             }
-        val key = key(id, button)
-        preferences.edit().putInt(key, limit.percent).putString("$key.scope", limit.scope.name)
-            .putInt("$key.modifier", limit.modifier).apply()
+        val editor = preferences.edit()
+        write(editor, key(id, button), limit)
+        editor.apply()
+    }
+
+    private fun write(
+        editor: android.content.SharedPreferences.Editor,
+        key: String,
+        limit: Limit,
+    ) {
+        editor.putInt(
+            key,
+            limit.percent,
+        ).putString("$key.scope", limit.scope.name).putInt("$key.modifier", limit.modifier)
     }
 
     private fun key(
@@ -97,5 +125,9 @@ internal class TriggerPressureSettings(
                 else -> error("Unsupported trigger")
             }
         return if (cartridge == "player.$player") "$channel.$cartridge" else "${host.key}.$channel.$cartridge"
+    }
+
+    companion object {
+        private val triggerButtons = listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
     }
 }

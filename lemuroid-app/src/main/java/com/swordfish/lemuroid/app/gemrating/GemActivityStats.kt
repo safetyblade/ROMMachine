@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.gemrating
 
 import android.content.Context
 import android.util.AtomicFile
+import kotlinx.serialization.Serializable
 import java.io.File
 import java.util.Properties
 import java.util.UUID
@@ -10,6 +11,7 @@ import java.util.UUID
 internal class GemActivityStats(context: Context) {
     private val root = File(context.noBackupFilesDir, "gem-activity-v1")
 
+    @Serializable
     data class Receipt(
         val session: String,
         val cartridge: String,
@@ -32,24 +34,63 @@ internal class GemActivityStats(context: Context) {
         require(recommendation == null || recommendation in setOf("pick", "wildcard"))
         require(interval.end - interval.start in 1..15_000L)
         require(system.matches(Regex("[a-zA-Z0-9_-]{1,32}")))
-        val directory = File(root, player)
-        check(directory.isDirectory || directory.mkdirs())
-        val file = AtomicFile(File(directory, "$session.properties"))
+        val file = receiptFile(player, session)
         val prior = read(file)
         if (prior != null) {
             require(prior.session == session && prior.cartridge == cartridge && prior.system == system)
             if (interval.start < prior.end) return@synchronized
         }
         val total = (prior?.millis ?: 0L) + interval.end - interval.start
+        write(
+            file,
+            Receipt(
+                session,
+                cartridge,
+                system,
+                total,
+                interval.end,
+                System.currentTimeMillis(),
+                prior?.recommendation ?: recommendation,
+            ),
+        )
+    }
+
+    fun restoreMissing(
+        player: String,
+        records: List<Receipt>,
+    ): Int =
+        synchronized(lock) {
+            require(uuid(player) && records.all(::isValid))
+            records.count { receipt ->
+                val file = receiptFile(player, receipt.session)
+                if (read(file) != null) return@count false
+                write(file, receipt)
+                true
+            }
+        }
+
+    private fun receiptFile(
+        player: String,
+        session: String,
+    ): AtomicFile {
+        val directory = File(root, player)
+        check(directory.isDirectory || directory.mkdirs())
+        return AtomicFile(File(directory, "$session.properties"))
+    }
+
+    private fun write(
+        file: AtomicFile,
+        receipt: Receipt,
+    ) {
         val record =
             Properties().apply {
-                setProperty("session", session)
-                setProperty("cartridge", cartridge)
-                setProperty("system", system)
-                setProperty("millis", total.toString())
-                setProperty("end", interval.end.toString())
-                setProperty("lastPlayed", System.currentTimeMillis().toString())
-                (prior?.recommendation ?: recommendation)?.let { setProperty("gemOrigin", it) }
+                setProperty("session", receipt.session)
+                setProperty("cartridge", receipt.cartridge)
+                setProperty("system", receipt.system)
+                setProperty("millis", receipt.millis.toString())
+                setProperty("end", receipt.end.toString())
+                setProperty("lastPlayed", receipt.lastPlayed.toString())
+                receipt.recommendation?.let { setProperty("gemOrigin", it) }
             }
         val stream = file.startWrite()
         try {
@@ -88,12 +129,16 @@ internal class GemActivityStats(context: Context) {
         }
     }
 
-    private fun uuid(value: String): Boolean =
-        runCatching {
-            UUID.fromString(value).toString() == value
-        }.getOrDefault(false)
-
     companion object {
         private val lock = Any()
+
+        internal fun uuid(value: String): Boolean =
+            runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
+
+        internal fun isValid(receipt: Receipt): Boolean =
+            uuid(receipt.session) && uuid(receipt.cartridge) &&
+                receipt.system.matches(Regex("[a-zA-Z0-9_-]{1,32}")) &&
+                receipt.millis in 1..receipt.end && receipt.lastPlayed > 0 &&
+                (receipt.recommendation == null || receipt.recommendation in setOf("pick", "wildcard"))
     }
 }

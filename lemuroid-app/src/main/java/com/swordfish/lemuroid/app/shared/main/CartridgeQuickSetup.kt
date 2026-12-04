@@ -30,6 +30,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.lib.library.GameSystem
@@ -75,15 +76,27 @@ internal class CartridgeQuickSetup {
         var suggestion by mutableStateOf<Triple<String, String, String>?>(null)
         var genre by mutableStateOf("General")
         var layout by mutableStateOf("Standard")
+        var useReducedTouchTriggers by mutableStateOf(false)
         var appearance by mutableStateOf(ShelfAppearance())
         var message by mutableStateOf<String?>(null)
-        var genreEdited = false
+        var genreEdited by mutableStateOf(false)
         var layoutEdited = false
         var launchRequested = false
         var genreSource = "player"
         var genreVersion = ""
         val prompt = ComponentDialog(activity)
         dialog = prompt
+
+        fun pressureStore(): TriggerPressureSettings? {
+            val host =
+                when (capability?.host) {
+                    MotionArcCapabilityRegistry.Host.HAKUX -> TriggerPressureSettings.Host.HAKUX
+                    MotionArcCapabilityRegistry.Host.XENIA -> TriggerPressureSettings.Host.XENIA
+                    MotionArcCapabilityRegistry.Host.ARMSX2 -> TriggerPressureSettings.Host.ARMSX2
+                    else -> return null
+                }
+            return TriggerPressureSettings(activity, game.cartridgeId, host)
+        }
 
         fun recommendedLayout(): String =
             when {
@@ -100,6 +113,7 @@ internal class CartridgeQuickSetup {
             genre = value
             genreSource = source
             genreVersion = version
+            if (value !in QuickSetupStyles.racers) useReducedTouchTriggers = false
             if (!layoutEdited) layout = recommendedLayout()
         }
 
@@ -115,6 +129,12 @@ internal class CartridgeQuickSetup {
             if (launchRequested || activity.isFinishing || activity.isDestroyed) return
             if (customized()) {
                 message = "Controls have changed. Skip to play with your current settings."
+                return
+            }
+            val pressure = pressureStore()?.takeIf { genreEdited && genre in QuickSetupStyles.racers }
+            if (useReducedTouchTriggers && pressure?.canOfferTouchPreset() != true) {
+                useReducedTouchTriggers = false
+                message = "Pressure settings have changed. Review your choice before playing."
                 return
             }
             val saved =
@@ -137,6 +157,7 @@ internal class CartridgeQuickSetup {
                     }
                 }.getOrDefault(false)
             if (saved) {
+                if (useReducedTouchTriggers) pressure?.applyTouchPreset(50)
                 complete("$layout|$genreVersion|$genreSource|$genre")
             } else {
                 message = "Settings could not be saved. Skip to play with your current controls."
@@ -161,6 +182,11 @@ internal class CartridgeQuickSetup {
                                         emptyList()
                                     },
                             recommendedController = recommendedLayout(),
+                            offerTouchPressure =
+                                genreEdited && genre in QuickSetupStyles.racers &&
+                                    pressureStore()?.canOfferTouchPreset() == true,
+                            reducedTouchPressure = useReducedTouchTriggers,
+                            onTouchPressure = { useReducedTouchTriggers = it },
                             suggestion = suggestion,
                             selectedSource = genreSource,
                             error = message,

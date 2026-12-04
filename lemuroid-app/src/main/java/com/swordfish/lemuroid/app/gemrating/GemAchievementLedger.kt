@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.gemrating
 
 import android.content.Context
 import android.util.AtomicFile
+import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.Properties
@@ -15,8 +16,10 @@ internal class GemAchievementLedger(context: Context, private val player: String
         require(UUID.fromString(player).toString() == player)
     }
 
+    @Serializable
     data class PersonalScore(val score: Int, val recordedAt: Long)
 
+    @Serializable
     data class Snapshot(
         val earned: Map<String, Long> = emptyMap(),
         val notified: Set<String> = emptySet(),
@@ -27,6 +30,23 @@ internal class GemAchievementLedger(context: Context, private val player: String
     )
 
     fun snapshot(): Snapshot = synchronized(lock) { read() }
+
+    fun restoreRecords(archived: Snapshot) =
+        synchronized(lock) {
+            val current = read()
+            val earned = archived.earned + current.earned
+            val merged =
+                current.copy(
+                    earned = earned,
+                    notified = current.notified + (archived.earned.keys - current.earned.keys),
+                    completed = archived.completed + current.completed,
+                    personalScores = archived.personalScores + current.personalScores,
+                )
+            if (merged != current) {
+                write(merged)
+                GemShelfPresentation.changed()
+            }
+        }
 
     fun reconcile(progress: List<GemMilestones.Progress>): Snapshot =
         synchronized(lock) {

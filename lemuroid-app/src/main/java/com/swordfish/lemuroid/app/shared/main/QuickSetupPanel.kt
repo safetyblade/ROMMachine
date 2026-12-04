@@ -47,6 +47,9 @@ internal fun QuickSetupPanel(
     controller: String,
     controllers: List<String>,
     recommendedController: String,
+    offerTouchPressure: Boolean,
+    reducedTouchPressure: Boolean,
+    onTouchPressure: (Boolean) -> Unit,
     suggestion: Triple<String, String, String>?,
     selectedSource: String,
     error: String?,
@@ -135,7 +138,22 @@ internal fun QuickSetupPanel(
                             }
                         }
                     }
-                    Text("Pressure: retain current settings", style = MaterialTheme.typography.bodySmall)
+                    if (offerTouchPressure) {
+                        Text("Trigger pressure", style = MaterialTheme.typography.titleMedium)
+                        FilterChip(
+                            selected = !reducedTouchPressure,
+                            onClick = { onTouchPressure(false) },
+                            label = { Text("Keep current pressure · Recommended") },
+                        )
+                        FilterChip(
+                            selected = reducedTouchPressure,
+                            onClick = { onTouchPressure(true) },
+                            label = { Text("50% on touch triggers") },
+                        )
+                        Text("Physical trigger travel stays available.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("Pressure: retain current settings", style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(
                         if (recommendedController.startsWith("MotionARC")) {
                             "A compatible engine and controller route is available for this style."
