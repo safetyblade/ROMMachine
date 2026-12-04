@@ -7,8 +7,8 @@ import java.security.MessageDigest
 /** A pinned CC0 evidence overlay. No score is a certified release rating. Missing evidence is neutral. */
 internal object GemQualityOverlay {
     private const val PATH = "gem/quality/quality-overlay.json"
-    private const val SHA = "38811d62baec6f6b887237912a45b2eeaa219146a6a58f21c87d64c0ce8bc04d"
-    private const val VERSION = "gem-rank-2026.12.04.1-candidate"
+    private const val SHA = "5fad44f48cf300ee062dd962826e28db2501a7e0804a71eca2f40852fd95c783"
+    private const val VERSION = "gem-rank-2026.12.04.2-candidate"
     private val pins =
         mapOf(
             "gem/vdg-pins-a.json" to "6d226da9c6da44d77ca5f34db25324751294972a1a915faf7d9477dcf2f3b097",
@@ -37,14 +37,14 @@ internal object GemQualityOverlay {
                 require(context.assets.open(path).use { digest(it.readBytes()) } == expected)
             }
             val bytes = context.assets.open(PATH).use { it.readBytes() }
-            require(bytes.size == 110_063 && digest(bytes) == SHA)
+            require(bytes.size == 2_622_174 && digest(bytes) == SHA)
             val json = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
             require(json.getInt("schemaVersion") == 1 && json.getString("version") == VERSION)
             require(json.getString("status") == "reviewable-priors-not-verified-release-ratings")
             val baseline = json.getJSONObject("baselinePins")
             require(baseline.length() == pins.size && pins.all { baseline.getString(it.key) == it.value })
             val records = json.getJSONArray("records")
-            require(records.length() == 154)
+            require(records.length() == 3_907)
             val candidates =
                 (0 until records.length()).map { index ->
                     val row = records.getJSONObject(index)
@@ -68,7 +68,7 @@ internal object GemQualityOverlay {
         releases: List<GemCataloguePackage.Release>,
     ): Map<String, GemRatingRecommender.QualityPrior> {
         val index = releases.associateBy { it.releaseId }
-        val knownSources = setOf("Metacritic", "GameRankings", "OpenCritic")
+        val knownSources = setOf("Metacritic", "GameRankings", "OpenCritic", "CriticDB", "Kritikanstvo")
         val knownScopes = setOf("platform-qualified", "work-single-platform", "work-aggregate")
         require(candidates.all {
             it.score.isFinite() && it.score in 0.0..100.0 && it.source in knownSources && it.scope in knownScopes &&

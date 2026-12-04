@@ -39,4 +39,17 @@ class GemQualityOverlayTest {
         assertEquals(listOf("r"), picks.map { it.game.releaseId })
         assertFalse(picks.single().wildcard)
     }
+
+    @Test
+    fun extendedSourcesRemainWorkPriorsAndDoNotOverridePlatformSpecificEvidence() {
+        val criticDb = candidate.copy(source = "CriticDB", score = 90.0, scope = "work-aggregate")
+        val kritikanstvo = candidate.copy(source = "Kritikanstvo", score = 90.0, scope = "work-aggregate")
+        val result = GemQualityOverlay.select(listOf(criticDb, kritikanstvo), listOf(release))
+        assertEquals(90.0, result.getValue("r").score100, 0.0)
+        assertFalse(result.getValue("r").platformQualified)
+        val specific = GemQualityOverlay.select(listOf(criticDb, candidate), listOf(release))
+        assertEquals(80.0, specific.getValue("r").score100, 0.0)
+        val conflicting = kritikanstvo.copy(score = 91.0)
+        assertTrue(GemQualityOverlay.select(listOf(criticDb, conflicting), listOf(release)).isEmpty())
+    }
 }
