@@ -17,6 +17,7 @@ internal class GemActivityStats(context: Context) {
         val millis: Long,
         val end: Long,
         val lastPlayed: Long,
+        val recommendation: String? = null,
     )
 
     fun record(
@@ -25,8 +26,10 @@ internal class GemActivityStats(context: Context) {
         system: String,
         session: String,
         interval: GemPlayInterval.Interval,
+        recommendation: String? = null,
     ) = synchronized(lock) {
         require(uuid(player) && uuid(cartridge) && uuid(session))
+        require(recommendation == null || recommendation in setOf("pick", "wildcard"))
         require(interval.end - interval.start in 1..15_000L)
         require(system.matches(Regex("[a-zA-Z0-9_-]{1,32}")))
         val directory = File(root, player)
@@ -45,6 +48,7 @@ internal class GemActivityStats(context: Context) {
             setProperty("millis", total.toString())
             setProperty("end", interval.end.toString())
             setProperty("lastPlayed", System.currentTimeMillis().toString())
+            (prior?.recommendation ?: recommendation)?.let { setProperty("gemOrigin", it) }
         }
         val stream = file.startWrite()
         try {
@@ -77,6 +81,7 @@ internal class GemActivityStats(context: Context) {
             record.getProperty("millis").toLong(),
             record.getProperty("end").toLong(),
             record.getProperty("lastPlayed").toLong(),
+            record.getProperty("gemOrigin")?.takeIf { it in setOf("pick", "wildcard") },
         ).also {
             require(uuid(it.session) && uuid(it.cartridge) && it.millis > 0 && it.end >= 0 && it.lastPlayed > 0)
         }

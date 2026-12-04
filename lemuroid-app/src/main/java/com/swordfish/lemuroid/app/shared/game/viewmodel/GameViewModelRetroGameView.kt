@@ -444,6 +444,7 @@ class GameViewModelRetroGameView(
         val checkpointSession = checkpointRecord?.getProperty("session")
         val statsPlayer = checkpointRecord?.getProperty("statsPlayer")
         val statsCartridge = checkpointRecord?.getProperty("cartridgeId")
+        val statsOrigin = checkpointRecord?.getProperty("gemOrigin")
         val playJournal =
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) PS2LaunchJournal(appContext) else null
         val playSession = playJournal?.read()?.getProperty("session")
@@ -596,7 +597,12 @@ class GameViewModelRetroGameView(
                     ) {
                         runCatching {
                             GemActivityStats(appContext).record(
-                                statsPlayer, statsCartridge, system.id.dbname, checkpointSession, interval,
+                                statsPlayer,
+                                statsCartridge,
+                                system.id.dbname,
+                                checkpointSession,
+                                interval,
+                                statsOrigin,
                             )
                         }
                     }

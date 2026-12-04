@@ -17,6 +17,7 @@ internal object Xbox360GameLauncher {
         activity: Activity,
         game: Game,
         leanback: Boolean,
+        recommendation: String? = null,
     ) {
         withContext(Dispatchers.IO) {
             check(Build.VERSION.SDK_INT >= 29 && "arm64-v8a" in Build.SUPPORTED_ABIS) {
@@ -62,7 +63,8 @@ internal object Xbox360GameLauncher {
                 .putExtra(
                     "cartdeck.leanback",
                     leanback,
-                ).putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime()),
+                ).putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime())
+                    .putExtra("cartdeck.gemOrigin", recommendation),
             game,
             "xenia",
         )

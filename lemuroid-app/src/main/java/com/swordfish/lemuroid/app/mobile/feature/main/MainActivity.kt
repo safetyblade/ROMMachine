@@ -516,6 +516,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             initialAchievements = openAchievements.value,
                             onAchievementsConsumed = { openAchievements.value = false },
                             onOpenCartridge = onGameClick,
+                            onPlayPick = gameInteractor::onGemPickPlay,
                             initialCartridgeId = gemCartridgeId.value,
                             onCartridgeIdConsumed = { gemCartridgeId.value = null },
                             onBackToShelf = navController::returnToShelf,

@@ -35,7 +35,13 @@ internal object GemAchievementReview {
         val ledger = GemAchievementLedger(context, player)
         val qualified = rows.filter { it.millis >= GemMilestones.QUALIFYING_MS }.map { it.cartridge }.toSet()
         val completed = ledger.snapshot().completed.intersect(qualified)
-        val ratings = local.repository.snapshot(local.session).records.count { it.score != null }
+        val ratings = local.repository.snapshot(local.session).records.filter { it.score != null }
+        val pickRows = rows.filter { it.millis >= GemMilestones.QUALIFYING_MS && it.recommendation != null }
+        val wildcardRated = pickRows.any { row ->
+            row.recommendation == "wildcard" && ratings.any {
+                it.cartridgeId == row.cartridge && (it.score ?: 0) >= 8 && it.updatedAt >= row.lastPlayed
+            }
+        }
         val genres = runCatching {
             val catalogue = GemCatalogueVersions(context).load()
             val corrections = GemLocalCorrections(context)
@@ -51,8 +57,8 @@ internal object GemAchievementReview {
             }.distinct().size
         }.getOrNull()
         val evidence =
-            GemMilestones.fromReceipts(rows, ratings, completed.size, games.map { it.systemId }.toSet())
-                .copy(genres = genres)
+            GemMilestones.fromReceipts(rows, ratings.size, completed.size, games.map { it.systemId }.toSet())
+                .copy(genres = genres, recommendationPlayed = pickRows.isNotEmpty(), wildcardRated = wildcardRated)
         val progress = GemMilestones.evaluate(evidence)
         return Result(player, rows, progress, ledger.reconcile(progress))
     }

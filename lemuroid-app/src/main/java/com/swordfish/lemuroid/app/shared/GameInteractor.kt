@@ -31,7 +31,17 @@ class GameInteractor(
 ) {
     private val quickSetup = com.swordfish.lemuroid.app.shared.main.CartridgeQuickSetup()
 
-    fun onGamePlay(game: Game) {
+    fun onGamePlay(game: Game) = play(game, null)
+
+    fun onGemPickPlay(
+        game: Game,
+        wildcard: Boolean,
+    ) = play(game, if (wildcard) "wildcard" else "pick")
+
+    private fun play(
+        game: Game,
+        recommendation: String?,
+    ) {
         if (!ensureNotBusy()) {
             return
         }
@@ -40,7 +50,7 @@ class GameInteractor(
         }
         val host = activity.activity()
         val launch = {
-            gameLauncher.launchGameAsync(host, game, true, useLeanback)
+            gameLauncher.launchGameAsync(host, game, true, useLeanback, recommendation)
             Unit
         }
         if (!quickSetup.offer(host, game, launch)) launch()

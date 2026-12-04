@@ -45,7 +45,9 @@ internal class GemNativeStatsTracker(context: Context, private val scope: Corout
                 val player = record.getProperty("statsPlayer") ?: return@runCatching
                 val cartridge = record.getProperty("cartridgeId") ?: return@runCatching
                 val system = record.getProperty("system") ?: return@runCatching
-                GemActivityStats(app).record(player, cartridge, system, expected, measured)
+                GemActivityStats(app).record(
+                    player, cartridge, system, expected, measured, record.getProperty("gemOrigin"),
+                )
             }
         }
     }

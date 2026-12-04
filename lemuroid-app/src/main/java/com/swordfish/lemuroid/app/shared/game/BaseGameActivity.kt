@@ -597,6 +597,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             game: Game,
             loadSave: Boolean,
             useLeanback: Boolean,
+            recommendation: String? = null,
         ) {
             val gameActivity =
                 if (useLeanback) {
@@ -610,6 +611,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                     putExtra(EXTRA_LOAD_SAVE, loadSave)
                     putExtra(EXTRA_LEANBACK, useLeanback)
                     putExtra(EXTRA_SYSTEM_CORE_CONFIG, systemCoreConfig)
+                    putExtra("cartdeck.gemOrigin", recommendation)
                 }
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                 activity.startActivityForResult(

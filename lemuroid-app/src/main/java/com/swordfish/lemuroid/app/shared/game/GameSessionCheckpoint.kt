@@ -44,6 +44,9 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     } ?: SupportReport.UNKNOWN,
                 )
                 setProperty("cartridgeId", game.cartridgeId)
+                target.getStringExtra("cartdeck.gemOrigin")?.takeIf { it in setOf("pick", "wildcard") }?.let {
+                    setProperty("gemOrigin", it)
+                }
                 runCatching { GemRatingLocalStore.open(context).session.profileId }.getOrNull()?.let {
                     setProperty("statsPlayer", it)
                 }

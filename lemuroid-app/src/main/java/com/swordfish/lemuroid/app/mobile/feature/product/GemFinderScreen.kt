@@ -59,6 +59,7 @@ internal fun GemFinderScreen(
     games: List<Game>,
     modifier: Modifier = Modifier,
     onOpenCartridge: (Game) -> Unit = {},
+    onPlayPick: ((Game, Boolean) -> Unit)? = null,
     onInspectRelease: (String) -> Unit = {},
     onIdentifyCartridge: (Game) -> Unit = {},
 ) {
@@ -330,6 +331,7 @@ internal fun GemFinderScreen(
                             installedByRelease[pick.game.releaseId],
                             onOpenCartridge,
                             onInspectRelease,
+                            onPlayPick,
                         )
                     }
                 }
@@ -382,6 +384,7 @@ internal fun GemFinderScreen(
                         installedByRelease[recommendation.game.releaseId],
                         onOpenCartridge,
                         onInspectRelease,
+                        onPlayPick,
                     )
                 }
             }
@@ -396,6 +399,7 @@ private fun GemRecommendationCard(
     installedGame: Game?,
     onOpenCartridge: (Game) -> Unit,
     onInspectRelease: (String) -> Unit,
+    onPlayPick: ((Game, Boolean) -> Unit)?,
 ) {
     val game = recommendation.game
     val deckFit =
@@ -440,6 +444,12 @@ private fun GemRecommendationCard(
                         onClick = { onOpenCartridge(installedGame) },
                         modifier = Modifier.gemFocusTarget(),
                     ) { Text("Open cartridge") }
+                    if (onPlayPick != null) {
+                        TextButton(
+                            onClick = { onPlayPick(installedGame, recommendation.wildcard) },
+                            modifier = Modifier.gemFocusTarget(),
+                        ) { Text("Play pick") }
+                    }
                 }
                 TextButton(
                     onClick = { onInspectRelease(game.releaseId) },

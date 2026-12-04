@@ -58,6 +58,7 @@ internal fun GemLibraryScreen(
     games: List<Game>,
     modifier: Modifier = Modifier,
     onOpenCartridge: (Game) -> Unit = {},
+    onPlayPick: ((Game, Boolean) -> Unit)? = null,
     initialCartridgeId: String? = null,
     initialAchievements: Boolean = false,
     onAchievementsConsumed: () -> Unit = {},
@@ -333,6 +334,7 @@ internal fun GemLibraryScreen(
                         games = games,
                         modifier = Modifier.weight(1f),
                         onOpenCartridge = onOpenCartridge,
+                        onPlayPick = onPlayPick,
                         onIdentifyCartridge = { game ->
                             selectedId = game.cartridgeId
                             query = ""

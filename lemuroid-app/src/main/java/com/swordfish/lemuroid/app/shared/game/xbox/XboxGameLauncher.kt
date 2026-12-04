@@ -18,6 +18,7 @@ object XboxGameLauncher {
         activity: Activity,
         game: Game,
         leanback: Boolean,
+        recommendation: String? = null,
     ): Boolean {
         val failure =
             withContext(Dispatchers.IO) {
@@ -78,7 +79,8 @@ object XboxGameLauncher {
                         .putExtra("cartdeck.gameTitle", game.displayName())
                         .putExtra("cartdeck.game", game)
                         .putExtra("cartdeck.leanback", leanback)
-                        .putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime()),
+                        .putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime())
+                    .putExtra("cartdeck.gemOrigin", recommendation),
                     game,
                     "hakux",
                 )

@@ -84,6 +84,7 @@ class GameLauncher(
         game: Game,
         loadSave: Boolean,
         leanback: Boolean,
+        recommendation: String? = null,
     ): Boolean {
         if (GameProcessLock.isHeldByAnotherProcess(activity.applicationContext)) {
             activity.displayToast(R.string.game_process_another_game_running)
@@ -120,6 +121,7 @@ class GameLauncher(
                                 Intent().setClassName(activity, host)
                                     .putExtra("cartdeck.game", game)
                                     .putExtra("cartdeck.leanback", leanback)
+                                    .putExtra("cartdeck.gemOrigin", recommendation)
                             GameSessionCheckpoint.launch(activity, target, game, if (wine) "Wine" else "DOSBox")
                             gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                             return@launch
@@ -145,7 +147,8 @@ class GameLauncher(
                         )
                             .putExtra("cartdeck.game", game)
                             .putExtra("cartdeck.leanback", leanback)
-                            .putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime()),
+                            .putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime())
+                            .putExtra("cartdeck.gemOrigin", recommendation),
                         game,
                         engine.id,
                     )
@@ -188,7 +191,7 @@ class GameLauncher(
                 val enginePreferences = EngineSelectionPreferences(activity.applicationContext)
                 if (system.id == SystemID.PLAYSTATION_2 &&
                     Ps2Onboarding.showIfNeeded(activity, game, enginePreferences) {
-                        launchGameAsync(activity, game, loadSave, leanback)
+                        launchGameAsync(activity, game, loadSave, leanback, recommendation)
                     }
                 ) {
                     return@launch
@@ -209,7 +212,8 @@ class GameLauncher(
                         activity,
                         Intent().setClassName(activity, com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine.ACTIVITY)
                             .putExtra("cartdeck.game", game).putExtra("cartdeck.engine", selection.engine.id)
-                            .putExtra("cartdeck.leanback", leanback),
+                            .putExtra("cartdeck.leanback", leanback)
+                            .putExtra("cartdeck.gemOrigin", recommendation),
                         game,
                         selection.engine.id,
                     )
@@ -222,7 +226,8 @@ class GameLauncher(
                         activity,
                         Intent().setClassName(activity, "com.swordfish.lemuroid.app.debug.Armsx2RuntimeProbeActivity")
                             .putExtra("cartdeck.game", game).putExtra("cartdeck.leanback", leanback)
-                            .putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime()),
+                            .putExtra("cartdeck.startTime", android.os.SystemClock.elapsedRealtime())
+                            .putExtra("cartdeck.gemOrigin", recommendation),
                         game,
                         selection.engine.id,
                     )
@@ -230,14 +235,14 @@ class GameLauncher(
                     return@launch
                 }
                 if (system.nativeBackend == "hakux") {
-                    if (com.swordfish.lemuroid.app.shared.game.xbox.XboxGameLauncher.launch(activity, game, leanback)) {
+                    if (com.swordfish.lemuroid.app.shared.game.xbox.XboxGameLauncher.launch(activity, game, leanback, recommendation)) {
                         runCatching { enginePreferences.beginLaunch(game, selection.engine) }
                         gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                     }
                     return@launch
                 }
                 if (system.nativeBackend == "xenia") {
-                    com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360GameLauncher.launch(activity, game, leanback)
+                    com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360GameLauncher.launch(activity, game, leanback, recommendation)
                     enginePreferences.beginLaunch(game, selection.engine)
                     gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                     return@launch
@@ -273,7 +278,9 @@ class GameLauncher(
                     }
                 enginePreferences.beginLaunch(game, selection.engine)
                 gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
-                BaseGameActivity.launchGame(activity, coreConfig, game, loadSave && !selection.changedEngine, leanback)
+                BaseGameActivity.launchGame(
+                    activity, coreConfig, game, loadSave && !selection.changedEngine, leanback, recommendation,
+                )
             } catch (error: Exception) {
                 // A failure before GameActivity starts was previously lost in an
                 // unhandled launch coroutine. Show a safe diagnostic without
