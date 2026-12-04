@@ -51,6 +51,7 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
@@ -259,7 +260,12 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                             it != 0L
                         } == true
                     ) {
-                        fail("Xbox 360 native startup failed. Copy the report from Advanced.")
+                        if (!failed) {
+                            // Persist the failing native sample before fail() suppresses routine polling.
+                            captureNativeEvidence(native)
+                            fail("Xbox 360 native startup failed. Copy the report from Advanced.")
+                        }
+                        return
                     }
                     val flags = Regex("stages=0x([0-9a-fA-F]+)").find(native)?.groupValues?.get(1)?.toIntOrNull(16) ?: 0
                     if (flags and 2 != 0 && !subsystemsReady) {
@@ -278,16 +284,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     )
                     if (!failed && reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), flags.toString())) {
                         saveReport(native)
-                        val stage = Regex("last_verified_stage=([A-Z_]+)").find(native)?.groupValues?.get(1)
-                        GameSessionCheckpoint(applicationContext).observe(
-                            stage,
-                            mapOf(
-                                "actualEngine" to "Xenia",
-                                "selectedEngineVersion" to engine.id,
-                                "nativeError" to (errorCode?.toString() ?: "UNKNOWN"),
-                                "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                            ),
-                        )
+                        captureNativeEvidence(native)
                     }
                 }.onFailure { fail("Xbox 360 diagnostic interface failed. Return to the shelf before retrying.") }
                 if (!leaving) main.postDelayed(this, 1000)
@@ -660,6 +657,12 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                     licenseOption,
                                 ),
                         )
+                        GameSessionCheckpoint(applicationContext).observe(
+                            fields = NativeRuntimeEvidence.xeniaLaunch(
+                                pipelineABActive.name,
+                                pipelineABActive.launchOption,
+                            ),
+                        )
                         setup_game_path(staged.file.absolutePath)
                     }
                 contentReady = true
@@ -971,16 +974,33 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         return report
     }
 
+    private fun captureNativeEvidence(native: String) {
+        val checkpoint = GameSessionCheckpoint(applicationContext)
+        val session = checkpoint.current()?.getProperty("session") ?: return
+        val evidence = NativeRuntimeEvidence.xenia(native)
+        checkpoint.observe(
+            stage = evidence.stage,
+            fields =
+                evidence.fields + mapOf(
+                    "actualEngine" to "Xenia",
+                    "selectedEngineVersion" to engine.id,
+                    "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                ),
+            expectedSession = session,
+        )
+    }
+
     private fun supportDiagnosticSnapshot(): String {
         val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
         return if (native != null) {
+            captureNativeEvidence(native)
             val evidence =
                 arcadeEvidence?.let {
                     "\n${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition"
                 }.orEmpty()
             "snapshot=LIVE_REQUEST\n" + saveReport(native) + evidence
         } else {
-            "snapshot=NATIVE_UNAVAILABLE; previous report may be stale\n" + Xbox360Reports.read(filesDir)
+            "snapshot=NATIVE_UNAVAILABLE; prior uncorrelated report excluded"
         }
     }
 

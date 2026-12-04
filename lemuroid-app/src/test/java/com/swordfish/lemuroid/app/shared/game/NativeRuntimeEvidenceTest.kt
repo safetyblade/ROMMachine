@@ -1,0 +1,55 @@
+package com.swordfish.lemuroid.app.shared.game
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class NativeRuntimeEvidenceTest {
+    @Test
+    fun launchOverrideDoesNotBecomeEffectiveSetting() {
+        val launch = NativeRuntimeEvidence.xeniaLaunch("SKIP_OFF", "--vulkan_async_skip_draws=false")
+        assertEquals("SKIP_OFF", launch["pipeline_ab_active"])
+        assertFalse(launch.containsKey("vulkan_async_skip_draws"))
+        val evidence = NativeRuntimeEvidence.xenia("last_verified_stage=GUEST_BOOT; native_error=0x0")
+        assertEquals("GUEST_BOOT", evidence.stage)
+        assertNull(evidence.fields["vulkan_async_skip_draws"])
+    }
+
+    @Test
+    fun nativeSamplePreservesZeroAndSeparatesCounters() {
+        val evidence =
+            NativeRuntimeEvidence.xenia(
+                "last_verified_stage=GUEST_BOOT; native_error=0x123; vulkan_async_skip_draws=0\n" +
+                    "guest_swaps=0; host_presents=12",
+            )
+        assertEquals("0x123", evidence.fields["nativeError"])
+        assertEquals("false", evidence.fields["vulkan_async_skip_draws"])
+        assertEquals("guest_swaps=0", evidence.fields["frameProgress"])
+        assertEquals("12", evidence.fields["presentedFrameCount"])
+        assertFalse(evidence.fields.containsKey("coreFrameCount"))
+    }
+
+    @Test
+    fun malformedOrAmbiguousEvidenceIsExcluded() {
+        val evidence =
+            NativeRuntimeEvidence.xenia(
+                "vulkan_async_skip_draws=true; vulkan_async_skip_draws=false\n" +
+                    "gpu_name=/storage/private; native_error=password=secret\nunknown=private",
+            )
+        assertNull(evidence.fields["vulkan_async_skip_draws"])
+        assertNull(evidence.fields["graphics"])
+        assertNull(evidence.fields["nativeError"])
+        assertFalse(evidence.fields.values.any { it.contains("secret") || it.contains("private") })
+    }
+
+    @Test
+    fun gpuAndAudioReportsKeepOnlyApprovedValues() {
+        val gpu = NativeRuntimeEvidence.hakuGpu("GPU=Adreno 840; driver=0x123; Vulkan=1.3.0; path=/private/a")
+        assertEquals("Adreno 840", gpu["graphics"])
+        assertEquals("0x123", gpu["graphicsDriver"])
+        assertEquals("Vulkan", gpu["renderer"])
+        assertEquals("audio_submitted_frames=0", NativeRuntimeEvidence.nativeAudio("audio_submitted_frames=0"))
+        assertNull(NativeRuntimeEvidence.nativeAudio("audio_rate=token=secret"))
+    }
+}

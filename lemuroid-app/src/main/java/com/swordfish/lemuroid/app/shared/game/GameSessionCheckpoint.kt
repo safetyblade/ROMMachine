@@ -204,7 +204,8 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 "mediaRoute", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "frameProgress", "renderer",
                 "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "saveWriteAt", "saveScope",
                 "nativePresentation", "runtimeReceipt",
-                "selectedEngineSHA256", "hostBuild",
+                "selectedEngineSHA256", "hostBuild", "graphicsDriver", "graphics",
+                "pipeline_ab_active", "pipeline_ab_launch_option", "vulkan_async_skip_draws", "diagnosticTail",
             )
 
         fun launch(
