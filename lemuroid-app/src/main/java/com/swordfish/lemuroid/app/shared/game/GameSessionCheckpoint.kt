@@ -93,7 +93,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
             record.setProperty("stageTime", System.currentTimeMillis().toString())
         }
         fields.filterKeys { it in evidenceKeys }.forEach { (key, value) ->
-            record.setProperty(key, SupportReport.sanitise(value.take(512)).replace('\n', ' ').replace('\r', ' '))
+            record.setProperty(key, SupportReport.sanitise(value).take(512).replace('\n', ' ').replace('\r', ' ').replace(';', '|'))
         }
         runCatching { write(record) }
         Unit

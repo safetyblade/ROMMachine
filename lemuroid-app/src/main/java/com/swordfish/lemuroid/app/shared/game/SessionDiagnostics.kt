@@ -22,6 +22,23 @@ object SessionDiagnostics {
         }
     }
 
+    @JvmStatic
+    fun hostFailure(
+        context: Context,
+        code: String,
+    ) {
+        runCatching {
+            val checkpoint = GameSessionCheckpoint(context)
+            val session = checkpoint.current()?.getProperty("session") ?: return
+            checkpoint.observe(
+                fields =
+                    NativeRuntimeEvidence.hostFailure(code) +
+                        mapOf("lastNativeSampleAt" to System.currentTimeMillis().toString()),
+                expectedSession = session,
+            )
+        }
+    }
+
     /** Persist verified selection, not proof that the guest has executed. No paths or raw manifest. */
     @JvmStatic
     fun selectedEngine(

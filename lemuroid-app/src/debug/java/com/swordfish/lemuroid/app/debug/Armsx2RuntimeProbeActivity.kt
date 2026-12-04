@@ -546,8 +546,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         "presentedFrameCount" to frames.toString(),
                                         "nativePresentation" to "native presented-frame counter",
                                         "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                                    ) + NativeRuntimeEvidence.nativeAudio(snapshot)
-                                        ?.let { mapOf("diagnosticTail" to it) }.orEmpty(),
+                                    ) +
+                                        NativeRuntimeEvidence.nativeAudio(snapshot)
+                                            ?.let { mapOf("diagnosticTail" to it) }.orEmpty(),
                                 )
                             }
                         }
@@ -575,6 +576,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 val bootError = if (loaded) runCatching { NativeApp.getLastBootError() }.getOrDefault("") else ""
                 report = "$message\n$bootError"
+                SessionDiagnostics.hostFailure(applicationContext, "ARMSX2_STARTUP_${error.javaClass.simpleName}")
+                GameSessionCheckpoint(applicationContext).observe(fields = NativeRuntimeEvidence.nativeFailure(bootError))
                 openMenu()
             }
         }
@@ -631,13 +634,14 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     gameplayAudio.close()
                     if (!leaving) {
                         failed = true
-                        report = "ARMSX2_VM_RETURNED=${outcome.getOrDefault(false)}\n" + NativeApp.getLastBootError()
+                        val bootError = runCatching { NativeApp.getLastBootError() }.getOrNull()
+                        report = "ARMSX2_VM_RETURNED=${outcome.getOrDefault(false)}\n" + bootError.orEmpty()
                         GameSessionCheckpoint(applicationContext).observe(
                             fields =
                                 mapOf(
                                     "nativeState" to "ARMSX2_VM_RETURNED_${outcome.getOrDefault(false)}",
                                     "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                                ),
+                                ) + NativeRuntimeEvidence.nativeFailure(bootError),
                         )
                         message = "ARMSX2 session ended. Copy the report or return to Shelf."
                         openMenu()

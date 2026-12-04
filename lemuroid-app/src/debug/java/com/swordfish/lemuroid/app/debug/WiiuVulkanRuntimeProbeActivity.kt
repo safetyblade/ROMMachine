@@ -593,7 +593,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             withContext(Dispatchers.IO) {
                                 File(dataRoot, "last-report.txt").writeText(snapshot)
                                 GameSessionCheckpoint(applicationContext).observe(
-                                    if (frames > 0) "PRESENTED" else "NATIVE_HOST_START",
+                                    if (frames > 0) "IMAGE_CALLBACK" else "NATIVE_HOST_START",
                                     NativeRuntimeEvidence.cemu(snapshot) +
                                         mapOf(
                                             "actualEngine" to "Cemu",
@@ -622,6 +622,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                 message = "Wii U could not start (${error.javaClass.simpleName}). " +
                     "Check media, resources and storage. Saves were retained."
                 report = "$message\n${error.stackTraceToString()}"
+                SessionDiagnostics.hostFailure(applicationContext, "CEMU_STARTUP_${error.javaClass.simpleName}")
                 openMenu()
             }
         }
@@ -668,8 +669,19 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                     }.getOrElse { "WIIU_NATIVE_FAILED:${it.javaClass.simpleName}" }
                 runOnUiThread {
                     if (audioControlAvailable) audioFocus.release()
-                    report = engineReport(nativeReport()) + "\nnative_run_result=$result"
+                    val terminal = runCatching { engineReport(nativeReport()) }.getOrDefault("")
+                    report = terminal + "\nnative_run_result=$result"
                     if (!leaving) {
+                        val error = WiiuLaunchStatus.parse(terminal).error
+                        GameSessionCheckpoint(applicationContext).observe(
+                            fields =
+                                NativeRuntimeEvidence.cemu(terminal) +
+                                    NativeRuntimeEvidence.nativeFailure(error) +
+                                    mapOf(
+                                        "nativeState" to "CEMU_VM_RETURNED",
+                                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                    ),
+                        )
                         failed = true
                         message = "Wii U session ended. Copy the engine report or return to the shelf."
                         openMenu()

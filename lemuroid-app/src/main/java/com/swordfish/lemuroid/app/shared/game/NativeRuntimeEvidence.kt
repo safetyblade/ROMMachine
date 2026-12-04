@@ -90,8 +90,22 @@ internal object NativeRuntimeEvidence {
                 put("nativePresentation", "image callbacks=$it | display not established")
             }
             value(report, "native_error", token)?.let { put("nativeError", it) }
+            value(report, "renderer_ready", flag)?.let { put("nativeState", "renderer_ready=$it") }
+            value(report, "host_paused", flag)?.let { put("nativeState", "host_paused=$it") }
             nativeAudio(report)?.let { put("diagnosticTail", it) }
         }
+
+    /** Host errors are not native engine error codes. Do not retain exception messages or paths. */
+    fun hostFailure(code: String): Map<String, String> =
+        mapOf("nativeState" to (code.takeIf { token.matches(it) } ?: "HOST_FAILURE"))
+
+    /** An actual native error string may contain paths; redact before bounding it. */
+    fun nativeFailure(message: String?): Map<String, String> {
+        val safe =
+            message?.let { com.swordfish.lemuroid.app.shared.support.SupportReport.sanitise(it) }
+                ?.replace('\n', ' ')?.replace('\r', ' ')?.replace(';', '|')?.trim()?.take(400)
+        return if (safe.isNullOrBlank()) emptyMap() else mapOf("nativeError" to safe)
+    }
 
     // Structured allowlisted tail only; the value is not a raw log excerpt.
     fun nativeAudio(report: String): String? {

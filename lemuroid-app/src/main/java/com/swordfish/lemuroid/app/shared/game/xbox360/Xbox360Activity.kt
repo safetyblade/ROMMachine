@@ -287,7 +287,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         saveReport(native)
                         captureNativeEvidence(native)
                     }
-                }.onFailure { fail("Xbox 360 diagnostic interface failed. Return to the shelf before retrying.") }
+                }.onFailure {
+                    SessionDiagnostics.hostFailure(applicationContext, "XENIA_REPORT_INTERFACE_FAILED")
+                    fail("Xbox 360 diagnostic interface failed. Return to the shelf before retrying.")
+                }
                 if (!leaving) main.postDelayed(this, 1000)
             }
         }
@@ -659,10 +662,11 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 ),
                         )
                         GameSessionCheckpoint(applicationContext).observe(
-                            fields = NativeRuntimeEvidence.xeniaLaunch(
-                                pipelineABActive.name,
-                                pipelineABActive.launchOption,
-                            ),
+                            fields =
+                                NativeRuntimeEvidence.xeniaLaunch(
+                                    pipelineABActive.name,
+                                    pipelineABActive.launchOption,
+                                ),
                         )
                         setup_game_path(staged.file.absolutePath)
                     }
@@ -982,11 +986,12 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         checkpoint.observe(
             stage = evidence.stage,
             fields =
-                evidence.fields + mapOf(
-                    "actualEngine" to "Xenia",
-                    "selectedEngineVersion" to engine.id,
-                    "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                ),
+                evidence.fields +
+                    mapOf(
+                        "actualEngine" to "Xenia",
+                        "selectedEngineVersion" to engine.id,
+                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                    ),
             expectedSession = session,
         )
     }
