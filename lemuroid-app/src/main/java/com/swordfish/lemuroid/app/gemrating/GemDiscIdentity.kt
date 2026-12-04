@@ -231,6 +231,91 @@ internal class GemDiscIdentity(context: Context) {
         }
     }
 
+    data class Edition(
+        val system: String,
+        val identityId: String,
+        val title: String,
+        val alternateTitle: String?,
+        val edition: String?,
+        val revision: String?,
+        val disc: String?,
+        val regions: String,
+        val languages: String,
+        val media: String,
+        val sourceStatus: String,
+        val reviewHold: Boolean,
+        val serials: String?,
+    )
+
+    fun routedSystems(): Set<String> = SYSTEMS.toSet()
+
+    /** Bounded metadata-only search, never a local cartridge association or byte identity claim. */
+    suspend fun browse(
+        query: String,
+        system: String?,
+        region: String,
+        limit: Int,
+    ): List<Edition> =
+        withContext(Dispatchers.IO) {
+            require(query.length <= 160 && region.length <= 16 && limit in 1..241)
+            require(system == null || system in SYSTEMS)
+            if (!isInstalled() || (query.isBlank() && system == null && region.isBlank())) {
+                return@withContext emptyList()
+            }
+            val term = query.trim()
+            val regions = region.trim().lowercase()
+            val found = mutableListOf<Edition>()
+            for (route in SYSTEMS.sorted().filter { system == null || system == it }) {
+                currentCoroutineContext().ensureActive()
+                open(File(installed, "$route.sqlite")).use { db ->
+                    db.rawQuery(
+                        """
+                        SELECT d.identity_id, d.title, d.alternate_title, d.edition, d.revision,
+                               d.disc_number, d.regions_json, d.languages_json, d.media_code,
+                               d.source_status, d.review_hold,
+                               (SELECT group_concat(raw_value, ', ') FROM serial WHERE disc_id = d.id)
+                        FROM disc d
+                        WHERE d.category = 'Games' AND d.disposition <> 'NON_GAME_METADATA_ONLY'
+                        AND (? = '' OR instr(lower(d.regions_json), lower(?)) > 0)
+                        AND (? = '' OR instr(lower(d.title), lower(?)) > 0
+                            OR instr(lower(coalesce(d.alternate_title, '')), lower(?)) > 0
+                            OR instr(lower(d.identity_id), lower(?)) > 0
+                            OR instr(lower(coalesce(d.edition, '')), lower(?)) > 0
+                            OR instr(lower(coalesce(d.revision, '')), lower(?)) > 0
+                            OR EXISTS (SELECT 1 FROM serial s WHERE s.disc_id = d.id
+                                AND instr(lower(s.normalized), lower(?)) > 0))
+                        ORDER BY d.title COLLATE NOCASE, d.identity_id
+                        LIMIT ?
+                        """.trimIndent(),
+                        arrayOf(regions, "\"$regions\"", term, term, term, term, term, term, term, limit.toString()),
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            found +=
+                                Edition(
+                                    route,
+                                    cursor.getString(0),
+                                    cursor.getString(1),
+                                    cursor.getString(2),
+                                    cursor.getString(3),
+                                    cursor.getString(4),
+                                    cursor.getString(5),
+                                    cursor.getString(6),
+                                    cursor.getString(7),
+                                    cursor.getString(8),
+                                    cursor.getString(9),
+                                    cursor.getInt(10) != 0,
+                                    cursor.getString(11),
+                                )
+                        }
+                    }
+                }
+            }
+            found.sortedWith(
+                compareBy<Edition> { it.title.lowercase(java.util.Locale.ROOT) }
+                    .thenBy { it.identityId }.thenBy { it.system },
+            ).take(limit)
+        }
+
     private fun sameTracks(
         db: SQLiteDatabase,
         disc: String,

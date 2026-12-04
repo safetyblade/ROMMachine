@@ -258,19 +258,22 @@ internal fun GemLibraryScreen(
             }
         searching = false
     }
-    BackHandler(enabled = page != "Menu") {
+    fun returnToGem() {
         linkingReleaseId = null
-        page = "Menu"
+        page =
+            when (page) {
+                "Disc editions", "Search" -> "Browse"
+                "My Ratings", "Stats" -> "My Gems"
+                else -> "Menu"
+            }
     }
+    BackHandler(enabled = page != "Menu") { returnToGem() }
     Column(modifier = modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (page != "Menu") {
             TextButton(
-                onClick = {
-                    linkingReleaseId = null
-                    page = "Menu"
-                },
+                onClick = { returnToGem() },
                 modifier = Modifier.gemFocusTarget(),
-            ) { Text("‹ GEM menu") }
+            ) { Text("‹ GEM") }
         }
         when (page) {
             "Menu" -> {
@@ -329,6 +332,7 @@ internal fun GemLibraryScreen(
             "My Ratings" -> GemMyRatingsScreen(games = games, modifier = Modifier.weight(1f))
             "Stats" -> GemStatsScreen(games = achievementGames, modifier = Modifier.weight(1f))
             "Search" -> GemWebsiteSearchScreen(modifier = Modifier.weight(1f))
+            "Disc editions" -> GemDiscCatalogueScreen(modifier = Modifier.weight(1f))
             "For You" -> {
                 if (error) {
                     Text("Catalogue verification failed. Your ratings and saves remain unchanged.")
@@ -402,6 +406,10 @@ internal fun GemLibraryScreen(
                                     Text("Web search & homebrew")
                                 }
                                 if (browseCatalogue) {
+                                    TextButton(
+                                        onClick = { page = "Disc editions" },
+                                        modifier = Modifier.gemFocusTarget(),
+                                    ) { Text("Disc editions & serials") }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = platformFilter,
