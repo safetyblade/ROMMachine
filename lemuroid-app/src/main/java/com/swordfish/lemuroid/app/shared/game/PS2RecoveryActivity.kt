@@ -108,6 +108,14 @@ class PS2RecoveryActivity : ComponentActivity() {
             PlayFailureEvidence.disposition(applicationContext, currentRecord()) != SessionExitEvidence.Disposition.FAILURE
         ) {
             completed = true
+            if (PlayFailureEvidence.disposition(applicationContext, currentRecord()) ==
+                SessionExitEvidence.Disposition.INTERRUPTION
+            ) {
+                journalStarted?.let { started ->
+                    getSharedPreferences(GameCrashActivity.RECOVERY_PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(GameCrashActivity.RECOVERED_START, started).apply()
+                }
+            }
             setResult(Activity.RESULT_CANCELED, data)
             finish()
         } else {

@@ -86,7 +86,6 @@ internal object SessionExitEvidence {
             reason == null -> Disposition.UNRESOLVED
             reason == ApplicationExitInfo.REASON_EXIT_SELF && !background -> Disposition.FAILURE
             reason == ApplicationExitInfo.REASON_SIGNALED && !background -> Disposition.FAILURE
-            background -> Disposition.UNRESOLVED
             else -> Disposition.UNRESOLVED
         }
 

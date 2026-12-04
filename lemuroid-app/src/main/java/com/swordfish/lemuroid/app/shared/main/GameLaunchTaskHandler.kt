@@ -46,14 +46,16 @@ class GameLaunchTaskHandler(
                     resultCode == BaseGameActivity.RESULT_ERROR || resultCode == BaseGameActivity.RESULT_UNEXPECTED_ERROR
                 val disposition = record?.let { checkpoint.disposition(it, explicitFailure) }
                 val crash =
-                    if (resultCode != Activity.RESULT_OK && (explicitFailure ||
-                            disposition == SessionExitEvidence.Disposition.FAILURE)
+                    if (record != null && resultCode != Activity.RESULT_OK &&
+                        (explicitFailure || disposition == SessionExitEvidence.Disposition.FAILURE)
                     ) {
                         runCatching {
                             NativeSessionJournal.consumeCrash(
                                 context,
-                                expectedPid = record?.getProperty("pid")?.toIntOrNull(),
-                                notBefore = record?.getProperty("started")?.toLongOrNull(),
+                                expectedPid = record.getProperty("pid")?.toIntOrNull(),
+                                notBefore = record.getProperty("started")?.toLongOrNull(),
+                                expectedSession = record.getProperty("session"),
+                                consume = false,
                             )
                         }.getOrNull()
                     } else {
@@ -74,9 +76,20 @@ class GameLaunchTaskHandler(
                 val store = SupportReportStore(context)
                 val existing = captured?.let { value -> runCatching { store.list().any { it.id == value.id } }.getOrDefault(false) }
                 val persisted = captured != null && (existing == true || runCatching { store.save(captured) }.isSuccess)
-                if (record != null && (persisted || resultCode == Activity.RESULT_OK ||
+                if (record != null &&
+                    (persisted || resultCode == Activity.RESULT_OK ||
                         disposition == SessionExitEvidence.Disposition.INTERRUPTION)
                 ) {
+                    if (persisted && crash != null) {
+                        runCatching {
+                            NativeSessionJournal.consumeCrash(
+                                context,
+                                expectedPid = record.getProperty("pid")?.toIntOrNull(),
+                                notBefore = record.getProperty("started")?.toLongOrNull(),
+                                expectedSession = record.getProperty("session"),
+                            )
+                        }
+                    }
                     runCatching { checkpoint.clear(record.getProperty("session")) }
                 }
                 Triple(crash, captured?.takeUnless { existing == true }, existing == true)
@@ -137,11 +150,29 @@ class GameLaunchTaskHandler(
                     return@withContext null
                 }
                 runCatching {
-                    val captured = checkpoint.failure(record, null, restart = true, confirmedFailure = false)
+                    val tail =
+                        NativeSessionJournal.consumeCrash(
+                            context,
+                            expectedPid = record.getProperty("pid")?.toIntOrNull(),
+                            notBefore = record.getProperty("started")?.toLongOrNull(),
+                            expectedSession = record.getProperty("session"),
+                            consume = false,
+                        )
+                    val captured = checkpoint.failure(record, tail, restart = true, confirmedFailure = false)
                         ?: return@runCatching null
                     val store = SupportReportStore(context)
                     val existing = store.list().any { it.id == captured.id }
                     if (!existing) store.save(captured)
+                    if (tail != null) {
+                        runCatching {
+                            NativeSessionJournal.consumeCrash(
+                                context,
+                                expectedPid = record.getProperty("pid")?.toIntOrNull(),
+                                notBefore = record.getProperty("started")?.toLongOrNull(),
+                                expectedSession = record.getProperty("session"),
+                            )
+                        }
+                    }
                     checkpoint.clear(record.getProperty("session"))
                     captured.takeUnless { existing }
                 }.getOrNull()

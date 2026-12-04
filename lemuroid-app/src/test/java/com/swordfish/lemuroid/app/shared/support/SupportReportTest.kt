@@ -82,7 +82,7 @@ class SupportReportTest {
                 hostBuild = "xenia-host-build-fixture",
                 exitMatchStatus = "MATCHED",
                 saveScope = SupportReport.UNKNOWN,
-                androidExitStatus = SupportReport.AndroidExitStatus(shutdownIntent = "false"),
+                androidExitStatus = SupportReport.AndroidExitStatus("1", "0", "4242", "1764912000000", "false"),
             )
         val reopened = SupportReport.parse(report.json)
         assertEquals(report.json, reopened.json)
@@ -181,6 +181,23 @@ class SupportReportTest {
         assertEquals(SupportReport.NOT_CAPTURED, reopened["exitMatchStatus"])
         assertEquals(SupportReport.NOT_CAPTURED, reopened["captureUnavailableReason"])
         assertEquals(SupportReport.AndroidExitStatus(), reopened.androidExitStatus)
+    }
+
+    @Test
+    fun recoveryIdAndUnmatchedExitAreIndependentOfSessionPid() {
+        val session = "9a7e405d-4d9a-412b-9a39-996be5d06790"
+        val report =
+            SupportReport.create(
+                "failure recovery", "Crash", "pid=4242",
+                session = session,
+                androidExitStatus = SupportReport.AndroidExitStatus(),
+            )
+        assertEquals(SupportReport.NOT_CAPTURED, report.androidExitStatus.pid)
+        assertEquals(
+            report.withRecoveryIdentity(session).id,
+            SupportReport.parse(report.json).withRecoveryIdentity(session).id,
+        )
+        assertFalse(report.id == report.withRecoveryIdentity(session).id)
     }
 
     @Test

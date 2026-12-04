@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Process
 import android.util.AtomicFile
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 import java.io.File
 import java.util.Properties
 
@@ -25,6 +26,7 @@ object NativeSessionJournal {
                 if (Build.VERSION.SDK_INT >= 28) setProperty("process", Application.getProcessName())
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("root", root.canonicalPath)
+                GameSessionCheckpoint(context).current()?.getProperty("session")?.let { setProperty("session", it) }
             }
         GameSessionCheckpoint(context).observe("NATIVE_HOST_START")
         val file = journal(context)
@@ -44,12 +46,15 @@ object NativeSessionJournal {
         context: Context,
         expectedPid: Int? = null,
         notBefore: Long? = null,
+        expectedSession: String? = null,
+        consume: Boolean = true,
     ): String? {
         val file = journal(context)
-        val props = runCatching { Properties().apply { file.openRead().use { load(it) } } }.getOrNull() ?: return null
+        val props = runCatching { Properties().apply { file.baseFile.inputStream().use { load(it) } } }.getOrNull() ?: return null
         val pid = props.getProperty("pid")?.toIntOrNull() ?: return null
         val started = props.getProperty("started")?.toLongOrNull() ?: return null
         if ((expectedPid != null && pid != expectedPid) || (notBefore != null && started < notBefore)) return null
+        if (expectedSession != null && props.getProperty("session")?.let { it != expectedSession } == true) return null
         val root = File(props.getProperty("root", "")).canonicalFile
         val report =
             buildString {
@@ -70,12 +75,13 @@ object NativeSessionJournal {
                 if (Build.VERSION.SDK_INT >= 30 && expectedPid == null) {
                     val process = props.getProperty("process")
                     if (process != null) {
-                        SessionExitEvidence.find(context, process, pid, started)?.let {
+                        SessionExitEvidence.find(context, process, pid, started, props.getProperty("session"))?.let {
                             appendLine(SessionExitEvidence.render(it))
                         }
                     }
                 }
-            }.take(131072)
+            }.let { SupportReport.sanitise(it) }.take(96000)
+        if (!consume) return report
         AtomicFile(File(context.filesDir, "last-native-crash.txt")).let { target ->
             val out = target.startWrite()
             try {

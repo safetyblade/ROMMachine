@@ -2,6 +2,8 @@ package com.swordfish.lemuroid.app.shared.game
 
 import android.app.ApplicationExitInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionRecoveryPolicyTest {
@@ -18,7 +20,10 @@ class SessionRecoveryPolicyTest {
         assertEquals(interrupted, disposition(ApplicationExitInfo.REASON_USER_REQUESTED))
         assertEquals(interrupted, disposition(ApplicationExitInfo.REASON_LOW_MEMORY, background = true))
         assertEquals(interrupted, disposition(ApplicationExitInfo.REASON_EXIT_SELF, intent = "USER_EXIT"))
-        assertEquals(interrupted, disposition(ApplicationExitInfo.REASON_SIGNALED, background = true))
+        assertEquals(
+            SessionExitEvidence.Disposition.UNRESOLVED,
+            disposition(ApplicationExitInfo.REASON_SIGNALED, background = true),
+        )
     }
 
     @Test
@@ -28,6 +33,14 @@ class SessionRecoveryPolicyTest {
         assertEquals(failure, disposition(ApplicationExitInfo.REASON_CRASH_NATIVE, background = true))
         assertEquals(failure, disposition(ApplicationExitInfo.REASON_ANR, intent = "USER_EXIT"))
         assertEquals(failure, disposition(null, explicit = true))
+    }
+
+    @Test
+    fun sessionTokenRejectsPidReuseAndPreservesLegacyFallback() {
+        assertTrue(SessionExitEvidence.sessionMatches(SessionExitEvidence.summary("session-a"), "session-a"))
+        assertFalse(SessionExitEvidence.sessionMatches(SessionExitEvidence.summary("session-b"), "session-a"))
+        assertTrue(SessionExitEvidence.sessionMatches(null, "session-a"))
+        assertEquals(SessionExitEvidence.Disposition.FAILURE, disposition(null, intent = "FAILURE_EXIT"))
     }
 
     @Test
