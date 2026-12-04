@@ -656,7 +656,8 @@ class GameViewModelRetroGameView(
                             "frameProgress" to sample.status,
                         )
                     val tail = listOfNotNull(settings, audio).joinToString(" | ").take(400)
-                    val runtimeFields = fields + if (tail.isNotBlank()) mapOf("diagnosticTail" to tail) else emptyMap()
+                    val runtimeFields =
+                        fields + if (tail.isNotBlank()) mapOf("diagnosticTail" to tail) else emptyMap()
                     checkpointSession?.let { checkpoint.observe(fields = runtimeFields, expectedSession = it) }
                     if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                         PS2LaunchJournal(appContext).progress(runtimeFields)

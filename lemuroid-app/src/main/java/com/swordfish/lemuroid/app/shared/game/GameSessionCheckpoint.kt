@@ -122,7 +122,8 @@ internal class GameSessionCheckpoint(private val context: Context) {
 
     private fun StringBuilder.appendEvidence(record: Properties) {
         evidenceKeys.filterNot { it == "diagnosticTail" }.forEach { key ->
-            record.getProperty(key)?.let { appendLine("$key=$it") }
+            val value = record.getProperty(key) ?: SupportReport.NOT_CAPTURED.takeIf { key in runtimeKeys }
+            value?.let { appendLine("$key=$it") }
         }
         val tail =
             listOfNotNull(
@@ -130,7 +131,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 record.getProperty("settingsReceipt")?.take(120),
                 record.getProperty("diagnosticTail")?.take(250),
             ).joinToString(" | ")
-        if (tail.isNotBlank()) appendLine("diagnosticTail=$tail")
+        appendLine("diagnosticTail=${tail.ifBlank { SupportReport.NOT_CAPTURED }}")
     }
 
     fun clear(session: String? = null) {
@@ -216,6 +217,12 @@ internal class GameSessionCheckpoint(private val context: Context) {
         private val writerLock = Any()
         // Journal-only components combined into the existing flat v2 diagnosticTail.
         private val receiptKeys = setOf("audioReceipt", "settingsReceipt")
+        private val runtimeKeys =
+            setOf(
+                "nativeError", "nativeState", "graphics", "graphicsDriver", "renderer",
+                "coreFrameCount", "presentedFrameCount", "nativePresentation", "lastNativeSampleAt",
+                "pipeline_ab_active", "pipeline_ab_launch_option", "vulkan_async_skip_draws",
+            )
         private val evidenceKeys =
             setOf(
                 "actualEngine", "selectedEngineVersion", "host", "GL_VENDOR", "GL_RENDERER", "GL_VERSION",

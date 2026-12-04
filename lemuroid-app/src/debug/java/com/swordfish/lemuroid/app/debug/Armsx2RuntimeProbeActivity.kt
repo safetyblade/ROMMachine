@@ -577,7 +577,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 val bootError = if (loaded) runCatching { NativeApp.getLastBootError() }.getOrDefault("") else ""
                 report = "$message\n$bootError"
                 SessionDiagnostics.hostFailure(applicationContext, "ARMSX2_STARTUP_${error.javaClass.simpleName}")
-                GameSessionCheckpoint(applicationContext).observe(fields = NativeRuntimeEvidence.nativeFailure(bootError))
+                GameSessionCheckpoint(applicationContext).observe(
+                    fields = NativeRuntimeEvidence.nativeFailure(bootError),
+                )
                 openMenu()
             }
         }
