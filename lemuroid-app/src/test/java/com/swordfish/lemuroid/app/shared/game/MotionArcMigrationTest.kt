@@ -139,4 +139,40 @@ class MotionArcMigrationTest {
             }
         }
     }
+
+    @Test
+    fun pressureDefaultsAndLegacyCartridgesRetainPlayerIsolation() {
+        val button = KeyEvent.KEYCODE_BUTTON_R2
+        val host = TriggerPressureSettings.Host.XENIA
+        val owner = TriggerPressureSettings(context, "first", host)
+        val player = TriggerPressureSettings(context, "first", host, player = "second-player")
+        owner.save(button, TriggerPressureSettings.Limit(70), TriggerPressureSettings.Defaults.PLAYER)
+        owner.save(button, TriggerPressureSettings.Limit(55), TriggerPressureSettings.Defaults.CONSOLE)
+        assertEquals(55, owner.limit(button).percent)
+        assertEquals(100, player.limit(button).percent)
+        val haku = TriggerPressureSettings(context, "first", TriggerPressureSettings.Host.HAKUX)
+        assertEquals(70, haku.limit(button).percent)
+        context.getSharedPreferences("cartdeck_touch_pressure", Context.MODE_PRIVATE)
+            .edit().putInt("xenia.rt.first", 40).commit()
+        assertEquals(40, owner.limit(button).percent)
+        owner.save(button, TriggerPressureSettings.Limit(30, modifier = KeyEvent.KEYCODE_BUTTON_R1))
+        assertEquals(30, owner.limit(button).percent)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R1, owner.limit(button).modifier)
+    }
+
+    @Test
+    fun gameplayAudioDefaultsResolveInOrderAndDoNotCrossPlayers() {
+        val system = SystemID.XBOX360
+        val store = GameplayAudioSettings(context)
+        store.saveDefault(null, GameplayAudio(80))
+        store.saveDefault(system, GameplayAudio(60))
+        store.save("first", GameplayAudio(40, muted = true))
+        assertEquals(GameplayAudio(40, muted = true), store.read(system, "first"))
+        assertEquals(0, store.read(system, "first").effectivePercent)
+        assertEquals(GameplayAudio(60), store.read(system, "second"))
+        assertEquals(GameplayAudio(80), store.read(SystemID.XBOX, "second"))
+        assertEquals(GameplayAudio(), GameplayAudioSettings(context, "another").read(system, "first"))
+        store.save("first", null)
+        assertEquals(GameplayAudio(60), store.read(system, "first"))
+    }
 }

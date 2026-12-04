@@ -31,7 +31,21 @@ internal class GameplayAudioSettings(
         cartridge: String,
         settings: GameplayAudio?,
     ) {
-        val key = prefix + "cartridge.$cartridge"
+        write("cartridge.$cartridge", settings)
+    }
+
+    fun saveDefault(
+        system: SystemID?,
+        settings: GameplayAudio,
+    ) {
+        write(system?.let { "system.${it.dbname}" } ?: "default", settings)
+    }
+
+    private fun write(
+        target: String,
+        settings: GameplayAudio?,
+    ) {
+        val key = prefix + target
         val edit = preferences.edit()
         if (settings == null) edit.remove(key) else edit.putInt(key, settings.volume + if (settings.muted) 101 else 0)
         edit.apply()

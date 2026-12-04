@@ -394,6 +394,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                         {
                                             GameplayAudioPanel(
                                                 gameplayAudio,
+                                                system = SystemID.WII_U,
                                                 onChange = ::updateGameplayAudio,
                                                 onReset = { updateGameplayAudio(null) },
                                             )

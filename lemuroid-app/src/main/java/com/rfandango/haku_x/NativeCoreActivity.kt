@@ -504,6 +504,7 @@ class NativeCoreActivity : SDLActivity() {
                                         {
                                             GameplayAudioPanel(
                                                 gameplayAudio.selection,
+                                                system = SystemID.XBOX,
                                                 onChange = { gameplayAudio.update(it) },
                                                 onReset = { gameplayAudio.update(null) },
                                             )
@@ -763,8 +764,8 @@ class NativeCoreActivity : SDLActivity() {
         val pressure = TriggerPressureSettings(this, registryGame()?.cartridgeId, TriggerPressureSettings.Host.HAKUX)
         val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
         val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
-        touch.setTriggerLimits(left.touch, right.touch)
-        hardware.setTriggerLimits(left.physical, right.physical)
+        touch.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
+        hardware.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier)
     }
 
     private fun closeMenu() {

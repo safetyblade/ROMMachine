@@ -336,6 +336,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         {
                                             GameplayAudioPanel(
                                                 gameplayAudio.selection,
+                                                system = SystemID.PLAYSTATION_2,
                                                 onChange = { gameplayAudio.update(it) },
                                                 onReset = { gameplayAudio.update(null) },
                                             )
@@ -718,9 +719,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         val pressure = TriggerPressureSettings(this, game?.cartridgeId, TriggerPressureSettings.Host.ARMSX2)
         val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
         val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
-        touch.setTriggerLimits(left.touch, right.touch)
-        grip.setTriggerLimits(left.touch, right.touch)
-        hardware.setTriggerLimits(left.physical, right.physical)
+        touch.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
+        grip.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
+        hardware.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier)
     }
 
     private fun closeMenu() {

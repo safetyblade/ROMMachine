@@ -114,4 +114,21 @@ class Xbox360PadTest {
         touch.clear()
         assertEquals(0, Xbox360Pad.merged(physical, touch)[15])
     }
+
+    @Test
+    fun heldModifierChangesOnlyTheDigitalSourceAndClearsOnRelease() {
+        val pad = XboxPadState()
+        pad.setTriggerLimits(100, 50, rightModifier = KeyEvent.KEYCODE_BUTTON_THUMBR)
+        pad.key(KeyEvent.KEYCODE_BUTTON_R2, true)
+        assertEquals(255, Xbox360Pad.values(pad)[15])
+        pad.key(KeyEvent.KEYCODE_BUTTON_THUMBR, true)
+        assertEquals(127, Xbox360Pad.values(pad)[15])
+        pad.motionArcTrigger(KeyEvent.KEYCODE_BUTTON_R2, .8f)
+        assertEquals(204, Xbox360Pad.values(pad)[15])
+        pad.motionArcTrigger(KeyEvent.KEYCODE_BUTTON_R2, 0f)
+        pad.key(KeyEvent.KEYCODE_BUTTON_THUMBR, false)
+        assertEquals(255, Xbox360Pad.values(pad)[15])
+        pad.clear()
+        assertEquals(0, Xbox360Pad.values(pad)[15])
+    }
 }

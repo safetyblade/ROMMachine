@@ -15,6 +15,7 @@ internal fun GameplayAudioPanel(
     settings: GameplayAudio,
     onChange: (GameplayAudio) -> Unit,
     onReset: () -> Unit,
+    system: com.swordfish.lemuroid.lib.library.SystemID? = null,
 ) {
     Column(Modifier.padding(16.dp)) {
         Text("Game volume ${settings.volume}%")
@@ -27,6 +28,15 @@ internal fun GameplayAudioPanel(
             onChange(settings.copy(muted = !settings.muted))
         }
         GameMenuLink("Reset to inherited volume", onClick = onReset)
+        if (system != null) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val store =
+                androidx.compose.runtime.remember(context) {
+                    com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings(context)
+                }
+            GameMenuLink("Use as console audio default") { store.saveDefault(system, settings) }
+            GameMenuLink("Use as player audio default") { store.saveDefault(null, settings) }
+        }
     }
 }
 
@@ -44,6 +54,7 @@ internal fun LibretroGameplayAudioSettings(game: com.swordfish.lemuroid.lib.libr
         }
     GameplayAudioPanel(
         state.value,
+        system = system,
         onChange = { next ->
             store.save(game.cartridgeId, next)
             state.value = next

@@ -18,6 +18,8 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
     private var rightTrigger = 0
     private var motionArcLeftTrigger = 0
     private var motionArcRightTrigger = 0
+    private var leftModifier = 0
+    private var rightModifier = 0
     private var leftTriggerLimit = 255
     private var rightTriggerLimit = 255
     var lx = 0
@@ -34,8 +36,8 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
         get() {
             var result = 0L
             keys.forEach { key -> face[key]?.let { result = result or (255L shl (8 * it)) } }
-            val leftDigital = if (KeyEvent.KEYCODE_BUTTON_L2 in keys) leftTriggerLimit else 0
-            val rightDigital = if (KeyEvent.KEYCODE_BUTTON_R2 in keys) rightTriggerLimit else 0
+            val leftDigital = digitalTrigger(KeyEvent.KEYCODE_BUTTON_L2, leftTriggerLimit, leftModifier)
+            val rightDigital = digitalTrigger(KeyEvent.KEYCODE_BUTTON_R2, rightTriggerLimit, rightModifier)
             val leftByte = maxOf(leftDigital, leftTrigger, motionArcLeftTrigger).toLong() shl 48
             val rightByte = maxOf(rightDigital, rightTrigger, motionArcRightTrigger).toLong() shl 56
             return result or leftByte or rightByte
@@ -123,11 +125,28 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
         }
     }
 
+    private fun digitalTrigger(
+        code: Int,
+        limit: Int,
+        modifier: Int,
+    ): Int =
+        if (code !in keys) {
+            0
+        } else if (modifier == 0 || modifier in keys) {
+            limit
+        } else {
+            255
+        }
+
     internal fun setTriggerLimits(
         leftPercent: Int,
         rightPercent: Int,
+        leftModifier: Int = 0,
+        rightModifier: Int = 0,
     ) {
         require(leftPercent in 0..100 && rightPercent in 0..100)
+        this.leftModifier = leftModifier
+        this.rightModifier = rightModifier
         leftTriggerLimit = leftPercent * 255 / 100
         rightTriggerLimit = rightPercent * 255 / 100
     }
