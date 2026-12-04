@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueIndex
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueVersions
+import com.swordfish.lemuroid.app.gemrating.GemFeatureContributions
 import com.swordfish.lemuroid.app.gemrating.GemGenreTaxonomy
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
@@ -86,8 +87,8 @@ internal class CartridgeQuickSetup {
 
         fun recommendedLayout(): String =
             when {
-                capability != null && genre in QuickSetupStyles.dualStickShooters -> "MotionARC Shooter"
-                capability != null && genre in QuickSetupStyles.racers -> "MotionARC Racer"
+                capability != null && genreEdited && genre in QuickSetupStyles.dualStickShooters -> "MotionARC Shooter"
+                capability != null && genreEdited && genre in QuickSetupStyles.racers -> "MotionARC Racer"
                 else -> "Standard"
             }
 
@@ -263,19 +264,33 @@ internal class CartridgeQuickSetup {
         val catalogue = GemCatalogueVersions(context).load()
         val corrections = GemLocalCorrections(context)
 
+        val contributions =
+            runCatching {
+                context.assets.open("gem/features/v1.json").use {
+                    GemFeatureContributions.load(it, catalogue.manifest.releases).accepted
+                }
+            }.getOrDefault(emptyMap())
+
         fun genre(source: String?): String? = GemGenreTaxonomy.classify(source, game.title).primary
+
+        fun exactGenre(release: GemCatalogueIndex.Release): String? =
+            GemGenreTaxonomy.classify(
+                contributions[release.releaseId]?.primaryGenre ?: release.primaryGenre,
+                release.title,
+            ).primary
+
         val local = corrections.custom(game)
         val selected = corrections.read(game)?.let(catalogue.index::find)?.takeIf { it.systemId == game.systemId }
         val suggestion =
             when {
                 local != null -> genre(local.genre) to "Your game type"
-                selected != null -> genre(selected.primaryGenre) to "Your catalogue selection"
+                selected != null -> exactGenre(selected) to "Your catalogue selection"
                 else ->
                     when (val match = catalogue.index.match(game)) {
                         is GemCatalogueIndex.Match.Confirmed ->
-                            genre(match.release.primaryGenre) to "Verified catalogue match"
+                            exactGenre(match.release) to "Verified catalogue match"
                         is GemCatalogueIndex.Match.Review ->
-                            match.candidates.map { genre(it.primaryGenre) }.distinct().singleOrNull() to
+                            match.candidates.map(::exactGenre).distinct().singleOrNull() to
                                 "Unconfirmed title match"
                         GemCatalogueIndex.Match.Unmatched -> null to ""
                     }

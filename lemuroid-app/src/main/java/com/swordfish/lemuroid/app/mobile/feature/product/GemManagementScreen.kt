@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueVersions
 import com.swordfish.lemuroid.app.gemrating.GemProfileBackup
+import com.swordfish.lemuroid.app.gemrating.GemQualityOverlay
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.GemSafeSaveComponent
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.CartdeckMenuRow
@@ -45,6 +46,7 @@ internal fun GemManagementScreen(
     val versions = remember(context) { GemCatalogueVersions(context) }
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<GemCatalogueVersions.Status?>(null) }
+    var qualityCount by remember { mutableStateOf<Int?>(null) }
     var candidate by remember { mutableStateOf<GemCatalogueVersions.Candidate?>(null) }
     var backup by remember { mutableStateOf<GemProfileBackup.Preview?>(null) }
     val discIdentity = remember(context) { com.swordfish.lemuroid.app.gemrating.GemDiscIdentity(context) }
@@ -76,6 +78,9 @@ internal fun GemManagementScreen(
 
     LaunchedEffect(refresh) {
         status = withContext(Dispatchers.IO) { runCatching { versions.status() }.getOrNull() }
+        qualityCount = withContext(Dispatchers.IO) {
+            runCatching { GemQualityOverlay.load(context, versions.load()).size }.getOrNull()
+        }
         achievementPrefs =
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -210,6 +215,16 @@ internal fun GemManagementScreen(
                 },
             )
         }
+        Text("Catalogue", style = MaterialTheme.typography.titleMedium)
+        Text(current?.loaded ?: "Checking catalogue…", style = MaterialTheme.typography.bodySmall)
+        Text(
+            when (val count = qualityCount) {
+                null -> "Checking discovery intelligence…"
+                0 -> "Discovery uses catalogue and personal ratings."
+                else -> "Discovery intelligence active · $count source-backed candidate links"
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
         Text("Disc identity database", style = MaterialTheme.typography.titleMedium)
         Text(
             installedIdentity?.let { "Installed · $it" } ?: "Not installed",

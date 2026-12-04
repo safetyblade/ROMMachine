@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -77,6 +78,9 @@ internal fun GemLibraryScreen(
     var platformFilter by rememberSaveable { mutableStateOf("") }
     var genreFilter by rememberSaveable { mutableStateOf("") }
     var pageLimit by rememberSaveable { mutableStateOf(48) }
+    var catalogueSort by rememberSaveable { mutableStateOf("Title") }
+    var libraryFilter by rememberSaveable { mutableStateOf("All") }
+    var catalogueList by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var linkingReleaseId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -218,7 +222,9 @@ internal fun GemLibraryScreen(
     var searching by remember(current, query, selected, candidateIds, savedId) { mutableStateOf(true) }
     LaunchedEffect(
         current, query, selected, candidateIds, savedId, platformFilter, genreFilter, pageLimit, contributions,
+        catalogueSort, libraryFilter, installedByRelease,
     ) {
+        searching = true
         val term = query.trim()
         if (term.isNotEmpty()) delay(120)
         results =
@@ -236,21 +242,46 @@ internal fun GemLibraryScreen(
                                 it.title,
                             ).primary.orEmpty().contains(genreFilter.trim(), ignoreCase = true)
                     }
+                    .filter { release ->
+                        selected != null || when (libraryFilter) {
+                            "Linked" -> installedByRelease[release.releaseId].orEmpty().isNotEmpty()
+                            "Unplayed" -> installedByRelease[release.releaseId].orEmpty().any { it.lastPlayedAt == null }
+                            else -> true
+                        }
+                    }
                     .filter {
                         if (term.isEmpty()) {
                             selected == null || it.releaseId in candidateIds || it.releaseId == savedId
                         } else {
+                            val feature = contributions[it.releaseId]
+                            val fallback = GemGameplayFeatures.find(it.releaseId, it.title)
                             val tags =
-                                contributions[it.releaseId]?.mechanics
-                                    ?: GemGameplayFeatures.find(it.releaseId, it.title)?.mechanics.orEmpty()
+                                (feature?.mechanics ?: fallback?.mechanics.orEmpty()) +
+                                    listOfNotNull(feature?.playstyle ?: fallback?.playstyle, feature?.crossoverGenre ?: fallback?.crossover)
                             it.title.contains(term, ignoreCase = true) ||
                                 (
                                     selected == null &&
                                         (
                                             it.releaseId.equals(term, ignoreCase = true) ||
+                                                it.verifiedSerials.any { serial -> serial.contains(term, ignoreCase = true) } ||
                                                 tags.any { mechanic -> mechanic.contains(term, ignoreCase = true) }
                                         )
                                 )
+                        }
+                    }
+                    .let { releases ->
+                        if (selected != null) {
+                            releases
+                        } else if (catalogueSort == "Console") {
+                            releases.sortedWith(
+                                compareBy<GemCataloguePackage.Release> { cartridgeSystemLabel(it.systemId) }
+                                    .thenBy { it.title.lowercase(java.util.Locale.ROOT) }.thenBy { it.releaseId },
+                            )
+                        } else {
+                            releases.sortedWith(
+                                compareBy<GemCataloguePackage.Release> { it.title.lowercase(java.util.Locale.ROOT) }
+                                    .thenBy { it.systemId }.thenBy { it.releaseId },
+                            )
                         }
                     }
                     .take(pageLimit + 1)
@@ -362,7 +393,7 @@ internal fun GemLibraryScreen(
             }
             else -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(320.dp),
+                    columns = if (catalogueList) GridCells.Fixed(1) else GridCells.Adaptive(320.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -388,7 +419,7 @@ internal fun GemLibraryScreen(
                                     },
                                     label = {
                                         Text(
-                                            if (selected == null) "Title, release ID or mechanic" else "Find a game",
+                                            if (selected == null) "Title, style, mechanic or serial" else "Find a game",
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
@@ -431,6 +462,46 @@ internal fun GemLibraryScreen(
                                             modifier = Modifier.weight(1f),
                                             singleLine = true,
                                         )
+                                    }
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        listOf("All", "Linked", "Unplayed").forEach { option ->
+                                            FilterChip(
+                                                selected = libraryFilter == option,
+                                                onClick = {
+                                                    libraryFilter = option
+                                                    pageLimit = 48
+                                                },
+                                                label = { Text(option) },
+                                                modifier = Modifier.gemFocusTarget(),
+                                            )
+                                        }
+                                    }
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        listOf("Title", "Console").forEach { option ->
+                                            FilterChip(
+                                                selected = catalogueSort == option,
+                                                onClick = {
+                                                    catalogueSort = option
+                                                    pageLimit = 48
+                                                },
+                                                label = { Text(if (option == "Title") "A–Z" else option) },
+                                                modifier = Modifier.gemFocusTarget(),
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = { catalogueList = !catalogueList },
+                                            modifier = Modifier.gemFocusTarget(),
+                                        ) { Text(if (catalogueList) "Grid view" else "List view") }
+                                        TextButton(
+                                            onClick = {
+                                                query = ""
+                                                platformFilter = ""
+                                                genreFilter = ""
+                                                libraryFilter = "All"
+                                                pageLimit = 48
+                                            },
+                                            modifier = Modifier.gemFocusTarget(),
+                                        ) { Text("Clear filters") }
                                     }
                                 }
                             }
