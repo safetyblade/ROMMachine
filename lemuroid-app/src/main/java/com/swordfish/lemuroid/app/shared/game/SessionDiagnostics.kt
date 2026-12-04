@@ -21,6 +21,36 @@ object SessionDiagnostics {
         }
     }
 
+    /** Persist verified selection, not proof that the guest has executed. No paths or raw manifest. */
+    @JvmStatic
+    fun selectedEngine(
+        context: Context,
+        host: String,
+        version: String?,
+        checksum: String?,
+        hostBuild: String?,
+    ) {
+        runCatching {
+            val checkpoint = GameSessionCheckpoint(context)
+            val session = checkpoint.current()?.getProperty("session") ?: return
+            checkpoint.observe(fields = selectionFields(host, version, checksum, hostBuild), expectedSession = session)
+        }
+    }
+
+    internal fun selectionFields(
+        host: String,
+        version: String?,
+        checksum: String?,
+        hostBuild: String?,
+    ): Map<String, String> =
+        mapOf(
+            "host" to host,
+            "selectedEngineVersion" to (version?.takeIf { it.isNotBlank() } ?: SupportReport.NOT_CAPTURED),
+            "selectedEngineSHA256" to
+                (checksum?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) } ?: SupportReport.NOT_CAPTURED),
+            "hostBuild" to (hostBuild?.takeIf { it.isNotBlank() } ?: SupportReport.NOT_CAPTURED),
+        )
+
     fun report(
         context: Context,
         title: String,
@@ -50,6 +80,13 @@ object SessionDiagnostics {
             cartridgeId = game?.cartridgeId ?: record?.getProperty("cartridgeId"),
             mediaFormat = record?.getProperty("mediaFormat"),
             launchStage = record?.getProperty("stage"),
+            processName = record?.getProperty("process"),
+            selectedEngineSHA256 = record?.getProperty("selectedEngineSHA256"),
+            host = record?.getProperty("host"),
+            hostBuild = record?.getProperty("hostBuild"),
+            saveScope = record?.getProperty("saveScope"),
+            saveWriteAt = record?.getProperty("saveWriteAt"),
+            exitMatchStatus = if (record != null) SupportReport.NOT_APPLICABLE else SupportReport.NOT_CAPTURED,
         )
     }
 }

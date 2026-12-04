@@ -48,6 +48,7 @@ import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
@@ -518,6 +519,13 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         GameProcessLock.acquireExclusive(applicationContext)
                         engine = Xbox360Engine.store(filesDir).selected()
                             ?: error("Verified Xbox 360 engine is unavailable")
+                        SessionDiagnostics.selectedEngine(
+                            applicationContext,
+                            "Xenia Android",
+                            engine.id,
+                            engine.properties.getProperty("core.sha256"),
+                            engine.properties.getProperty("native.build_id"),
+                        )
                         saveReport("stage=ENGINE_SELECTED; native_engine_loaded=false")
                         profile = Xbox360Profiles.prepare(this@Xbox360Activity, Xbox360Engine.data(filesDir))
                         val jobContext = coroutineContext
@@ -979,20 +987,26 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private fun supportSnapshot(): SupportReport {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
         val diagnostic = supportDiagnosticSnapshot()
-        val session =
-            GameSessionCheckpoint(this).read()?.takeIf {
-                it.getProperty("process") == android.app.Application.getProcessName() &&
-                    game != null && it.getProperty("cartridgeId") == game.cartridgeId &&
-                    it.getProperty("pid")?.toIntOrNull()?.let { pid -> pid == Process.myPid() } != false
-            }?.getProperty("session")
+        val checkpoint = GameSessionCheckpoint(this)
+        val record = checkpoint.current()?.takeIf { game != null && it.getProperty("cartridgeId") == game.cartridgeId }
         return SupportReport.create(
             source = "gameplay",
             category = "Game problem",
-            diagnostic = diagnostic,
+            diagnostic =
+                buildString {
+                    if (record != null) append(checkpoint.describe(record))
+                    append(diagnostic)
+                },
             gameTitle = game?.displayName(),
             system = "Xbox 360",
-            engine = if (::engine.isInitialized) engine.id else null,
-            session = session,
+            engine = record?.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+            session = record?.getProperty("session"),
+            processName = record?.getProperty("process"),
+            selectedEngineSHA256 = record?.getProperty("selectedEngineSHA256"),
+            host = record?.getProperty("host"),
+            hostBuild = record?.getProperty("hostBuild"),
+            saveScope = record?.getProperty("saveScope"),
+            saveWriteAt = record?.getProperty("saveWriteAt"),
             cartridgeId = game?.cartridgeId,
             mediaFormat = launchMediaFormat,
             launchStage =

@@ -52,6 +52,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
@@ -264,7 +265,14 @@ class NativeCoreActivity : SDLActivity() {
                         shown && !verified,
                     )
                 if (watchdog.presented && !presentationRecorded) {
-                    registryGame()?.let { game ->
+                    SessionDiagnostics.selectedEngine(
+                    applicationContext,
+                    "hakuX SDL3",
+                    engine.id,
+                    engine.properties.getProperty("core.sha256"),
+                    engine.properties.getProperty("native.build_id"),
+                )
+                registryGame()?.let { game ->
                         runCatching { EngineSelectionPreferences(applicationContext).recordPresentation(game) }
                     }
                     presentationRecorded = true

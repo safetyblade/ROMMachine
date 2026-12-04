@@ -473,9 +473,30 @@ class GameViewModelRetroGameView(
                         is RomFiles.Virtual -> "virtual file descriptors"
                     },
                 "selectedEngineVersion" to (selectedVersion ?: "NOT_CAPTURED"),
-                "host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
+                "host" to "LibretroDroid",
+                "hostBuild" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
             ),
+            checkpointSession,
         )
+        // Hash the selected core once on I/O, never on the render thread or per frame.
+        if (checkpointSession != null) {
+            val selectedCore = java.io.File(currentState.gameData.coreLibrary)
+            scope.launch(Dispatchers.IO) {
+                val digest =
+                    selectedCore.takeIf {
+                        LibretroEngineReport.isSelectedCorePath(
+                            it,
+                            appContext.filesDir,
+                            systemCoreConfig.coreID.coreName,
+                            systemCoreConfig.coreID.libretroFileName,
+                        )
+                    }?.let(LibretroEngineReport::sha256)
+                checkpoint.observe(
+                    fields = mapOf("selectedEngineSHA256" to (digest ?: "NOT_CAPTURED")),
+                    expectedSession = checkpointSession,
+                )
+            }
+        }
         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
             PS2LaunchJournal(appContext).selectedCore(currentState.gameData.coreLibrary)
         }

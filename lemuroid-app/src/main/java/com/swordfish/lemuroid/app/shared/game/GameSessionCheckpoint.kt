@@ -111,6 +111,8 @@ internal class GameSessionCheckpoint(private val context: Context) {
             appendLine("lastVerifiedStage=${record.getProperty("stage", SupportReport.NOT_CAPTURED)}")
             appendLine("stageTime=${record.getProperty("stageTime", SupportReport.NOT_CAPTURED)}")
             appendLine("sessionStarted=${record.getProperty("started", SupportReport.NOT_CAPTURED)}")
+            appendLine("processName=${record.getProperty("process", SupportReport.NOT_CAPTURED)}")
+            appendLine("pid=${record.getProperty("pid", SupportReport.NOT_CAPTURED)}")
             evidenceKeys.forEach { key -> record.getProperty(key)?.let { appendLine("$key=$it") } }
             if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
         }
@@ -151,6 +153,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     appendLine("startupRecovery=$restart")
                     appendLine("sessionStarted=$started")
                     appendLine("pid=$pid")
+                    appendLine("processName=$process")
                     evidenceKeys.forEach { key -> record.getProperty(key)?.let { appendLine("$key=$it") } }
                     if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
                     val exitStatus =
@@ -165,6 +168,20 @@ internal class GameSessionCheckpoint(private val context: Context) {
             system = record.getProperty("system"),
             session = record.getProperty("session"),
             cartridgeId = record.getProperty("cartridgeId"),
+            processName = process,
+            selectedEngineSHA256 = record.getProperty("selectedEngineSHA256"),
+            host = record.getProperty("host"),
+            hostBuild = record.getProperty("hostBuild"),
+            exitMatchStatus =
+                when {
+                    Build.VERSION.SDK_INT < 30 -> SupportReport.NOT_SUPPORTED
+                    exit != null -> "MATCHED"
+                    else -> SupportReport.NOT_CAPTURED
+                },
+            saveScope = record.getProperty("saveScope"),
+            saveWriteAt = record.getProperty("saveWriteAt"),
+            androidExitStatus =
+                if (Build.VERSION.SDK_INT >= 30) exit?.let(SessionExitEvidence::snapshot) else null,
         )
     }
 
@@ -187,6 +204,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 "mediaRoute", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "frameProgress", "renderer",
                 "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "saveWriteAt", "saveScope",
                 "nativePresentation", "runtimeReceipt",
+                "selectedEngineSHA256", "hostBuild",
             )
 
         fun launch(

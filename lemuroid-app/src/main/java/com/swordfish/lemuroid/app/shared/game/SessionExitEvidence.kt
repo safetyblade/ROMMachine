@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 
 /** Exit data is usable only after both the process and the session time boundary are known. */
 internal object SessionExitEvidence {
@@ -34,6 +35,18 @@ internal object SessionExitEvidence {
     ): Boolean =
         expectedPid > 0 && started > 0 && actualProcess == expectedProcess &&
             actualPid == expectedPid && exitTime >= started
+
+    /** Only called with an exit matched to the checkpoint PID/process/time. */
+    @RequiresApi(30)
+    fun snapshot(exit: ApplicationExitInfo): SupportReport.AndroidExitStatus =
+        SupportReport.AndroidExitStatus(
+            reason = exit.reason.toString(),
+            status = exit.status.toString(),
+            pid = exit.pid.toString(),
+            timestamp = exit.timestamp.toString(),
+            // Android's reason code does not establish CARTDECK shutdown intent.
+            shutdownIntent = SupportReport.NOT_CAPTURED,
+        )
 
     @RequiresApi(30)
     fun render(exit: ApplicationExitInfo): String =
