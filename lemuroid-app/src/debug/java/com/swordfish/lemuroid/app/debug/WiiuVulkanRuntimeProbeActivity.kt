@@ -57,6 +57,7 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuContent
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuLaunchStatus
@@ -494,6 +495,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         check(loadedCoreSha256 == engine.properties.getProperty("core.sha256")) {
                             "Selected Cemu engine checksum mismatch; saves retained"
                         }
+                        SessionDiagnostics.selectedEngine(
+                            applicationContext,
+                            "Cemu Vulkan",
+                            engine.id,
+                            loadedCoreSha256,
+                            engine.properties.getProperty("native.build_id"),
+                        )
                         check(data.isDirectory || data.mkdirs())
                         val image =
                             WiiuContent.stage(

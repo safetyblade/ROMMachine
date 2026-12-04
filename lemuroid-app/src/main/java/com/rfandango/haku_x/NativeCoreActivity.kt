@@ -52,10 +52,10 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
-import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
@@ -265,14 +265,7 @@ class NativeCoreActivity : SDLActivity() {
                         shown && !verified,
                     )
                 if (watchdog.presented && !presentationRecorded) {
-                    SessionDiagnostics.selectedEngine(
-                    applicationContext,
-                    "hakuX SDL3",
-                    engine.id,
-                    engine.properties.getProperty("core.sha256"),
-                    engine.properties.getProperty("native.build_id"),
-                )
-                registryGame()?.let { game ->
+                    registryGame()?.let { game ->
                         runCatching { EngineSelectionPreferences(applicationContext).recordPresentation(game) }
                     }
                     presentationRecorded = true
@@ -377,6 +370,13 @@ class NativeCoreActivity : SDLActivity() {
                     requireNotNull(XboxEngineStore(File(filesDir, "native-engines/xbox")).selected()) {
                         "No verified Xbox engine is installed"
                     }
+                SessionDiagnostics.selectedEngine(
+                    applicationContext,
+                    "hakuX SDL3",
+                    engine.id,
+                    engine.properties.getProperty("core.sha256"),
+                    engine.properties.getProperty("native.build_id"),
+                )
                 registryGame()?.let { game ->
                     runCatching {
                         val system = GameSystem.findById(game.systemId)

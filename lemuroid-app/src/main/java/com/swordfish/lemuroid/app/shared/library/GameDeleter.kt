@@ -50,7 +50,7 @@ class GameDeleter(
     private val customCoverManager: CustomCoverManager,
     private val sourceDeleter: GameSourceDeleter = AndroidGameSourceDeleter(appContext),
 ) {
-    suspend fun delete(
+    internal suspend fun delete(
         game: Game,
         vaultVisibility: VaultVisibility? = null,
     ) {

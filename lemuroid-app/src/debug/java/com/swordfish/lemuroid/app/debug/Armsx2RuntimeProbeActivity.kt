@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
@@ -447,6 +448,13 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     val selected = Armsx2Engine.install(this@Armsx2RuntimeProbeActivity)
                     engine = selected
                     if (!biosSetupMode) {
+                        SessionDiagnostics.selectedEngine(
+                            applicationContext,
+                            "ARMSX2 Android",
+                            selected.id,
+                            selected.properties.getProperty("core.sha256"),
+                            selected.properties.getProperty("native.build_id"),
+                        )
                         Armsx2Engine.resources(
                             this@Armsx2RuntimeProbeActivity,
                             data,

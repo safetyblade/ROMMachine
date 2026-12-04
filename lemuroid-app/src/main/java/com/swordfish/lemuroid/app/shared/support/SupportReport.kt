@@ -54,7 +54,8 @@ class SupportReport private constructor(
                 status = captured("androidExitCode") ?: diagnosticField(this["diagnostic"], "status") ?: NOT_CAPTURED,
                 pid = captured("androidExitPid") ?: this["pid"].takeIf { it != NOT_CAPTURED } ?: NOT_CAPTURED,
                 timestamp =
-                    captured("androidExitTimestamp") ?: diagnosticField(this["diagnostic"], "timestamp") ?: NOT_CAPTURED,
+                    captured("androidExitTimestamp") ?: diagnosticField(this["diagnostic"], "timestamp")
+                        ?: NOT_CAPTURED,
                 shutdownIntent =
                     captured("androidShutdownIntent") ?: diagnosticField(this["diagnostic"], "shutdownIntent")
                         ?: NOT_CAPTURED,
@@ -359,15 +360,16 @@ class SupportReport private constructor(
             setOf("schemaVersion", "diagnosticSchemaVersion", "createdAtMillis", "versionCode", "androidApi")
 
         private val reportTextKeys =
-            evidenceKeys + setOf(
-                "id", "createdAt", "source", "category", "description", "frequency",
-                "game", "console", "engine", "session", "discSerial", "cartridgeId",
-                "mediaFormat", "launchStage", "version", "buildRevision", "buildChannel",
-                "manufacturer", "deviceModel", "androidVersion", "abis", "diagnostic",
-                "replyAddress", "screenshot", "screenshotSha256", "sourceDiscId", "sourceDiscConfidence",
-                "hostBuild", "androidExitReason", "androidExitCode", "androidExitPid",
-                "androidExitTimestamp", "androidShutdownIntent",
-            )
+            evidenceKeys +
+                setOf(
+                    "id", "createdAt", "source", "category", "description", "frequency",
+                    "game", "console", "engine", "session", "discSerial", "cartridgeId",
+                    "mediaFormat", "launchStage", "version", "buildRevision", "buildChannel",
+                    "manufacturer", "deviceModel", "androidVersion", "abis", "diagnostic",
+                    "replyAddress", "screenshot", "screenshotSha256", "sourceDiscId", "sourceDiscConfidence",
+                    "hostBuild", "androidExitReason", "androidExitCode", "androidExitPid",
+                    "androidExitTimestamp", "androidShutdownIntent",
+                )
 
         private val diagnosticV2Required =
             setOf(
