@@ -37,7 +37,7 @@ class GameLaunchTaskHandler(
     ) {
         rescheduleBackgroundWork(activity.applicationContext)
         if (data?.getBooleanExtra(PS2RecoveryActivity.RECOVERY_DISPLAYED, false) == true) return
-        val (nativeCrash, report) =
+        val (nativeCrash, report, alreadyRecovered) =
             withContext(Dispatchers.IO) {
                 val context = activity.applicationContext
                 val checkpoint = GameSessionCheckpoint(context)
@@ -79,8 +79,9 @@ class GameLaunchTaskHandler(
                 ) {
                     runCatching { checkpoint.clear(record.getProperty("session")) }
                 }
-                crash to captured?.takeUnless { existing == true }
+                Triple(crash, captured?.takeUnless { existing == true }, existing == true)
             }
+        if (alreadyRecovered) return
         if (report != null) {
             val game =
                 data?.getSerializableExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME) as? Game

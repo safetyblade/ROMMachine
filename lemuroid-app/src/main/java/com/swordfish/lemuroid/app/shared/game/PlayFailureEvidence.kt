@@ -87,10 +87,12 @@ internal object PlayFailureEvidence {
         record: Properties,
     ): SessionExitEvidence.Disposition {
         val shared = GameSessionCheckpoint(context)
-        val current = shared.read()?.takeIf {
-            it.getProperty("pid") == record.getProperty("pid") &&
-                it.getProperty("cartridgeId") == record.getProperty("cartridgeId")
-        }
+        val session = record.getProperty("session")
+        val current =
+            shared.read()?.takeIf {
+                session != null && it.getProperty("session") == session &&
+                    it.getProperty("pid") == record.getProperty("pid")
+            }
         if (current != null && shared.isLive(current)) return SessionExitEvidence.Disposition.UNRESOLVED
         return SessionExitEvidence.disposition(
             exitReason(context, record),

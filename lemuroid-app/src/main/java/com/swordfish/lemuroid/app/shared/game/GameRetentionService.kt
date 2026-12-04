@@ -17,11 +17,15 @@ import com.swordfish.lemuroid.app.mobile.shared.NotificationsManager
 abstract class GameRetentionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         val checkpoint = GameSessionCheckpoint(this).current()
         val target = intent?.getParcelableExtra<Intent>(EXTRA_TARGET)
         if (target == null || checkpoint == null ||
-            checkpoint.getProperty("session") != intent.getStringExtra(EXTRA_SESSION) ||
+            checkpoint.getProperty("session") != intent?.getStringExtra(EXTRA_SESSION) ||
             checkpoint.getProperty("component") != target.component?.className
         ) {
             stopSelf(startId)

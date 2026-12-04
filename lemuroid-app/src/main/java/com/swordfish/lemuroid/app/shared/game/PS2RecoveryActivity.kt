@@ -40,10 +40,15 @@ class PS2RecoveryActivity : ComponentActivity() {
                 return
             }
             val game = target.getSerializableExtra(BaseGameActivity.EXTRA_GAME) as? Game
-            journalStarted = runCatching { journal.begin(game) }.getOrNull()
-            if (game != null) {
-                runCatching { GameSessionCheckpoint(applicationContext).begin(game, target, "Play!") }
-            }
+            val checkpoint = GameSessionCheckpoint(applicationContext)
+            val session =
+                game?.let {
+                    runCatching {
+                        checkpoint.begin(it, target, "Play!")
+                        checkpoint.read()?.getProperty("session")
+                    }.getOrNull()
+                }
+            journalStarted = runCatching { journal.begin(game, session) }.getOrNull()
             if (runCatching { startActivityForResult(target, REQUEST_ENGINE) }.isFailure) {
                 showFailure("ACTIVITY_START_FAILED")
                 return

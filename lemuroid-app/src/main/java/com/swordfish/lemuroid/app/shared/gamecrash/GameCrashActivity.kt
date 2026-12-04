@@ -120,8 +120,13 @@ class GameCrashActivity : ComponentActivity() {
                             },
                     )
                 val durable = value.withRecoveryIdentity(record?.getProperty("session"))
-                val persisted = runCatching { SupportReportStore(context).save(durable) }.isSuccess
+                val store = SupportReportStore(context)
+                val existing = runCatching { store.list().firstOrNull { it.id == durable.id } }.getOrNull()
+                val persisted = existing != null || runCatching { store.save(durable) }.isSuccess
                 if (record != null && persisted) {
+                    record.getProperty("session")?.let {
+                        com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint(context).clear(it)
+                    }
                     record.getProperty("started")?.let { started ->
                         context.getSharedPreferences(
                             RECOVERY_PREFS,
@@ -129,7 +134,7 @@ class GameCrashActivity : ComponentActivity() {
                         ).edit().putString(RECOVERED_START, started).apply()
                     }
                 }
-                durable to exitReason
+                (existing ?: durable) to exitReason
             }
         lifecycleScope.launch {
             val (value, exitReason) = report.await()
