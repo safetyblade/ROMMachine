@@ -44,6 +44,15 @@ class NativeRuntimeEvidenceTest {
     }
 
     @Test
+    fun cemuCallbacksAreNotPresentedFrames() {
+        val fields = NativeRuntimeEvidence.cemu("presented_image_callbacks=7\nnative_error=BOOT_FAILED")
+        assertEquals("presented_image_callbacks=7", fields["frameProgress"])
+        assertEquals("BOOT_FAILED", fields["nativeError"])
+        assertFalse(fields.containsKey("presentedFrameCount"))
+        assertFalse(NativeRuntimeEvidence.cemu("").containsKey("frameProgress"))
+    }
+
+    @Test
     fun gpuAndAudioReportsKeepOnlyApprovedValues() {
         val gpu = NativeRuntimeEvidence.hakuGpu("GPU=Adreno 840; driver=0x123; Vulkan=1.3.0; path=/private/a")
         assertEquals("Adreno 840", gpu["graphics"])

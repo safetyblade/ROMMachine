@@ -289,11 +289,12 @@ class NativeCoreActivity : SDLActivity() {
                 if (fatal != null) {
                     val fields =
                         NativeRuntimeEvidence.hakuGpu(gpuReport()) +
-                            mapOf(
-                                "nativeError" to
-                                    if (nativeFatal != null) "HAKUX_FATAL_KIND_${nativeGetFatalKind()}" else "HOST_TIMEOUT",
-                                "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                            )
+                            mapOf("lastNativeSampleAt" to System.currentTimeMillis().toString()) +
+                            if (nativeFatal != null) {
+                                mapOf("nativeError" to "HAKUX_FATAL_KIND_${nativeGetFatalKind()}")
+                            } else {
+                                mapOf("nativeState" to "HOST_TIMEOUT")
+                            }
                     GameSessionCheckpoint(applicationContext).observe(watchdog.stage, fields)
                     showFailure(fatal)
                     return

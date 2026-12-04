@@ -635,7 +635,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         GameSessionCheckpoint(applicationContext).observe(
                             fields =
                                 mapOf(
-                                    "nativeError" to "ARMSX2_VM_RETURNED_${outcome.getOrDefault(false)}",
+                                    "nativeState" to "ARMSX2_VM_RETURNED_${outcome.getOrDefault(false)}",
                                     "lastNativeSampleAt" to System.currentTimeMillis().toString(),
                                 ),
                         )

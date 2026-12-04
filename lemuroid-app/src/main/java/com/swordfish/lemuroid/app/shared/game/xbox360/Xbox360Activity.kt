@@ -265,6 +265,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                             captureNativeEvidence(native)
                             fail("Xbox 360 native startup failed. Copy the report from Advanced.")
                         }
+                        if (!leaving) main.postDelayed(this, 1000)
                         return
                     }
                     val flags = Regex("stages=0x([0-9a-fA-F]+)").find(native)?.groupValues?.get(1)?.toIntOrNull(16) ?: 0
