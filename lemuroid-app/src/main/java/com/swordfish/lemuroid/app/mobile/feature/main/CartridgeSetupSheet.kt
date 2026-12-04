@@ -96,6 +96,7 @@ internal fun CartridgeSetupSheet(
                     "Emulator" -> {
                         emulator()
                         if (system.nativeBackend == "hakux") XboxVersionChoice(game)
+                        com.swordfish.lemuroid.app.mobile.feature.product.DiscIdentityLookup(game)
                     }
                     "Display" ->
                         com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen(

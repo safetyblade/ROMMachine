@@ -405,6 +405,7 @@ internal fun GemLibraryScreen(
                                 }
                             }
                             if (selected != null) {
+                                DiscIdentityLookup(selected)
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,

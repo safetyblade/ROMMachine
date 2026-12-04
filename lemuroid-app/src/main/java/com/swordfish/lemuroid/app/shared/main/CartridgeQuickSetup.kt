@@ -3,19 +3,31 @@ package com.swordfish.lemuroid.app.shared.main
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.widget.ArrayAdapter
+import android.widget.LinearLayout
+import android.widget.Spinner
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueIndex
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueVersions
+import com.swordfish.lemuroid.app.gemrating.GemDiscIdentity
 import com.swordfish.lemuroid.app.gemrating.GemGenreTaxonomy
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
+import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
+import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcSoloProfiles
+import com.swordfish.lemuroid.app.mobile.feature.game.supportsStandaloneGripActions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
+import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,67 +43,163 @@ internal class CartridgeQuickSetup {
         if (dialog?.isShowing == true) return true
         val lifecycle = activity as? LifecycleOwner ?: return false
         val system = SystemID.entries.firstOrNull { it.dbname == game.systemId } ?: return false
-        if (system in setOf(SystemID.DOS, SystemID.NDS, SystemID.NINTENDO_3DS, SystemID.WII)) return false
+        if (system in setOf(SystemID.DOS, SystemID.NINTENDO_3DS, SystemID.PLAYSTATION_3)) return false
         if (game.lastPlayedAt != null || game.cartridgeId.isBlank()) return false
         val preferences = activity.getSharedPreferences("cartdeck_quick_setup", Context.MODE_PRIVATE)
-        val key = "${PlayerProfile.LEGACY_OWNER_ID}.${game.cartridgeId}"
+        val player = runCatching { GemRatingLocalStore.open(activity).session.profileId }.getOrNull() ?: return false
+        val key = "$player.${game.cartridgeId}"
+        val legacyKey = "${PlayerProfile.LEGACY_OWNER_ID}.${game.cartridgeId}"
         val layouts = GripArcProfileStore(activity)
-        val motion = MotionArcSettings(activity).read(game.cartridgeId)
-        if (preferences.contains(key) || layouts.hasSelection(game) || motion.enabled ||
-            motion.nativeProfiles.isNotEmpty() || DisplaySettingsStore(activity).readSafely(game.cartridgeId).own !=
-            DisplaySettingsStore.Choices()
-        ) {
-            return false
+        val motion = MotionArcSettings(activity)
+
+        fun customized(): Boolean {
+            val selected = motion.read(game.cartridgeId)
+            return layouts.hasSelection(game) || selected.enabled || selected.nativeProfiles.isNotEmpty() ||
+                DisplaySettingsStore(activity).readSafely(game.cartridgeId).own != DisplaySettingsStore.Choices()
         }
+        if (preferences.contains(key) || preferences.contains(legacyKey) || customized()) return false
+
+        val gameTypes =
+            mutableListOf("Choose game type", "Shooter", "Racing", "Platform", "Puzzle", "Role-Playing", "Other")
+        val types = Spinner(activity).apply { contentDescription = "Game type" }
+        val typeAdapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, gameTypes)
+        types.adapter = typeAdapter
+        val controls = Spinner(activity).apply { contentDescription = "Controller type" }
+        val choices = linkedMapOf("Standard" to ArcControlMode.STANDARD)
+        if (supportsStandaloneGripActions(system)) choices["GripARC"] = ArcControlMode.STANDARD_GRIPARC
+        if (PivotArcSoloProfiles.supportsSystem(system)) choices["PivotARC"] = ArcControlMode.PIVOTARC
+        val labels = choices.keys.toMutableList()
+        val controlAdapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, labels)
+        controls.adapter = controlAdapter
+        var capability: MotionArcCapabilityRegistry.Capability? = null
+        var launchRequested = false
+        var genreSource = "player"
+        var genreVersion = ""
+        var note = "Pressure uses your current settings."
+        val body =
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(types)
+                addView(controls)
+            }
+
+        fun complete(record: String) {
+            if (launchRequested || activity.isFinishing || activity.isDestroyed) return
+            launchRequested = true
+            preferences.edit().putString(key, record).apply()
+            play()
+        }
+
         val prompt =
             AlertDialog.Builder(activity)
                 .setTitle(game.displayName())
-                .setMessage("Checking offline game recommendations…")
-                .setPositiveButton("Play with current controls") { _, _ ->
-                    preferences.edit().putString(key, "skipped").apply()
-                    play()
-                }
+                .setMessage(note)
+                .setView(body)
+                .setPositiveButton("Skip and play") { _, _ -> complete("skipped") }
                 .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton("Use Standard and play", null)
+                .setNeutralButton("Apply and play", null)
                 .create()
         dialog = prompt
         prompt.show()
-        val apply = prompt.getButton(AlertDialog.BUTTON_NEUTRAL)
-        apply.isEnabled = false
-        val lookup =
+        prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            if (launchRequested || customized()) {
+                prompt.setMessage("Controls have changed. You can play with your current settings.")
+                return@setOnClickListener
+            }
+            val genre = types.selectedItem as? String
+            val layout = controls.selectedItem as? String ?: return@setOnClickListener
+            val saved =
+                if (layout == "MotionARC") {
+                    val route = capability ?: return@setOnClickListener
+                    val prior = motion.read(game.cartridgeId)
+                    val preset =
+                        if (genre == "Racing") {
+                            MotionArcCapabilityRegistry.Preset.RACER
+                        } else {
+                            MotionArcCapabilityRegistry.Preset.SHOOTER
+                        }
+                    motion.save(
+                        game.cartridgeId,
+                        prior.withProfile(route, prior.profile(route).copy(enabled = true, preset = preset)),
+                    )
+                } else {
+                    choices[layout]?.let { layouts.saveLayout(game, it) } == true
+                }
+            if (saved) {
+                prompt.dismiss()
+                complete("$layout|$genreVersion|$genreSource|$genre")
+            } else {
+                prompt.setMessage("Settings could not be saved. You can skip and play with your current controls.")
+            }
+        }
+        val job =
             lifecycle.lifecycleScope.launch {
                 val result =
                     withContext(Dispatchers.IO) {
-                        runCatching { recommendation(activity.applicationContext, game) }.getOrNull()
+                        val suggestion = runCatching { recommendation(activity.applicationContext, game) }.getOrNull()
+                        val route = runCatching { motionRoute(activity.applicationContext, game) }.getOrNull()
+                        suggestion to route
                     }
                 if (!prompt.isShowing) return@launch
-                if (result == null) {
-                    prompt.setMessage(
-                        "No reliable controls recommendation is available. You can play with your current controls.",
-                    )
-                    return@launch
+                capability = result.second
+                if (capability != null) {
+                    labels.add("MotionARC")
+                    controlAdapter.notifyDataSetChanged()
                 }
-                val (genre, match, version) = result
-                prompt.setMessage("$genre · $match\n\nRecommended controller type: Standard.")
-                apply.isEnabled = true
-                apply.setOnClickListener {
-                    if (layouts.hasSelection(game) || !layouts.saveLayout(game, ArcControlMode.STANDARD)) {
-                        prompt.setMessage(
-                            "Your current controls could not be updated. You can play with them as they are.",
-                        )
-                        apply.isEnabled = false
-                    } else {
-                        preferences.edit().putString(key, "standard|$version|$match|$genre").apply()
-                        prompt.dismiss()
-                        play()
-                    }
+                result.first?.let { (genre, source, version) ->
+                    if (genre !in gameTypes) gameTypes.add(genre)
+                    typeAdapter.notifyDataSetChanged()
+                    if (types.selectedItemPosition <= 0) types.setSelection(gameTypes.indexOf(genre))
+                    genreSource = source
+                    genreVersion = version
+                    note = "$genre · $source\n$note"
+                    prompt.setMessage(note)
+                }
+            }
+        val identify =
+            lifecycle.lifecycleScope.launch {
+                val found = runCatching { GemDiscIdentity(activity).resolveRaw(game) }.getOrNull()
+                if (prompt.isShowing && found is GemDiscIdentity.Match.Confirmed) {
+                    note = "Verified source disc · ${found.disc.title}\n$note"
+                    prompt.setMessage(note)
                 }
             }
         prompt.setOnDismissListener {
-            lookup.cancel()
+            job.cancel()
+            identify.cancel()
             dialog = null
         }
         return true
+    }
+
+    private fun motionRoute(
+        context: Context,
+        game: Game,
+    ): MotionArcCapabilityRegistry.Capability? {
+        val engine = EngineSelectionPreferences(context).select(game, null).engine
+        val system = GameSystem.findById(game.systemId).id
+        val route =
+            when (engine.host) {
+                NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX to TouchControllerID.XBOX
+                NativeEngineRegistry.Host.XENIA_ANDROID ->
+                    MotionArcCapabilityRegistry.Host.XENIA to TouchControllerID.XBOX360
+                NativeEngineRegistry.Host.ARMSX2_ANDROID ->
+                    MotionArcCapabilityRegistry.Host.ARMSX2 to TouchControllerID.PSX_DUALSHOCK
+                NativeEngineRegistry.Host.CEMU_VULKAN -> {
+                    val pro =
+                        context.getSharedPreferences("wiiu-runtime", Context.MODE_PRIVATE)
+                            .getBoolean("pro.${game.cartridgeId}", false)
+                    MotionArcCapabilityRegistry.cemuHost(pro) to TouchControllerID.WII_CLASSIC
+                }
+                NativeEngineRegistry.Host.LIBRETRO -> {
+                    val host = MotionArcCapabilityRegistry.libretroHost(engine.config?.coreID) ?: return null
+                    val controller =
+                        engine.config?.controllerConfigs?.get(0)?.singleOrNull()?.touchControllerID ?: return null
+                    host to controller
+                }
+                else -> return null
+            }
+        return MotionArcCapabilityRegistry.resolve(system, route.second, route.first)?.takeIf { it.profileKey != null }
     }
 
     private fun recommendation(
@@ -119,7 +227,7 @@ internal class CartridgeQuickSetup {
                     }
             }
         // Genre alone supplies no evidence for action remapping or controller prerequisites.
-        val safe = suggestion.first?.takeIf { it in setOf("Platform", "Puzzle", "Role-Playing") } ?: return null
+        val safe = suggestion.first ?: return null
         return Triple(safe, suggestion.second, catalogue.index.version)
     }
 }

@@ -45,6 +45,7 @@ internal fun GemManagementScreen(
     var status by remember { mutableStateOf<GemCatalogueVersions.Status?>(null) }
     var candidate by remember { mutableStateOf<GemCatalogueVersions.Candidate?>(null) }
     var backup by remember { mutableStateOf<GemProfileBackup.Preview?>(null) }
+    val discIdentity = remember(context) { com.swordfish.lemuroid.app.gemrating.GemDiscIdentity(context) }
     var rollback by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -70,6 +71,21 @@ internal fun GemManagementScreen(
     LaunchedEffect(refresh) {
         status = withContext(Dispatchers.IO) { runCatching { versions.status() }.getOrNull() }
     }
+
+    val identityPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && !busy) {
+                busy = true
+                scope.launch {
+                    message =
+                        runCatching { discIdentity.install(uri) }.fold(
+                            { "Disc identity package verified and installed." },
+                            { "Disc identity package rejected. Any installed package was retained." },
+                        )
+                    busy = false
+                }
+            }
+        }
 
     val updatePicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -141,6 +157,10 @@ internal fun GemManagementScreen(
         Text("GEM management", style = MaterialTheme.typography.titleLarge)
         if (message.isNotBlank()) Text(message)
         if (busy) Text("Operation in progress…")
+        CartdeckMenuRow(
+            title = { Text("Import verified disc identity package") },
+            onClick = { if (!busy) identityPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+        )
         CartdeckMenuRow(
             title = { Text("Advanced catalogue options") },
             onClick = { advanced = !advanced },
