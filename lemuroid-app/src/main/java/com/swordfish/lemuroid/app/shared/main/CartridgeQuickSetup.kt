@@ -4,13 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Spinner
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueIndex
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueVersions
-import com.swordfish.lemuroid.app.gemrating.GemDiscIdentity
 import com.swordfish.lemuroid.app.gemrating.GemGenreTaxonomy
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
@@ -60,7 +60,11 @@ internal class CartridgeQuickSetup {
         if (preferences.contains(key) || preferences.contains(legacyKey) || customized()) return false
 
         val gameTypes =
-            mutableListOf("Choose game type", "Shooter", "Racing", "Platform", "Puzzle", "Role-Playing", "Other")
+            mutableListOf(
+                "General", "Action", "Adventure", "Shooter", "Racing", "Platform", "Fighting", "Sports",
+                "Role-Playing", "Strategy", "Card / Board", "Puzzle", "Simulation", "Music", "Horror / Stealth",
+                "Party", "Roguelike", "Collection", "Educational", "Other",
+            )
         val types = Spinner(activity).apply { contentDescription = "Game type" }
         val typeAdapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, gameTypes)
         types.adapter = typeAdapter
@@ -75,11 +79,13 @@ internal class CartridgeQuickSetup {
         var launchRequested = false
         var genreSource = "player"
         var genreVersion = ""
-        var note = "Pressure uses your current settings."
+        var note = "General controls · pressure uses your current settings."
+        val suggestionButton = Button(activity).apply { visibility = android.view.View.GONE }
         val body =
             LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(types)
+                addView(suggestionButton)
                 addView(controls)
             }
 
@@ -92,7 +98,12 @@ internal class CartridgeQuickSetup {
 
         val prompt =
             AlertDialog.Builder(activity)
-                .setTitle(game.displayName())
+                .setTitle(
+                    game.displayName().replace(
+                        Regex("\\.(?:iso|xiso|chd|rvz|gcm|bin|cue|wbfs|cso|zip|7z)$", RegexOption.IGNORE_CASE),
+                        "",
+                    ),
+                )
                 .setMessage(note)
                 .setView(body)
                 .setPositiveButton("Skip and play") { _, _ -> complete("skipped") }
@@ -149,24 +160,24 @@ internal class CartridgeQuickSetup {
                 result.first?.let { (genre, source, version) ->
                     if (genre !in gameTypes) gameTypes.add(genre)
                     typeAdapter.notifyDataSetChanged()
-                    if (types.selectedItemPosition <= 0) types.setSelection(gameTypes.indexOf(genre))
-                    genreSource = source
-                    genreVersion = version
-                    note = "$genre · $source\n$note"
-                    prompt.setMessage(note)
+                    suggestionButton.text = "Use $genre · $source"
+                    suggestionButton.visibility = android.view.View.VISIBLE
+                    suggestionButton.setOnClickListener {
+                        types.setSelection(gameTypes.indexOf(genre))
+                        genreSource = source
+                        genreVersion = version
+                        note = "$genre · $source\nPressure uses your current settings."
+                        prompt.setMessage(note)
+                        if (capability != null && genre in setOf("Shooter", "Racing")) {
+                            controls.setSelection(labels.indexOf("MotionARC"))
+                        }
+                    }
+                    prompt.setMessage("Suggested: $genre · $source\n$note")
                 }
             }
-        val identify =
-            lifecycle.lifecycleScope.launch {
-                val found = runCatching { GemDiscIdentity(activity).resolveRaw(game) }.getOrNull()
-                if (prompt.isShowing && found is GemDiscIdentity.Match.Confirmed) {
-                    note = "Verified source disc · ${found.disc.title}\n$note"
-                    prompt.setMessage(note)
-                }
-            }
+        // Disc hashing belongs to explicit identification, never automatic first play.
         prompt.setOnDismissListener {
             job.cancel()
-            identify.cancel()
             dialog = null
         }
         return true

@@ -46,6 +46,7 @@ internal fun GemManagementScreen(
     var candidate by remember { mutableStateOf<GemCatalogueVersions.Candidate?>(null) }
     var backup by remember { mutableStateOf<GemProfileBackup.Preview?>(null) }
     val discIdentity = remember(context) { com.swordfish.lemuroid.app.gemrating.GemDiscIdentity(context) }
+    var installedIdentity by remember { mutableStateOf(discIdentity.installedVersion()) }
     var rollback by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -82,6 +83,7 @@ internal fun GemManagementScreen(
                             { "Disc identity package verified and installed." },
                             { "Disc identity package rejected. Any installed package was retained." },
                         )
+                    installedIdentity = discIdentity.installedVersion()
                     busy = false
                 }
             }
@@ -154,11 +156,20 @@ internal fun GemManagementScreen(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("GEM management", style = MaterialTheme.typography.titleLarge)
+        Text("Manage GEM", style = MaterialTheme.typography.titleLarge)
+        Text("Disc identity database", style = MaterialTheme.typography.titleMedium)
+        Text(
+            installedIdentity?.let { "Installed · $it" } ?: "Not installed",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (installedIdentity != null) {
+            Text("11 routed systems · Offline disc identification", style = MaterialTheme.typography.bodySmall)
+        }
         if (message.isNotBlank()) Text(message)
         if (busy) Text("Operation in progress…")
         CartdeckMenuRow(
-            title = { Text("Import verified disc identity package") },
+            title = { Text(if (installedIdentity == null) "Import disc identity database" else "Re-import identity database") },
             onClick = { if (!busy) identityPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
         )
         CartdeckMenuRow(

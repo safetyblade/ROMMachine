@@ -38,7 +38,9 @@ internal class GemDiscIdentity(context: Context) {
         data object Unknown : Match
     }
 
-    fun isInstalled(): Boolean = installed.isDirectory
+    fun isInstalled(): Boolean = installed.isDirectory && SYSTEMS.all { File(installed, "$it.sqlite").isFile }
+
+    fun installedVersion(): String? = VERSION.takeIf { isInstalled() }
 
     suspend fun install(uri: Uri) =
         withContext(Dispatchers.IO) {
