@@ -92,8 +92,11 @@ internal class GameSessionCheckpoint(private val context: Context) {
             record.setProperty("stage", stage)
             record.setProperty("stageTime", System.currentTimeMillis().toString())
         }
-        fields.filterKeys { it in evidenceKeys }.forEach { (key, value) ->
-            record.setProperty(key, SupportReport.sanitise(value).take(512).replace('\n', ' ').replace('\r', ' ').replace(';', '|'))
+        fields.filterKeys { it in evidenceKeys || it in receiptKeys }.forEach { (key, value) ->
+            val safe =
+                SupportReport.sanitise(value).take(512)
+                    .replace('\n', ' ').replace('\r', ' ').replace(';', '|')
+            record.setProperty(key, safe)
         }
         runCatching { write(record) }
         Unit
@@ -113,9 +116,22 @@ internal class GameSessionCheckpoint(private val context: Context) {
             appendLine("sessionStarted=${record.getProperty("started", SupportReport.NOT_CAPTURED)}")
             appendLine("processName=${record.getProperty("process", SupportReport.NOT_CAPTURED)}")
             appendLine("pid=${record.getProperty("pid", SupportReport.NOT_CAPTURED)}")
-            evidenceKeys.forEach { key -> record.getProperty(key)?.let { appendLine("$key=$it") } }
+            appendEvidence(record)
             if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
         }
+
+    private fun StringBuilder.appendEvidence(record: Properties) {
+        evidenceKeys.filterNot { it == "diagnosticTail" }.forEach { key ->
+            record.getProperty(key)?.let { appendLine("$key=$it") }
+        }
+        val tail =
+            listOfNotNull(
+                record.getProperty("audioReceipt")?.take(120),
+                record.getProperty("settingsReceipt")?.take(120),
+                record.getProperty("diagnosticTail")?.take(250),
+            ).joinToString(" | ")
+        if (tail.isNotBlank()) appendLine("diagnosticTail=$tail")
+    }
 
     fun clear(session: String? = null) {
         if (session == null || read()?.getProperty("session") == session) file.delete()
@@ -154,7 +170,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     appendLine("sessionStarted=$started")
                     appendLine("pid=$pid")
                     appendLine("processName=$process")
-                    evidenceKeys.forEach { key -> record.getProperty(key)?.let { appendLine("$key=$it") } }
+                    appendEvidence(record)
                     if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
                     val exitStatus =
                         if (Build.VERSION.SDK_INT < 30) SupportReport.NOT_SUPPORTED else SupportReport.UNKNOWN
@@ -198,6 +214,8 @@ internal class GameSessionCheckpoint(private val context: Context) {
 
     companion object {
         private val writerLock = Any()
+        // Journal-only components combined into the existing flat v2 diagnosticTail.
+        private val receiptKeys = setOf("audioReceipt", "settingsReceipt")
         private val evidenceKeys =
             setOf(
                 "actualEngine", "selectedEngineVersion", "host", "GL_VENDOR", "GL_RENDERER", "GL_VERSION",

@@ -13,6 +13,7 @@ internal class NativeGameplayAudio(
     private val cartridge: String?,
     private val setGain: (Int) -> Unit,
 ) {
+    private val appContext = context.applicationContext
     private val store = GameplayAudioSettings(context)
     private val focus = GameplayAudioFocus(context) { apply() }
     var selection by mutableStateOf(store.read(system, cartridge))
@@ -54,6 +55,11 @@ internal class NativeGameplayAudio(
     }
 
     private fun apply() {
-        if (available) setGain(focus.effectivePercent(selection))
+        if (available) {
+            val gain = focus.effectivePercent(selection)
+            setGain(gain)
+            // Void setter: native acknowledgement is not exposed.
+            SessionDiagnostics.audio(appContext, gain, acknowledged = null)
+        }
     }
 }

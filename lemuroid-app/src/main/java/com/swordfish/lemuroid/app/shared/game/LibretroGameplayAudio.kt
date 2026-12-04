@@ -10,6 +10,7 @@ internal class LibretroGameplayAudio(
     private val system: SystemID,
     private val cartridge: String,
 ) {
+    private val appContext = context.applicationContext
     private val settings = GameplayAudioSettings(context)
     private val session = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1)
     private val focus = GameplayAudioFocus(context, ::apply)
@@ -49,7 +50,11 @@ internal class LibretroGameplayAudio(
     }
 
     private fun apply() {
-        if (available) nativeGain(session, focus.effectivePercent(selection), false)
+        if (available) {
+            val gain = focus.effectivePercent(selection)
+            val applied = nativeGain(session, gain, false)
+            SessionDiagnostics.audio(appContext, gain, applied)
+        }
     }
 
     private external fun nativeGain(

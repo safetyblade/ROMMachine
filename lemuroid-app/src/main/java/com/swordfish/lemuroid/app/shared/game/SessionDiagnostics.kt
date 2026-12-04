@@ -39,6 +39,35 @@ object SessionDiagnostics {
         }
     }
 
+    /** Host-side gain request, not proof of the actual acoustic output or route. */
+    internal fun audio(
+        context: Context,
+        percent: Int,
+        acknowledged: Boolean?,
+    ) {
+        runCatching {
+            val checkpoint = GameSessionCheckpoint(context)
+            val record = checkpoint.current() ?: return
+            val session = record.getProperty("session") ?: return
+            val receipt = "host_audio_gain=$percent | gain_ack=${acknowledged ?: "NOT_CAPTURED"} | route=NOT_CAPTURED"
+            if (record.getProperty("audioReceipt") != receipt) {
+                checkpoint.observe(fields = mapOf("audioReceipt" to receipt), expectedSession = session)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun configuredSettings(
+        context: Context,
+        receipt: String,
+    ) {
+        runCatching {
+            val checkpoint = GameSessionCheckpoint(context)
+            val session = checkpoint.current()?.getProperty("session") ?: return
+            checkpoint.observe(fields = mapOf("settingsReceipt" to receipt), expectedSession = session)
+        }
+    }
+
     /** Persist verified selection, not proof that the guest has executed. No paths or raw manifest. */
     @JvmStatic
     fun selectedEngine(
