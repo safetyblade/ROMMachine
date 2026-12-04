@@ -119,7 +119,13 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         runCatching {
             GameSessionCheckpoint(
                 applicationContext,
-            ).observe("ACTIVITY_STARTED", mapOf("host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION))
+            ).observe(
+                "ACTIVITY_STARTED",
+                mapOf(
+                    "host" to "LibretroDroid",
+                    "hostBuild" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
+                ),
+            )
         }
         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
             PS2LaunchJournal(applicationContext).stage(PS2LaunchJournal.Stage.ACTIVITY_STARTED)

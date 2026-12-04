@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 import java.util.Properties
 
 internal object PlayFailureEvidence {
@@ -38,8 +39,11 @@ internal object PlayFailureEvidence {
         val abis = Build.SUPPORTED_ABIS.joinToString()
         val gles = manager.deviceConfigurationInfo.reqGlEsVersion.toString(16)
         val host = com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION
-        val selectedVersion = record.getProperty("selectedVersion", "unavailable")
-        val selectedSHA = record.getProperty("selectedSHA256", "unavailable")
+        val selectedVersion =
+            record.getProperty("selectedVersion")?.takeUnless { it == "unavailable" } ?: SupportReport.NOT_CAPTURED
+        val selectedSHA =
+            record.getProperty("selectedSHA256")?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
+                ?: SupportReport.NOT_CAPTURED
         val glVendor = record.getProperty("glVendor", "unavailable before frontend draw")
         val glRenderer = record.getProperty("glRenderer", "unavailable before frontend draw")
         val glVersion = record.getProperty("glVersion", "unavailable before frontend draw")
@@ -47,7 +51,9 @@ internal object PlayFailureEvidence {
             listOf(
                 "CARTDECK PS2 launch diagnostic",
                 "app=${BuildConfig.VERSION_NAME}; versionCode=${BuildConfig.VERSION_CODE}",
-                "engine=Play!; host=$host; bundledEngineRevision=$revision",
+                "engine=Play!; host=LibretroDroid; hostBuild=$host; bundledEngineRevision=$revision",
+                "processName=${context.packageName}:game",
+                "pid=${record.getProperty("pid", SupportReport.NOT_CAPTURED)}",
                 "bundledEngineSHA256=$checksum",
                 "selectedEngineVersion=$selectedVersion; selectedEngineSHA256=$selectedSHA",
                 "device=${Build.MANUFACTURER} ${Build.MODEL}; sdk=${Build.VERSION.SDK_INT}; abi=$abis",
@@ -73,6 +79,12 @@ internal object PlayFailureEvidence {
         context: Context,
         record: Properties,
     ): Int? = if (Build.VERSION.SDK_INT >= 30) findExit(context, record)?.reason else null
+
+    fun exitSnapshot(
+        context: Context,
+        record: Properties,
+    ): SupportReport.AndroidExitStatus? =
+        if (Build.VERSION.SDK_INT >= 30) findExit(context, record)?.let(SessionExitEvidence::snapshot) else null
 
     @RequiresApi(30)
     private fun findExit(

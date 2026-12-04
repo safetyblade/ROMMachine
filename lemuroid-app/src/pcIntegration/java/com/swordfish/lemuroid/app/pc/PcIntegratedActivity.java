@@ -50,6 +50,7 @@ public final class PcIntegratedActivity extends ComponentActivity {
             if(entry==null)throw new IllegalStateException("Not managed PC media");
             GameProcessLock.INSTANCE.acquireExclusive(getApplicationContext());
             SessionDiagnostics.stage(this, "PC_PREPARATION", null);
+            SessionDiagnostics.selectedPackagedDosbox(this);
             store=new PcCartridgeStore(getFilesDir());
             workspace=store.workspace(entry);
             workspace.prepareWritableDirectories();

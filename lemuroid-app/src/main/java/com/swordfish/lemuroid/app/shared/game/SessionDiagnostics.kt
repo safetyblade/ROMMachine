@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.game
 import android.content.Context
 import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import java.io.File
 
 /** Shared Java/Kotlin entrypoint. Host milestones are not evidence of guest execution. */
 object SessionDiagnostics {
@@ -34,6 +35,23 @@ object SessionDiagnostics {
             val checkpoint = GameSessionCheckpoint(context)
             val session = checkpoint.current()?.getProperty("session") ?: return
             checkpoint.observe(fields = selectionFields(host, version, checksum, hostBuild), expectedSession = session)
+        }
+    }
+
+    @JvmStatic
+    fun selectedPackagedDosbox(context: Context) {
+        runCatching {
+            val checkpoint = GameSessionCheckpoint(context.applicationContext)
+            val session = checkpoint.current()?.getProperty("session") ?: return
+            checkpoint.observe(fields = mapOf("host" to "CARTDECK PC Libretro"), expectedSession = session)
+            val file = File(context.applicationInfo.nativeLibraryDir, "libcartdeckpc_dosbox.so")
+            Thread {
+                val digest = LibretroEngineReport.sha256(file)
+                checkpoint.observe(
+                    fields = selectionFields("CARTDECK PC Libretro", null, digest, null),
+                    expectedSession = session,
+                )
+            }.start()
         }
     }
 

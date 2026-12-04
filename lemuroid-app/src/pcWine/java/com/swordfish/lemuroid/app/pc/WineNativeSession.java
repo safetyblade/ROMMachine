@@ -238,7 +238,9 @@ public final class WineNativeSession {
             env.put("CARTDECK_GAME_CWD","Z:"+working.getPath().replace('/','\\'));
             String winPath="Z:"+executable.getAbsolutePath().replace('/','\\');
             String[] argv={loader.getPath(),"c:\\windows\\system32\\explorer.exe","/desktop=shell,,android",winPath};
-            SessionDiagnostics.stage(activity, "WINE_RUNTIME_VERIFIED", runtime.getName());
+            String manifestDigest=hex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            SessionDiagnostics.selectedEngine(activity,"Wine Android",manifestDigest,items.get("arm64-v8a/bin/wine").hash,null);
+            SessionDiagnostics.stage(activity, "WINE_RUNTIME_VERIFIED", manifestDigest);
             return new WineNativeSession(game,ntdll,argv,env,server,prefix,working);
         }
     }

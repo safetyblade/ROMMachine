@@ -90,7 +90,12 @@ class GameCrashActivity : ComponentActivity() {
                             },
                         gameTitle = game,
                         system = if (record != null) "PS2" else cartridge?.systemId,
-                        engine = if (record != null) "Play!" else intent.getStringExtra(EXTRA_ENGINE),
+                        engine =
+                            if (record != null) {
+                                if (record.getProperty("stage") == "CORE_FRAME") "Play!" else SupportReport.UNKNOWN
+                            } else {
+                                intent.getStringExtra(EXTRA_ENGINE)
+                            },
                         session =
                             record?.getProperty("session")
                                 ?: SupportReport.NOT_APPLICABLE.takeIf { launchStage != null },
@@ -105,6 +110,14 @@ class GameCrashActivity : ComponentActivity() {
                             },
                         launchStage = launchStage,
                         cartridgeId = cartridge?.cartridgeId ?: record?.getProperty("cartridgeId"),
+                        androidExitStatus = record?.let { PlayFailureEvidence.exitSnapshot(context, it) },
+                        exitMatchStatus =
+                            when {
+                                record == null -> SupportReport.NOT_CAPTURED
+                                android.os.Build.VERSION.SDK_INT < 30 -> SupportReport.NOT_SUPPORTED
+                                exitReason != null -> "MATCHED"
+                                else -> SupportReport.NOT_CAPTURED
+                            },
                     )
                 runCatching { SupportReportStore(context).save(value) }
                 if (record != null) {
