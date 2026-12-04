@@ -278,6 +278,22 @@ class SupportActivity : ComponentActivity() {
             quick.label("Last verified stage: $stage")
             quick.label("Save status: ${report.diagnosticValue("saveWrite")}")
             quick.label("Unknown or missing evidence is retained as such.", color = SupportDesign.muted)
+            var expanded = false
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = android.view.View.GONE
+            }
+            lateinit var toggle: android.widget.Button
+            toggle =
+                quick.action("Show diagnostic evidence") {
+                    expanded = !expanded
+                    details.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+                    toggle.text = if (expanded) "Hide diagnostic evidence" else "Show diagnostic evidence"
+                }
+            SupportDiagnosticReview.rows(report).forEach { (label, value) ->
+                details.label("$label: $value").setTextIsSelectable(true)
+            }
+            quick.addView(details)
         }
     }
 
