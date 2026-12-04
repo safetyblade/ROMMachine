@@ -7,26 +7,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
+import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
 import com.swordfish.lemuroid.app.gemrating.GemMilestones
-import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
+import com.swordfish.lemuroid.app.gemrating.GemShelfPresentation
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -36,113 +41,271 @@ internal fun GemStatsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current.applicationContext
-    var receipts by remember { mutableStateOf<List<GemActivityStats.Receipt>?>(null) }
+    var result by remember { mutableStateOf<GemAchievementReview.Result?>(null) }
     var failed by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
-    var playerId by remember { mutableStateOf<String?>(null) }
-    var progress by remember { mutableStateOf(emptyList<GemMilestones.Progress>()) }
-    var snapshot by remember { mutableStateOf(GemAchievementLedger.Snapshot()) }
     var category by remember { mutableStateOf("Library") }
+    var filter by remember { mutableStateOf("All") }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var console by remember { mutableStateOf<String?>(null) }
+    var reveal by remember { mutableStateOf(emptyList<GemMilestones.Progress>()) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(context, games, refresh) {
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val local = GemRatingLocalStore.open(context)
-                val player = local.session.profileId
-                val all = GemActivityStats(context).receipts(player)
-                val allowed = games.map { it.cartridgeId }.toSet()
-                val visible = all.filter { it.cartridge in allowed }
-                val ledger = GemAchievementLedger(context, player)
-                val completed = ledger.snapshot().completed.intersect(visible.filter { it.millis >= GemMilestones.QUALIFYING_MS }.map { it.cartridge }.toSet())
-                val ratings = local.repository.snapshot(local.session).records.count { it.score != null }
-                val current = GemMilestones.evaluate(
-                    GemMilestones.fromReceipts(visible, ratings, completed.size, games.map { it.systemId }.toSet()),
-                )
-                Triple(player, visible, current to ledger.reconcile(current))
+    val revision = GemShelfPresentation.revision.collectAsState().value
+    LaunchedEffect(context, games, refresh, revision) {
+        val loaded =
+            withContext(Dispatchers.IO) {
+                runCatching { GemAchievementReview.review(context, games) }
             }
-        }
-        result.onSuccess {
-            playerId = it.first
-            receipts = it.second
-            progress = it.third.first
-            snapshot = it.third.second
+        loaded.onSuccess {
+            result = it
             failed = false
         }.onFailure { failed = true }
     }
-    val tracked = receipts
-    val visible = remember(games, tracked) {
-        val allowed = games.map { it.cartridgeId }.toSet()
-        tracked.orEmpty().filter { it.cartridge in allowed }
-    }
-    val grouped = remember(visible) { visible.groupBy { it.cartridge } }
-    val systems = remember(visible) { visible.groupBy { it.system } }
-    val duration = visible.sumOf { it.millis }
-    val milestones = progress.filter { (it.system == null) == (category == "Library") }
-    LazyColumn(modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Text("GEM Stats", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-            Text("Recorded host activity: Libretro, ARMSX2, Cemu and Xenia. Other hosts and earlier playtime are not tracked.")
-            Text("${games.size} on shelf · ${games.count { it.lastPlayedAt != null }} with play history")
-            if (failed) Text("Statistics unavailable. Existing data retained.")
-            else if (tracked == null) Text("Loading gameplay records…")
-            else Text("${durationText(duration)} recorded · ${visible.count { it.millis >= GemMilestones.QUALIFYING_MS }} qualifying sessions · ${grouped.size} cartridges")
+    LaunchedEffect(result) {
+        val reviewed = result ?: return@LaunchedEffect
+        reveal = reviewed.pending
+        if (reveal.isEmpty()) return@LaunchedEffect
+        delay(4000)
+        withContext(Dispatchers.IO) {
+            runCatching {
+                GemAchievementLedger(context, reviewed.player).markNotified(reviewed.pending.map { it.id }.toSet())
+            }
         }
-        if (!failed && tracked != null) {
-            item {
-                Text("Achievements", style = MaterialTheme.typography.titleMedium)
-                Text("Local milestones · one minute of recorded activity qualifies a session.")
-                Row {
-                    TextButton(onClick = { category = "Library" }) { Text("Library") }
-                    TextButton(onClick = { category = "Console" }) { Text("Console mastery") }
-                }
-                Text("${milestones.count { it.id in snapshot.earned }} / ${milestones.size} earned")
+        reveal = emptyList()
+    }
+    val reviewed = result
+    val rows = reviewed?.receipts.orEmpty()
+    val grouped = rows.groupBy { it.cartridge }
+    val systems = rows.groupBy { it.system }
+    val duration = rows.sumOf { it.millis }
+    val milestones = reviewed?.progress.orEmpty()
+    val earned = reviewed?.snapshot?.earned.orEmpty()
+    val library = milestones.filter { it.system == null }
+    val mastery = milestones.filter { it.system != null }.groupBy { requireNotNull(it.system) }
+    val recent = milestones.filter { it.id in earned }.sortedByDescending { earned[it.id] }.take(3)
+    val filtered =
+        (if (category == "Library") library else mastery[console].orEmpty()).filter {
+            when (filter) {
+                "Earned" -> it.id in earned
+                "In progress" -> it.available && it.id !in earned
+                else -> true
             }
-            items(milestones, key = { it.id }) { milestone ->
-                Column {
-                    Text(
-                        milestone.system?.let { "${cartridgeSystemLabel(it)} · ${milestone.title}" } ?: milestone.title,
-                        color = MaterialTheme.colorScheme.primary,
+        }
+    LazyColumn(
+        modifier.fillMaxWidth().padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Text("My Gems", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text("GEM Stats & Achievements", style = MaterialTheme.typography.titleMedium)
+            if (failed) {
+                Text("Statistics unavailable. Existing data retained.")
+            } else if (reviewed == null) {
+                Text("Loading gameplay records…")
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("Recorded time", durationText(duration), Modifier.weight(1f))
+                    StatTile(
+                        "Sessions",
+                        rows.count { it.millis >= GemMilestones.QUALIFYING_MS }.toString(),
+                        Modifier.weight(1f),
                     )
-                    Text("${milestone.tier.name.lowercase().replaceFirstChar { it.uppercase() }} · ${milestone.description}", style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        when {
-                            milestone.id in snapshot.earned -> "Achieved"
-                            !milestone.available -> "Tracking not available yet"
-                            else -> "${milestone.value.coerceAtMost(milestone.target)} / ${milestone.target}"
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("Cartridges", grouped.size.toString(), Modifier.weight(1f))
+                    StatTile("Consoles", systems.size.toString(), Modifier.weight(1f))
+                }
+                Text(
+                    "Measured host activity only. Earlier playtime and unsupported hosts are not tracked.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        if (!failed && reviewed != null) {
+            if (reveal.isNotEmpty()) {
+                item {
+                    GemAchievementReveal(
+                        pending = reveal,
+                        reducedMotion = reviewed.snapshot.reducedMotion,
+                        onView = {
+                            category = if (reveal.first().system == null) "Library" else "Console"
+                            console = reveal.first().system
+                            filter = "Earned"
+                            selected = reveal.first().id
+                            val ids = reveal.map { it.id }.toSet()
+                            reveal = emptyList()
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { GemAchievementLedger(context, reviewed.player).markNotified(ids) }
+                            }
                         },
-                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
-            item { Text("By console", style = MaterialTheme.typography.titleMedium) }
-            items(systems.entries.sortedByDescending { row -> row.value.sumOf { it.millis } }, key = { it.key }) { row ->
+            if (recent.isNotEmpty()) {
+                item { Text("Recently earned", style = MaterialTheme.typography.titleMedium) }
+                items(recent, key = { "recent:${it.id}" }) { milestone ->
+                    AchievementRow(
+                        milestone,
+                        earned[milestone.id],
+                        expanded = selected == milestone.id,
+                        onSelect = { selected = if (selected == milestone.id) null else milestone.id },
+                    )
+                }
+            }
+            item {
+                val available = library.count { it.available || it.id in earned }
+                Text(
+                    "Library achievements · ${library.count { it.id in earned }} / $available",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val unavailable = library.count { !it.available && it.id !in earned }
+                if (unavailable > 0) Text("$unavailable milestones await tracking support.")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = category == "Library",
+                        onClick = { category = "Library" },
+                        label = { Text("Library") },
+                        modifier = Modifier.gemFocusTarget(),
+                    )
+                    FilterChip(
+                        selected = category == "Console",
+                        onClick = { category = "Console" },
+                        label = { Text("Console mastery") },
+                        modifier = Modifier.gemFocusTarget(),
+                    )
+                }
+            }
+            if (category == "Console") {
+                items(mastery.entries.sortedBy { cartridgeSystemLabel(it.key) }, key = { "console:${it.key}" }) { entry ->
+                    val count = entry.value.count { it.id in earned }
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(cartridgeSystemLabel(entry.key), style = MaterialTheme.typography.titleMedium)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                entry.value.forEach { GemAchievementBadge(it.tier, it.id in earned) }
+                            }
+                            Text("$count / ${entry.value.size} earned")
+                            TextButton(
+                                onClick = { console = if (console == entry.key) null else entry.key },
+                                modifier = Modifier.gemFocusTarget(),
+                            ) { Text(if (console == entry.key) "Hide milestones" else "View milestones") }
+                        }
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("All", "Earned", "In progress").forEach { option ->
+                        FilterChip(
+                            selected = filter == option,
+                            onClick = { filter = option },
+                            label = { Text(option) },
+                            modifier = Modifier.gemFocusTarget(),
+                        )
+                    }
+                }
+            }
+            items(filtered, key = { "badge:${it.id}" }) { milestone ->
+                AchievementRow(
+                    milestone,
+                    earned[milestone.id],
+                    expanded = selected == milestone.id,
+                    onSelect = { selected = if (selected == milestone.id) null else milestone.id },
+                )
+            }
+            item { Text("Playtime by console", style = MaterialTheme.typography.titleMedium) }
+            items(systems.entries.sortedByDescending { row -> row.value.sumOf { it.millis } }, key = { "time:${it.key}" }) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(cartridgeSystemLabel(row.key))
                     Text(durationText(row.value.sumOf { it.millis }))
                 }
             }
             item { Text("Most played cartridges", style = MaterialTheme.typography.titleMedium) }
-            items(games.filter { it.cartridgeId in grouped }.sortedByDescending { game ->
-                grouped[game.cartridgeId].orEmpty().sumOf { it.millis }
-            }, key = { it.cartridgeId }) { game ->
+            items(
+                games.filter { it.cartridgeId in grouped }.sortedByDescending { game ->
+                    grouped[game.cartridgeId].orEmpty().sumOf { it.millis }
+                },
+                key = { "game:${it.cartridgeId}" },
+            ) { game ->
                 val records = grouped[game.cartridgeId].orEmpty()
-                Column {
-                    Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
-                    Text("${durationText(records.sumOf { it.millis })} · ${records.count { it.millis >= GemMilestones.QUALIFYING_MS }} qualifying sessions")
-                    val owner = playerId
-                    if (owner != null && records.any { it.millis >= GemMilestones.QUALIFYING_MS }) {
-                        val complete = game.cartridgeId in snapshot.completed
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    val saved = withContext(Dispatchers.IO) {
-                                        runCatching { GemAchievementLedger(context, owner).setCompleted(game.cartridgeId, !complete) }
+                val sessions = records.count { it.millis >= GemMilestones.QUALIFYING_MS }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
+                        Text("${durationText(records.sumOf { it.millis })} · $sessions qualifying sessions")
+                        if (sessions > 0) {
+                            val complete = game.cartridgeId in reviewed.snapshot.completed
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        val saved =
+                                            withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    GemAchievementLedger(context, reviewed.player)
+                                                        .setCompleted(game.cartridgeId, !complete)
+                                                }
+                                            }
+                                        if (saved.isSuccess) refresh++ else failed = true
                                     }
-                                    if (saved.isSuccess) refresh++ else failed = true
-                                }
-                            },
-                        ) { Text(if (complete) "Completed (self-reported) · Undo" else "Mark complete (self-reported)") }
+                                },
+                                modifier = Modifier.gemFocusTarget(),
+                            ) { Text(if (complete) "Completed (self-reported) · Undo" else "Mark complete (self-reported)") }
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier.padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(value, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun AchievementRow(
+    milestone: GemMilestones.Progress,
+    earnedAt: Long?,
+    expanded: Boolean,
+    onSelect: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GemAchievementBadge(milestone.tier, earnedAt != null)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(milestone.title, style = MaterialTheme.typography.titleMedium)
+                val state =
+                    when {
+                        earnedAt != null -> "Earned"
+                        !milestone.available -> "Tracking unavailable"
+                        else -> "${milestone.value.coerceAtMost(milestone.target)} / ${milestone.target}"
+                    }
+                Text("${milestone.tier.label()} · $state", style = MaterialTheme.typography.bodySmall)
+                if (expanded) {
+                    Text(milestone.description, style = MaterialTheme.typography.bodySmall)
+                    earnedAt?.let {
+                        Text(
+                            java.text.DateFormat.getDateInstance().format(java.util.Date(it)),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                TextButton(onClick = onSelect, modifier = Modifier.gemFocusTarget()) {
+                    Text(if (expanded) "Hide details" else "Details")
                 }
             }
         }
