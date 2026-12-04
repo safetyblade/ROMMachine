@@ -11,7 +11,11 @@ internal class GameSessionLifecycle : Application.ActivityLifecycleCallbacks {
     override fun onActivityStarted(activity: Activity) = Unit
 
     override fun onActivityResumed(activity: Activity) {
-        runCatching { GameSessionCheckpoint(activity).lifecycle(activity.javaClass.name, true) }
+        runCatching {
+            val checkpoint = GameSessionCheckpoint(activity)
+            checkpoint.lifecycle(activity.javaClass.name, true)
+            GameRetentionService.retain(activity)
+        }
     }
 
     override fun onActivityPaused(activity: Activity) = Unit
@@ -22,5 +26,7 @@ internal class GameSessionLifecycle : Application.ActivityLifecycleCallbacks {
 
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
-    override fun onActivityDestroyed(activity: Activity) = Unit
+    override fun onActivityDestroyed(activity: Activity) {
+        if (!activity.isChangingConfigurations) GameRetentionService.release(activity)
+    }
 }
