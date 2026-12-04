@@ -123,6 +123,24 @@ import java.io.File
 import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
+/**
+ * DF-04 Shelf/GEM visibility. The games reaching this point have already passed
+ * the existing library and profile gates; DeviceFit visibility is an additional
+ * filter only and never grants access to anything.
+ */
+internal fun deviceFitVisibleGames(
+    games: List<Game>,
+    preferences: com.swordfish.lemuroid.app.shared.devicefit.SystemPreferences,
+): List<Game> =
+    games.filter { game ->
+        // Unknown or stale assessments must not silently remove existing access:
+        // a game whose system cannot be mapped stays visible.
+        val system =
+            com.swordfish.lemuroid.lib.library.SystemID.entries
+                .firstOrNull { it.dbname == game.systemId } ?: return@filter true
+        preferences.isVisible(system, authorised = true)
+    }
+
 class MainActivity : RetrogradeComponentActivity(), BusyActivity {
     @Inject
     lateinit var gameLaunchTaskHandler: GameLaunchTaskHandler
@@ -176,8 +194,16 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) return true
             return super.dispatchKeyEvent(
                 KeyEvent(
-                    event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_DPAD_CENTER,
-                    event.repeatCount, event.metaState, event.deviceId, event.scanCode, event.flags, event.source,
+                    event.downTime,
+                    event.eventTime,
+                    event.action,
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    event.repeatCount,
+                    event.metaState,
+                    event.deviceId,
+                    event.scanCode,
+                    event.flags,
+                    event.source,
                 ),
             )
         }
@@ -449,7 +475,13 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.GEM) {
                         com.swordfish.lemuroid.app.mobile.feature.product.GemLibraryScreen(
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games =
+                                deviceFitVisibleGames(
+                                    retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                                    com.swordfish.lemuroid.app.shared.devicefit.SystemPreferencesStore(
+                                        applicationContext,
+                                    ).load(),
+                                ),
                             modifier = Modifier.padding(padding),
                             onOpenCartridge = onGameClick,
                             initialCartridgeId = gemCartridgeId.value,
@@ -459,7 +491,13 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.SAFESAVE) {
                         com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games =
+                                deviceFitVisibleGames(
+                                    retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                                    com.swordfish.lemuroid.app.shared.devicefit.SystemPreferencesStore(
+                                        applicationContext,
+                                    ).load(),
+                                ),
                             binding = cartridgeSaveBinding,
                             modifier = Modifier.padding(padding),
                         )
@@ -479,6 +517,29 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
+                            onOpenDeviceFit = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
+                            onOpenDeviceSetup = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
+                            onOpenSystemManagement = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
+                        )
+                    }
+                    composable(MainRoute.DEVICE_FIT) {
+                        com.swordfish.lemuroid.app.mobile.feature.setup.DeviceFitScreen(
+                            modifier = Modifier.padding(padding),
+                            onOpenSetup = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
+                            onOpenSystemManagement = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
+                        )
+                    }
+                    composable(MainRoute.DEVICE_SETUP) {
+                        com.swordfish.lemuroid.app.mobile.feature.setup.UnifiedSetupPanel(
+                            modifier = Modifier.padding(padding),
+                            authorised = true,
+                            currentRevision = "settings-v1",
+                            onFinished = navController::returnToShelf,
+                        )
+                    }
+                    composable(MainRoute.SYSTEM_MANAGEMENT) {
+                        com.swordfish.lemuroid.app.mobile.feature.setup.SystemManagementScreen(
+                            modifier = Modifier.padding(padding),
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->

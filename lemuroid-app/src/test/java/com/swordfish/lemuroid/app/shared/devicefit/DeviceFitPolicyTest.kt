@@ -21,14 +21,24 @@ class DeviceFitPolicyTest {
     @Test
     fun staleEvidenceBecomesUnverified() {
         assertEquals(Suitability.COMFORTABLE, assessment.currentSuitability(context))
-        assertEquals(Suitability.NOT_VERIFIED, assessment.currentSuitability(context.copy(deviceEvidenceVersion = "device-v2")))
+        assertEquals(
+            Suitability.NOT_VERIFIED,
+            assessment.currentSuitability(context.copy(deviceEvidenceVersion = "device-v2")),
+        )
         assertEquals(Suitability.NOT_VERIFIED, assessment.currentSuitability(context.copy(engineVersion = "engine-v2")))
-        assertEquals(Suitability.NOT_VERIFIED, assessment.currentSuitability(context.copy(settingsVersion = "settings-v2")))
+        assertEquals(
+            Suitability.NOT_VERIFIED,
+            assessment.currentSuitability(context.copy(settingsVersion = "settings-v2")),
+        )
     }
 
     @Test
     fun unavailableAndIncompatibleAreNotPerformanceRatings() {
-        for (readiness in listOf(RuntimeReadiness.UNAVAILABLE, RuntimeReadiness.INCOMPATIBLE, RuntimeReadiness.UNKNOWN)) {
+        for (readiness in listOf(
+            RuntimeReadiness.UNAVAILABLE,
+            RuntimeReadiness.INCOMPATIBLE,
+            RuntimeReadiness.UNKNOWN,
+        )) {
             assertEquals(Suitability.NOT_VERIFIED, assessment.copy(readiness = readiness).currentSuitability(context))
         }
     }
@@ -84,7 +94,12 @@ class DeviceFitPolicyTest {
         val selected = setOf(SystemID.GB)
         val committed = SystemPreferences(selected, selected)
         val advice = mapOf(SystemID.WII to Suitability.COMFORTABLE)
-        val suggested = DeviceFitSelection.suggest(SystemSelection.COMFORTABLE, setOf(SystemID.GB, SystemID.WII), advice)
+        val suggested =
+            DeviceFitSelection.suggest(
+                SystemSelection.COMFORTABLE,
+                setOf(SystemID.GB, SystemID.WII),
+                advice,
+            )
         assertEquals(setOf(SystemID.WII), suggested)
         assertEquals(selected, committed.visibleSystems)
         assertEquals(selected, committed.automaticImportSystems)
@@ -94,7 +109,8 @@ class DeviceFitPolicyTest {
     fun setupDraftReviewIncludesOnlyExplicitChanges() {
         val initial = SetupDraft("settings-v1")
         val edited =
-            initial.withDisposition(SetupStage.VISUALS, StageDisposition.CHANGE)
+            initial
+                .withDisposition(SetupStage.VISUALS, StageDisposition.CHANGE)
                 .withDisposition(SetupStage.FIRMWARE, StageDisposition.SKIP)
                 .withDisposition(SetupStage.PLAYER, StageDisposition.KEEP)
         assertEquals(setOf(SetupStage.VISUALS), edited.changedStages())

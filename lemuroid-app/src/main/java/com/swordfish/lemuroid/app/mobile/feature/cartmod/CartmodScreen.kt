@@ -46,6 +46,9 @@ internal fun CartvaultScreen(
     onChooseSource: () -> Unit = {},
     onRefreshSources: () -> Unit = {},
     visibility: VaultVisibility? = null,
+    onOpenDeviceFit: () -> Unit = {},
+    onOpenDeviceSetup: () -> Unit = {},
+    onOpenSystemManagement: () -> Unit = {},
 ) {
     var revision by remember { mutableStateOf(0) }
     var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
@@ -65,6 +68,14 @@ internal fun CartvaultScreen(
                 VaultDestination("Disc Media", "Import PC ISO", R.drawable.cartdeck_brand_cartvault, "disc"),
                 VaultDestination("Sources", "Browse and discover", R.drawable.cartdeck_action_search, "sources"),
             ) { page = it }
+            // DF-03 permanent CARTVAULT access points; Settings shortcuts open these same routes.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenDeviceFit, modifier = Modifier.weight(1f)) { Text("DeviceFit") }
+                OutlinedButton(onClick = onOpenDeviceSetup, modifier = Modifier.weight(1f)) { Text("Device Setup") }
+            }
+            OutlinedButton(onClick = onOpenSystemManagement, modifier = Modifier.fillMaxWidth()) {
+                Text("System Management")
+            }
             if (visibility != null) {
                 VaultDestinationRow(
                     VaultDestination("Recovery", "Hidden and deleted", R.drawable.cartdeck_action_refresh, "recovery"),

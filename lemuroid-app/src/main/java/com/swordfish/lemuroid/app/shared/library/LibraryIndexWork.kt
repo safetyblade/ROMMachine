@@ -86,6 +86,14 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                             retrogradeDb.gameDao().selectShelfGames().first(),
                             retrogradeDb.retiredCartridgeDao().selectAll(),
                         )
+                        // DF-04: automatic-import eligibility gates NEW games only.
+                        // The library refresh itself always runs, so excluded systems
+                        // keep their existing ROMs, saves and cartridge identities.
+                        val deviceFitStore =
+                            com.swordfish.lemuroid.app.shared.devicefit.SystemPreferencesStore(
+                                applicationContext,
+                            )
+                        val deviceFitPreferences = deviceFitStore.load()
                         val report =
                             lemuroidLibrary.indexLibrary(
                                 onProgress = { count ->
@@ -93,6 +101,14 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                                     if (android.os.SystemClock.elapsedRealtime() - lastPublish >= 1_000L) {
                                         publish(phase)
                                     }
+                                },
+                                admitNewSystem = { system ->
+                                    val admission =
+                                        com.swordfish.lemuroid.app.shared.devicefit.DeviceFitLibraryFilter
+                                            .automaticImportAdmission(system, deviceFitPreferences, authorised = true)
+                                    admission ==
+                                        com.swordfish.lemuroid.app.shared.devicefit.DeviceFitLibraryFilter
+                                            .Admission.ADMIT
                                 },
                             ) { if (phase != it) publish(it) }
                         publish("shelf_reconciliation")

@@ -173,6 +173,22 @@ private fun MiscSettings(
             subtitle = { Text("Firmware, PS3 users and save management") },
             onClick = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
         )
+        // DF-03: Settings shortcuts open the same canonical CARTVAULT routes.
+        LemuroidSettingsMenuLink(
+            title = { Text("DeviceFit") },
+            subtitle = { Text("Per-system suitability for this device") },
+            onClick = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("Device Setup") },
+            subtitle = { Text("Rerun the full CARTDECK Setup") },
+            onClick = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("System Management") },
+            subtitle = { Text("System visibility and automatic ROM import") },
+            onClick = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
+        )
         if (isSaveSyncSupported) {
             LemuroidSettingsMenuLink(
                 title = { Text(text = stringResource(id = R.string.settings_title_save_sync)) },

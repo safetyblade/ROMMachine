@@ -11,8 +11,17 @@ enum class Suitability {
 }
 
 enum class EvidenceKind {
+    /** Read directly from the device or runtime at assessment time. */
+    DETECTED,
+
+    /** Derived conservatively from detected prerequisites; no measurement was taken. */
     ESTIMATED,
+
+    /** Backed by verified on-device performance evidence. */
     MEASURED,
+
+    /** No usable evidence exists, so no claim is made. */
+    UNKNOWN,
 }
 
 enum class RuntimeReadiness {
@@ -36,6 +45,11 @@ data class SystemAssessment(
     val evidence: EvidenceKind,
     val suitability: Suitability,
     val readiness: RuntimeReadiness,
+    /** Human-readable reasons for the classification; never a device-name score. */
+    val reasons: List<String> = emptyList(),
+    /** Engine and renderer context the assessment was made against, for staleness checks. */
+    val engineIds: List<String> = emptyList(),
+    val renderer: String? = null,
 ) {
     /** A stale or unavailable result cannot provide a performance classification. */
     fun currentSuitability(current: AssessmentContext): Suitability =
@@ -44,6 +58,11 @@ data class SystemAssessment(
         } else {
             Suitability.NOT_VERIFIED
         }
+
+    fun isStale(current: AssessmentContext): Boolean = context != current
+
+    /** DeviceFit is advisory: an authorised adult may always attempt a launch. */
+    fun blocksAuthorisedLaunch(): Boolean = false
 }
 
 enum class SystemSelection {
@@ -63,7 +82,10 @@ object DeviceFitSelection {
     ): Set<SystemID> =
         when (selection) {
             SystemSelection.ALL -> systems.toSet()
-            SystemSelection.COMFORTABLE -> systems.filterTo(mutableSetOf()) { suitability[it] == Suitability.COMFORTABLE }
+            SystemSelection.COMFORTABLE ->
+                systems.filterTo(
+                    mutableSetOf(),
+                ) { suitability[it] == Suitability.COMFORTABLE }
             SystemSelection.COMFORTABLE_AND_VARIABLE ->
                 systems.filterTo(mutableSetOf()) {
                     suitability[it] == Suitability.COMFORTABLE || suitability[it] == Suitability.VARIABLE
@@ -93,6 +115,7 @@ data class SystemPreferences(
 }
 
 enum class SetupStage {
+    WELCOME,
     PLAYER,
     DEVICE_FIT,
     SYSTEMS,
@@ -100,6 +123,8 @@ enum class SetupStage {
     VISUALS,
     CONTROLS,
     SOURCES,
+    REVIEW,
+    SHELF,
 }
 
 enum class StageDisposition {
@@ -122,8 +147,7 @@ data class SetupDraft(
         disposition: StageDisposition,
     ): SetupDraft = copy(dispositions = dispositions + (stage to disposition))
 
-    fun changedStages(): Set<SetupStage> =
-        dispositions.filterValues { it == StageDisposition.CHANGE }.keys.toSet()
+    fun changedStages(): Set<SetupStage> = dispositions.filterValues { it == StageDisposition.CHANGE }.keys.toSet()
 
     fun reviewable(
         currentRevision: String,

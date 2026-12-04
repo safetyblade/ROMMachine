@@ -69,6 +69,12 @@ class LemuroidLibrary(
     suspend fun indexLibrary(
         onProgress: (Int) -> Unit = {},
         onPhase: (String) -> Unit = {},
+        /**
+         * DF-04 automatic-import admission for NEW games only. Existing games are
+         * always refreshed regardless of the verdict, so an ineligible system keeps
+         * its ROMs, saves and cartridge identities — admission never prunes.
+         */
+        admitNewSystem: (SystemID) -> Boolean = { true },
     ): IndexSummary {
         onPhase("prepare")
         val previousGames = retrogradedb.gameDao().selectShelfGames().first()
@@ -137,7 +143,12 @@ class LemuroidLibrary(
                     }
                         .filterIsInstance<ScanEntry.GameFile>()
                 val existing = refreshed.filter { it.game.id != 0 }
-                val added = refreshed.filter { it.game.id == 0 }
+                val added =
+                    refreshed.filter { entry ->
+                        if (entry.game.id != 0) return@filter false
+                        val system = SystemID.entries.firstOrNull { it.dbname == entry.game.systemId }
+                        system != null && admitNewSystem(system)
+                    }
                 handleExistingEntries(existing, startedAtMs)
                 handleNewGames(added, startedAtMs)
                 val moves = reconcileVerifiedSourceChanges(current, startedAtMs)

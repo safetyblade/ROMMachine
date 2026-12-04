@@ -106,6 +106,24 @@ enum class MainRoute(
         route = "cartmod",
         titleId = R.string.cartdeck_cartmod_title,
     ),
+    DEVICE_FIT(
+        route = "cartvault/devicefit",
+        titleId = R.string.cartdeck_cartvault_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    DEVICE_SETUP(
+        route = "cartvault/setup",
+        titleId = R.string.cartdeck_cartvault_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    SYSTEM_MANAGEMENT(
+        route = "cartvault/systems",
+        titleId = R.string.cartdeck_cartvault_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
     CARTMOD_INSTALLATION(
         route = "cartmod/install/{cartridgeId}",
         titleId = R.string.cartdeck_cartmod_installation,
