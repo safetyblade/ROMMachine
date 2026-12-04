@@ -1,12 +1,17 @@
 package com.swordfish.lemuroid.app.shared.main
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.Spinner
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.WindowManager
+import androidx.activity.ComponentDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueIndex
@@ -18,6 +23,9 @@ import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcSoloProfiles
 import com.swordfish.lemuroid.app.mobile.feature.game.supportsStandaloneGripActions
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
@@ -33,7 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal class CartridgeQuickSetup {
-    private var dialog: AlertDialog? = null
+    private var dialog: ComponentDialog? = null
 
     fun offer(
         activity: Activity,
@@ -59,127 +67,162 @@ internal class CartridgeQuickSetup {
         }
         if (preferences.contains(key) || preferences.contains(legacyKey) || customized()) return false
 
-        val gameTypes =
-            mutableListOf(
-                "General", "Action", "Adventure", "Shooter", "Racing", "Platform", "Fighting", "Sports",
-                "Role-Playing", "Strategy", "Card / Board", "Puzzle", "Simulation", "Music", "Horror / Stealth",
-                "Party", "Roguelike", "Collection", "Educational", "Other",
-            )
-        val types = Spinner(activity).apply { contentDescription = "Game type" }
-        val typeAdapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, gameTypes)
-        types.adapter = typeAdapter
-        val controls = Spinner(activity).apply { contentDescription = "Controller type" }
         val choices = linkedMapOf("Standard" to ArcControlMode.STANDARD)
         if (supportsStandaloneGripActions(system)) choices["GripARC"] = ArcControlMode.STANDARD_GRIPARC
         if (PivotArcSoloProfiles.supportsSystem(system)) choices["PivotARC"] = ArcControlMode.PIVOTARC
-        val labels = choices.keys.toMutableList()
-        val controlAdapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, labels)
-        controls.adapter = controlAdapter
-        var capability: MotionArcCapabilityRegistry.Capability? = null
+        var capability by mutableStateOf<MotionArcCapabilityRegistry.Capability?>(null)
+        var suggestion by mutableStateOf<Triple<String, String, String>?>(null)
+        var genre by mutableStateOf("General")
+        var layout by mutableStateOf("Standard")
+        var appearance by mutableStateOf(ShelfAppearance())
+        var message by mutableStateOf<String?>(null)
+        var genreEdited = false
+        var layoutEdited = false
         var launchRequested = false
         var genreSource = "player"
         var genreVersion = ""
-        var note = "General controls · pressure uses your current settings."
-        val suggestionButton = Button(activity).apply { visibility = android.view.View.GONE }
-        val body =
-            LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(types)
-                addView(suggestionButton)
-                addView(controls)
+        val prompt = ComponentDialog(activity)
+        dialog = prompt
+
+        fun recommendedLayout(): String =
+            when {
+                capability != null && genre in QuickSetupStyles.dualStickShooters -> "MotionARC Shooter"
+                capability != null && genre in QuickSetupStyles.racers -> "MotionARC Racer"
+                else -> "Standard"
             }
+
+        fun chooseGenre(
+            value: String,
+            source: String,
+            version: String,
+        ) {
+            genre = value
+            genreSource = source
+            genreVersion = version
+            if (!layoutEdited) layout = recommendedLayout()
+        }
 
         fun complete(record: String) {
             if (launchRequested || activity.isFinishing || activity.isDestroyed) return
             launchRequested = true
             preferences.edit().putString(key, record).apply()
+            prompt.dismiss()
             play()
         }
 
-        val prompt =
-            AlertDialog.Builder(activity)
-                .setTitle(
-                    game.displayName().replace(
-                        Regex("\\.(?:iso|xiso|chd|rvz|gcm|bin|cue|wbfs|cso|zip|7z)$", RegexOption.IGNORE_CASE),
-                        "",
-                    ),
-                )
-                .setMessage(note)
-                .setView(body)
-                .setPositiveButton("Skip and play") { _, _ -> complete("skipped") }
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton("Apply and play", null)
-                .create()
-        dialog = prompt
-        prompt.show()
-        prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            if (launchRequested || customized()) {
-                prompt.setMessage("Controls have changed. You can play with your current settings.")
-                return@setOnClickListener
+        fun applySelection() {
+            if (launchRequested || activity.isFinishing || activity.isDestroyed) return
+            if (customized()) {
+                message = "Controls have changed. Skip to play with your current settings."
+                return
             }
-            val genre = types.selectedItem as? String
-            val layout = controls.selectedItem as? String ?: return@setOnClickListener
             val saved =
-                if (layout == "MotionARC") {
-                    val route = capability ?: return@setOnClickListener
-                    val prior = motion.read(game.cartridgeId)
-                    val preset =
-                        if (genre == "Racing") {
-                            MotionArcCapabilityRegistry.Preset.RACER
-                        } else {
-                            MotionArcCapabilityRegistry.Preset.SHOOTER
-                        }
-                    motion.save(
-                        game.cartridgeId,
-                        prior.withProfile(route, prior.profile(route).copy(enabled = true, preset = preset)),
-                    )
-                } else {
-                    choices[layout]?.let { layouts.saveLayout(game, it) } == true
-                }
+                runCatching {
+                    if (layout.startsWith("MotionARC ")) {
+                        val route = capability ?: return
+                        val prior = motion.read(game.cartridgeId)
+                        val preset =
+                            if (layout == "MotionARC Racer") {
+                                MotionArcCapabilityRegistry.Preset.RACER
+                            } else {
+                                MotionArcCapabilityRegistry.Preset.SHOOTER
+                            }
+                        motion.save(
+                            game.cartridgeId,
+                            prior.withProfile(route, prior.profile(route).copy(enabled = true, preset = preset)),
+                        )
+                    } else {
+                        choices[layout]?.let { layouts.saveLayout(game, it) } == true
+                    }
+                }.getOrDefault(false)
             if (saved) {
-                prompt.dismiss()
                 complete("$layout|$genreVersion|$genreSource|$genre")
             } else {
-                prompt.setMessage("Settings could not be saved. You can skip and play with your current controls.")
+                message = "Settings could not be saved. Skip to play with your current controls."
             }
         }
+
+        val view =
+            ComposeView(prompt.context).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                setContent {
+                    CartridgeLibraryTheme(appearance = appearance) {
+                        QuickSetupPanel(
+                            game = game,
+                            gameStyle = genre,
+                            styles = (QuickSetupStyles.options + listOfNotNull(suggestion?.first)).distinct(),
+                            controller = layout,
+                            controllers =
+                                choices.keys.toList() +
+                                    if (capability != null) {
+                                        listOf("MotionARC Shooter", "MotionARC Racer")
+                                    } else {
+                                        emptyList()
+                                    },
+                            recommendedController = recommendedLayout(),
+                            suggestion = suggestion,
+                            selectedSource = genreSource,
+                            error = message,
+                            onStyle = {
+                                genreEdited = true
+                                chooseGenre(it, "player", "")
+                            },
+                            onUseSuggestion = {
+                                suggestion?.let { (value, source, version) ->
+                                    genreEdited = true
+                                    chooseGenre(value, source, version)
+                                }
+                            },
+                            onController = {
+                                layoutEdited = true
+                                layout = it
+                            },
+                            onApply = ::applySelection,
+                            onSkip = { complete("skipped") },
+                            onCancel = { prompt.dismiss() },
+                        )
+                    }
+                }
+            }
+        prompt.setContentView(view)
+        prompt.setCanceledOnTouchOutside(true)
+        prompt.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val observer =
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    prompt.dismiss()
+                }
+            }
+        lifecycle.lifecycle.addObserver(observer)
         val job =
             lifecycle.lifecycleScope.launch {
                 val result =
                     withContext(Dispatchers.IO) {
-                        val suggestion = runCatching { recommendation(activity.applicationContext, game) }.getOrNull()
-                        val route = runCatching { motionRoute(activity.applicationContext, game) }.getOrNull()
-                        suggestion to route
+                        Triple(
+                            runCatching { recommendation(activity.applicationContext, game) }.getOrNull(),
+                            runCatching { motionRoute(activity.applicationContext, game) }.getOrNull(),
+                            runCatching { ShelfStore(activity.applicationContext).read().appearance }.getOrNull(),
+                        )
                     }
                 if (!prompt.isShowing) return@launch
                 capability = result.second
-                if (capability != null) {
-                    labels.add("MotionARC")
-                    controlAdapter.notifyDataSetChanged()
-                }
-                result.first?.let { (genre, source, version) ->
-                    if (genre !in gameTypes) gameTypes.add(genre)
-                    typeAdapter.notifyDataSetChanged()
-                    suggestionButton.text = "Use $genre · $source"
-                    suggestionButton.visibility = android.view.View.VISIBLE
-                    suggestionButton.setOnClickListener {
-                        types.setSelection(gameTypes.indexOf(genre))
-                        genreSource = source
-                        genreVersion = version
-                        note = "$genre · $source\nPressure uses your current settings."
-                        prompt.setMessage(note)
-                        if (capability != null && genre in setOf("Shooter", "Racing")) {
-                            controls.setSelection(labels.indexOf("MotionARC"))
-                        }
+                result.third?.let { appearance = it }
+                suggestion = result.first
+                result.first?.let { (value, source, version) ->
+                    if (!genreEdited && source != "Unconfirmed title match") {
+                        chooseGenre(value, source, version)
                     }
-                    prompt.setMessage("Suggested: $genre · $source\n$note")
                 }
+                if (!layoutEdited) layout = recommendedLayout()
             }
-        // Disc hashing belongs to explicit identification, never automatic first play.
+        // Never hash an entire disc on the first-play path.
         prompt.setOnDismissListener {
             job.cancel()
+            lifecycle.lifecycle.removeObserver(observer)
             dialog = null
         }
+        prompt.show()
+        prompt.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
         return true
     }
 

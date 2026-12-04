@@ -436,6 +436,9 @@ internal fun GemLibraryScreen(
                                         Text(cartridgeSystemLabel(selected.systemId))
                                     }
                                 }
+                                if (achievementGames.any { it.cartridgeId == selected.cartridgeId }) {
+                                    GemCartridgeActivity(selected)
+                                }
                                 val status =
                                     when {
                                         custom != null -> "Custom game information"
@@ -517,6 +520,9 @@ internal fun GemLibraryScreen(
                                     deckFit = true,
                                 )
                                 installed.forEach { game ->
+                                    if (achievementGames.any { it.cartridgeId == game.cartridgeId }) {
+                                        GemCartridgeActivity(game)
+                                    }
                                     CartdeckMenuRow(
                                         title = { Text("Open ${game.displayName()}", maxLines = 2) },
                                         leading =
