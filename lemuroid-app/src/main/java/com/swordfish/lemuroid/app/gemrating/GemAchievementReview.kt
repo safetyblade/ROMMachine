@@ -36,14 +36,17 @@ internal object GemAchievementReview {
         val rows = GemActivityStats(context).receipts(player).filter { it.cartridge in allowed }
         val ledger = GemAchievementLedger(context, player)
         val qualified = rows.filter { it.millis >= GemMilestones.QUALIFYING_MS }.map { it.cartridge }.toSet()
-        val completed = ledger.snapshot().completed.intersect(qualified)
+        val stored = ledger.snapshot()
+        val completed = stored.completed.intersect(qualified)
         val ratings = local.repository.snapshot(local.session).records.filter { it.score != null }
         val pickRows = rows.filter { it.millis >= GemMilestones.QUALIFYING_MS && it.recommendation != null }
-        val wildcardRated = pickRows.any { row ->
-            row.recommendation == "wildcard" && ratings.any {
-                it.cartridgeId == row.cartridge && (it.score ?: 0) >= 8 && it.updatedAt >= row.lastPlayed
+        val wildcardRated =
+            pickRows.any { row ->
+                val rated = stored.personalScores[row.cartridge]
+                row.recommendation == "wildcard" && rated != null && rated.score >= 8 &&
+                    rated.recordedAt >= row.lastPlayed &&
+                    ratings.any { it.cartridgeId == row.cartridge && it.score == rated.score }
             }
-        }
         val genres = if (qualified.isEmpty()) 0 else runCatching {
             val catalogue = GemCatalogueVersions(context).load()
             val corrections = GemLocalCorrections(context)

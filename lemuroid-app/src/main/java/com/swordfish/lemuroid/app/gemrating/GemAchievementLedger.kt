@@ -15,12 +15,15 @@ internal class GemAchievementLedger(context: Context, private val player: String
         require(UUID.fromString(player).toString() == player)
     }
 
+    data class PersonalScore(val score: Int, val recordedAt: Long)
+
     data class Snapshot(
         val earned: Map<String, Long> = emptyMap(),
         val notified: Set<String> = emptySet(),
         val completed: Set<String> = emptySet(),
         val notifications: Boolean = true,
         val reducedMotion: Boolean = false,
+        val personalScores: Map<String, PersonalScore> = emptyMap(),
     )
 
     fun snapshot(): Snapshot = synchronized(lock) { read() }
@@ -72,6 +75,26 @@ internal class GemAchievementLedger(context: Context, private val player: String
         GemShelfPresentation.changed()
     }
 
+    /** Record an actual personal-rating action, never a DeckFit edit or imported score timestamp. */
+    fun personalRating(
+        cartridge: String,
+        score: Int?,
+    ) = synchronized(lock) {
+        require(UUID.fromString(cartridge).toString() == cartridge)
+        require(score == null || score in 1..10)
+        val before = read()
+        val scores =
+            if (score == null) {
+                before.personalScores - cartridge
+            } else {
+                before.personalScores + (cartridge to PersonalScore(score, System.currentTimeMillis()))
+            }
+        if (scores != before.personalScores) {
+            write(before.copy(personalScores = scores))
+            GemShelfPresentation.changed()
+        }
+    }
+
     private fun read(): Snapshot {
         val props = Properties()
         try {
@@ -85,12 +108,25 @@ internal class GemAchievementLedger(context: Context, private val player: String
         }
         val notified = props.stringPropertyNames().filter { it.startsWith("seen.") }.map { it.removePrefix("seen.") }.toSet()
         val completed = props.stringPropertyNames().filter { it.startsWith("complete.") }.map { it.removePrefix("complete.") }.toSet()
+        val personalScores =
+            props.stringPropertyNames().filter { it.startsWith("rating.") }.mapNotNull { key ->
+                val cartridge = key.removePrefix("rating.")
+                val parts = props.getProperty(key).split(':')
+                val score = parts.getOrNull(0)?.toIntOrNull()
+                val at = parts.getOrNull(1)?.toLongOrNull()
+                if (score != null && score in 1..10 && at != null && at > 0) {
+                    cartridge to PersonalScore(score, at)
+                } else {
+                    null
+                }
+            }.toMap()
         return Snapshot(
             earned,
             notified.intersect(earned.keys),
             completed,
             props.getProperty("notifications", "true") == "true",
             props.getProperty("reducedMotion", "false") == "true",
+            personalScores,
         )
     }
 
@@ -103,6 +139,9 @@ internal class GemAchievementLedger(context: Context, private val player: String
             snapshot.completed.forEach { setProperty("complete.$it", "1") }
             setProperty("notifications", snapshot.notifications.toString())
             setProperty("reducedMotion", snapshot.reducedMotion.toString())
+            snapshot.personalScores.forEach { (id, score) ->
+                setProperty("rating.$id", "${score.score}:${score.recordedAt}")
+            }
         }
         val stream = file.startWrite()
         try {
