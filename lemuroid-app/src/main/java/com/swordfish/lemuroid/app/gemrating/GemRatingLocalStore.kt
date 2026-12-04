@@ -17,6 +17,22 @@ internal class GemRatingLocalStore private constructor(
     val repository: GemRatingRepository,
     private val root: File,
 ) {
+    /**
+     * Permanent-delete support: removes the cartridge's rating record from the
+     * live snapshot and from the pre-restore backup, so neither the profile
+     * nor a later restore can bring the deleted cartridge's record back.
+     */
+    fun removeCartridge(cartridgeId: String) {
+        repository.remove(session, cartridgeId)
+        val backup = previousBackup() ?: return
+        if (backup.records.none { it.cartridgeId == cartridgeId }) return
+        val scrubbed = backup.copy(records = backup.records.filterNot { it.cartridgeId == cartridgeId })
+        writeVerified(
+            AtomicFile(File(root, "${session.profileId}.pre-restore.json")),
+            GemProfileBackup.encode(scrubbed).decodeToString(),
+        )
+    }
+
     fun previousBackup(): GemRatingRepository.Snapshot? {
         repository.snapshot(session)
         val saved = readExisting(AtomicFile(File(root, "${session.profileId}.pre-restore.json"))) ?: return null
@@ -89,8 +105,13 @@ internal class GemRatingLocalStore private constructor(
                 val discovery = context.getSharedPreferences("gem_discovery_v1", Context.MODE_PRIVATE)
                 val shelf = context.getSharedPreferences("gem_shelf_presentation_v1", Context.MODE_PRIVATE)
                 val recent =
-                    discovery.getString("$profileId:recent", "").orEmpty().split('\n')
-                        .filter { it.length in 1..256 && it.none(Char::isISOControl) }.distinct().takeLast(20)
+                    discovery
+                        .getString("$profileId:recent", "")
+                        .orEmpty()
+                        .split('\n')
+                        .filter { it.length in 1..256 && it.none(Char::isISOControl) }
+                        .distinct()
+                        .takeLast(20)
                 return snapshot.copy(
                     preferences =
                         GemRatingRepository.Preferences(

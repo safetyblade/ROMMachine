@@ -8,7 +8,9 @@ import java.util.Properties
 import java.util.UUID
 
 /** Private per-session receipts. Only the bound gameplay process writes; GEM reads committed receipts. */
-internal class GemActivityStats(context: Context) {
+internal class GemActivityStats(
+    context: Context,
+) {
     private val root = File(context.noBackupFilesDir, "gem-activity-v1")
 
     @Serializable
@@ -102,9 +104,37 @@ internal class GemActivityStats(context: Context) {
         }
     }
 
+    /**
+     * Permanent-delete support: removes every session receipt recorded for a
+     * cartridge, across all players. Receipts are the only per-cartridge
+     * records here; returns how many receipt files were removed.
+     */
+    fun removeCartridge(cartridge: String): Int =
+        synchronized(lock) {
+            require(uuid(cartridge))
+            var removed = 0
+            root.listFiles().orEmpty().filter { it.isDirectory }.forEach { playerDirectory ->
+                playerDirectory
+                    .listFiles()
+                    .orEmpty()
+                    .filter { it.isFile && it.name.endsWith(".properties") }
+                    .forEach { file ->
+                        val receipt = runCatching { read(AtomicFile(file)) }.getOrNull()
+                        if (receipt?.cartridge == cartridge) {
+                            if (file.delete()) removed++
+                            File(file.path + ".bak").delete()
+                            File(file.path + ".new").delete()
+                        }
+                    }
+            }
+            removed
+        }
+
     fun receipts(player: String): List<Receipt> {
         require(uuid(player))
-        return File(root, player).listFiles().orEmpty()
+        return File(root, player)
+            .listFiles()
+            .orEmpty()
             .filter { it.isFile && it.name.endsWith(".properties") }
             .mapNotNull { file ->
                 runCatching { read(AtomicFile(file)) }.getOrNull()?.takeIf {
@@ -136,9 +166,11 @@ internal class GemActivityStats(context: Context) {
             runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
 
         internal fun isValid(receipt: Receipt): Boolean =
-            uuid(receipt.session) && uuid(receipt.cartridge) &&
+            uuid(receipt.session) &&
+                uuid(receipt.cartridge) &&
                 receipt.system.matches(Regex("[a-zA-Z0-9_-]{1,32}")) &&
-                receipt.millis in 1..receipt.end && receipt.lastPlayed > 0 &&
+                receipt.millis in 1..receipt.end &&
+                receipt.lastPlayed > 0 &&
                 (receipt.recommendation == null || receipt.recommendation in setOf("pick", "wildcard"))
     }
 }

@@ -90,6 +90,7 @@ import com.swordfish.lemuroid.app.shared.game.GameLauncher
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.library.GameDeleter
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.main.BusyActivity
@@ -127,7 +128,9 @@ import java.io.File
 import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
-class MainActivity : RetrogradeComponentActivity(), BusyActivity {
+class MainActivity :
+    RetrogradeComponentActivity(),
+    BusyActivity {
     @Inject
     lateinit var gameLaunchTaskHandler: GameLaunchTaskHandler
 
@@ -183,8 +186,16 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) return true
             return super.dispatchKeyEvent(
                 KeyEvent(
-                    event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_DPAD_CENTER,
-                    event.repeatCount, event.metaState, event.deviceId, event.scanCode, event.flags, event.source,
+                    event.downTime,
+                    event.eventTime,
+                    event.action,
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    event.repeatCount,
+                    event.metaState,
+                    event.deviceId,
+                    event.scanCode,
+                    event.flags,
+                    event.source,
                 ),
             )
         }
@@ -256,12 +267,14 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
         val vaultVisibility = remember { VaultVisibility(applicationContext) }
         val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
         val removeCandidate = remember { mutableStateOf<Game?>(null) }
+        val deleteCandidate = remember { mutableStateOf<Game?>(null) }
         val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val navBackStackEntry = navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry.value?.destination
             val currentRoute =
-                currentDestination?.route
+                currentDestination
+                    ?.route
                     ?.let { MainRoute.findByRoute(it) }
                     ?: MainRoute.HOME
 
@@ -288,8 +301,11 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             }
             BackHandler(
                 enabled =
-                    currentRoute == MainRoute.HOME && arrangingShelf.value &&
-                        editingSection.value == null && !creatingSection.value && !shelfEditTools.value &&
+                    currentRoute == MainRoute.HOME &&
+                        arrangingShelf.value &&
+                        editingSection.value == null &&
+                        !creatingSection.value &&
+                        !shelfEditTools.value &&
                         !editingAppearance.value,
             ) {
                 arrangingShelf.value = false
@@ -342,18 +358,40 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     .value
 
             val returnRevision = achievementReturn.collectAsState().value
-            val gemRevision = com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision.collectAsState().value
+            val gemRevision =
+                com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision
+                    .collectAsState()
+                    .value
             val foreground =
-                lifecycle.currentStateFlow.collectAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                lifecycle.currentStateFlow
+                    .collectAsState()
+                    .value
+                    .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
             val windowFocused = achievementWindowFocused.collectAsState().value
             val safeReveal =
-                currentRoute in setOf(MainRoute.HOME, MainRoute.GEM) && foreground && windowFocused &&
-                    !startupVisible && shelfReady &&
-                    !arrangingShelf.value && !creatingSection.value && editingSection.value == null &&
-                    !shelfEditTools.value && !editingAppearance.value && !recoveryOpen.value &&
-                    !infoDialogDisplayed.value && coverGameId.value == null && selectedGameState.value == null &&
-                    removeCandidate.value == null && !mainUIState.operationInProgress
-            val gemRoster = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
+                currentRoute in setOf(MainRoute.HOME, MainRoute.GEM) &&
+                    foreground &&
+                    windowFocused &&
+                    !startupVisible &&
+                    shelfReady &&
+                    !arrangingShelf.value &&
+                    !creatingSection.value &&
+                    editingSection.value == null &&
+                    !shelfEditTools.value &&
+                    !editingAppearance.value &&
+                    !recoveryOpen.value &&
+                    !infoDialogDisplayed.value &&
+                    coverGameId.value == null &&
+                    selectedGameState.value == null &&
+                    removeCandidate.value == null &&
+                    deleteCandidate.value == null &&
+                    !mainUIState.operationInProgress
+            val gemRoster =
+                retrogradeDb
+                    .gameDao()
+                    .selectShelfGames()
+                    .collectAsState(emptyList())
+                    .value
             val achievementRoster = gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
             val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
             val openAchievements = rememberSaveable { mutableStateOf(false) }
@@ -384,7 +422,8 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 refreshScope.launch {
                     try {
                         val outcome =
-                            WorkManager.getInstance(applicationContext)
+                            WorkManager
+                                .getInstance(applicationContext)
                                 .getWorkInfoByIdFlow(requestId)
                                 .filterNotNull()
                                 .first { it.state.isFinished }
@@ -534,14 +573,24 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.SAFESAVE) {
                         com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games =
+                                retrogradeDb
+                                    .gameDao()
+                                    .selectShelfGames()
+                                    .collectAsState(emptyList())
+                                    .value,
                             binding = cartridgeSaveBinding,
                             modifier = Modifier.padding(padding),
                         )
                     }
                     composable(MainRoute.CARTMOD) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games =
+                                retrogradeDb
+                                    .gameDao()
+                                    .selectShelfGames()
+                                    .collectAsState(emptyList())
+                                    .value,
                             modifier = Modifier.padding(padding),
                         )
                     }
@@ -552,14 +601,24 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
                             onRefreshSources = onRefreshLibrary,
                             visibility = vaultVisibility,
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games =
+                                retrogradeDb
+                                    .gameDao()
+                                    .selectShelfGames()
+                                    .collectAsState(emptyList())
+                                    .value,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
                         val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
-                        val games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
+                        val games =
+                            retrogradeDb
+                                .gameDao()
+                                .selectShelfGames()
+                                .collectAsState(emptyList())
+                                .value
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
@@ -759,8 +818,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 ShelfAppearanceEditor(
                     appearance = shelfState.layout.appearance,
                     onDismiss = { editingAppearance.value = false },
-                    onSave = {
-                            newAppearance ->
+                    onSave = { newAppearance ->
                         shelfViewModel.edit(recordUndo = false) { it.copy(appearance = newAppearance) }
                     },
                 )
@@ -820,6 +878,12 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     } else {
                         { game -> removeCandidate.value = game }
                     },
+                onDeleteGame =
+                    if (mainUIState.operationInProgress) {
+                        null
+                    } else {
+                        { game -> deleteCandidate.value = game }
+                    },
                 onManagePcInstallation = { game ->
                     navController.navigate("cartmod/install/${game.cartridgeId}")
                 },
@@ -876,11 +940,63 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 )
             }
 
+            deleteCandidate.value?.let { game ->
+                AlertDialog(
+                    onDismissRequest = { deleteCandidate.value = null },
+                    title = { Text("Delete game permanently?") },
+                    text = {
+                        Text(
+                            game.displayName() + " and its game file will be permanently deleted. " +
+                                "This also deletes its saves, save states and CARTDECK records " +
+                                "for this cartridge. This cannot be undone.",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            deleteCandidate.value = null
+                            refreshScope.launch {
+                                val result =
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            LibraryIndexWork.refreshLock.withLock {
+                                                check(
+                                                    GameProcessLock.withIdleAccess(applicationContext) {
+                                                        GameDeleter(
+                                                            applicationContext,
+                                                            retrogradeDb,
+                                                            cartridgeSaveBinding,
+                                                            CustomCoverManager(applicationContext),
+                                                        ).delete(game, vaultVisibility)
+                                                    },
+                                                ) { "Close the running game first" }
+                                            }
+                                        }
+                                    }
+                                if (result.isSuccess) {
+                                    onRefreshLibrary()
+                                    refreshMessages.showSnackbar("Game deleted")
+                                } else {
+                                    refreshMessages.showSnackbar(
+                                        "Could not delete the game. Check it before trying again.",
+                                    )
+                                }
+                            }
+                        }) { Text("Delete permanently") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deleteCandidate.value = null }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
+
             if (infoDialogDisplayed.value) {
                 val message =
                     remember {
                         val systemFolders =
-                            com.swordfish.lemuroid.lib.library.GameSystem.all()
+                            com.swordfish.lemuroid.lib.library.GameSystem
+                                .all()
                                 .joinToString(", ") { "<i>${it.id.dbname}</i>" }
 
                         getString(R.string.lemuroid_help_content)

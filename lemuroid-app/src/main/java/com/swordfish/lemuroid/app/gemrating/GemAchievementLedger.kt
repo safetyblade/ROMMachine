@@ -9,7 +9,10 @@ import java.util.Properties
 import java.util.UUID
 
 /** One front-end process writes achievement state; gameplay processes write only session receipts. */
-internal class GemAchievementLedger(context: Context, private val player: String) {
+internal class GemAchievementLedger(
+    context: Context,
+    private val player: String,
+) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "gem-achievements-v1/$player.properties"))
 
     init {
@@ -17,7 +20,10 @@ internal class GemAchievementLedger(context: Context, private val player: String
     }
 
     @Serializable
-    data class PersonalScore(val score: Int, val recordedAt: Long)
+    data class PersonalScore(
+        val score: Int,
+        val recordedAt: Long,
+    )
 
     @Serializable
     data class Snapshot(
@@ -100,6 +106,26 @@ internal class GemAchievementLedger(context: Context, private val player: String
         GemShelfPresentation.changed()
     }
 
+    /**
+     * Permanent-delete support: drops the cartridge from completion and from
+     * personal scores. Milestone achievements are player history, not
+     * per-cartridge records, and are deliberately retained.
+     */
+    fun removeCartridge(cartridge: String) =
+        synchronized(lock) {
+            require(UUID.fromString(cartridge).toString() == cartridge)
+            val before = read()
+            val next =
+                before.copy(
+                    completed = before.completed - cartridge,
+                    personalScores = before.personalScores - cartridge,
+                )
+            if (next != before) {
+                write(next)
+                GemShelfPresentation.changed()
+            }
+        }
+
     /** Record an actual personal-rating action, never a DeckFit edit or imported score timestamp. */
     fun personalRating(
         cartridge: String,
@@ -133,27 +159,36 @@ internal class GemAchievementLedger(context: Context, private val player: String
                 it.removePrefix("earned.") to props.getProperty(it).toLong()
             }
         val notified =
-            props.stringPropertyNames().filter {
-                it.startsWith(
-                    "seen.",
-                )
-            }.map { it.removePrefix("seen.") }.toSet()
+            props
+                .stringPropertyNames()
+                .filter {
+                    it.startsWith(
+                        "seen.",
+                    )
+                }.map { it.removePrefix("seen.") }
+                .toSet()
         val completed =
-            props.stringPropertyNames().filter {
-                it.startsWith("complete.")
-            }.map { it.removePrefix("complete.") }.toSet()
+            props
+                .stringPropertyNames()
+                .filter {
+                    it.startsWith("complete.")
+                }.map { it.removePrefix("complete.") }
+                .toSet()
         val personalScores =
-            props.stringPropertyNames().filter { it.startsWith("rating.") }.mapNotNull { key ->
-                val cartridge = key.removePrefix("rating.")
-                val parts = props.getProperty(key).split(':')
-                val score = parts.getOrNull(0)?.toIntOrNull()
-                val at = parts.getOrNull(1)?.toLongOrNull()
-                if (score != null && score in 1..10 && at != null && at > 0) {
-                    cartridge to PersonalScore(score, at)
-                } else {
-                    null
-                }
-            }.toMap()
+            props
+                .stringPropertyNames()
+                .filter { it.startsWith("rating.") }
+                .mapNotNull { key ->
+                    val cartridge = key.removePrefix("rating.")
+                    val parts = props.getProperty(key).split(':')
+                    val score = parts.getOrNull(0)?.toIntOrNull()
+                    val at = parts.getOrNull(1)?.toLongOrNull()
+                    if (score != null && score in 1..10 && at != null && at > 0) {
+                        cartridge to PersonalScore(score, at)
+                    } else {
+                        null
+                    }
+                }.toMap()
         return Snapshot(
             earned,
             notified.intersect(earned.keys),
