@@ -692,7 +692,9 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
 
     private fun applyFocusedAudio() {
         if (audioControlAvailable) {
-            nativeGameplayAudio(audioSession, audioFocus.effectivePercent(gameplayAudio), begin = false)
+            val gain = audioFocus.effectivePercent(gameplayAudio)
+            val acknowledged = nativeGameplayAudio(audioSession, gain, begin = false)
+            SessionDiagnostics.audio(applicationContext, gain, acknowledged)
         }
     }
 
@@ -701,7 +703,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         if (!audioControlAvailable || failed || leaving) return
         val next = settingsOverride ?: audioSettings.inherited(SystemID.WII_U)
         if (next == gameplayAudio && settingsOverride != null) return
-        if (nativeGameplayAudio(audioSession, audioFocus.effectivePercent(next), begin = false)) {
+        val gain = audioFocus.effectivePercent(next)
+        val acknowledged = nativeGameplayAudio(audioSession, gain, begin = false)
+        SessionDiagnostics.audio(applicationContext, gain, acknowledged)
+        if (acknowledged) {
             gameplayAudio = next
             audioSettings.save(cartridge, settingsOverride)
         }

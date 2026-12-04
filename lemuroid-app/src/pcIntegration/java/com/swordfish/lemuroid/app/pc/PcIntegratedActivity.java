@@ -70,6 +70,7 @@ public final class PcIntegratedActivity extends ComponentActivity {
             }
             view = new GLRetroView(this, data);
             getLifecycle().addObserver(view);
+            SessionDiagnostics.configuredSettings(this,"requested DOSBox memory_size=64 | bootos_ramdisk=false | bootos_dfreespace=1024");
             SessionDiagnostics.stage(this, "DOSBOX_HOST_CONFIGURED", null);
 
             LinearLayout page = new LinearLayout(this);
@@ -101,6 +102,7 @@ public final class PcIntegratedActivity extends ComponentActivity {
             });
             frame=new FrameLayout(this);frame.addView(page);setContentView(frame);
         } catch (Exception e) {
+            SessionDiagnostics.hostFailure(this,"DOSBOX_HOST_FAILURE_"+e.getClass().getSimpleName());
             setResult(BaseGameActivity.RESULT_ERROR,new Intent().putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR,"PC runtime could not start. Existing media and saves retained."));finish();
         }
     }

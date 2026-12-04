@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.game
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeRuntimeEvidenceTest {
@@ -50,6 +51,20 @@ class NativeRuntimeEvidenceTest {
         assertEquals("BOOT_FAILED", fields["nativeError"])
         assertFalse(fields.containsKey("presentedFrameCount"))
         assertFalse(NativeRuntimeEvidence.cemu("").containsKey("frameProgress"))
+    }
+
+    @Test
+    fun terminalEvidenceSeparatesHostFailureAndNativeMessage() {
+        val host = NativeRuntimeEvidence.hostFailure("WINE_HOST_FAILURE_IOException")
+        assertEquals("WINE_HOST_FAILURE_IOException", host["nativeState"])
+        assertFalse(host.containsKey("nativeError"))
+        assertEquals("HOST_FAILURE", NativeRuntimeEvidence.hostFailure("/private/path")["nativeState"])
+        val native = NativeRuntimeEvidence.nativeFailure("boot failed /storage/private/game; token=secret-value")
+        assertFalse(native.getValue("nativeError").contains("secret-value"))
+        assertFalse(native.getValue("nativeError").contains("/storage/"))
+        assertFalse(native.getValue("nativeError").contains(";"))
+        assertEquals(emptyMap<String, String>(), NativeRuntimeEvidence.nativeFailure(""))
+        assertTrue(NativeRuntimeEvidence.nativeFailure("x".repeat(1000)).getValue("nativeError").length <= 400)
     }
 
     @Test

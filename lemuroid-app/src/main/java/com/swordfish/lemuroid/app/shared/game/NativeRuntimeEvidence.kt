@@ -90,8 +90,12 @@ internal object NativeRuntimeEvidence {
                 put("nativePresentation", "image callbacks=$it | display not established")
             }
             value(report, "native_error", token)?.let { put("nativeError", it) }
-            value(report, "renderer_ready", flag)?.let { put("nativeState", "renderer_ready=$it") }
-            value(report, "host_paused", flag)?.let { put("nativeState", "host_paused=$it") }
+            val state =
+                listOfNotNull(
+                    value(report, "renderer_ready", flag)?.let { "renderer_ready=$it" },
+                    value(report, "host_paused", flag)?.let { "host_paused=$it" },
+                ).joinToString(" | ")
+            if (state.isNotBlank()) put("nativeState", state)
             nativeAudio(report)?.let { put("diagnosticTail", it) }
         }
 

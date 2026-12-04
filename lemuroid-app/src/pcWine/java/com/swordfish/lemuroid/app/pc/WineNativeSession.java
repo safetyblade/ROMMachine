@@ -253,6 +253,7 @@ public final class WineNativeSession {
     }
     public static void failure(Activity activity,Throwable error){
         if(activity.isFinishing())return;
+        SessionDiagnostics.hostFailure(activity,"WINE_HOST_FAILURE_"+error.getClass().getSimpleName());
         activity.setResult(BaseGameActivity.RESULT_ERROR,new Intent().putExtra(
             BaseGameActivity.PLAY_GAME_RESULT_ERROR,"Wine startup failed: "+error.getClass().getSimpleName()+". Existing data retained."));
         activity.finish();
