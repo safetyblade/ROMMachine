@@ -41,6 +41,9 @@ class PS2RecoveryActivity : ComponentActivity() {
             }
             val game = target.getSerializableExtra(BaseGameActivity.EXTRA_GAME) as? Game
             journalStarted = runCatching { journal.begin(game) }.getOrNull()
+            if (game != null) {
+                runCatching { GameSessionCheckpoint(applicationContext).begin(game, target, "Play!") }
+            }
             if (runCatching { startActivityForResult(target, REQUEST_ENGINE) }.isFailure) {
                 showFailure("ACTIVITY_START_FAILED")
                 return
@@ -96,6 +99,12 @@ class PS2RecoveryActivity : ComponentActivity() {
             completed = true
             setResult(resultCode, data)
             finish()
+        } else if (resultCode == Activity.RESULT_CANCELED &&
+            PlayFailureEvidence.disposition(applicationContext, currentRecord()) != SessionExitEvidence.Disposition.FAILURE
+        ) {
+            completed = true
+            setResult(Activity.RESULT_CANCELED, data)
+            finish()
         } else {
             showFailure(if (resultCode == Activity.RESULT_CANCELED) "ENGINE_PROCESS_ENDED" else "CONTAINED_LOAD_ERROR")
         }
@@ -140,7 +149,7 @@ class PS2RecoveryActivity : ComponentActivity() {
                         context.getSharedPreferences(GameCrashActivity.RECOVERY_PREFS, Context.MODE_PRIVATE)
                             .getString(GameCrashActivity.RECOVERED_START, null)
                     if (recovered == start || last.getProperty("stage") == PS2LaunchJournal.Stage.CLEAN_EXIT.name ||
-                        PlayFailureEvidence.exitReason(context, last) == null
+                        PlayFailureEvidence.disposition(context, last) != SessionExitEvidence.Disposition.FAILURE
                     ) {
                         null
                     } else {

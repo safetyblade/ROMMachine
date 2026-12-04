@@ -7,6 +7,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeSessionJournal
 import com.swordfish.lemuroid.app.shared.game.PS2RecoveryActivity
+import com.swordfish.lemuroid.app.shared.game.SessionExitEvidence
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.gamecrash.GameCrashActivity
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
@@ -41,8 +42,13 @@ class GameLaunchTaskHandler(
                 val context = activity.applicationContext
                 val checkpoint = GameSessionCheckpoint(context)
                 val record = checkpoint.read()
+                val explicitFailure =
+                    resultCode == BaseGameActivity.RESULT_ERROR || resultCode == BaseGameActivity.RESULT_UNEXPECTED_ERROR
+                val disposition = record?.let { checkpoint.disposition(it, explicitFailure) }
                 val crash =
-                    if (resultCode != Activity.RESULT_OK) {
+                    if (resultCode != Activity.RESULT_OK && (explicitFailure ||
+                            disposition == SessionExitEvidence.Disposition.FAILURE)
+                    ) {
                         runCatching {
                             NativeSessionJournal.consumeCrash(
                                 context,
@@ -61,13 +67,19 @@ class GameLaunchTaskHandler(
                                 listOfNotNull(data?.getStringExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR), crash)
                                     .joinToString("\n").ifBlank { null },
                                 restart = false,
-                                confirmedFailure = resultCode != Activity.RESULT_CANCELED || crash != null,
+                                confirmedFailure = explicitFailure,
                             )
                         }.getOrNull()
                     }
-                if (captured != null) runCatching { SupportReportStore(context).save(captured) }
-                if (record != null) runCatching { checkpoint.clear(record.getProperty("session")) }
-                crash to captured
+                val store = SupportReportStore(context)
+                val existing = captured?.let { value -> runCatching { store.list().any { it.id == value.id } }.getOrDefault(false) }
+                val persisted = captured != null && (existing == true || runCatching { store.save(captured) }.isSuccess)
+                if (record != null && (persisted || resultCode == Activity.RESULT_OK ||
+                        disposition == SessionExitEvidence.Disposition.INTERRUPTION)
+                ) {
+                    runCatching { checkpoint.clear(record.getProperty("session")) }
+                }
+                crash to captured?.takeUnless { existing == true }
             }
         if (report != null) {
             val game =
@@ -118,11 +130,19 @@ class GameLaunchTaskHandler(
                 val checkpoint = GameSessionCheckpoint(context)
                 runCatching { SupportReportStore(context).list() }
                 val record = checkpoint.read() ?: return@withContext null
+                if (checkpoint.isLive(record)) return@withContext null
+                if (checkpoint.disposition(record, false) == SessionExitEvidence.Disposition.INTERRUPTION) {
+                    runCatching { checkpoint.clear(record.getProperty("session")) }
+                    return@withContext null
+                }
                 runCatching {
-                    checkpoint.failure(record, null, restart = true, confirmedFailure = false)?.also {
-                        runCatching { SupportReportStore(context).save(it) }
-                        runCatching { checkpoint.clear(record.getProperty("session")) }
-                    }
+                    val captured = checkpoint.failure(record, null, restart = true, confirmedFailure = false)
+                        ?: return@runCatching null
+                    val store = SupportReportStore(context)
+                    val existing = store.list().any { it.id == captured.id }
+                    if (!existing) store.save(captured)
+                    checkpoint.clear(record.getProperty("session"))
+                    captured.takeUnless { existing }
                 }.getOrNull()
             } ?: return
         if (!activity.isFinishing && !activity.isDestroyed) {

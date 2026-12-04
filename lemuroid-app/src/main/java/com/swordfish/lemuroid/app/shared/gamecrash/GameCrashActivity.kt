@@ -119,8 +119,9 @@ class GameCrashActivity : ComponentActivity() {
                                 else -> SupportReport.NOT_CAPTURED
                             },
                     )
-                runCatching { SupportReportStore(context).save(value) }
-                if (record != null) {
+                val durable = value.withRecoveryIdentity(record?.getProperty("session"))
+                val persisted = runCatching { SupportReportStore(context).save(durable) }.isSuccess
+                if (record != null && persisted) {
                     record.getProperty("started")?.let { started ->
                         context.getSharedPreferences(
                             RECOVERY_PREFS,
@@ -128,7 +129,7 @@ class GameCrashActivity : ComponentActivity() {
                         ).edit().putString(RECOVERED_START, started).apply()
                     }
                 }
-                value to exitReason
+                durable to exitReason
             }
         lifecycleScope.launch {
             val (value, exitReason) = report.await()

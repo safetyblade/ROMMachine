@@ -82,11 +82,29 @@ internal object PlayFailureEvidence {
         record: Properties,
     ): Int? = if (Build.VERSION.SDK_INT >= 30) findExit(context, record)?.reason else null
 
+    fun disposition(
+        context: Context,
+        record: Properties,
+    ): SessionExitEvidence.Disposition {
+        val shared = GameSessionCheckpoint(context)
+        val current = shared.read()?.takeIf {
+            it.getProperty("pid") == record.getProperty("pid") &&
+                it.getProperty("cartridgeId") == record.getProperty("cartridgeId")
+        }
+        if (current != null && shared.isLive(current)) return SessionExitEvidence.Disposition.UNRESOLVED
+        return SessionExitEvidence.disposition(
+            exitReason(context, record),
+            record.getProperty("error")?.isNotBlank() == true,
+            current?.getProperty("shutdownIntent"),
+            current?.getProperty("visibility") == "BACKGROUND",
+        )
+    }
+
     fun exitSnapshot(
         context: Context,
         record: Properties,
     ): SupportReport.AndroidExitStatus? =
-        if (Build.VERSION.SDK_INT >= 30) findExit(context, record)?.let(SessionExitEvidence::snapshot) else null
+        if (Build.VERSION.SDK_INT >= 30) findExit(context, record)?.let { SessionExitEvidence.snapshot(it) } else null
 
     @RequiresApi(30)
     private fun findExit(
