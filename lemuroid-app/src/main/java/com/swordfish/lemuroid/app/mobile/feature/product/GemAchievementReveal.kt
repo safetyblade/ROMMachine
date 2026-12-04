@@ -22,6 +22,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -50,6 +53,7 @@ internal fun GemAchievementBadge(
     tier: GemMilestones.Tier,
     earned: Boolean,
     modifier: Modifier = Modifier,
+    category: String = "Library",
 ) {
     val colour = if (earned) tierColour(tier) else MaterialTheme.colorScheme.outline
     Canvas(modifier.size(52.dp)) {
@@ -77,9 +81,39 @@ internal fun GemAchievementBadge(
         listOf(a to left, b to right, e to c, left to d, right to d).forEach { (from, to) ->
             drawLine(colour.copy(alpha = .8f), from, to, 1.dp.toPx())
         }
+        val ink = colour.copy(alpha = if (earned) 1f else .65f)
+        val line = 1.6.dp.toPx()
+        when (category) {
+            "Playtime" -> {
+                drawCircle(ink, w * .13f, point(.5f, .47f), style = Stroke(line))
+                drawLine(ink, point(.5f, .47f), point(.5f, .38f), line)
+                drawLine(ink, point(.5f, .47f), point(.58f, .50f), line)
+            }
+            "Game completion" -> {
+                drawLine(ink, point(.4f, .37f), point(.4f, .62f), line)
+                drawLine(ink, point(.4f, .37f), point(.63f, .37f), line)
+                drawLine(ink, point(.63f, .37f), point(.60f, .48f), line)
+                drawLine(ink, point(.60f, .48f), point(.4f, .48f), line)
+            }
+            "Collection" -> {
+                for (x in listOf(.40f, .50f, .60f)) {
+                    drawLine(ink, point(x, .37f), point(x, .60f), 2.8.dp.toPx())
+                }
+            }
+            "GEM discovery" -> {
+                drawLine(ink, point(.50f, .34f), point(.50f, .62f), line)
+                drawLine(ink, point(.36f, .48f), point(.64f, .48f), line)
+            }
+            else -> {
+                drawLine(ink, point(.36f, .44f), point(.64f, .44f), line)
+                drawLine(ink, point(.36f, .54f), point(.64f, .54f), line)
+                drawCircle(ink, w * .035f, point(.44f, .49f))
+                drawCircle(ink, w * .035f, point(.56f, .49f))
+            }
+        }
         if (earned) {
-            drawLine(colour, point(.35f, .48f), point(.46f, .60f), 2.8.dp.toPx())
-            drawLine(colour, point(.46f, .60f), point(.67f, .40f), 2.8.dp.toPx())
+            drawLine(ink, point(.40f, .66f), point(.47f, .73f), 2.dp.toPx())
+            drawLine(ink, point(.47f, .73f), point(.60f, .62f), 2.dp.toPx())
         }
     }
 }
@@ -91,10 +125,13 @@ internal fun GemAchievementReveal(
     modifier: Modifier = Modifier,
     onView: () -> Unit,
 ) {
-    val first = pending.firstOrNull()
+    val retained = remember { mutableStateOf(emptyList<GemMilestones.Progress>()) }
+    SideEffect { if (pending.isNotEmpty()) retained.value = pending }
+    val batch = pending.ifEmpty { retained.value }
+    val first = batch.firstOrNull()
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
-            visible = first != null,
+            visible = pending.isNotEmpty(),
             enter = if (reducedMotion) fadeIn(tween(120)) else fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
             exit = if (reducedMotion) fadeOut(tween(120)) else fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 3 },
         ) {
@@ -107,7 +144,7 @@ internal fun GemAchievementReveal(
                             .border(1.dp, accent, RoundedCornerShape(12.dp))
                             .semantics { liveRegion = LiveRegionMode.Polite },
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     tonalElevation = 3.dp,
                 ) {
                     Row(
@@ -115,16 +152,17 @@ internal fun GemAchievementReveal(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        GemAchievementBadge(first.tier, true)
+                        GemAchievementBadge(first.tier, true, category = first.category)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("ACHIEVEMENT EARNED", style = MaterialTheme.typography.labelSmall)
                             Text(first.title, style = MaterialTheme.typography.titleMedium)
                             val console = first.system?.let { cartridgeSystemLabel(it) }
+                            val extra = if (batch.size > 1) "+${batch.size - 1} more" else null
                             Text(
-                                listOfNotNull(console, first.tier.label(), if (pending.size > 1) "+${pending.size - 1} more" else null)
-                                    .joinToString(" · "),
+                                listOfNotNull(console, first.tier.label(), extra).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            Text(first.description, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = onView, modifier = Modifier.gemFocusTarget()) { Text("View") }
                     }

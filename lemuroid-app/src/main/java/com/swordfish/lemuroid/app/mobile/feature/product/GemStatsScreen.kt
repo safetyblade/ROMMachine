@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
@@ -31,7 +32,6 @@ import com.swordfish.lemuroid.app.gemrating.GemShelfPresentation
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -48,7 +48,6 @@ internal fun GemStatsScreen(
     var filter by remember { mutableStateOf("All") }
     var selected by remember { mutableStateOf<String?>(null) }
     var console by remember { mutableStateOf<String?>(null) }
-    var reveal by remember { mutableStateOf(emptyList<GemMilestones.Progress>()) }
     val scope = rememberCoroutineScope()
     val revision = GemShelfPresentation.revision.collectAsState().value
     LaunchedEffect(context, games, refresh, revision) {
@@ -61,8 +60,7 @@ internal fun GemStatsScreen(
             failed = false
         }.onFailure { failed = true }
     }
-    LaunchedEffect(result) {
-        val reviewed = result ?: return@LaunchedEffect
+    val reviewed = result ?: return@LaunchedEffect
         reveal = reviewed.pending
         if (reveal.isEmpty()) return@LaunchedEffect
         delay(4000)
@@ -122,25 +120,6 @@ internal fun GemStatsScreen(
             }
         }
         if (!failed && reviewed != null) {
-            if (reveal.isNotEmpty()) {
-                item {
-                    GemAchievementReveal(
-                        pending = reveal,
-                        reducedMotion = reviewed.snapshot.reducedMotion,
-                        onView = {
-                            category = if (reveal.first().system == null) "Library" else "Console"
-                            console = reveal.first().system
-                            filter = "Earned"
-                            selected = reveal.first().id
-                            val ids = reveal.map { it.id }.toSet()
-                            reveal = emptyList()
-                            scope.launch(Dispatchers.IO) {
-                                runCatching { GemAchievementLedger(context, reviewed.player).markNotified(ids) }
-                            }
-                        },
-                    )
-                }
-            }
             if (recent.isNotEmpty()) {
                 item { Text("Recently earned", style = MaterialTheme.typography.titleMedium) }
                 items(recent, key = { "recent:${it.id}" }) { milestone ->
@@ -182,7 +161,14 @@ internal fun GemStatsScreen(
                         Column(Modifier.padding(12.dp)) {
                             Text(cartridgeSystemLabel(entry.key), style = MaterialTheme.typography.titleMedium)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                entry.value.forEach { GemAchievementBadge(it.tier, it.id in earned) }
+                                entry.value.forEach {
+                                    GemAchievementBadge(
+                                        it.tier,
+                                        it.id in earned,
+                                        modifier = Modifier.size(40.dp),
+                                        category = it.category,
+                                    )
+                                }
                             }
                             Text("$count / ${entry.value.size} earned")
                             TextButton(
@@ -285,9 +271,12 @@ private fun AchievementRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GemAchievementBadge(milestone.tier, earnedAt != null)
+            GemAchievementBadge(milestone.tier, earnedAt != null, category = milestone.category)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(milestone.title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    milestone.system?.let { "${cartridgeSystemLabel(it)} · ${milestone.title}" } ?: milestone.title,
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 val state =
                     when {
                         earnedAt != null -> "Earned"

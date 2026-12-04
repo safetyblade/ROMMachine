@@ -62,6 +62,7 @@ internal fun GemLibraryScreen(
     initialCartridgeId: String? = null,
     initialAchievements: Boolean = false,
     onAchievementsConsumed: () -> Unit = {},
+    achievementGames: List<Game> = games,
     onCartridgeIdConsumed: () -> Unit = {},
     onBackToShelf: () -> Unit = {},
 ) {
@@ -313,6 +314,7 @@ internal fun GemLibraryScreen(
             "Manage" ->
                 GemManagementScreen(
                     onCatalogueChanged = { reloading++ },
+                    achievementGames = achievementGames,
                     onRestoreBaseline = {
                         if (restoreUri == null && !writing) {
                             importPicker.launch(arrayOf("application/json", "application/octet-stream"))
@@ -321,7 +323,7 @@ internal fun GemLibraryScreen(
                     modifier = Modifier.weight(1f),
                 )
             "My Ratings" -> GemMyRatingsScreen(games = games, modifier = Modifier.weight(1f))
-            "Stats" -> GemStatsScreen(games = games, modifier = Modifier.weight(1f))
+            "Stats" -> GemStatsScreen(games = achievementGames, modifier = Modifier.weight(1f))
             "Search" -> GemWebsiteSearchScreen(modifier = Modifier.weight(1f))
             "For You" -> {
                 if (error) {

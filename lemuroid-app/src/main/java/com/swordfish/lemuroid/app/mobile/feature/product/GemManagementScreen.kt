@@ -29,6 +29,7 @@ import com.swordfish.lemuroid.app.gemrating.GemProfileBackup
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.GemSafeSaveComponent
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.CartdeckMenuRow
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,6 +39,7 @@ internal fun GemManagementScreen(
     onCatalogueChanged: () -> Unit,
     modifier: Modifier = Modifier,
     onRestoreBaseline: () -> Unit = {},
+    achievementGames: List<Game> = emptyList(),
 ) {
     val context = LocalContext.current
     val versions = remember(context) { GemCatalogueVersions(context) }
@@ -175,6 +177,9 @@ internal fun GemManagementScreen(
                         "Could not save achievement preferences.",
                         {
                             val owner = GemRatingLocalStore.open(context).session.profileId
+                            if (!prefs.notifications) {
+                                com.swordfish.lemuroid.app.gemrating.GemAchievementReview.review(context, achievementGames)
+                            }
                             com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(context, owner)
                                 .preferences(!prefs.notifications, prefs.reducedMotion)
                         },

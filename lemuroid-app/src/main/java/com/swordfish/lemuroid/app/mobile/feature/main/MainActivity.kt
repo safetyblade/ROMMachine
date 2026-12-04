@@ -160,10 +160,12 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
 
     private var skipStartup: (() -> Unit)? = null
     private val achievementReturn = MutableStateFlow(0)
+    private val achievementWindowFocused = MutableStateFlow(false)
     private val cartridgeNavigation = CartridgeNavigationMotion()
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        achievementWindowFocused.value = hasFocus
         if (!hasFocus) cartridgeNavigation.clear()
     }
 
@@ -341,15 +343,18 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
 
             val returnRevision = achievementReturn.collectAsState().value
             val gemRevision = com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision.collectAsState().value
-            val foreground = lifecycle.currentStateFlow.collectAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            val foreground =
+                lifecycle.currentStateFlow.collectAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            val windowFocused = achievementWindowFocused.collectAsState().value
             val safeReveal =
-                currentRoute == MainRoute.HOME && foreground && !startupVisible && shelfReady &&
+                currentRoute in setOf(MainRoute.HOME, MainRoute.GEM) && foreground && windowFocused &&
+                    !startupVisible && shelfReady &&
                     !arrangingShelf.value && !creatingSection.value && editingSection.value == null &&
                     !shelfEditTools.value && !editingAppearance.value && !recoveryOpen.value &&
                     !infoDialogDisplayed.value && coverGameId.value == null && selectedGameState.value == null &&
                     removeCandidate.value == null && !mainUIState.operationInProgress
-            val achievementRoster = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
-                .filterNot { it.cartridgeId in hiddenCartridges }
+            val gemRoster = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
+            val achievementRoster = gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
             val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
             val openAchievements = rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(safeReveal, returnRevision, gemRevision, achievementRoster) {
@@ -442,7 +447,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                                     }
                                 }
                                 openAchievements.value = true
-                                navController.navigateToRoute(MainRoute.GEM)
+                                if (currentRoute != MainRoute.GEM) navController.navigateToRoute(MainRoute.GEM)
                             },
                         )
                     }
@@ -511,7 +516,8 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.GEM) {
                         com.swordfish.lemuroid.app.mobile.feature.product.GemLibraryScreen(
-                            games = achievementRoster,
+                            games = gemRoster,
+                            achievementGames = achievementRoster,
                             modifier = Modifier.padding(padding),
                             initialAchievements = openAchievements.value,
                             onAchievementsConsumed = { openAchievements.value = false },

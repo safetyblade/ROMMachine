@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.gemrating
 
 import android.content.Context
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 
 /** Front-end evidence projection. A catalogue link must be explicit or confirmed, never title-only. */
 internal object GemAchievementReview {
@@ -28,6 +29,7 @@ internal object GemAchievementReview {
         context: Context,
         games: List<Game>,
     ): Result {
+        check(!PlayerProfile.MULTI_PLAYER_ENABLED) { "Achievement profile authority is not connected" }
         val local = GemRatingLocalStore.open(context)
         val player = local.session.profileId
         val allowed = games.map { it.cartridgeId }.toSet()
@@ -42,7 +44,7 @@ internal object GemAchievementReview {
                 it.cartridgeId == row.cartridge && (it.score ?: 0) >= 8 && it.updatedAt >= row.lastPlayed
             }
         }
-        val genres = runCatching {
+        val genres = if (qualified.isEmpty()) 0 else runCatching {
             val catalogue = GemCatalogueVersions(context).load()
             val corrections = GemLocalCorrections(context)
             games.filter { it.cartridgeId in qualified }.mapNotNull { game ->

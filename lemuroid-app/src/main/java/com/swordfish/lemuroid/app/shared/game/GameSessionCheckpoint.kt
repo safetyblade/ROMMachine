@@ -12,6 +12,7 @@ import android.util.AtomicFile
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import java.io.File
 import java.util.Properties
 import java.util.UUID
@@ -47,8 +48,10 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 target.getStringExtra("cartdeck.gemOrigin")?.takeIf { it in setOf("pick", "wildcard") }?.let {
                     setProperty("gemOrigin", it)
                 }
-                runCatching { GemRatingLocalStore.open(context).session.profileId }.getOrNull()?.let {
-                    setProperty("statsPlayer", it)
+                if (!PlayerProfile.MULTI_PLAYER_ENABLED) {
+                    runCatching { GemRatingLocalStore.open(context).session.profileId }.getOrNull()?.let {
+                        setProperty("statsPlayer", it)
+                    }
                 }
                 requestedEngine?.let { setProperty("requestedEngine", it.take(100)) }
             },

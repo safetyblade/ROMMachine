@@ -52,7 +52,10 @@ internal class GemAchievementLedger(context: Context, private val player: String
         require(UUID.fromString(cartridge).toString() == cartridge)
         val before = read()
         val next = before.copy(completed = if (completed) before.completed + cartridge else before.completed - cartridge)
-        if (next != before) write(next)
+        if (next != before) {
+            write(next)
+            GemShelfPresentation.changed()
+        }
     }
 
     fun preferences(
