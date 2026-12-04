@@ -38,6 +38,7 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.gemrating.GemCataloguePackage
 import com.swordfish.lemuroid.app.gemrating.GemDeckFit
 import com.swordfish.lemuroid.app.gemrating.GemDiscovery
+import com.swordfish.lemuroid.app.gemrating.GemQualityOverlay
 import com.swordfish.lemuroid.app.gemrating.GemDiscoveryPreferences
 import com.swordfish.lemuroid.app.gemrating.GemFeatureContributions
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
@@ -114,6 +115,7 @@ internal fun GemFinderScreen(
                             links,
                             shelf,
                             contributions.accepted,
+                            GemQualityOverlay.load(context, catalogue),
                         )
                     val installed =
                         games.mapNotNull { game ->
@@ -167,13 +169,7 @@ internal fun GemFinderScreen(
                             (0 until 20).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }.take(20)
                         }
                     } else if (data.ratings.isEmpty()) {
-                        eligible.groupBy { it.platform }.toSortedMap().values.map { games ->
-                            games.sortedBy { it.title }
-                        }.let { groups ->
-                            (0 until 20).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }.take(20)
-                        }.map { game ->
-                            GemRatingRecommender.Recommendation(game, 0.0, "Explore the catalogue", false)
-                        }
+                        GemRatingRecommender.starter(data.catalogue, candidates, limit = 20)
                     } else {
                         GemRatingRecommender.recommend(
                             data.catalogue,
@@ -252,7 +248,7 @@ internal fun GemFinderScreen(
                             deckFitOnly -> "Touchscreen suitability · research estimates"
                             scope == GemDiscovery.Scope.MY_SHELF -> "Rediscover games linked to your shelf"
                             scope == GemDiscovery.Scope.DISCOVER -> "Explore games beyond your linked collection"
-                            data.ratings.isEmpty() -> "Explore the catalogue. Rate games to personalise your picks."
+                            data.ratings.isEmpty() -> "Explore a varied selection. Rate games to personalise your picks."
                             data.ratings.size < 3 -> "Early picks based on your ratings"
                             else -> "Selected for your taste"
                         },

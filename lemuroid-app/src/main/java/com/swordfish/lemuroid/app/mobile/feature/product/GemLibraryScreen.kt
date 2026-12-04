@@ -281,12 +281,12 @@ internal fun GemLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(
-                        listOf("For You", "Browse", "My Ratings", "Stats", "Search", "Game Intelligence", "Manage"),
+                        listOf("For You", "Browse", "My Gems", "Manage"),
                     ) { destination ->
                         val title =
                             when (destination) {
                                 "For You" -> "GemFinder"
-                                "Browse" -> "Browse Games"
+                                "Browse" -> "Catalogue"
                                 "Search" -> "Search & Homebrew"
                                 "Manage" -> "Manage GEM"
                                 "Stats" -> "GEM Stats & Achievements"
@@ -322,6 +322,10 @@ internal fun GemLibraryScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
+            "My Gems" -> {
+                CartdeckMenuRow(title = { Text("My Ratings") }, onClick = { page = "My Ratings" })
+                CartdeckMenuRow(title = { Text("Stats & Achievements") }, onClick = { page = "Stats" })
+            }
             "My Ratings" -> GemMyRatingsScreen(games = games, modifier = Modifier.weight(1f))
             "Stats" -> GemStatsScreen(games = achievementGames, modifier = Modifier.weight(1f))
             "Search" -> GemWebsiteSearchScreen(modifier = Modifier.weight(1f))
@@ -362,7 +366,7 @@ internal fun GemLibraryScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                if (selected == null) "Browse Games" else "Game Intelligence",
+                                if (selected == null) "Catalogue" else "Game Intelligence",
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             if (message.isNotBlank()) Text(message)
@@ -394,6 +398,9 @@ internal fun GemLibraryScreen(
                                         browseCatalogue = !browseCatalogue
                                     },
                                 ) { Text(if (browseCatalogue) "Identify my cartridges" else "Browse catalogue") }
+                                TextButton(onClick = { page = "Search" }, modifier = Modifier.gemFocusTarget()) {
+                                    Text("Web search & homebrew")
+                                }
                                 if (browseCatalogue) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(

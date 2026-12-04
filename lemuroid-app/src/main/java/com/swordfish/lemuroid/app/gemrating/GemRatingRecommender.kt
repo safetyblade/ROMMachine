@@ -8,6 +8,18 @@ object GemRatingRecommender {
 
     enum class Evidence { SOURCE_BACKED, EDITORIAL_PROVISIONAL, WEAK_CONTEXT }
 
+    /** Discovery evidence, never a player rating or a verified edition rating. */
+    data class QualityPrior(val score100: Double, val platformQualified: Boolean) {
+        init {
+            require(score100.isFinite() && score100 in 0.0..100.0)
+        }
+
+        fun boost(personalEvidence: Int): Double {
+            val cap = if (platformQualified) 0.10 else 0.05
+            return cap * ((score100 - 50.0) / 50.0).coerceAtLeast(0.0) / (1.0 + personalEvidence / 3.0)
+        }
+    }
+
     data class Game(
         val releaseId: String,
         val title: String,
@@ -19,6 +31,7 @@ object GemRatingRecommender {
         val mechanics: Set<String> = emptySet(),
         val eligibility: Eligibility = Eligibility.RESEARCH_ONLY,
         val evidence: Evidence = Evidence.WEAK_CONTEXT,
+        val qualityPrior: QualityPrior? = null,
     )
 
     data class Rating(val releaseId: String, val score: Double)
@@ -89,7 +102,7 @@ object GemRatingRecommender {
     }
 
     /**
-     * Only explicit player ratings are training signals. Roxy/critic/DeckFit do not enter this API.
+     * Only explicit player ratings train preferences. A bounded quality prior can break positive-match ties.
      * A verified work identity is used only for deduplication, never inferred from a shared title.
      * Wildcards are eligible positive matches with meaningful feature overlap and greater novelty.
      */
@@ -129,6 +142,49 @@ object GemRatingRecommender {
         val final =
             selected.filterNot { it.wildcard } + selected.filter { it.wildcard }.take(allowedWildcards)
         return final.sortedWith(compareByDescending<Recommendation> { it.score }.thenBy { it.game.releaseId })
+    }
+
+    /** Explicit cold start: reserve unscored discovery slots and rotate across consoles. */
+    fun starter(
+        catalogue: List<Game>,
+        candidateIds: Set<String>,
+        limit: Int = 20,
+    ): List<Recommendation> {
+        require(limit >= 0)
+        if (limit == 0) return emptyList()
+        val eligible = catalogue.filter { it.eligibility == Eligibility.GAME && it.releaseId in candidateIds }
+        val ranked =
+            eligible.groupBy { it.platform }.values.map { games ->
+                games.sortedWith(
+                    compareByDescending<Game> { it.qualityPrior?.boost(0) ?: 0.0 }
+                        .thenBy { it.title }.thenBy { it.releaseId },
+                )
+            }.sortedWith(
+                compareByDescending<List<Game>> { it.first().qualityPrior?.boost(0) ?: 0.0 }
+                    .thenBy { it.first().platform },
+            )
+        val baseline =
+            eligible.groupBy { it.platform }.toSortedMap().values.map { games ->
+                games.sortedWith(compareBy<Game> { it.title }.thenBy { it.releaseId })
+            }
+        val selected = mutableListOf<Game>()
+        val seen = mutableSetOf<String>()
+        fun add(game: Game) {
+            if (seen.add(game.verifiedWorkId ?: game.releaseId)) selected += game
+        }
+        val priorSlots = limit * 3 / 4
+        for (i in 0 until limit) {
+            ranked.forEach { if (selected.size < priorSlots) it.getOrNull(i)?.let(::add) }
+        }
+        for (i in 0 until limit) {
+            baseline.forEach { if (selected.size < limit) it.getOrNull(i)?.let(::add) }
+        }
+        return selected.map { game ->
+            val boost = game.qualityPrior?.boost(0) ?: 0.0
+            Recommendation(
+                game, boost, if (boost > 0.0) "Discovery pick" else "Explore the catalogue", false,
+            )
+        }
     }
 
     /** Stronger novelty than the mixed feed, but never random or based solely on a broad genre. */
@@ -263,7 +319,7 @@ object GemRatingRecommender {
                     val wildcard = meaningfulBridge && novelty >= 0.25
                     Recommendation(
                         game = game,
-                        score = score,
+                        score = score * (1.0 + (game.qualityPrior?.boost(known.size) ?: 0.0)),
                         reason = explanation,
                         wildcard = wildcard,
                         novelty = novelty,
