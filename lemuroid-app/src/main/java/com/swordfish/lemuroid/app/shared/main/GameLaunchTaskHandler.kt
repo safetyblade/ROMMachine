@@ -149,16 +149,18 @@ class GameLaunchTaskHandler(
                 val context = activity.applicationContext
                 val checkpoint = GameSessionCheckpoint(context)
                 runCatching { SupportReportStore(context).list() }
-                val record = checkpoint.read() ?: return@withContext null
-                if (checkpoint.isLive(record)) return@withContext null
-                when (checkpoint.disposition(record, false)) {
-                    SessionExitEvidence.Disposition.INTERRUPTION -> {
-                        runCatching { checkpoint.clear(record.getProperty("session")) }
-                        return@withContext null
-                    }
-                    SessionExitEvidence.Disposition.UNRESOLVED -> return@withContext null
-                    SessionExitEvidence.Disposition.FAILURE -> Unit
-                }
+                val record =
+                    checkpoint.pending().firstOrNull { candidate ->
+                        if (checkpoint.isLive(candidate)) return@firstOrNull false
+                        when (checkpoint.disposition(candidate, false)) {
+                            SessionExitEvidence.Disposition.INTERRUPTION -> {
+                                checkpoint.clear(candidate.getProperty("session"))
+                                false
+                            }
+                            SessionExitEvidence.Disposition.UNRESOLVED -> false
+                            SessionExitEvidence.Disposition.FAILURE -> true
+                        }
+                    } ?: return@withContext null
                 runCatching {
                     val tail =
                         NativeSessionJournal.consumeCrash(

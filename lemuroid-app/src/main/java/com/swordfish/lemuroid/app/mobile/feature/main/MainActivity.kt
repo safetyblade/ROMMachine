@@ -941,18 +941,26 @@ class MainActivity :
             }
 
             deleteCandidate.value?.let { game ->
+                val deleteProgress = remember(game.cartridgeId) { mutableStateOf(false) }
                 AlertDialog(
                     onDismissRequest = { deleteCandidate.value = null },
-                    title = { Text("Delete game permanently?") },
+                    title = { Text("Delete game media permanently?") },
                     text = {
-                        Text(
-                            game.displayName() + " and its game file will be permanently deleted. " +
-                                "This also deletes its saves, save states and CARTDECK records " +
-                                "for this cartridge. This cannot be undone.",
-                        )
+                        androidx.compose.foundation.layout.Column {
+                            Text(game.displayName() + " will be removed from its storage provider.")
+                            Text("Keep saves and cartridge records unless you select the option below.")
+                            androidx.compose.foundation.layout.Row {
+                                androidx.compose.material3.Checkbox(
+                                    checked = deleteProgress.value,
+                                    onCheckedChange = { deleteProgress.value = it },
+                                )
+                                Text("Also permanently delete this cartridge’s saves and records")
+                            }
+                        }
                     },
                     confirmButton = {
                         TextButton(onClick = {
+                            val removeProgress = deleteProgress.value
                             deleteCandidate.value = null
                             refreshScope.launch {
                                 val result =
@@ -966,7 +974,7 @@ class MainActivity :
                                                             retrogradeDb,
                                                             cartridgeSaveBinding,
                                                             CustomCoverManager(applicationContext),
-                                                        ).delete(game, vaultVisibility)
+                                                        ).delete(game, vaultVisibility, deleteProgress = removeProgress)
                                                     },
                                                 ) { "Close the running game first" }
                                             }

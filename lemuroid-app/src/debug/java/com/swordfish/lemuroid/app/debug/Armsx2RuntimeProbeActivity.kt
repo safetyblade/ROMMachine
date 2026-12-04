@@ -530,7 +530,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     if (ready && started && !failed) {
                         val frames = NativeApp.getPresentedFrameCount()
                         gemStats.sample(frames.toLong(), hostForeground && !menu && !failed && !leaving)
-                        report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + NativeApp.getCustomDriverStatus() +
+                        val driverStatus = NativeApp.getCustomDriverStatus()
+                        report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + driverStatus +
                             "\npresented_frames=$frames\n" + NativeApp.getPerfSnapshot() +
                             "\ngameplay=UNVERIFIED"
                         val stage = if (frames > 0) "PRESENTED" else "STARTING"
@@ -547,6 +548,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         "nativePresentation" to "native presented-frame counter",
                                         "lastNativeSampleAt" to System.currentTimeMillis().toString(),
                                     ) +
+                                        NativeRuntimeEvidence.armsx2Driver(driverStatus) +
                                         NativeRuntimeEvidence.nativeAudio(snapshot)
                                             ?.let { mapOf("diagnosticTail" to it) }.orEmpty(),
                                 )

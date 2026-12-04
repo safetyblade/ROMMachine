@@ -89,6 +89,8 @@ Java_com_swordfish_lemuroid_app_shared_game_xbox360_Xbox360Activity_nativeGamepl
         '    auto system = factory.Create(cvars::apu, processor);\n'
         '    const auto driver = system ? system->name() : "";\n'
         '    cartdeck::gameplay_audio_supported.store(driver == "AAudio" || driver == "OpenSLES", std::memory_order_relaxed);\n'
+        '    cartdeck::audio_backend.store(driver == "AAudio" ? "AAudio" : driver == "OpenSLES" ? "OpenSLES" :\n'
+        '        system ? "UNKNOWN" : "NOT_CAPTURED");\n'
         '    return system;')
     host.write_text(text)
     jit = cpp / 'xenia/src/xenia/cpu/backend/a64/a64_code_cache.cc'
@@ -114,6 +116,12 @@ Java_com_swordfish_lemuroid_app_shared_game_xbox360_Xbox360Activity_nativeGamepl
         'cartdeck::device_result = device_create_result;\n  if (device_create_result != VK_SUCCESS) {\n'
         '    cartdeck::fail(0x36000002);')
     device.write_text(text)
+    pipeline = cpp / 'xenia/src/xenia/gpu/vulkan/vulkan_pipeline_cache.cc'
+    pipeline_text = pipeline.read_text()
+    submission = 'void VulkanPipelineCache::EndSubmission() {'
+    assert pipeline_text.count(submission) == 1
+    pipeline.write_text('#include "cartdeck_progress.h"\n' + pipeline_text.replace(
+        submission, submission + '\n  cartdeck::async_skip_draws = int(cvars::vulkan_async_skip_draws);'))
     presenter = cpp / 'xenia/src/xenia/ui/vulkan/vulkan_presenter.cc'
     text = '#include "cartdeck_progress.h"\n' + presenter.read_text()
     text = text.replace('switch (present_result) {',

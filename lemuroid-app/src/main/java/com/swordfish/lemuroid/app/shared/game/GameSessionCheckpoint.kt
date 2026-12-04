@@ -20,6 +20,7 @@ import java.util.UUID
 /** Extends the native journal to every private game process, including the shared Libretro and PC hosts. */
 internal class GameSessionCheckpoint(private val context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "game-session.properties"))
+    private val pendingDirectory = File(context.noBackupFilesDir, "game-session-pending")
 
     fun begin(
         game: Game,
@@ -29,6 +30,13 @@ internal class GameSessionCheckpoint(private val context: Context) {
         val component = target.component ?: return
         val process = context.packageManager.getActivityInfo(component, 0).processName
         if (process == context.packageName || !process.startsWith("${context.packageName}:")) return
+        read()?.let { previous ->
+            val session = previous.getProperty("session")
+            pendingFile(session)?.let { pending ->
+                check(pendingDirectory.isDirectory || pendingDirectory.mkdirs())
+                write(previous, pending)
+            }
+        }
         write(
             Properties().apply {
                 setProperty("session", UUID.randomUUID().toString())
@@ -164,8 +172,25 @@ internal class GameSessionCheckpoint(private val context: Context) {
         )
     }
 
-    fun read(): Properties? =
-        runCatching { file.baseFile.inputStream().use { Properties().apply { load(it) } } }.getOrNull()
+    fun read(): Properties? = read(file)
+
+    fun pending(): List<Properties> =
+        (
+            listOfNotNull(read()) +
+                pendingDirectory.listFiles().orEmpty().mapNotNull { path ->
+                    val id = path.name.removeSuffix(".properties")
+                    pendingFile(id)?.takeIf { it.baseFile == path }?.let(::read)
+                        ?.takeIf { it.getProperty("session") == id }
+                }
+        ).distinctBy { it.getProperty("session") }
+
+    private fun pendingFile(session: String?): AtomicFile? {
+        val valid = session?.takeIf { runCatching { UUID.fromString(it).toString() == it }.getOrDefault(false) }
+        return valid?.let { AtomicFile(File(pendingDirectory, "$it.properties")) }
+    }
+
+    private fun read(source: AtomicFile): Properties? =
+        runCatching { source.openRead().use { Properties().apply { load(it) } } }.getOrNull()
 
     /** Only the bound private game process can supply a live session snapshot. */
     fun current(): Properties? = read()?.takeIf { it.getProperty("pid") == Process.myPid().toString() }
@@ -198,6 +223,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
 
     fun clear(session: String? = null) {
         if (session == null || read()?.getProperty("session") == session) file.delete()
+        pendingFile(session)?.delete()
     }
 
     fun failure(
@@ -283,13 +309,16 @@ internal class GameSessionCheckpoint(private val context: Context) {
         ).withRecoveryIdentity(record.getProperty("session"))
     }
 
-    private fun write(record: Properties) {
-        val stream = file.startWrite()
+    private fun write(
+        record: Properties,
+        destination: AtomicFile = file,
+    ) {
+        val stream = destination.startWrite()
         try {
             record.store(stream, "CARTDECK game launch checkpoint")
-            file.finishWrite(stream)
+            destination.finishWrite(stream)
         } catch (error: Exception) {
-            file.failWrite(stream)
+            destination.failWrite(stream)
             throw error
         }
     }

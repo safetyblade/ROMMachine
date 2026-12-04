@@ -44,8 +44,11 @@ class Xbox360NativeTest(unittest.TestCase):
             source.write_text('#include "' + str(header) + '"\n#include <cassert>\n#include <cstring>\n'
                               'int main(){char b[512]; cartdeck::mark(cartdeck::GPU_READY);'
                               'cartdeck::jit_blocks++;cartdeck::report(b,sizeof(b));'
+                              'assert(strstr(b,"vulkan_async_skip_draws=-1"));'
+                              'cartdeck::async_skip_draws=0;cartdeck::report(b,sizeof(b));'
+                              'assert(strstr(b,"vulkan_async_skip_draws=0"));'
                               'assert(strstr(b,"jit_blocks=1"));assert(strstr(b,"gameplay=UNVERIFIED"));'
-                              'cartdeck::fail(42);assert(cartdeck::error==42);return 0;}')
+                              'cartdeck::fail(42);cartdeck::fail(43);assert(cartdeck::error==42);return 0;}')
             exe = pathlib.Path(d) / 'test'
             subprocess.run(['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror', str(source), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

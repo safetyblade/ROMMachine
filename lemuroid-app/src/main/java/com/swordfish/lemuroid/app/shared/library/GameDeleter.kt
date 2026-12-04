@@ -11,7 +11,7 @@ import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
+import com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleter
 import com.swordfish.lemuroid.lib.storage.GameSourceDeleter
@@ -27,14 +27,11 @@ import java.io.IOException
  * move to recovery (reversible, frees nothing).
  *
  * Order is the safety contract:
- * 1. The source files are deleted first — primary file and every indexed
- *    data file. If storage refuses any of them, the delete aborts with the
- *    library row untouched: deleting the row while a file remains would let
- *    the next scan resurrect the game.
- * 2. The library row and any retired identity for the cartridge are removed
- *    in one transaction (data files cascade). No retired record is created,
- *    so a later scan cannot resurrect the cartridge identity either.
- * 3. Per-cartridge records (saves, GEM receipts, achievements, ratings,
+ * 1. Remove a single unshared source. Providers expose no safe rollback for
+ *    a sequence of deletes, so grouped media must be kept intact.
+ * 2. Remove the library row in a transaction (data files cascade). Keep a retired
+ *    identity when retaining progress, so reimport can reconnect to it.
+ * 3. For explicitly requested progress deletion, per-cartridge records (saves, GEM receipts, achievements, ratings,
  *    corrections, covers, hidden flag) are cleaned up best-effort; a failure
  *    there leaves an inert orphan keyed by a cartridge that no longer exists,
  *    never a resurrection path. Past support reports keep their cartridgeId:
@@ -53,6 +50,7 @@ class GameDeleter(
     internal suspend fun delete(
         game: Game,
         vaultVisibility: VaultVisibility? = null,
+        deleteProgress: Boolean = true,
     ) {
         withContext(Dispatchers.IO) {
             val current =
@@ -60,18 +58,23 @@ class GameDeleter(
                     ?: throw IOException("The game is no longer in the library")
             refuseManagedPc(current)
             val dataFiles = database.dataFileDao().selectDataFilesForGame(current.id)
-            val sourceUris =
-                (dataFiles.map { it.fileUri } + current.fileUri).distinct()
-            sourceUris.forEach { uri ->
-                check(sourceDeleter.delete(Uri.parse(uri))) {
-                    "Could not delete the game file; nothing was removed"
-                }
+            check(dataFiles.all { it.fileUri == current.fileUri }) { "Grouped media cannot be removed safely" }
+            check(!database.dataFileDao().isSharedSource(current.fileUri, current.id)) {
+                "This file belongs to another cartridge"
+            }
+            check(sourceDeleter.delete(Uri.parse(current.fileUri))) {
+                "Storage did not confirm deletion of the game file"
             }
             database.withTransaction {
                 database.retiredCartridgeDao().deleteByCartridgeId(current.cartridgeId)
+                if (!deleteProgress) {
+                    database.retiredCartridgeDao().insert(
+                        listOf(RetiredCartridge.fromGame(current, System.currentTimeMillis())),
+                    )
+                }
                 database.gameDao().delete(listOf(current))
             }
-            cleanupCartridgeRecords(current, vaultVisibility)
+            if (deleteProgress) cleanupCartridgeRecords(current, vaultVisibility)
         }
     }
 
@@ -85,8 +88,8 @@ class GameDeleter(
         val uri = Uri.parse(game.fileUri)
         if (uri.scheme != "file") return
         val file = uri.path?.let(::File) ?: return
-        val managed = runCatching { PcCartridgeStore(appContext.filesDir).resolve(file) }.getOrNull() ?: return
-        check(managed.id.toString() != game.cartridgeId) {
+        val managedRoot = File(appContext.filesDir, "pc-cartridges-v1").canonicalFile.toPath()
+        check(!file.canonicalFile.toPath().startsWith(managedRoot)) {
             "Managed PC games are deleted from CARTVAULT recovery"
         }
     }

@@ -32,6 +32,21 @@ class NativeRuntimeEvidenceTest {
     }
 
     @Test
+    fun pinnedSpaceSeparatedXeniaReceiptReportsEffectiveValues() {
+        val sample =
+            NativeRuntimeEvidence.xenia(
+                "last_verified_stage=GPU_READY stages=0x3 native_error=0x36000003 guest_swaps=7 host_presents=2 " +
+                    "gpu_vendor=0x5143 gpu_device=0x100 gpu_driver=0x123 vulkan_async_skip_draws=1",
+            )
+        assertEquals("GPU_READY", sample.stage)
+        assertEquals("0x36000003", sample.fields["nativeError"])
+        assertEquals("vendor=0x5143 | device=0x100", sample.fields["graphics"])
+        assertEquals("0x123", sample.fields["graphicsDriver"])
+        assertEquals("true", sample.fields["vulkan_async_skip_draws"])
+        assertNull(NativeRuntimeEvidence.xenia("vulkan_async_skip_draws=-1").fields["vulkan_async_skip_draws"])
+    }
+
+    @Test
     fun malformedOrAmbiguousEvidenceIsExcluded() {
         val evidence =
             NativeRuntimeEvidence.xenia(

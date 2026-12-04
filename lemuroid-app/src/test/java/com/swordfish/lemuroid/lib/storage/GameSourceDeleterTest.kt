@@ -33,13 +33,14 @@ class GameSourceDeleterTest {
     }
 
     @Test
-    fun directoryGameIsDeletedRecursively() {
+    fun directoryGameIsRefusedWithoutChangingItsFiles() {
         val directory = Files.createTempDirectory("folder-game").toFile()
         File(directory, "game.iso").writeBytes(byteArrayOf(4, 5))
         File(directory, "data").mkdirs()
         File(directory, "data/track.bin").writeBytes(byteArrayOf(6))
-        assertTrue(AndroidGameSourceDeleter(context).delete(Uri.fromFile(directory)))
-        assertFalse(directory.exists())
+        assertFalse(AndroidGameSourceDeleter(context).delete(Uri.fromFile(directory)))
+        assertTrue(File(directory, "game.iso").isFile)
+        assertTrue(File(directory, "data/track.bin").isFile)
     }
 
     @Test

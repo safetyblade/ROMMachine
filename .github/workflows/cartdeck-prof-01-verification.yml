@@ -45,7 +45,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$GRADLE_BIN" :lemuroid-app:testFreeBundleDebugUnitTest \
+          bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" :lemuroid-app:testFreeBundleDebugUnitTest \
             --tests '*ProfileSessionCoordinatorTest' \
             --tests '*PlayerPresentationTest' \
             --tests '*ProfileSaveStorageTest' \

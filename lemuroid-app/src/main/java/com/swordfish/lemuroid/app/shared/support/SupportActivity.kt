@@ -279,10 +279,11 @@ class SupportActivity : ComponentActivity() {
             quick.label("Save status: ${report.diagnosticValue("saveWrite")}")
             quick.label("Unknown or missing evidence is retained as such.", color = SupportDesign.muted)
             var expanded = false
-            val details = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = android.view.View.GONE
-            }
+            val details =
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    visibility = android.view.View.GONE
+                }
             lateinit var toggle: android.widget.Button
             toggle =
                 quick.action("Show diagnostic evidence") {

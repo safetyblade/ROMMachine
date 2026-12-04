@@ -34,6 +34,16 @@ internal object NativeRuntimeEvidence {
         return matches.singleOrNull()?.takeIf { format.matches(it) }
     }
 
+    // The pinned host emits multiple scalar fields on one line, separated by spaces.
+    private fun xeniaScalar(
+        report: String,
+        key: String,
+        format: Regex,
+    ): String? =
+        Regex("(?:^|[;\\s])${Regex.escape(key)}=([^;\\s]+)")
+            .findAll(report.take(MAX_REPORT_CHARS)).take(2).toList().singleOrNull()
+            ?.groupValues?.get(1)?.takeIf { format.matches(it) }
+
     fun xeniaLaunch(
         active: String,
         option: String?,
@@ -45,15 +55,15 @@ internal object NativeRuntimeEvidence {
 
     fun xenia(report: String): Sample {
         val fields = mutableMapOf<String, String>()
-        val stage = value(report, "last_verified_stage", stages)
-        value(report, "native_error", hex)?.let { fields["nativeError"] = it }
-        value(report, "stages", hex)?.let { fields["nativeState"] = "stages=$it" }
+        val stage = xeniaScalar(report, "last_verified_stage", stages)
+        xeniaScalar(report, "native_error", hex)?.let { fields["nativeError"] = it }
+        xeniaScalar(report, "stages", hex)?.let { fields["nativeState"] = "stages=$it" }
         // The effective value must come from the native receipt, never the launch override.
-        value(report, "vulkan_async_skip_draws", flag)?.let { raw ->
+        xeniaScalar(report, "vulkan_async_skip_draws", flag)?.let { raw ->
             fields["vulkan_async_skip_draws"] = (raw == "1" || raw.equals("true", true)).toString()
         }
-        val guest = value(report, "guest_swaps", count)
-        val host = value(report, "host_presents", count)
+        val guest = xeniaScalar(report, "guest_swaps", count)
+        val host = xeniaScalar(report, "host_presents", count)
         guest?.let { fields["frameProgress"] = "guest_swaps=$it" }
         host?.let {
             fields["presentedFrameCount"] = it
@@ -61,12 +71,20 @@ internal object NativeRuntimeEvidence {
         }
         value(report, "gpu_name", deviceName)?.let { fields["graphics"] = it }
         value(report, "driver_version", token)?.let { fields["graphicsDriver"] = it }
+        val vendor = xeniaScalar(report, "gpu_vendor", hex)?.takeUnless { it == "0x0" }
+        val device = xeniaScalar(report, "gpu_device", hex)
+        if (vendor != null && device != null) fields.putIfAbsent("graphics", "vendor=$vendor | device=$device")
+        xeniaScalar(report, "gpu_driver", hex)?.takeUnless { it == "0x0" }?.let {
+            fields.putIfAbsent("graphicsDriver", it)
+        }
         if (fields.containsKey("graphics") || fields.containsKey("graphicsDriver") ||
             fields.containsKey("vulkan_async_skip_draws")
         ) {
             fields["renderer"] = "Vulkan"
         }
-        nativeAudio(report)?.let { fields["diagnosticTail"] = it }
+        val backend = xeniaScalar(report, "audio_backend", token)?.takeIf { it in setOf("AAudio", "OpenSLES") }
+        val tail = listOfNotNull(backend?.let { "audio_backend=$it" }, nativeAudio(report)).joinToString(" | ")
+        if (tail.isNotEmpty()) fields["diagnosticTail"] = tail
         return Sample(stage, fields)
     }
 
@@ -90,6 +108,11 @@ internal object NativeRuntimeEvidence {
                 put("nativePresentation", "image callbacks=$it | display not established")
             }
             value(report, "native_error", token)?.let { put("nativeError", it) }
+            value(report, "vulkan_device", deviceName)?.takeUnless { it == "UNAVAILABLE" }?.let {
+                put("graphics", it)
+                value(report, "driver_version", count)?.let { version -> put("graphicsDriver", version) }
+                value(report, "renderer", token)?.let { renderer -> put("renderer", renderer) }
+            }
             val state =
                 listOfNotNull(
                     value(report, "renderer_ready", flag)?.let { "renderer_ready=$it" },
@@ -98,6 +121,17 @@ internal object NativeRuntimeEvidence {
             if (state.isNotBlank()) put("nativeState", state)
             nativeAudio(report)?.let { put("diagnosticTail", it) }
         }
+
+    /** Only the booleans from the pinned ARMSX2 driver-status callback are exported. */
+    fun armsx2Driver(status: String): Map<String, String> {
+        if (status.length > 4_096) return emptyMap()
+        val flags =
+            runCatching {
+                val json = org.json.JSONObject(status)
+                listOf("requested", "opened", "required").map { key -> "$key=${json.get(key) as Boolean}" }
+            }.getOrNull() ?: return emptyMap()
+        return mapOf("graphicsDriver" to "Vulkan loader | ${flags.joinToString(" | ")}")
+    }
 
     /** Host errors are not native engine error codes. Do not retain exception messages or paths. */
     fun hostFailure(code: String): Map<String, String> =

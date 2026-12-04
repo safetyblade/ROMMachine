@@ -128,7 +128,67 @@ class GameDeleterTest {
 
                 assertEquals(listOf(game), db.gameDao().selectShelfGames().first())
                 library.indexLibrary()
+                val refreshed = db.gameDao().selectShelfGames().first().single()
+                assertEquals(game.copy(lastIndexedAt = refreshed.lastIndexedAt), refreshed)
+            }
+        }
+
+    @Test
+    fun mediaOnlyDeleteAllowsTheSameSourceToRecoverItsCartridgeIdentity() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                val source =
+                    BaseStorageFile(
+                        "recoverable.gba",
+                        100,
+                        Uri.parse("content://com.android.externalstorage.documents/document/primary%3Arecoverable.gba"),
+                    )
+                provider.files = listOf(source)
+                library.indexLibrary()
+                val game = db.gameDao().selectShelfGames().first().single()
+                val corrections = GemLocalCorrections(context)
+                assertTrue(corrections.saveCustom(game, "Keep this", "RPG"))
+
+                deleter(db) { provider.remove(it) }.delete(game, deleteProgress = false)
+                assertEquals(game.cartridgeId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
+                assertEquals(emptyList<Game>(), db.gameDao().selectShelfGames().first())
+
+                provider.files = listOf(source)
+                library.indexLibrary()
+                val reimported = db.gameDao().selectShelfGames().first().single()
+                assertEquals(game.cartridgeId, reimported.cartridgeId)
+                assertEquals(corrections.custom(game), corrections.custom(reimported))
+            }
+        }
+
+    @Test
+    fun groupedSourceIsRefusedBeforeAnyProviderMutation() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                provider.files = listOf(file("kept.gba", "kept"))
+                library.indexLibrary()
+                val game = db.gameDao().selectShelfGames().first().single()
+                db.dataFileDao().insert(
+                    DataFile(
+                        gameId = game.id,
+                        fileName = "track.bin",
+                        fileUri = "content://fixture/track",
+                        lastIndexedAt = game.lastIndexedAt,
+                        path = null,
+                    ),
+                )
+                var attempted = false
+                val deleter =
+                    deleter(db) {
+                        attempted = true
+                        false
+                    }
+                assertThrows(IllegalStateException::class.java) {
+                    runBlocking { deleter.delete(game) }
+                }
                 assertEquals(listOf(game), db.gameDao().selectShelfGames().first())
+                assertFalse(attempted)
+                assertEquals(1, db.dataFileDao().selectDataFilesForGame(game.id).size)
             }
         }
 
