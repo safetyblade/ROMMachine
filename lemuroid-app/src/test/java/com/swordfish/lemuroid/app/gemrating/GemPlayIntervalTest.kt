@@ -25,7 +25,13 @@ class GemPlayIntervalTest {
     fun achievementProgressUsesMeasuredStatsOnly() {
         assertTrue(GemMilestones.evaluate(0, 0, 0, 0).none { it.unlocked })
         val progress = GemMilestones.evaluate(5, 10, 3, 3_600_000)
-        assertTrue(progress.all { it.unlocked })
+        assertEquals(39, progress.size)
+        assertTrue(progress.filter { it.id in setOf("first_session", "five_games", "three_systems", "first_hour", "ten_sessions") }.all { it.unlocked })
+        assertFalse(progress.first { it.id == "recommendation_play" }.available)
+        val console = GemMilestones.evaluate(GemMilestones.Evidence(5, 10, 1, 3_600_000, consoles = mapOf("ps2" to GemMilestones.Console(10, 5, 3_600_000))))
+        assertEquals(44, console.size)
+        assertTrue(console.first { it.id == "console.ps2.games5" }.unlocked)
+        assertFalse(console.first { it.id == "console.ps2.hours10" }.unlocked)
         assertFalse(GemMilestones.evaluate(1, 1, 1, 0).first { it.id == "first_hour" }.unlocked)
     }
 }

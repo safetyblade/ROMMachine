@@ -9,21 +9,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.gemrating.GemActivityStats
+import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
 import com.swordfish.lemuroid.app.gemrating.GemMilestones
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -34,14 +38,36 @@ internal fun GemStatsScreen(
     val context = LocalContext.current.applicationContext
     var receipts by remember { mutableStateOf<List<GemActivityStats.Receipt>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(context, games) {
+    var refresh by remember { mutableStateOf(0) }
+    var playerId by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf(emptyList<GemMilestones.Progress>()) }
+    var snapshot by remember { mutableStateOf(GemAchievementLedger.Snapshot()) }
+    var category by remember { mutableStateOf("Library") }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(context, games, refresh) {
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val player = GemRatingLocalStore.open(context).session.profileId
-                GemActivityStats(context).receipts(player)
+                val local = GemRatingLocalStore.open(context)
+                val player = local.session.profileId
+                val all = GemActivityStats(context).receipts(player)
+                val allowed = games.map { it.cartridgeId }.toSet()
+                val visible = all.filter { it.cartridge in allowed }
+                val ledger = GemAchievementLedger(context, player)
+                val completed = ledger.snapshot().completed.intersect(visible.filter { it.millis >= GemMilestones.QUALIFYING_MS }.map { it.cartridge }.toSet())
+                val ratings = local.repository.snapshot(local.session).records.count { it.score != null }
+                val current = GemMilestones.evaluate(
+                    GemMilestones.fromReceipts(visible, ratings, completed.size, games.map { it.systemId }.toSet()),
+                )
+                Triple(player, visible, current to ledger.reconcile(current))
             }
         }
-        result.onSuccess { receipts = it }.onFailure { failed = true }
+        result.onSuccess {
+            playerId = it.first
+            receipts = it.second
+            progress = it.third.first
+            snapshot = it.third.second
+            failed = false
+        }.onFailure { failed = true }
     }
     val tracked = receipts
     val visible = remember(games, tracked) {
@@ -51,27 +77,39 @@ internal fun GemStatsScreen(
     val grouped = remember(visible) { visible.groupBy { it.cartridge } }
     val systems = remember(visible) { visible.groupBy { it.system } }
     val duration = visible.sumOf { it.millis }
-    val milestones = GemMilestones.evaluate(grouped.size, visible.size, systems.size, duration)
+    val milestones = progress.filter { (it.system == null) == (category == "Library") }
     LazyColumn(modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("GEM Stats", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-            Text("Recorded active Libretro gameplay only. Native engines and earlier playtime are not yet tracked.")
+            Text("Recorded host activity: Libretro, ARMSX2, Cemu and Xenia. Other hosts and earlier playtime are not tracked.")
             Text("${games.size} on shelf · ${games.count { it.lastPlayedAt != null }} with play history")
             if (failed) Text("Statistics unavailable. Existing data retained.")
             else if (tracked == null) Text("Loading gameplay records…")
-            else Text("${durationText(duration)} recorded · ${visible.size} sessions · ${grouped.size} cartridges")
+            else Text("${durationText(duration)} recorded · ${visible.count { it.millis >= GemMilestones.QUALIFYING_MS }} qualifying sessions · ${grouped.size} cartridges")
         }
         if (!failed && tracked != null) {
             item {
-                Text("Library achievements", style = MaterialTheme.typography.titleMedium)
-                Text("Local play milestones, not in-game or RetroAchievements unlocks.")
+                Text("Achievements", style = MaterialTheme.typography.titleMedium)
+                Text("Local milestones · one minute of recorded activity qualifies a session.")
+                Row {
+                    TextButton(onClick = { category = "Library" }) { Text("Library") }
+                    TextButton(onClick = { category = "Console" }) { Text("Console mastery") }
+                }
+                Text("${milestones.count { it.id in snapshot.earned }} / ${milestones.size} earned")
             }
             items(milestones, key = { it.id }) { milestone ->
                 Column {
-                    Text(milestone.title, color = MaterialTheme.colorScheme.primary)
-                    Text(milestone.description, style = MaterialTheme.typography.bodySmall)
                     Text(
-                        if (milestone.unlocked) "Achieved" else "${milestone.value.coerceAtMost(milestone.target)} / ${milestone.target}",
+                        milestone.system?.let { "${cartridgeSystemLabel(it)} · ${milestone.title}" } ?: milestone.title,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text("${milestone.tier.name.lowercase().replaceFirstChar { it.uppercase() }} · ${milestone.description}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        when {
+                            milestone.id in snapshot.earned -> "Achieved"
+                            !milestone.available -> "Tracking not available yet"
+                            else -> "${milestone.value.coerceAtMost(milestone.target)} / ${milestone.target}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -90,7 +128,21 @@ internal fun GemStatsScreen(
                 val records = grouped[game.cartridgeId].orEmpty()
                 Column {
                     Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
-                    Text("${durationText(records.sumOf { it.millis })} · ${records.size} sessions")
+                    Text("${durationText(records.sumOf { it.millis })} · ${records.count { it.millis >= GemMilestones.QUALIFYING_MS }} qualifying sessions")
+                    val owner = playerId
+                    if (owner != null && records.any { it.millis >= GemMilestones.QUALIFYING_MS }) {
+                        val complete = game.cartridgeId in snapshot.completed
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        runCatching { GemAchievementLedger(context, owner).setCompleted(game.cartridgeId, !complete) }
+                                    }
+                                    if (saved.isSuccess) refresh++ else failed = true
+                                }
+                            },
+                        ) { Text(if (complete) "Completed (self-reported) · Undo" else "Mark complete (self-reported)") }
+                    }
                 }
             }
         }

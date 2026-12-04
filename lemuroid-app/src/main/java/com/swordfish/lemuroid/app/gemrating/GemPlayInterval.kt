@@ -33,22 +33,3 @@ internal class GemPlayInterval {
     }
 }
 
-internal object GemMilestones {
-    data class Progress(val id: String, val title: String, val description: String, val value: Long, val target: Long) {
-        val unlocked: Boolean get() = value >= target
-    }
-
-    fun evaluate(
-        games: Int,
-        sessions: Int,
-        systems: Int,
-        millis: Long,
-    ): List<Progress> =
-        listOf(
-            Progress("first_session", "First steps", "Record your first gameplay session", sessions.toLong(), 1),
-            Progress("five_games", "Collector in motion", "Play five different cartridges", games.toLong(), 5),
-            Progress("three_systems", "Across generations", "Play on three different systems", systems.toLong(), 3),
-            Progress("first_hour", "One more game", "Record 60 minutes of gameplay", millis / 60_000, 60),
-            Progress("ten_sessions", "Back for more", "Record ten gameplay sessions", sessions.toLong(), 10),
-        )
-}

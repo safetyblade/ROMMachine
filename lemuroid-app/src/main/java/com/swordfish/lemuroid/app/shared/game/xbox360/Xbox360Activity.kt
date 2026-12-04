@@ -146,6 +146,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private val preparation = com.swordfish.lemuroid.app.shared.game.LaunchPreparation()
     private var leaving = false
     private var menuOpen by mutableStateOf(false)
+    private val gemStats by lazy {
+        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+    }
 
     // Explicit Advanced > Diagnostics opt-in only; no gameplay overlay or automatic capture.
     private var xgfxDiagnosticsEnabled by mutableStateOf(false)
@@ -265,6 +268,13 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         if (foreground && !menuOpen && !leaving && !failed) sendInputs()
                     }
                     if (flags and 8 != 0) message = ""
+                    val swaps = Regex("guest_swaps=(\\d+)").find(native)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                    val presents = Regex("host_presents=(\\d+)").find(native)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                    gemStats.sample(
+                        swaps,
+                        flags and 8 != 0 && foreground && surfaceReady && !menuOpen && !failed && !leaving,
+                        presents,
+                    )
                     if (!failed && reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), flags.toString())) {
                         saveReport(native)
                         val stage = Regex("last_verified_stage=([A-Z_]+)").find(native)?.groupValues?.get(1)
@@ -734,6 +744,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun syncPause() {
+        if (!foreground || !surfaceReady || menuOpen || failed || leaving) gemStats.reset()
         if (!subsystemsReady) return
         pauseGate.transition(foreground && surfaceReady, menuOpen, failed, leaving)?.let { shouldPause ->
             if (shouldPause) releaseInputs()

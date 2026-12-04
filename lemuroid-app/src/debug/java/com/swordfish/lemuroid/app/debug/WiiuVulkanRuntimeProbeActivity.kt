@@ -99,6 +99,9 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private var failed = false
     private var vmThread: Thread? = null
     private var menuOpen by mutableStateOf(false)
+    private val gemStats by lazy {
+        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+    }
     private val audioSettings by lazy { GameplayAudioSettings(this) }
     private val audioFocus by lazy { GameplayAudioFocus(this, ::applyFocusedAudio) }
     private val audioSession = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1)
@@ -547,6 +550,11 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
                         val status = WiiuLaunchStatus.parse(report)
                         showLoadingScreen = status.showLoadingScreen
+                        gemStats.sample(
+                            frames,
+                            hostForeground && !menuOpen && !leaving && !failed &&
+                                !showLoadingScreen && status.error.isEmpty() && screens != 0,
+                        )
                         if (status.error.isNotEmpty() && !failed) {
                             failed = true
                             message = "Wii U graphics/startup failed: ${status.error}. Saves were retained."
@@ -747,6 +755,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
 
     private fun syncPause() {
         if (!loaded) return
+        if (!hostForeground || menuOpen || failed || leaving || !renderSurface.holder.surface.isValid) gemStats.reset()
         pauseGate.transition(
             hostForeground && renderSurface.holder.surface.isValid,
             menuOpen,

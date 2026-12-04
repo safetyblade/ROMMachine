@@ -123,6 +123,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var report = "ARMSX2_PREPARING; gameplay=UNVERIFIED"
     private var presentationRecorded = false
     private val reportCheckpoint = NativeReportCheckpoint()
+    private val gemStats by lazy {
+        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+    }
     private val gameplayAudio by lazy {
         NativeGameplayAudio(this, SystemID.PLAYSTATION_2, game?.cartridgeId, NativeApp::setAudioVolume)
     }
@@ -517,6 +520,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 while (!leaving) {
                     if (ready && started && !failed) {
                         val frames = NativeApp.getPresentedFrameCount()
+                        gemStats.sample(frames.toLong(), hostForeground && !menu && !failed && !leaving)
                         report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + NativeApp.getCustomDriverStatus() +
                             "\npresented_frames=$frames\n" + NativeApp.getPerfSnapshot() +
                             "\ngameplay=UNVERIFIED"
@@ -684,6 +688,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun syncPause() {
+        if (!hostForeground || menu || failed || leaving) gemStats.reset()
         if (!ready || !started) return
         pauseGate.transition(hostForeground, menu, failed, leaving)?.let { shouldPause ->
             val outcome =

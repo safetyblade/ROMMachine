@@ -114,6 +114,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -155,6 +156,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
     lateinit var gameLauncher: GameLauncher
 
     private var skipStartup: (() -> Unit)? = null
+    private val achievementReturn = MutableStateFlow(0)
     private val cartridgeNavigation = CartridgeNavigationMotion()
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -254,6 +256,41 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 currentDestination?.route
                     ?.let { MainRoute.findByRoute(it) }
                     ?: MainRoute.HOME
+
+            val returnRevision = achievementReturn.collectAsState().value
+            LaunchedEffect(returnRevision, currentRoute) {
+                if (returnRevision == 0 || currentRoute != MainRoute.HOME) return@LaunchedEffect
+                delay(1200)
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@LaunchedEffect
+                val pending = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val local = com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore.open(applicationContext)
+                        val player = local.session.profileId
+                        val ledger = com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(applicationContext, player)
+                        val rows = com.swordfish.lemuroid.app.gemrating.GemActivityStats(applicationContext).receipts(player)
+                        val qualified = rows.filter { it.millis >= com.swordfish.lemuroid.app.gemrating.GemMilestones.QUALIFYING_MS }
+                        val completed = ledger.snapshot().completed.intersect(qualified.map { it.cartridge }.toSet())
+                        val ratings = local.repository.snapshot(local.session).records.count { it.score != null }
+                        val progress = com.swordfish.lemuroid.app.gemrating.GemMilestones.evaluate(
+                            com.swordfish.lemuroid.app.gemrating.GemMilestones.fromReceipts(rows, ratings, completed.size, emptySet()),
+                        )
+                        val snapshot = ledger.reconcile(progress)
+                        ledger to progress.filter { it.id in snapshot.earned && it.id !in snapshot.notified }
+                    }.getOrNull()
+                } ?: return@LaunchedEffect
+                if (pending.second.isNotEmpty() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    val first = pending.second.first()
+                    val name = first.system?.let {
+                        "${com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(it)} · ${first.title}"
+                    } ?: first.title
+                    val extra = pending.second.size - 1
+                    val label = if (extra == 0) name else "$name · +$extra achievements"
+                    refreshMessages.showSnackbar("GEM · Achievement earned · $label")
+                    withContext(Dispatchers.IO) {
+                        runCatching { pending.first.markNotified(pending.second.map { it.id }.toSet()) }
+                    }
+                }
+            }
 
             val infoDialogDisplayed = remember { mutableStateOf(false) }
             // Shelf edit state belongs to the shared chrome, not to a scrolled
@@ -841,6 +878,9 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                         resultCode,
                         data,
                     )
+                    if (resultCode == Activity.RESULT_OK) {
+                        withContext(Dispatchers.Main) { achievementReturn.value++ }
+                    }
                 }
             }
         }
