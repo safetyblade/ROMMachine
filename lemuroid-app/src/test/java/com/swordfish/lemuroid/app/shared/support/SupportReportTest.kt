@@ -86,7 +86,13 @@ class SupportReportTest {
             )
         val reopened = SupportReport.parse(report.json)
         assertEquals(report.json, reopened.json)
-        assertEquals(1, JSONObject(reopened.json).getInt("diagnosticSchemaVersion"))
+        assertEquals(2, JSONObject(reopened.json).getInt("diagnosticSchemaVersion"))
+        assertFalse(JSONObject(reopened.json).has("androidExitStatus"))
+        assertEquals("1", reopened["androidExitReason"])
+        assertEquals("0", reopened["androidExitCode"])
+        assertEquals("4242", reopened["androidExitPid"])
+        assertEquals("1764912000000", reopened["androidExitTimestamp"])
+        assertEquals("false", reopened["androidShutdownIntent"])
         assertEquals(SupportReport.DIAGNOSTIC_SCHEMA_VERSION.toString(), reopened["diagnosticSchemaVersion"])
         assertEquals("Xenia", reopened["engine"])
         assertEquals(session, reopened["session"])
@@ -159,6 +165,11 @@ class SupportReportTest {
                     "saveWriteAt",
                     "captureUnavailableReason",
                     "androidExitStatus",
+                    "androidExitReason",
+                    "androidExitCode",
+                    "androidExitPid",
+                    "androidExitTimestamp",
+                    "androidShutdownIntent",
                 ).forEach { remove(it) }
             }
         val reopened = SupportReport.parse(legacy.toString())
@@ -170,6 +181,40 @@ class SupportReportTest {
         assertEquals(SupportReport.NOT_CAPTURED, reopened["exitMatchStatus"])
         assertEquals(SupportReport.NOT_CAPTURED, reopened["captureUnavailableReason"])
         assertEquals(SupportReport.AndroidExitStatus(), reopened.androidExitStatus)
+    }
+
+    @Test
+    fun diagnosticV2RejectsNestedPayloadAndRedactsFlatEvidence() {
+        val report =
+            SupportReport.create(
+                "failure recovery",
+                "Crash",
+                "nativeError=password=fixture-secret; pipeline_ab_active=true",
+                session = "/storage/emulated/0/private/session",
+                androidExitStatus = SupportReport.AndroidExitStatus(shutdownIntent = "token=fixture-token"),
+            )
+        val json = JSONObject(report.json)
+        assertEquals(2, json.getInt("diagnosticSchemaVersion"))
+        assertFalse(json.has("androidExitStatus"))
+        assertFalse(report.json.contains("fixture-secret"))
+        assertFalse(report.json.contains("fixture-token"))
+        assertFalse(report.json.contains("/storage/"))
+        assertEquals("true", report["pipeline_ab_active"])
+        json.put("androidExitStatus", JSONObject().put("reason", "1"))
+        assertTrue(runCatching { SupportReport.parse(json.toString()) }.isFailure)
+    }
+
+    @Test
+    fun legacyDraftExitObjectIsFlattenedWithoutChangingVersion() {
+        val json = JSONObject(SupportReport.create("settings", "Other", null).json)
+        json.put("diagnosticSchemaVersion", 1)
+        json.remove("androidExitReason")
+        json.put("androidExitStatus", JSONObject().put("reason", "1").put("status", "token=fixture-token"))
+        val reopened = SupportReport.parse(json.toString())
+        assertEquals("1", reopened["diagnosticSchemaVersion"])
+        assertEquals("1", reopened.androidExitStatus.reason)
+        assertFalse(JSONObject(reopened.json).has("androidExitStatus"))
+        assertFalse(reopened.json.contains("fixture-token"))
     }
 
     private fun assertDistinctReportsSurviveReopenAndExportWithTheirOwnIdentity(context: Context) {
