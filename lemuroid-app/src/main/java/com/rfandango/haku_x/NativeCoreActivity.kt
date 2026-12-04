@@ -195,6 +195,10 @@ class NativeCoreActivity : SDLActivity() {
     private val sessionStartedCpuMs = android.os.Process.getElapsedCpuTime()
     private var presentationRecorded = false
     private val supportCheckpoint = NativeReportCheckpoint(10_000L)
+    private val gemStats by lazy {
+        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+    }
+    private var lastGemStatsPoll = 0L
     private var pixelProbeRequested = false
     private var surfacePixelReport = "surface_pixel_probe=disabled"
     private var controlOverlay: ComposeView? = null
@@ -229,6 +233,8 @@ class NativeCoreActivity : SDLActivity() {
             override fun run() {
                 if (!ready || leaving) return
                 if (menuShowing) {
+                    gemStats.reset()
+                    lastGemStatsPoll = 0L
                     lastPoll = 0L
                     main.postDelayed(this, 400)
                     return
@@ -317,6 +323,17 @@ class NativeCoreActivity : SDLActivity() {
                         leave()
                         return
                     }
+                }
+                if (!paused && !menuShowing && watchdog.presented && verified && shown &&
+                    (lastGemStatsPoll == 0L || now - lastGemStatsPoll >= 10_000L)
+                ) {
+                    lastGemStatsPoll = now
+                    val count =
+                        runCatching {
+                            Regex("distinct_guest_presents=(\\d+)").find(nativeGetGpuReport())
+                                ?.groupValues?.get(1)?.toLongOrNull()
+                        }.getOrNull()
+                    if (count != null) gemStats.sample(count, true) else gemStats.reset()
                 }
                 main.postDelayed(this, if (watchdog.presented) 1000 else 400)
             }
@@ -729,6 +746,10 @@ class NativeCoreActivity : SDLActivity() {
     }
 
     private fun syncPause() {
+        if (paused || menuShowing || leaving) {
+            gemStats.reset()
+            lastGemStatsPoll = 0L
+        }
         if (!ready) return
         pauseGate.transition(!paused, menuOpen, recoveryDialog?.isShowing == true, leaving)?.let { shouldPause ->
             val outcome =

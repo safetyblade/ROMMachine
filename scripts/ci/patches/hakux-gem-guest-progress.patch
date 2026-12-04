@@ -1,0 +1,32 @@
+--- a/hw/xbox/hle/vk/swapchain.c
++++ b/hw/xbox/hle/vk/swapchain.c
+@@ -72,9 +72,13 @@
+ static int g_cartdeck_submit_result = VK_NOT_READY;
+ static int g_cartdeck_present_result = VK_NOT_READY;
++static unsigned long long g_cartdeck_distinct_guest_presents;
++static uint64_t g_cartdeck_last_guest_serial;
+ void hle_cartdeck_present_report(char *out, size_t size)
+ {
+-    snprintf(out, size, "guest_present_accepted=%d; last_submit_VkResult=%d; last_present_VkResult=%d",
++    snprintf(out, size, "guest_present_accepted=%d; last_submit_VkResult=%d; last_present_VkResult=%d; "
++             "distinct_guest_presents=%llu",
+              __atomic_load_n(&g_cartdeck_confirmed, __ATOMIC_RELAXED),
+              __atomic_load_n(&g_cartdeck_submit_result, __ATOMIC_RELAXED),
+-             __atomic_load_n(&g_cartdeck_present_result, __ATOMIC_RELAXED));
++             __atomic_load_n(&g_cartdeck_present_result, __ATOMIC_RELAXED),
++             __atomic_load_n(&g_cartdeck_distinct_guest_presents, __ATOMIC_RELAXED));
+ }
+@@ -1230,6 +1234,13 @@
+     __atomic_store_n(&g_cartdeck_present_result, pr, __ATOMIC_RELAXED);
+     if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) {
+         if (g_ps.have) {
++            /* The presenter serial advances on newly acquired guest images,
++             * not on repainting an unchanged image. */
++            if (!__atomic_load_n(&g_cartdeck_confirmed, __ATOMIC_RELAXED) ||
++                g_cartdeck_last_guest_serial != g_ps.serial) {
++                g_cartdeck_last_guest_serial = g_ps.serial;
++                __atomic_fetch_add(&g_cartdeck_distinct_guest_presents, 1, __ATOMIC_RELAXED);
++            }
+             __atomic_store_n(&g_cartdeck_confirmed, true, __ATOMIC_RELAXED);
+         }
+         g_ps.shown = true;
