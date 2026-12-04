@@ -270,14 +270,15 @@ internal fun GemLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(
-                        listOf("For You", "Browse", "My Ratings", "Search", "Game Intelligence", "Manage"),
+                        listOf("For You", "Browse", "My Ratings", "Stats", "Search", "Game Intelligence", "Manage"),
                     ) { destination ->
                         val title =
                             when (destination) {
                                 "For You" -> "GemFinder"
                                 "Browse" -> "Browse Games"
                                 "Search" -> "Search & Homebrew"
-                                "Manage" -> "GEM settings"
+                                "Manage" -> "Manage GEM"
+                                "Stats" -> "GEM Stats & Achievements"
                                 else -> destination
                             }
                         CartdeckMenuRow(
@@ -310,6 +311,7 @@ internal fun GemLibraryScreen(
                     modifier = Modifier.weight(1f),
                 )
             "My Ratings" -> GemMyRatingsScreen(games = games, modifier = Modifier.weight(1f))
+            "Stats" -> GemStatsScreen(games = games, modifier = Modifier.weight(1f))
             "Search" -> GemWebsiteSearchScreen(modifier = Modifier.weight(1f))
             "For You" -> {
                 if (error) {

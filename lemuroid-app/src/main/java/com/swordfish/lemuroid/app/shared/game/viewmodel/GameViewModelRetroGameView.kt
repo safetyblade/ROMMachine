@@ -10,6 +10,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.gemrating.GemActivityStats
+import com.swordfish.lemuroid.app.gemrating.GemPlayInterval
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
@@ -438,7 +440,10 @@ class GameViewModelRetroGameView(
         timingLongestGap = 0L
         resetTiming = true
         val checkpoint = GameSessionCheckpoint(appContext)
-        val checkpointSession = checkpoint.current()?.getProperty("session")
+        val checkpointRecord = checkpoint.current()
+        val checkpointSession = checkpointRecord?.getProperty("session")
+        val statsPlayer = checkpointRecord?.getProperty("statsPlayer")
+        val statsCartridge = checkpointRecord?.getProperty("cartridgeId")
         val playJournal =
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) PS2LaunchJournal(appContext) else null
         val playSession = playJournal?.read()?.getProperty("session")
@@ -558,6 +563,14 @@ class GameViewModelRetroGameView(
         // Observe progress separately from the core callback so a stalled core
         // does not prevent the diagnostic sampler from reporting callback absence.
         val progress = FrameProgressMonitor()
+        val playInterval = GemPlayInterval()
+        lifecycle.lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onPause(owner: LifecycleOwner) {
+                    playInterval.reset()
+                }
+            },
+        )
         val supportsCoreSignal =
             runCatching {
                 Class.forName(
@@ -573,13 +586,20 @@ class GameViewModelRetroGameView(
         }
         scope.launch(Dispatchers.Main.immediate) {
             while (lifecycle.lifecycle.currentState != androidx.lifecycle.Lifecycle.State.DESTROYED) {
-                val sample =
-                    progress.sample(
-                        android.os.SystemClock.elapsedRealtime(),
-                        lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED),
-                        supportsCoreSignal,
-                    )
+                val now = android.os.SystemClock.elapsedRealtime()
+                val resumed = lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                val sample = progress.sample(now, resumed, supportsCoreSignal)
+                val interval = playInterval.sample(now, sample.count, resumed && supportsCoreSignal)
                 withContext(Dispatchers.IO) {
+                    if (interval != null && checkpointSession != null && statsPlayer != null &&
+                        statsCartridge != null && checkpoint.current()?.getProperty("session") == checkpointSession
+                    ) {
+                        runCatching {
+                            GemActivityStats(appContext).record(
+                                statsPlayer, statsCartridge, system.id.dbname, checkpointSession, interval,
+                            )
+                        }
+                    }
                     val fields =
                         mapOf(
                             "coreFrameCount" to if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED",

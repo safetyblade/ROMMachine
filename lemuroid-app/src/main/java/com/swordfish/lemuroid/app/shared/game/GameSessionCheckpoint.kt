@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Process
 import android.util.AtomicFile
+import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import java.io.File
@@ -43,6 +44,9 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     } ?: SupportReport.UNKNOWN,
                 )
                 setProperty("cartridgeId", game.cartridgeId)
+                runCatching { GemRatingLocalStore.open(context).session.profileId }.getOrNull()?.let {
+                    setProperty("statsPlayer", it)
+                }
                 requestedEngine?.let { setProperty("requestedEngine", it.take(100)) }
             },
         )

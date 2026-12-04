@@ -1,0 +1,90 @@
+package com.swordfish.lemuroid.app.gemrating
+
+import android.content.Context
+import android.util.AtomicFile
+import java.io.File
+import java.util.Properties
+import java.util.UUID
+
+/** Private per-session receipts. Only the bound gameplay process writes; GEM reads committed receipts. */
+internal class GemActivityStats(context: Context) {
+    private val root = File(context.noBackupFilesDir, "gem-activity-v1")
+
+    data class Receipt(
+        val session: String,
+        val cartridge: String,
+        val system: String,
+        val millis: Long,
+        val end: Long,
+        val lastPlayed: Long,
+    )
+
+    fun record(
+        player: String,
+        cartridge: String,
+        system: String,
+        session: String,
+        interval: GemPlayInterval.Interval,
+    ) = synchronized(lock) {
+        require(uuid(player) && uuid(cartridge) && uuid(session))
+        require(interval.end - interval.start in 1..15_000L)
+        require(system.matches(Regex("[a-zA-Z0-9_-]{1,32}")))
+        val directory = File(root, player)
+        check(directory.isDirectory || directory.mkdirs())
+        val file = AtomicFile(File(directory, "$session.properties"))
+        val prior = read(file)
+        if (prior != null) {
+            require(prior.session == session && prior.cartridge == cartridge && prior.system == system)
+            if (interval.start < prior.end) return@synchronized
+        }
+        val total = (prior?.millis ?: 0L) + interval.end - interval.start
+        val record = Properties().apply {
+            setProperty("session", session)
+            setProperty("cartridge", cartridge)
+            setProperty("system", system)
+            setProperty("millis", total.toString())
+            setProperty("end", interval.end.toString())
+            setProperty("lastPlayed", System.currentTimeMillis().toString())
+        }
+        val stream = file.startWrite()
+        try {
+            record.store(stream, "CARTDECK measured gameplay")
+            file.finishWrite(stream)
+        } catch (failure: Throwable) {
+            file.failWrite(stream)
+            throw failure
+        }
+    }
+
+    fun receipts(player: String): List<Receipt> {
+        require(uuid(player))
+        return File(root, player).listFiles().orEmpty()
+            .filter { it.isFile && it.name.endsWith(".properties") }
+            .mapNotNull { file ->
+                runCatching { read(AtomicFile(file)) }.getOrNull()?.takeIf {
+                    file.name == "${it.session}.properties"
+                }
+            }
+    }
+
+    private fun read(file: AtomicFile): Receipt? {
+        if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return null
+        val record = Properties().apply { file.openRead().use { load(it) } }
+        return Receipt(
+            record.getProperty("session"),
+            record.getProperty("cartridge"),
+            record.getProperty("system"),
+            record.getProperty("millis").toLong(),
+            record.getProperty("end").toLong(),
+            record.getProperty("lastPlayed").toLong(),
+        ).also {
+            require(uuid(it.session) && uuid(it.cartridge) && it.millis > 0 && it.end >= 0 && it.lastPlayed > 0)
+        }
+    }
+
+    private fun uuid(value: String): Boolean = runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
+
+    companion object {
+        private val lock = Any()
+    }
+}
