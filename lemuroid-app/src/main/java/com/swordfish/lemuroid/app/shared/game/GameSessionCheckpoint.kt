@@ -32,7 +32,9 @@ internal class GameSessionCheckpoint(private val context: Context) {
         write(
             Properties().apply {
                 setProperty("session", UUID.randomUUID().toString())
+                setProperty("component", component.className)
                 setProperty("process", process)
+                setProperty("visibility", "FOREGROUND")
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("title", SupportReport.sanitise(game.displayName().take(160)))
                 setProperty("system", game.systemId)
@@ -102,6 +104,57 @@ internal class GameSessionCheckpoint(private val context: Context) {
         Unit
     }
 
+    fun lifecycle(
+        component: String,
+        foreground: Boolean,
+    ) = synchronized(writerLock) {
+        val record = current() ?: return@synchronized
+        if (record.getProperty("component") != component) return@synchronized
+        record.setProperty("visibility", if (foreground) "FOREGROUND" else "BACKGROUND")
+        runCatching { write(record) }
+        Unit
+    }
+
+    fun shutdown(intent: String) = synchronized(writerLock) {
+        val record = current() ?: return@synchronized
+        if (record.getProperty("shutdownIntent") == null) {
+            record.setProperty("shutdownIntent", intent)
+            runCatching { write(record) }
+        }
+        Unit
+    }
+
+    fun isLive(record: Properties): Boolean {
+        val pid = record.getProperty("pid")?.toIntOrNull() ?: return false
+        val process = record.getProperty("process") ?: return false
+        return runCatching {
+            context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty().any {
+                it.pid == pid && it.uid == Process.myUid() && it.processName == process
+            }
+        }.getOrDefault(false)
+    }
+
+    fun disposition(
+        record: Properties,
+        confirmedFailure: Boolean,
+    ): SessionExitEvidence.Disposition {
+        val pid = record.getProperty("pid")?.toIntOrNull() ?: 0
+        val started = record.getProperty("started")?.toLongOrNull() ?: 0
+        val process = record.getProperty("process").orEmpty()
+        val reason =
+            if (Build.VERSION.SDK_INT >= 30) {
+                SessionExitEvidence.find(context, process, pid, started)?.reason
+            } else {
+                null
+            }
+        return SessionExitEvidence.disposition(
+            reason,
+            confirmedFailure,
+            record.getProperty("shutdownIntent"),
+            record.getProperty("visibility") == "BACKGROUND",
+        )
+    }
+
     fun read(): Properties? =
         runCatching { file.baseFile.inputStream().use { Properties().apply { load(it) } } }.getOrNull()
 
@@ -148,8 +201,14 @@ internal class GameSessionCheckpoint(private val context: Context) {
         val pid = record.getProperty("pid")?.toIntOrNull() ?: 0
         val started = record.getProperty("started")?.toLongOrNull() ?: return null
         val exit = if (Build.VERSION.SDK_INT >= 30) SessionExitEvidence.find(context, process, pid, started) else null
-        if (!confirmedFailure && exit == null) return null
         val exitReason = if (Build.VERSION.SDK_INT >= 30) exit?.reason else null
+        if (SessionExitEvidence.disposition(
+                exitReason,
+                confirmedFailure,
+                record.getProperty("shutdownIntent"),
+                record.getProperty("visibility") == "BACKGROUND",
+            ) != SessionExitEvidence.Disposition.FAILURE
+        ) return null
         val stoppedResponding = exitReason == ApplicationExitInfo.REASON_ANR
         val exitDetails = if (Build.VERSION.SDK_INT >= 30) exit?.let(SessionExitEvidence::render) else null
         return SupportReport.create(
@@ -171,6 +230,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     appendLine("sessionStarted=$started")
                     appendLine("pid=$pid")
                     appendLine("processName=$process")
+                    appendLine("shutdownIntent=${record.getProperty("shutdownIntent", SupportReport.NOT_CAPTURED)}")
                     appendEvidence(record)
                     if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
                     val exitStatus =
@@ -198,8 +258,14 @@ internal class GameSessionCheckpoint(private val context: Context) {
             saveScope = record.getProperty("saveScope"),
             saveWriteAt = record.getProperty("saveWriteAt"),
             androidExitStatus =
-                if (Build.VERSION.SDK_INT >= 30) exit?.let(SessionExitEvidence::snapshot) else null,
-        )
+                if (Build.VERSION.SDK_INT >= 30 && exit != null) {
+                    SessionExitEvidence.snapshot(exit, record.getProperty("shutdownIntent"))
+                } else {
+                    SupportReport.AndroidExitStatus(
+                        shutdownIntent = record.getProperty("shutdownIntent", SupportReport.NOT_CAPTURED),
+                    )
+                },
+        ).withRecoveryIdentity(record.getProperty("session"))
     }
 
     private fun write(record: Properties) {

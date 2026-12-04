@@ -23,6 +23,7 @@ object EngineShutdownDeadline {
                     ?.firstOrNull { it.pid == pid }?.processName
             }
         if (name?.startsWith("${context.packageName}:") != true || !armed.compareAndSet(false, true)) return
+        GameSessionCheckpoint(context).shutdown("USER_EXIT")
         Thread({
             android.os.SystemClock.sleep(GRACE_MILLIS)
             Process.killProcess(pid)

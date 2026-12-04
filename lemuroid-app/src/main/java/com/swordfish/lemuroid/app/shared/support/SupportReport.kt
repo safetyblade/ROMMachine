@@ -62,6 +62,13 @@ class SupportReport private constructor(
             )
         }
 
+    /** One durable recovery report per game session; manual reports retain random IDs. */
+    internal fun withRecoveryIdentity(session: String?): SupportReport {
+        if (session.isNullOrBlank() || !UUID_PATTERN.matches(session)) return this
+        val stableId = UUID.nameUUIDFromBytes("cartdeck-recovery:$session".toByteArray()).toString()
+        return SupportReport(JSONObject(json).put("id", stableId))
+    }
+
     internal fun withReplyAddress(address: String): SupportReport {
         val valid =
             address.length <= 254 &&

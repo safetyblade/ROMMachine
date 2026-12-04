@@ -39,6 +39,14 @@ object SessionDiagnostics {
         }
     }
 
+    @JvmStatic
+    fun shutdown(
+        context: Context,
+        intent: String,
+    ) {
+        runCatching { GameSessionCheckpoint(context).shutdown(intent) }
+    }
+
     /** Host-side gain request, not proof of the actual acoustic output or route. */
     internal fun audio(
         context: Context,
