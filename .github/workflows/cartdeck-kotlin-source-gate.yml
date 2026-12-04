@@ -3,7 +3,8 @@ name: CARTDECK Kotlin source gate
 # Independent complete merge-tree check, with no native build or branch exceptions.
 on:
   pull_request:
-    branches: [master]
+    # Stacked engineering PRs require the same formatter gate as master-bound PRs.
+    branches: [master, 'engineering/**']
   push:
     branches: [master]
   workflow_dispatch:
