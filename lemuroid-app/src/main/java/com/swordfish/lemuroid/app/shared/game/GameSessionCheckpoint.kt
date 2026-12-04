@@ -78,6 +78,14 @@ internal class GameSessionCheckpoint(private val context: Context) {
                     setProperty("stageTime", System.currentTimeMillis().toString())
                 },
             )
+            if (Build.VERSION.SDK_INT >= 30) {
+                record.getProperty("session")?.let { session ->
+                    runCatching {
+                        context.getSystemService(ActivityManager::class.java)
+                            .setProcessStateSummary(SessionExitEvidence.summary(session))
+                    }
+                }
+            }
         }
     }
 
@@ -143,7 +151,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
         val process = record.getProperty("process").orEmpty()
         val reason =
             if (Build.VERSION.SDK_INT >= 30) {
-                SessionExitEvidence.find(context, process, pid, started)?.reason
+                SessionExitEvidence.find(context, process, pid, started, record.getProperty("session"))?.reason
             } else {
                 null
             }
@@ -200,7 +208,12 @@ internal class GameSessionCheckpoint(private val context: Context) {
         val process = record.getProperty("process") ?: return null
         val pid = record.getProperty("pid")?.toIntOrNull() ?: 0
         val started = record.getProperty("started")?.toLongOrNull() ?: return null
-        val exit = if (Build.VERSION.SDK_INT >= 30) SessionExitEvidence.find(context, process, pid, started) else null
+        val exit =
+            if (Build.VERSION.SDK_INT >= 30) {
+                SessionExitEvidence.find(context, process, pid, started, record.getProperty("session"))
+            } else {
+                null
+            }
         val exitReason = if (Build.VERSION.SDK_INT >= 30) exit?.reason else null
         if (SessionExitEvidence.disposition(
                 exitReason,
@@ -281,6 +294,7 @@ internal class GameSessionCheckpoint(private val context: Context) {
 
     companion object {
         private val writerLock = Any()
+
         // Journal-only components combined into the existing flat v2 diagnosticTail.
         private val receiptKeys = setOf("audioReceipt", "settingsReceipt")
         private val runtimeKeys =

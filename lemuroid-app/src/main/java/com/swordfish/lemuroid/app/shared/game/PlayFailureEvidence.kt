@@ -118,5 +118,6 @@ internal object PlayFailureEvidence {
             "${context.packageName}:game",
             record.getProperty("pid")?.toIntOrNull() ?: 0,
             record.getProperty("started")?.toLongOrNull() ?: 0,
+            record.getProperty("session"),
         )
 }

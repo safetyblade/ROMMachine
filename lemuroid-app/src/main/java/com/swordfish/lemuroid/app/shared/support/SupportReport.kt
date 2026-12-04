@@ -44,6 +44,15 @@ class SupportReport private constructor(
      */
     val androidExitStatus: AndroidExitStatus
         get() {
+            if (data.optInt("diagnosticSchemaVersion", 1) == DIAGNOSTIC_SCHEMA_VERSION) {
+                return AndroidExitStatus(
+                    reason = this["androidExitReason"],
+                    status = this["androidExitCode"],
+                    pid = this["androidExitPid"],
+                    timestamp = this["androidExitTimestamp"],
+                    shutdownIntent = this["androidShutdownIntent"],
+                )
+            }
             fun captured(name: String): String? = firstCapturedOrNull(data.optString(name, ""))
             val legacyExit = this["androidProcessExit"]
             val legacyReason =
@@ -289,6 +298,16 @@ class SupportReport private constructor(
             cleanDiagnostic: String,
             supplied: AndroidExitStatus?,
         ): AndroidExitStatus {
+            if (supplied != null) {
+                // A typed snapshot is authoritative, including unavailable fields.
+                return AndroidExitStatus(
+                    firstCaptured(supplied.reason),
+                    firstCaptured(supplied.status),
+                    firstCaptured(supplied.pid),
+                    firstCaptured(supplied.timestamp),
+                    firstCaptured(supplied.shutdownIntent),
+                )
+            }
             fun suppliedField(value: String?): String? = value?.takeIf { it.isNotBlank() && it != NOT_CAPTURED }
             val legacyReason =
                 diagnosticField(cleanDiagnostic, "androidProcessExit")?.let { raw ->

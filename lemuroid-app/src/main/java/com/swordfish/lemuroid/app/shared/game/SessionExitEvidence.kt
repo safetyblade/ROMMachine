@@ -15,12 +15,16 @@ internal object SessionExitEvidence {
         process: String,
         pid: Int,
         started: Long,
+        session: String? = null,
     ): ApplicationExitInfo? {
         if (pid <= 0 || started <= 0) return null
         return runCatching {
             context.getSystemService(ActivityManager::class.java)
                 .getHistoricalProcessExitReasons(context.packageName, pid, 16)
-                .filter { matches(it.processName, it.pid, it.timestamp, process, pid, started) }
+                .filter {
+                    matches(it.processName, it.pid, it.timestamp, process, pid, started) &&
+                        sessionMatches(it.processStateSummary, session)
+                }
                 .maxByOrNull { it.timestamp }
         }.getOrNull()
     }
@@ -36,7 +40,21 @@ internal object SessionExitEvidence {
         expectedPid > 0 && started > 0 && actualProcess == expectedProcess &&
             actualPid == expectedPid && exitTime >= started
 
-    enum class Disposition { FAILURE, INTERRUPTION, UNRESOLVED }
+    private const val SUMMARY_PREFIX = "cartdeck-session:"
+
+    fun summary(session: String): ByteArray = "$SUMMARY_PREFIX$session".toByteArray(Charsets.UTF_8)
+
+    fun sessionMatches(summary: ByteArray?, expectedSession: String?): Boolean {
+        if (expectedSession == null || summary == null) return true
+        val observed = summary.decodeToString()
+        return !observed.startsWith(SUMMARY_PREFIX) || observed == "$SUMMARY_PREFIX$expectedSession"
+    }
+
+    enum class Disposition {
+        FAILURE,
+        INTERRUPTION,
+        UNRESOLVED,
+    }
 
     /**
      * A process exit is not by itself an emulator failure. Explicit failure results and
@@ -49,7 +67,7 @@ internal object SessionExitEvidence {
         background: Boolean,
     ): Disposition =
         when {
-            explicitFailure -> Disposition.FAILURE
+            explicitFailure || shutdownIntent == "FAILURE_EXIT" -> Disposition.FAILURE
             reason in setOf(
                 ApplicationExitInfo.REASON_CRASH,
                 ApplicationExitInfo.REASON_CRASH_NATIVE,
@@ -68,7 +86,7 @@ internal object SessionExitEvidence {
             reason == null -> Disposition.UNRESOLVED
             reason == ApplicationExitInfo.REASON_EXIT_SELF && !background -> Disposition.FAILURE
             reason == ApplicationExitInfo.REASON_SIGNALED && !background -> Disposition.FAILURE
-            background -> Disposition.INTERRUPTION
+            background -> Disposition.UNRESOLVED
             else -> Disposition.UNRESOLVED
         }
 

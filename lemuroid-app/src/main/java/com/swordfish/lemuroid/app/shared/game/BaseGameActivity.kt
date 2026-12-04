@@ -452,6 +452,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 putExtra(PLAY_GAME_RESULT_ERROR, exception.message)
             }
 
+        GameSessionCheckpoint(applicationContext).shutdown("FAILURE_EXIT")
         setResult(RESULT_UNEXPECTED_ERROR, resultIntent)
         finishAndExitProcess()
     }
@@ -472,6 +473,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 putExtra(PLAY_GAME_RESULT_ERROR, message)
             }
 
+        GameSessionCheckpoint(applicationContext).shutdown("FAILURE_EXIT")
         setResult(RESULT_ERROR, resultIntent)
         finishAndExitProcess()
     }
