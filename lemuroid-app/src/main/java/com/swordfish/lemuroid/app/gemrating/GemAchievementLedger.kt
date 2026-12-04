@@ -19,30 +19,54 @@ internal class GemAchievementLedger(context: Context, private val player: String
         val earned: Map<String, Long> = emptyMap(),
         val notified: Set<String> = emptySet(),
         val completed: Set<String> = emptySet(),
+        val notifications: Boolean = true,
+        val reducedMotion: Boolean = false,
     )
 
     fun snapshot(): Snapshot = synchronized(lock) { read() }
 
-    fun reconcile(progress: List<GemMilestones.Progress>): Snapshot = synchronized(lock) {
+    fun reconcile(progress: List<GemMilestones.Progress>): Snapshot =
+        synchronized(lock) {
         val before = read()
         val earned = before.earned.toMutableMap()
         progress.filter { it.unlocked }.forEach { earned.putIfAbsent(it.id, System.currentTimeMillis()) }
-        val next = before.copy(earned = earned)
+        val next = before.copy(
+            earned = earned,
+            notified = if (before.notifications) before.notified else earned.keys.toSet(),
+        )
         if (next != before) write(next)
         next
     }
 
-    fun markNotified(ids: Set<String>) = synchronized(lock) {
+    fun markNotified(ids: Set<String>) =
+        synchronized(lock) {
         val before = read()
         val next = before.copy(notified = before.notified + ids.intersect(before.earned.keys))
         if (next != before) write(next)
     }
 
-    fun setCompleted(cartridge: String, completed: Boolean) = synchronized(lock) {
+    fun setCompleted(
+        cartridge: String,
+        completed: Boolean,
+    ) = synchronized(lock) {
         require(UUID.fromString(cartridge).toString() == cartridge)
         val before = read()
         val next = before.copy(completed = if (completed) before.completed + cartridge else before.completed - cartridge)
         if (next != before) write(next)
+    }
+
+    fun preferences(
+        notifications: Boolean,
+        reducedMotion: Boolean,
+    ) = synchronized(lock) {
+        val before = read()
+        val next = before.copy(
+            notifications = notifications,
+            reducedMotion = reducedMotion,
+            notified = if (notifications) before.notified else before.earned.keys,
+        )
+        if (next != before) write(next)
+        GemShelfPresentation.changed()
     }
 
     private fun read(): Snapshot {
@@ -58,7 +82,13 @@ internal class GemAchievementLedger(context: Context, private val player: String
         }
         val notified = props.stringPropertyNames().filter { it.startsWith("seen.") }.map { it.removePrefix("seen.") }.toSet()
         val completed = props.stringPropertyNames().filter { it.startsWith("complete.") }.map { it.removePrefix("complete.") }.toSet()
-        return Snapshot(earned, notified.intersect(earned.keys), completed)
+        return Snapshot(
+            earned,
+            notified.intersect(earned.keys),
+            completed,
+            props.getProperty("notifications", "true") == "true",
+            props.getProperty("reducedMotion", "false") == "true",
+        )
     }
 
     private fun write(snapshot: Snapshot) {
@@ -68,6 +98,8 @@ internal class GemAchievementLedger(context: Context, private val player: String
             snapshot.earned.forEach { (id, at) -> setProperty("earned.$id", at.toString()) }
             snapshot.notified.forEach { setProperty("seen.$it", "1") }
             snapshot.completed.forEach { setProperty("complete.$it", "1") }
+            setProperty("notifications", snapshot.notifications.toString())
+            setProperty("reducedMotion", snapshot.reducedMotion.toString())
         }
         val stream = file.startWrite()
         try {

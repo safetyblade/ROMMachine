@@ -59,6 +59,8 @@ internal fun GemLibraryScreen(
     modifier: Modifier = Modifier,
     onOpenCartridge: (Game) -> Unit = {},
     initialCartridgeId: String? = null,
+    initialAchievements: Boolean = false,
+    onAchievementsConsumed: () -> Unit = {},
     onCartridgeIdConsumed: () -> Unit = {},
     onBackToShelf: () -> Unit = {},
 ) {
@@ -90,6 +92,13 @@ internal fun GemLibraryScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             restoreUri = uri
         }
+
+    LaunchedEffect(initialAchievements) {
+        if (initialAchievements) {
+            page = "Stats"
+            onAchievementsConsumed()
+        }
+    }
 
     LaunchedEffect(initialCartridgeId) {
         if (initialCartridgeId != null) {

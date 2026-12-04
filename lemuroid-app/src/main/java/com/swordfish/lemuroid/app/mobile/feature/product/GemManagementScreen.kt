@@ -54,6 +54,7 @@ internal fun GemManagementScreen(
     var preferences by remember { mutableStateOf(false) }
     var copy by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
+    var achievementPrefs by remember { mutableStateOf<com.swordfish.lemuroid.app.gemrating.GemAchievementLedger.Snapshot?>(null) }
 
     fun <T> operation(
         failure: String,
@@ -71,6 +72,12 @@ internal fun GemManagementScreen(
 
     LaunchedEffect(refresh) {
         status = withContext(Dispatchers.IO) { runCatching { versions.status() }.getOrNull() }
+        achievementPrefs = withContext(Dispatchers.IO) {
+            runCatching {
+                val owner = GemRatingLocalStore.open(context).session.profileId
+                com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(context, owner).snapshot()
+            }.getOrNull()
+        }
     }
 
     val identityPicker =
@@ -157,6 +164,41 @@ internal fun GemManagementScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Manage GEM", style = MaterialTheme.typography.titleLarge)
+        achievementPrefs?.let { prefs ->
+            Text("Achievements", style = MaterialTheme.typography.titleMedium)
+            CartdeckMenuRow(
+                title = { Text("Achievement notifications") },
+                supporting = { Text(if (prefs.notifications) "On" else "Off") },
+                enabled = !busy,
+                onClick = {
+                    operation(
+                        "Could not save achievement preferences.",
+                        {
+                            val owner = GemRatingLocalStore.open(context).session.profileId
+                            com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(context, owner)
+                                .preferences(!prefs.notifications, prefs.reducedMotion)
+                        },
+                        { refresh++ },
+                    )
+                },
+            )
+            CartdeckMenuRow(
+                title = { Text("Reduced achievement animation") },
+                supporting = { Text(if (prefs.reducedMotion) "On" else "Off") },
+                enabled = !busy,
+                onClick = {
+                    operation(
+                        "Could not save achievement preferences.",
+                        {
+                            val owner = GemRatingLocalStore.open(context).session.profileId
+                            com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(context, owner)
+                                .preferences(prefs.notifications, !prefs.reducedMotion)
+                        },
+                        { refresh++ },
+                    )
+                },
+            )
+        }
         Text("Disc identity database", style = MaterialTheme.typography.titleMedium)
         Text(
             installedIdentity?.let { "Installed · $it" } ?: "Not installed",

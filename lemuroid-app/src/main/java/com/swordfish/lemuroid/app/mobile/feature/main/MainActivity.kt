@@ -114,6 +114,9 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
+import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
+import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
+import com.swordfish.lemuroid.app.mobile.feature.product.GemAchievementReveal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -226,7 +229,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                MainScreen(navController)
+                MainScreen(navController, showingLaunchBrand.value)
                 if (showingLaunchBrand.value) {
                     CartdeckLaunchSignature(
                         onFinished = { showingLaunchBrand.value = false },
@@ -240,7 +243,10 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    private fun MainScreen(navController: NavHostController) {
+    private fun MainScreen(
+        navController: NavHostController,
+        startupVisible: Boolean,
+    ) {
         val shelfViewModel: ShelfViewModel = viewModel(factory = ShelfViewModel.Factory(applicationContext))
         val shelfState = shelfViewModel.state.collectAsState().value
         val refreshMessages = remember { SnackbarHostState() }
@@ -256,41 +262,6 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 currentDestination?.route
                     ?.let { MainRoute.findByRoute(it) }
                     ?: MainRoute.HOME
-
-            val returnRevision = achievementReturn.collectAsState().value
-            LaunchedEffect(returnRevision, currentRoute) {
-                if (returnRevision == 0 || currentRoute != MainRoute.HOME) return@LaunchedEffect
-                delay(1200)
-                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@LaunchedEffect
-                val pending = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val local = com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore.open(applicationContext)
-                        val player = local.session.profileId
-                        val ledger = com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(applicationContext, player)
-                        val rows = com.swordfish.lemuroid.app.gemrating.GemActivityStats(applicationContext).receipts(player)
-                        val qualified = rows.filter { it.millis >= com.swordfish.lemuroid.app.gemrating.GemMilestones.QUALIFYING_MS }
-                        val completed = ledger.snapshot().completed.intersect(qualified.map { it.cartridge }.toSet())
-                        val ratings = local.repository.snapshot(local.session).records.count { it.score != null }
-                        val progress = com.swordfish.lemuroid.app.gemrating.GemMilestones.evaluate(
-                            com.swordfish.lemuroid.app.gemrating.GemMilestones.fromReceipts(rows, ratings, completed.size, emptySet()),
-                        )
-                        val snapshot = ledger.reconcile(progress)
-                        ledger to progress.filter { it.id in snapshot.earned && it.id !in snapshot.notified }
-                    }.getOrNull()
-                } ?: return@LaunchedEffect
-                if (pending.second.isNotEmpty() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                    val first = pending.second.first()
-                    val name = first.system?.let {
-                        "${com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(it)} · ${first.title}"
-                    } ?: first.title
-                    val extra = pending.second.size - 1
-                    val label = if (extra == 0) name else "$name · +$extra achievements"
-                    refreshMessages.showSnackbar("GEM · Achievement earned · $label")
-                    withContext(Dispatchers.IO) {
-                        runCatching { pending.first.markNotified(pending.second.map { it.id }.toSet()) }
-                    }
-                }
-            }
 
             val infoDialogDisplayed = remember { mutableStateOf(false) }
             // Shelf edit state belongs to the shared chrome, not to a scrolled
@@ -368,6 +339,38 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     .collectAsState(MainViewModel.UiState())
                     .value
 
+            val returnRevision = achievementReturn.collectAsState().value
+            val gemRevision = com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision.collectAsState().value
+            val foreground = lifecycle.currentStateFlow.collectAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            val safeReveal =
+                currentRoute == MainRoute.HOME && foreground && !startupVisible && shelfReady &&
+                    !arrangingShelf.value && !creatingSection.value && editingSection.value == null &&
+                    !shelfEditTools.value && !editingAppearance.value && !recoveryOpen.value &&
+                    !infoDialogDisplayed.value && coverGameId.value == null && selectedGameState.value == null &&
+                    removeCandidate.value == null && !mainUIState.operationInProgress
+            val achievementRoster = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
+                .filterNot { it.cartridgeId in hiddenCartridges }
+            val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
+            val openAchievements = rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(safeReveal, returnRevision, gemRevision, achievementRoster) {
+                reveal.value = null
+                if (!safeReveal || achievementRoster.isEmpty()) return@LaunchedEffect
+                delay(1200)
+                val result =
+                    withContext(Dispatchers.IO) {
+                        runCatching { GemAchievementReview.review(applicationContext, achievementRoster) }.getOrNull()
+                    } ?: return@LaunchedEffect
+                if (result.pending.isEmpty()) return@LaunchedEffect
+                reveal.value = result
+                delay(4000)
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        GemAchievementLedger(applicationContext, result.player).markNotified(result.pending.map { it.id }.toSet())
+                    }
+                }
+                reveal.value = null
+            }
+
             val onRefreshLibrary: () -> Unit = {
                 val requestId = LibraryIndexScheduler.scheduleLibrarySync(applicationContext)
                 refreshScope.launch {
@@ -421,7 +424,29 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     } else {
                         Modifier
                     },
-                snackbarHost = { SnackbarHost(refreshMessages) },
+                snackbarHost = {
+                    androidx.compose.foundation.layout.Column {
+                        SnackbarHost(refreshMessages)
+                        GemAchievementReveal(
+                            pending = if (safeReveal) reveal.value?.pending.orEmpty() else emptyList(),
+                            reducedMotion = shelfAppearance.reducedMotion || reveal.value?.snapshot?.reducedMotion == true,
+                            onView = {
+                                val result = reveal.value
+                                reveal.value = null
+                                if (result != null) {
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        runCatching {
+                                            GemAchievementLedger(applicationContext, result.player)
+                                                .markNotified(result.pending.map { it.id }.toSet())
+                                        }
+                                    }
+                                }
+                                openAchievements.value = true
+                                navController.navigateToRoute(MainRoute.GEM)
+                            },
+                        )
+                    }
+                },
                 topBar = {
                     MainTopBar(
                         currentRoute = currentRoute,
@@ -486,8 +511,10 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.GEM) {
                         com.swordfish.lemuroid.app.mobile.feature.product.GemLibraryScreen(
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games = achievementRoster,
                             modifier = Modifier.padding(padding),
+                            initialAchievements = openAchievements.value,
+                            onAchievementsConsumed = { openAchievements.value = false },
                             onOpenCartridge = onGameClick,
                             initialCartridgeId = gemCartridgeId.value,
                             onCartridgeIdConsumed = { gemCartridgeId.value = null },
