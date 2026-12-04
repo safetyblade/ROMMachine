@@ -41,15 +41,16 @@ internal class GemActivityStats(context: Context) {
             if (interval.start < prior.end) return@synchronized
         }
         val total = (prior?.millis ?: 0L) + interval.end - interval.start
-        val record = Properties().apply {
-            setProperty("session", session)
-            setProperty("cartridge", cartridge)
-            setProperty("system", system)
-            setProperty("millis", total.toString())
-            setProperty("end", interval.end.toString())
-            setProperty("lastPlayed", System.currentTimeMillis().toString())
-            (prior?.recommendation ?: recommendation)?.let { setProperty("gemOrigin", it) }
-        }
+        val record =
+            Properties().apply {
+                setProperty("session", session)
+                setProperty("cartridge", cartridge)
+                setProperty("system", system)
+                setProperty("millis", total.toString())
+                setProperty("end", interval.end.toString())
+                setProperty("lastPlayed", System.currentTimeMillis().toString())
+                (prior?.recommendation ?: recommendation)?.let { setProperty("gemOrigin", it) }
+            }
         val stream = file.startWrite()
         try {
             record.store(stream, "CARTDECK measured gameplay")
@@ -87,7 +88,10 @@ internal class GemActivityStats(context: Context) {
         }
     }
 
-    private fun uuid(value: String): Boolean = runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
+    private fun uuid(value: String): Boolean =
+        runCatching {
+            UUID.fromString(value).toString() == value
+        }.getOrDefault(false)
 
     companion object {
         private val lock = Any()

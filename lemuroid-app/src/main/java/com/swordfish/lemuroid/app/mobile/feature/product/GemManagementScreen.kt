@@ -56,7 +56,9 @@ internal fun GemManagementScreen(
     var preferences by remember { mutableStateOf(false) }
     var copy by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
-    var achievementPrefs by remember { mutableStateOf<com.swordfish.lemuroid.app.gemrating.GemAchievementLedger.Snapshot?>(null) }
+    var achievementPrefs by remember {
+        mutableStateOf<com.swordfish.lemuroid.app.gemrating.GemAchievementLedger.Snapshot?>(null)
+    }
 
     fun <T> operation(
         failure: String,
@@ -74,12 +76,13 @@ internal fun GemManagementScreen(
 
     LaunchedEffect(refresh) {
         status = withContext(Dispatchers.IO) { runCatching { versions.status() }.getOrNull() }
-        achievementPrefs = withContext(Dispatchers.IO) {
-            runCatching {
-                val owner = GemRatingLocalStore.open(context).session.profileId
-                com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(context, owner).snapshot()
-            }.getOrNull()
-        }
+        achievementPrefs =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val owner = GemRatingLocalStore.open(context).session.profileId
+                    com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(context, owner).snapshot()
+                }.getOrNull()
+            }
     }
 
     val identityPicker =
@@ -178,7 +181,10 @@ internal fun GemManagementScreen(
                         {
                             val owner = GemRatingLocalStore.open(context).session.profileId
                             if (!prefs.notifications) {
-                                com.swordfish.lemuroid.app.gemrating.GemAchievementReview.review(context, achievementGames)
+                                com.swordfish.lemuroid.app.gemrating.GemAchievementReview.review(
+                                    context,
+                                    achievementGames,
+                                )
                             }
                             com.swordfish.lemuroid.app.gemrating.GemAchievementLedger(context, owner)
                                 .preferences(!prefs.notifications, prefs.reducedMotion)
@@ -216,7 +222,11 @@ internal fun GemManagementScreen(
         if (message.isNotBlank()) Text(message)
         if (busy) Text("Operation in progress…")
         CartdeckMenuRow(
-            title = { Text(if (installedIdentity == null) "Import disc identity database" else "Re-import identity database") },
+            title = {
+                Text(
+                    if (installedIdentity == null) "Import disc identity database" else "Re-import identity database",
+                )
+            },
             onClick = { if (!busy) identityPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
         )
         CartdeckMenuRow(

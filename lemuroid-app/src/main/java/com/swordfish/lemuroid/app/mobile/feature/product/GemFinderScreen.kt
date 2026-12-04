@@ -143,18 +143,20 @@ internal fun GemFinderScreen(
             withContext(Dispatchers.Default) {
                 runCatching {
                     val candidates = data.candidates(scope)
-                    val eligible = data.catalogue.filter {
-                        it.releaseId in candidates && it.eligibility == GemRatingRecommender.Eligibility.GAME
-                    }
+                    val eligible =
+                        data.catalogue.filter {
+                            it.releaseId in candidates && it.eligibility == GemRatingRecommender.Eligibility.GAME
+                        }
                     if (deckFitOnly) {
                         eligible.asSequence().mapNotNull { game ->
-                            val fit = GemDeckFit.estimate(
-                                game.releaseId,
-                                game.platform,
-                                game.primaryGenre,
-                                game.title,
-                                GemDeckFit.evidenceTraits(game.playstyle, game.mechanics),
-                            )
+                            val fit =
+                                GemDeckFit.estimate(
+                                    game.releaseId,
+                                    game.platform,
+                                    game.primaryGenre,
+                                    game.title,
+                                    GemDeckFit.evidenceTraits(game.playstyle, game.mechanics),
+                                )
                             val score = fit.halfSteps ?: return@mapNotNull null
                             if (score < 8) return@mapNotNull null
                             GemRatingRecommender.Recommendation(game, score.toDouble(), fit.evidenceText, false)

@@ -30,23 +30,24 @@ internal class GemAchievementLedger(context: Context, private val player: String
 
     fun reconcile(progress: List<GemMilestones.Progress>): Snapshot =
         synchronized(lock) {
-        val before = read()
-        val earned = before.earned.toMutableMap()
-        progress.filter { it.unlocked }.forEach { earned.putIfAbsent(it.id, System.currentTimeMillis()) }
-        val next = before.copy(
-            earned = earned,
-            notified = if (before.notifications) before.notified else earned.keys.toSet(),
-        )
-        if (next != before) write(next)
-        next
-    }
+            val before = read()
+            val earned = before.earned.toMutableMap()
+            progress.filter { it.unlocked }.forEach { earned.putIfAbsent(it.id, System.currentTimeMillis()) }
+            val next =
+                before.copy(
+                    earned = earned,
+                    notified = if (before.notifications) before.notified else earned.keys.toSet(),
+                )
+            if (next != before) write(next)
+            next
+        }
 
     fun markNotified(ids: Set<String>) =
         synchronized(lock) {
-        val before = read()
-        val next = before.copy(notified = before.notified + ids.intersect(before.earned.keys))
-        if (next != before) write(next)
-    }
+            val before = read()
+            val next = before.copy(notified = before.notified + ids.intersect(before.earned.keys))
+            if (next != before) write(next)
+        }
 
     fun setCompleted(
         cartridge: String,
@@ -54,7 +55,10 @@ internal class GemAchievementLedger(context: Context, private val player: String
     ) = synchronized(lock) {
         require(UUID.fromString(cartridge).toString() == cartridge)
         val before = read()
-        val next = before.copy(completed = if (completed) before.completed + cartridge else before.completed - cartridge)
+        val next =
+            before.copy(
+                completed = if (completed) before.completed + cartridge else before.completed - cartridge,
+            )
         if (next != before) {
             write(next)
             GemShelfPresentation.changed()
@@ -66,11 +70,12 @@ internal class GemAchievementLedger(context: Context, private val player: String
         reducedMotion: Boolean,
     ) = synchronized(lock) {
         val before = read()
-        val next = before.copy(
-            notifications = notifications,
-            reducedMotion = reducedMotion,
-            notified = if (notifications) before.notified else before.earned.keys,
-        )
+        val next =
+            before.copy(
+                notifications = notifications,
+                reducedMotion = reducedMotion,
+                notified = if (notifications) before.notified else before.earned.keys,
+            )
         if (next != before) write(next)
         GemShelfPresentation.changed()
     }
@@ -103,11 +108,20 @@ internal class GemAchievementLedger(context: Context, private val player: String
             if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw missing
             return Snapshot()
         }
-        val earned = props.stringPropertyNames().filter { it.startsWith("earned.") }.associate {
-            it.removePrefix("earned.") to props.getProperty(it).toLong()
-        }
-        val notified = props.stringPropertyNames().filter { it.startsWith("seen.") }.map { it.removePrefix("seen.") }.toSet()
-        val completed = props.stringPropertyNames().filter { it.startsWith("complete.") }.map { it.removePrefix("complete.") }.toSet()
+        val earned =
+            props.stringPropertyNames().filter { it.startsWith("earned.") }.associate {
+                it.removePrefix("earned.") to props.getProperty(it).toLong()
+            }
+        val notified =
+            props.stringPropertyNames().filter {
+                it.startsWith(
+                    "seen.",
+                )
+            }.map { it.removePrefix("seen.") }.toSet()
+        val completed =
+            props.stringPropertyNames().filter {
+                it.startsWith("complete.")
+            }.map { it.removePrefix("complete.") }.toSet()
         val personalScores =
             props.stringPropertyNames().filter { it.startsWith("rating.") }.mapNotNull { key ->
                 val cartridge = key.removePrefix("rating.")
@@ -133,16 +147,17 @@ internal class GemAchievementLedger(context: Context, private val player: String
     private fun write(snapshot: Snapshot) {
         val parent = requireNotNull(file.baseFile.parentFile)
         check(parent.isDirectory || parent.mkdirs())
-        val props = Properties().apply {
-            snapshot.earned.forEach { (id, at) -> setProperty("earned.$id", at.toString()) }
-            snapshot.notified.forEach { setProperty("seen.$it", "1") }
-            snapshot.completed.forEach { setProperty("complete.$it", "1") }
-            setProperty("notifications", snapshot.notifications.toString())
-            setProperty("reducedMotion", snapshot.reducedMotion.toString())
-            snapshot.personalScores.forEach { (id, score) ->
-                setProperty("rating.$id", "${score.score}:${score.recordedAt}")
+        val props =
+            Properties().apply {
+                snapshot.earned.forEach { (id, at) -> setProperty("earned.$id", at.toString()) }
+                snapshot.notified.forEach { setProperty("seen.$it", "1") }
+                snapshot.completed.forEach { setProperty("complete.$it", "1") }
+                setProperty("notifications", snapshot.notifications.toString())
+                setProperty("reducedMotion", snapshot.reducedMotion.toString())
+                snapshot.personalScores.forEach { (id, score) ->
+                    setProperty("rating.$id", "${score.score}:${score.recordedAt}")
+                }
             }
-        }
         val stream = file.startWrite()
         try {
             props.store(stream, "CARTDECK local achievement ledger")

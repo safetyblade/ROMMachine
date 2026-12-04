@@ -46,6 +46,8 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.fredporciuncula.flow.preferences.FlowSharedPreferences
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
+import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
 import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
@@ -53,6 +55,7 @@ import com.swordfish.lemuroid.app.mobile.feature.games.GamesScreen
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
+import com.swordfish.lemuroid.app.mobile.feature.product.GemAchievementReveal
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchScreen
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchViewModel
 import com.swordfish.lemuroid.app.mobile.feature.settings.advanced.AdvancedSettingsScreen
@@ -114,9 +117,6 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
-import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
-import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
-import com.swordfish.lemuroid.app.mobile.feature.product.GemAchievementReveal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -370,7 +370,10 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 delay(4000)
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        GemAchievementLedger(applicationContext, result.player).markNotified(result.pending.map { it.id }.toSet())
+                        GemAchievementLedger(
+                            applicationContext,
+                            result.player,
+                        ).markNotified(result.pending.map { it.id }.toSet())
                     }
                 }
                 reveal.value = null

@@ -60,17 +60,6 @@ internal fun GemStatsScreen(
             failed = false
         }.onFailure { failed = true }
     }
-    val reviewed = result ?: return@LaunchedEffect
-        reveal = reviewed.pending
-        if (reveal.isEmpty()) return@LaunchedEffect
-        delay(4000)
-        withContext(Dispatchers.IO) {
-            runCatching {
-                GemAchievementLedger(context, reviewed.player).markNotified(reviewed.pending.map { it.id }.toSet())
-            }
-        }
-        reveal = emptyList()
-    }
     val reviewed = result
     val rows = reviewed?.receipts.orEmpty()
     val grouped = rows.groupBy { it.cartridge }

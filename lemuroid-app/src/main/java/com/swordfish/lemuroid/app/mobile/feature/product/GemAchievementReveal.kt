@@ -1,9 +1,9 @@
 package com.swordfish.lemuroid.app.mobile.feature.product
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -59,7 +59,11 @@ internal fun GemAchievementBadge(
     Canvas(modifier.size(52.dp)) {
         val w = size.width
         val h = size.height
-        fun point(x: Float, y: Float) = Offset(w * x, h * y)
+
+        fun point(
+            x: Float,
+            y: Float,
+        ) = Offset(w * x, h * y)
         val a = point(.24f, .09f)
         val b = point(.76f, .09f)
         val c = point(.95f, .34f)
@@ -132,8 +136,22 @@ internal fun GemAchievementReveal(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible = pending.isNotEmpty(),
-            enter = if (reducedMotion) fadeIn(tween(120)) else fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
-            exit = if (reducedMotion) fadeOut(tween(120)) else fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 3 },
+            enter =
+                if (reducedMotion) {
+                    fadeIn(
+                        tween(120),
+                    )
+                } else {
+                    fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }
+                },
+            exit =
+                if (reducedMotion) {
+                    fadeOut(
+                        tween(120),
+                    )
+                } else {
+                    fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 3 }
+                },
         ) {
             if (first != null) {
                 val accent = tierColour(first.tier)

@@ -13,16 +13,17 @@ internal object GemAchievementReview {
         val snapshot: GemAchievementLedger.Snapshot,
     ) {
         val pending: List<GemMilestones.Progress>
-            get() = if (!snapshot.notifications) {
-                emptyList()
-            } else {
-                progress.filter { it.id in snapshot.earned && it.id !in snapshot.notified }
-                    .sortedWith(
-                        compareByDescending<GemMilestones.Progress> { it.tier.ordinal }
-                            .thenBy { snapshot.earned[it.id] }
-                            .thenBy { it.id },
-                    )
-            }
+            get() =
+                if (!snapshot.notifications) {
+                    emptyList()
+                } else {
+                    progress.filter { it.id in snapshot.earned && it.id !in snapshot.notified }
+                        .sortedWith(
+                            compareByDescending<GemMilestones.Progress> { it.tier.ordinal }
+                                .thenBy { snapshot.earned[it.id] }
+                                .thenBy { it.id },
+                        )
+                }
     }
 
     fun review(
@@ -47,20 +48,25 @@ internal object GemAchievementReview {
                     rated.recordedAt >= row.lastPlayed &&
                     ratings.any { it.cartridgeId == row.cartridge && it.score == rated.score }
             }
-        val genres = if (qualified.isEmpty()) 0 else runCatching {
-            val catalogue = GemCatalogueVersions(context).load()
-            val corrections = GemLocalCorrections(context)
-            games.filter { it.cartridgeId in qualified }.mapNotNull { game ->
-                val release =
-                    corrections.read(game)?.let(catalogue.index::find)
-                        ?: (catalogue.match(game) as? GemCatalogueIndex.Match.Confirmed)?.release
-                release?.takeIf { it.systemId == game.systemId }?.let {
-                    GemGenreTaxonomy.classify(it.primaryGenre, it.title).takeIf { classification ->
-                        classification.gameEligible
-                    }?.primary
-                }
-            }.distinct().size
-        }.getOrNull()
+        val genres =
+            if (qualified.isEmpty()) {
+                0
+            } else {
+                runCatching {
+                    val catalogue = GemCatalogueVersions(context).load()
+                    val corrections = GemLocalCorrections(context)
+                    games.filter { it.cartridgeId in qualified }.mapNotNull { game ->
+                        val release =
+                            corrections.read(game)?.let(catalogue.index::find)
+                                ?: (catalogue.match(game) as? GemCatalogueIndex.Match.Confirmed)?.release
+                        release?.takeIf { it.systemId == game.systemId }?.let {
+                            GemGenreTaxonomy.classify(it.primaryGenre, it.title).takeIf { classification ->
+                                classification.gameEligible
+                            }?.primary
+                        }
+                    }.distinct().size
+                }.getOrNull()
+            }
         val evidence =
             GemMilestones.fromReceipts(rows, ratings.size, completed.size, games.map { it.systemId }.toSet())
                 .copy(genres = genres, recommendationPlayed = pickRows.isNotEmpty(), wildcardRated = wildcardRated)

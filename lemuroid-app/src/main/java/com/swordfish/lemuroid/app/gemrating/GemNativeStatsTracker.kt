@@ -23,7 +23,11 @@ internal class GemNativeStatsTracker(context: Context, private val scope: Corout
         previousSecondary = null
     }
 
-    fun sample(count: Long, active: Boolean, secondary: Long? = null) {
+    fun sample(
+        count: Long,
+        active: Boolean,
+        secondary: Long? = null,
+    ) {
         if (!active || count <= 0 || (secondary != null && secondary <= 0)) {
             reset()
             return
@@ -38,17 +42,18 @@ internal class GemNativeStatsTracker(context: Context, private val scope: Corout
         if (measured == null || !secondaryAdvanced || write?.isActive == true) return
         val expected = boundSession ?: GameSessionCheckpoint(app).current()?.getProperty("session") ?: return
         boundSession = expected
-        write = scope.launch(Dispatchers.IO) {
-            runCatching {
-                val record = GameSessionCheckpoint(app).current() ?: return@runCatching
-                if (record.getProperty("session") != expected) return@runCatching
-                val player = record.getProperty("statsPlayer") ?: return@runCatching
-                val cartridge = record.getProperty("cartridgeId") ?: return@runCatching
-                val system = record.getProperty("system") ?: return@runCatching
-                GemActivityStats(app).record(
-                    player, cartridge, system, expected, measured, record.getProperty("gemOrigin"),
-                )
+        write =
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val record = GameSessionCheckpoint(app).current() ?: return@runCatching
+                    if (record.getProperty("session") != expected) return@runCatching
+                    val player = record.getProperty("statsPlayer") ?: return@runCatching
+                    val cartridge = record.getProperty("cartridgeId") ?: return@runCatching
+                    val system = record.getProperty("system") ?: return@runCatching
+                    GemActivityStats(app).record(
+                        player, cartridge, system, expected, measured, record.getProperty("gemOrigin"),
+                    )
+                }
             }
-        }
     }
 }

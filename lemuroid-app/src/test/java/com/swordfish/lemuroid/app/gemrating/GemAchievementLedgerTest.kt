@@ -45,14 +45,15 @@ class GemAchievementLedgerTest {
     @Test
     fun shortIntervalsCannotQualifyASessionOrConsoleDebut() {
         val cartridge = UUID.randomUUID().toString()
-        val row = GemActivityStats.Receipt(
-            UUID.randomUUID().toString(),
-            cartridge,
-            "ps2",
-            59_999L,
-            59_999L,
-            1_800_000_000_000L,
-        )
+        val row =
+            GemActivityStats.Receipt(
+                UUID.randomUUID().toString(),
+                cartridge,
+                "ps2",
+                59_999L,
+                59_999L,
+                1_800_000_000_000L,
+            )
         val evidence = GemMilestones.fromReceipts(listOf(row), 0, 0, setOf("ps2"), ZoneId.of("UTC"))
         assertEquals(0, evidence.sessions)
         assertEquals(0, evidence.games)
