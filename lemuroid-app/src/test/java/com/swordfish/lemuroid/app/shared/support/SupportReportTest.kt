@@ -42,13 +42,14 @@ class SupportReportTest {
     @Test
     fun structuredEvidenceSurvivesPlayerEditsAndRoundTrip() {
         val report =
-            SupportReport.create(
-                "failure recovery",
-                "Crash or freeze",
-                "requestedEngine=Play!; actualEngine=UNKNOWN\nlastVerifiedStage=HOST_INIT\n" +
-                    "selectedEngineVersion=abc123\nGL_RENDERER=Adreno 840\ncoreFrameCount=0",
-                system = "ps2",
-            ).withPlayerDetails("Loading freezes", "Crash or freeze", "Every time")
+            SupportReport
+                .create(
+                    "failure recovery",
+                    "Crash or freeze",
+                    "requestedEngine=Play!; actualEngine=UNKNOWN\nlastVerifiedStage=HOST_INIT\n" +
+                        "selectedEngineVersion=abc123\nGL_RENDERER=Adreno 840\ncoreFrameCount=0",
+                    system = "ps2",
+                ).withPlayerDetails("Loading freezes", "Crash or freeze", "Every time")
         val reopened = SupportReport.parse(report.json)
         assertEquals("Play!", reopened.diagnosticValue("requestedEngine"))
         assertEquals("UNKNOWN", reopened.diagnosticValue("actualEngine"))
@@ -57,6 +58,118 @@ class SupportReportTest {
         assertEquals("0", reopened["coreFrameCount"])
         assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("saveWrite"))
         assertEquals(report.json, reopened.json)
+    }
+
+    @Test
+    fun p0DiagnosticFieldsRoundTripForReportCD9MFMNUFS78() {
+        val engineVersion = "779680ade075d2d2a4c589c6a8d57a8e26c116c0-c52120d5f73a"
+        val engineSha = "0123456789abcdef".repeat(4)
+        val session = "2f618378-3838-4d0a-b356-5c7d60b9cea7"
+        val report =
+            SupportReport.create(
+                "failure recovery",
+                "Crash or freeze",
+                "selectedEngineVersion=$engineVersion\nlastVerifiedStage=GUEST_BOOT\n" +
+                    "failure=PROCESS_EXIT\nstartupRecovery=false\nsaveWrite=UNKNOWN\n" +
+                    "androidProcessExit=reason=1; status=0; timestamp=1764912000000\n" +
+                    "process=cartdeck:game; pid=4242",
+                gameTitle = "Perfect Dark",
+                engine = "Xenia",
+                session = session,
+                launchStage = "GUEST_BOOT",
+                selectedEngineSHA256 = engineSha,
+                host = "xenia-host-fixture",
+                hostBuild = "xenia-host-build-fixture",
+                exitMatchStatus = "MATCHED",
+                saveScope = SupportReport.UNKNOWN,
+                androidExitStatus = SupportReport.AndroidExitStatus(shutdownIntent = "false"),
+            )
+        val reopened = SupportReport.parse(report.json)
+        assertEquals(report.json, reopened.json)
+        assertEquals(1, JSONObject(reopened.json).getInt("diagnosticSchemaVersion"))
+        assertEquals(SupportReport.DIAGNOSTIC_SCHEMA_VERSION.toString(), reopened["diagnosticSchemaVersion"])
+        assertEquals("Xenia", reopened["engine"])
+        assertEquals(session, reopened["session"])
+        assertEquals(engineVersion, reopened["selectedEngineVersion"])
+        assertEquals(engineSha, reopened["selectedEngineSHA256"])
+        assertEquals("cartdeck:game", reopened["processName"])
+        assertEquals("xenia-host-fixture", reopened["host"])
+        assertEquals("xenia-host-build-fixture", reopened["hostBuild"])
+        assertEquals("MATCHED", reopened["exitMatchStatus"])
+        assertEquals(SupportReport.UNKNOWN, reopened["saveScope"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["saveWriteAt"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["captureUnavailableReason"])
+        assertEquals("PROCESS_EXIT", reopened.diagnosticValue("failure"))
+        assertEquals("GUEST_BOOT", reopened.diagnosticValue("lastVerifiedStage"))
+        assertEquals("false", reopened.diagnosticValue("startupRecovery"))
+        assertEquals(SupportReport.UNKNOWN, reopened.diagnosticValue("saveWrite"))
+        assertEquals(
+            SupportReport.AndroidExitStatus("1", "0", "4242", "1764912000000", "false"),
+            reopened.androidExitStatus,
+        )
+    }
+
+    @Test
+    fun sparseFailureReportExplainsMissingCaptureForReportCDHQ6K28G3AK() {
+        val sparse =
+            SupportReport.create(
+                "failure recovery",
+                "Crash or freeze",
+                null,
+                gameTitle = "Conflict: Desert Storm II",
+                system = "PS2",
+            )
+        val reopened = SupportReport.parse(sparse.json)
+        assertEquals(sparse.json, reopened.json)
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["engine"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["launchStage"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("failure"))
+        assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("lastVerifiedStage"))
+        assertEquals(
+            "engine=NOT_CAPTURED; failure=NOT_CAPTURED; lastVerifiedStage=NOT_CAPTURED",
+            reopened["captureUnavailableReason"],
+        )
+        val explained =
+            SupportReport.create(
+                "failure recovery",
+                "Crash or freeze",
+                null,
+                gameTitle = "Conflict: Desert Storm II",
+                system = "PS2",
+                captureUnavailableReason = "Diagnostic capture was unavailable when the failure was recovered",
+            )
+        assertEquals(
+            "Diagnostic capture was unavailable when the failure was recovered",
+            SupportReport.parse(explained.json)["captureUnavailableReason"],
+        )
+    }
+
+    @Test
+    fun schemaVersion1ReportsWithoutDiagnosticFieldsStillParse() {
+        val legacy =
+            JSONObject(SupportReport.create("settings", "Other", null).json).apply {
+                listOf(
+                    "diagnosticSchemaVersion",
+                    "processName",
+                    "selectedEngineSHA256",
+                    "host",
+                    "hostBuild",
+                    "exitMatchStatus",
+                    "saveScope",
+                    "saveWriteAt",
+                    "captureUnavailableReason",
+                    "androidExitStatus",
+                ).forEach { remove(it) }
+            }
+        val reopened = SupportReport.parse(legacy.toString())
+        assertEquals(1, JSONObject(reopened.json).getInt("schemaVersion"))
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["diagnosticSchemaVersion"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["processName"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["selectedEngineSHA256"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["hostBuild"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["exitMatchStatus"])
+        assertEquals(SupportReport.NOT_CAPTURED, reopened["captureUnavailableReason"])
+        assertEquals(SupportReport.AndroidExitStatus(), reopened.androidExitStatus)
     }
 
     private fun assertDistinctReportsSurviveReopenAndExportWithTheirOwnIdentity(context: Context) {
@@ -91,7 +204,13 @@ class SupportReportTest {
             }
             SupportTransport.copy(context, selected)
             val clipboard = context.getSystemService(ClipboardManager::class.java)
-            assertEquals(report.text, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+            assertEquals(
+                report.text,
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString(),
+            )
             val email = SupportTransport.shareIntent(context, selected, archive, email = true)
             assertTrue(email.getStringExtra(Intent.EXTRA_TEXT).orEmpty().contains(report.id))
             assertTrue(email.getParcelableExtra<Uri>(Intent.EXTRA_STREAM).toString().endsWith(report.packageName))

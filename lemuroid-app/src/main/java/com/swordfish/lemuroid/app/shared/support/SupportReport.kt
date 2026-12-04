@@ -11,7 +11,9 @@ import java.util.TimeZone
 import java.util.UUID
 
 /** Immutable snapshot shared by preview, clipboard and package rendering. */
-class SupportReport private constructor(private val data: JSONObject) {
+class SupportReport private constructor(
+    private val data: JSONObject,
+) {
     val id: String get() = data.getString("id")
     val createdAtMillis: Long get() = data.getLong("createdAtMillis")
 
@@ -27,8 +29,48 @@ class SupportReport private constructor(private val data: JSONObject) {
         return NOT_CAPTURED
     }
 
+    /** Structured process-exit evidence; every field keeps the NOT_CAPTURED default when unobserved. */
+    data class AndroidExitStatus(
+        val reason: String = NOT_CAPTURED,
+        val status: String = NOT_CAPTURED,
+        val pid: String = NOT_CAPTURED,
+        val timestamp: String = NOT_CAPTURED,
+        val shutdownIntent: String = NOT_CAPTURED,
+    )
+
+    /**
+     * Structured exit evidence for this report. Reports stored before SUP-DIAG-01 have no
+     * androidExitStatus object, so their flat androidProcessExit / pid evidence is correlated
+     * here instead of changing the stored JSON.
+     */
+    val androidExitStatus: AndroidExitStatus
+        get() {
+            val structured = data.optJSONObject("androidExitStatus")
+
+            fun captured(name: String): String? =
+                structured?.optString(name, "")?.takeIf { it.isNotBlank() && it != NOT_CAPTURED }
+            val legacyExit = this["androidProcessExit"]
+            val legacyReason =
+                legacyExit.substringAfter("reason=", "").takeIf { it.isNotBlank() }
+                    ?: legacyExit.takeIf { it != NOT_CAPTURED }
+            return AndroidExitStatus(
+                reason = captured("reason") ?: legacyReason ?: NOT_CAPTURED,
+                status = captured("status") ?: diagnosticField(this["diagnostic"], "status") ?: NOT_CAPTURED,
+                pid = captured("pid") ?: this["pid"].takeIf { it != NOT_CAPTURED } ?: NOT_CAPTURED,
+                timestamp =
+                    captured("timestamp") ?: diagnosticField(this["diagnostic"], "timestamp") ?: NOT_CAPTURED,
+                shutdownIntent =
+                    captured("shutdownIntent") ?: diagnosticField(this["diagnostic"], "shutdownIntent")
+                        ?: NOT_CAPTURED,
+            )
+        }
+
     internal fun withReplyAddress(address: String): SupportReport {
-        val valid = address.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()
+        val valid =
+            address.length <= 254 &&
+                android.util.Patterns.EMAIL_ADDRESS
+                    .matcher(address)
+                    .matches()
         require(address.isBlank() || valid)
         return SupportReport(
             JSONObject(json).apply {
@@ -102,6 +144,9 @@ class SupportReport private constructor(private val data: JSONObject) {
         const val UNKNOWN = "UNKNOWN"
         const val NOT_APPLICABLE = "NOT_APPLICABLE"
 
+        /** Version of the SUP-DIAG-01 diagnostic payload; the report envelope stays at schemaVersion 1. */
+        const val DIAGNOSTIC_SCHEMA_VERSION = 1
+
         fun create(
             source: String,
             category: String,
@@ -114,11 +159,22 @@ class SupportReport private constructor(private val data: JSONObject) {
             mediaFormat: String? = null,
             launchStage: String? = null,
             cartridgeId: String? = null,
-        ): SupportReport =
-            SupportReport(
+            processName: String? = null,
+            selectedEngineSHA256: String? = null,
+            host: String? = null,
+            hostBuild: String? = null,
+            exitMatchStatus: String? = null,
+            saveScope: String? = null,
+            saveWriteAt: String? = null,
+            captureUnavailableReason: String? = null,
+            androidExitStatus: AndroidExitStatus? = null,
+        ): SupportReport {
+            val cleanDiagnostic = diagnostic?.let(::sanitise).orEmpty()
+            val data =
                 JSONObject()
                     .put("id", UUID.randomUUID().toString())
                     .put("schemaVersion", 1)
+                    .put("diagnosticSchemaVersion", DIAGNOSTIC_SCHEMA_VERSION)
                     .put("createdAtMillis", System.currentTimeMillis())
                     .put("createdAt", utcTimestamp())
                     .put("source", source)
@@ -144,29 +200,161 @@ class SupportReport private constructor(private val data: JSONObject) {
                     .put("frequency", NOT_CAPTURED)
                     .put("diagnostic", diagnostic?.let(::sanitise) ?: NOT_CAPTURED)
                     .apply {
-                        val clean = diagnostic?.let(::sanitise).orEmpty()
                         evidenceKeys.forEach { key ->
-                            diagnosticField(clean, key)?.let { put(key, it.take(512)) }
+                            diagnosticField(cleanDiagnostic, key)?.let { put(key, it.take(512)) }
                         }
-                    },
+                    }
+            // SUP-DIAG-01 P0 fields: explicit parameters win, diagnostic evidence is the
+            // fallback, and anything unobserved is emitted as NOT_CAPTURED, never omitted.
+            data.put(
+                "processName",
+                firstCaptured(
+                    processName,
+                    diagnosticField(cleanDiagnostic, "processName"),
+                    diagnosticField(cleanDiagnostic, "process"),
+                ),
             )
+            data.put(
+                "selectedEngineSHA256",
+                firstCaptured(selectedEngineSHA256, diagnosticField(cleanDiagnostic, "selectedEngineSHA256")),
+            )
+            data.put("host", firstCaptured(host, diagnosticField(cleanDiagnostic, "host")))
+            data.put(
+                "hostBuild",
+                firstCaptured(
+                    hostBuild,
+                    diagnosticField(cleanDiagnostic, "host_build"),
+                    diagnosticField(cleanDiagnostic, "hostBuild"),
+                ),
+            )
+            data.put(
+                "exitMatchStatus",
+                firstCaptured(exitMatchStatus, diagnosticField(cleanDiagnostic, "exitMatchStatus")),
+            )
+            data.put("saveScope", firstCaptured(saveScope, diagnosticField(cleanDiagnostic, "saveScope")))
+            data.put("saveWriteAt", firstCaptured(saveWriteAt, diagnosticField(cleanDiagnostic, "saveWriteAt")))
+            data.put("captureUnavailableReason", captureReason(source, cleanDiagnostic, data, captureUnavailableReason))
+            data.put("androidExitStatus", androidExitJson(cleanDiagnostic, androidExitStatus))
+            return SupportReport(data)
+        }
+
+        /**
+         * A failure-recovery report that never captured engine, failure signature or last
+         * verified stage must say so: the absence gets a reason instead of staying silent
+         * (the CD-HQ6K28G3AK gap). An explicitly supplied reason always wins.
+         */
+        private fun captureReason(
+            source: String,
+            cleanDiagnostic: String,
+            data: JSONObject,
+            supplied: String?,
+        ): String {
+            firstCapturedOrNull(supplied, diagnosticField(cleanDiagnostic, "captureUnavailableReason"))?.let {
+                return it
+            }
+            if (source != "failure recovery") return NOT_CAPTURED
+            val missing =
+                buildList {
+                    val engine = data.optString("engine", NOT_CAPTURED)
+                    if (engine.isBlank() || engine == NOT_CAPTURED) add("engine=$NOT_CAPTURED")
+                    if (diagnosticField(cleanDiagnostic, "failure") == null) add("failure=$NOT_CAPTURED")
+                    val stage =
+                        firstCapturedOrNull(
+                            data.optString("launchStage", ""),
+                            diagnosticField(cleanDiagnostic, "lastVerifiedStage"),
+                            diagnosticField(cleanDiagnostic, "stage"),
+                        )
+                    if (stage == null || stage == NOT_CAPTURED) add("lastVerifiedStage=$NOT_CAPTURED")
+                }
+            return missing.takeIf { it.isNotEmpty() }?.joinToString("; ") ?: NOT_CAPTURED
+        }
+
+        /**
+         * Correlates the legacy flat androidProcessExit evidence (reason, plus the process
+         * line's pid and the exit timestamp) into the structured P0 object. shutdownIntent
+         * separates an intentional Process.killProcess shutdown from a crash exit.
+         */
+        private fun androidExitJson(
+            cleanDiagnostic: String,
+            supplied: AndroidExitStatus?,
+        ): JSONObject {
+            fun suppliedField(value: String?): String? = value?.takeIf { it.isNotBlank() && it != NOT_CAPTURED }
+            val legacyReason =
+                diagnosticField(cleanDiagnostic, "androidProcessExit")?.let { raw ->
+                    raw.substringAfter("reason=", "").takeIf { it.isNotBlank() } ?: raw
+                }
+            return JSONObject()
+                .put("reason", firstCaptured(suppliedField(supplied?.reason), legacyReason))
+                .put(
+                    "status",
+                    firstCaptured(suppliedField(supplied?.status), diagnosticField(cleanDiagnostic, "status")),
+                ).put("pid", firstCaptured(suppliedField(supplied?.pid), diagnosticField(cleanDiagnostic, "pid")))
+                .put(
+                    "timestamp",
+                    firstCaptured(suppliedField(supplied?.timestamp), diagnosticField(cleanDiagnostic, "timestamp")),
+                ).put(
+                    "shutdownIntent",
+                    firstCaptured(
+                        suppliedField(supplied?.shutdownIntent),
+                        diagnosticField(cleanDiagnostic, "shutdownIntent"),
+                    ),
+                )
+        }
+
+        private fun firstCaptured(vararg values: String?): String = firstCapturedOrNull(*values) ?: NOT_CAPTURED
+
+        private fun firstCapturedOrNull(vararg values: String?): String? =
+            values.firstNotNullOfOrNull { value ->
+                value?.let(::sanitise)?.take(512)?.takeIf { it.isNotBlank() }
+            }
 
         // Optional flat fields preserve schema-1 compatibility and server-side string redaction.
         private val evidenceKeys =
             setOf(
-                "requestedEngine", "actualEngine", "selectedEngineVersion", "host", "host_build",
-                "GL_VENDOR", "GL_RENDERER", "GL_VERSION", "renderer", "graphics",
-                "lastVerifiedStage", "stage", "stageTime", "failure", "androidProcessExit",
-                "startupRecovery", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "mediaRoute",
-                "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "frameProgress",
-                "saveWriteAt", "saveScope", "sessionStarted", "pid", "nativePresentation", "runtimeReceipt",
+                "requestedEngine",
+                "actualEngine",
+                "selectedEngineVersion",
+                "selectedEngineSHA256",
+                "host",
+                "host_build",
+                "processName",
+                "exitMatchStatus",
+                "captureUnavailableReason",
+                "GL_VENDOR",
+                "GL_RENDERER",
+                "GL_VERSION",
+                "renderer",
+                "graphics",
+                "lastVerifiedStage",
+                "stage",
+                "stageTime",
+                "failure",
+                "androidProcessExit",
+                "startupRecovery",
+                "saveWrite",
+                "coreFrameCount",
+                "lastCoreFrameAt",
+                "mediaRoute",
+                "presentedFrameCount",
+                "lastNativeSampleAt",
+                "nativeError",
+                "nativeState",
+                "frameProgress",
+                "saveWriteAt",
+                "saveScope",
+                "sessionStarted",
+                "pid",
+                "nativePresentation",
+                "runtimeReceipt",
             )
 
         private fun diagnosticField(
             diagnostic: String,
             key: String,
         ): String? =
-            diagnostic.lineSequence().flatMap { it.split("; ").asSequence() }
+            diagnostic
+                .lineSequence()
+                .flatMap { it.split("; ").asSequence() }
                 .firstNotNullOfOrNull { line ->
                     line.substringAfter('=', "").trim().takeIf {
                         line.substringBefore('=').trim() == key && it.isNotBlank()
@@ -176,12 +364,15 @@ class SupportReport private constructor(private val data: JSONObject) {
         private val UUID_PATTERN = Regex("[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
 
         private fun utcTimestamp(): String =
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }.format(Date())
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT)
+                .apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.format(Date())
 
         internal fun parse(json: String): SupportReport {
             val values = JSONObject(json)
+            // The SUP-DIAG-01 fields are optional on read: schema-1 reports stored before
+            // they existed still parse, and their accessors report NOT_CAPTURED defaults.
             require(values.getInt("schemaVersion") == 1)
             UUID.fromString(values.getString("id"))
             values.getLong("createdAtMillis")
@@ -199,7 +390,8 @@ class SupportReport private constructor(private val data: JSONObject) {
             )
 
         internal fun sanitise(value: String): String =
-            value.take(96_000)
+            value
+                .take(96_000)
                 .replace(privateData, "[redacted]")
                 .filter { !it.isISOControl() || it == '\n' || it == '\t' }
     }
