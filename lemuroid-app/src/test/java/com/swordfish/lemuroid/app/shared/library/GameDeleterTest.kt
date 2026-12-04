@@ -18,6 +18,7 @@ import com.swordfish.lemuroid.lib.library.metadata.GameMetadataProvider
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.storage.BaseStorageFile
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import com.swordfish.lemuroid.lib.storage.GameSourceDeleteProbe
 import com.swordfish.lemuroid.lib.storage.GameSourceDeleter
 import com.swordfish.lemuroid.lib.storage.RomFiles
 import com.swordfish.lemuroid.lib.storage.StorageFile
@@ -128,8 +129,42 @@ class GameDeleterTest {
 
                 assertEquals(listOf(game), db.gameDao().selectShelfGames().first())
                 library.indexLibrary()
-                val refreshed = db.gameDao().selectShelfGames().first().single()
+                val refreshed =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 assertEquals(game.copy(lastIndexedAt = refreshed.lastIndexedAt), refreshed)
+            }
+        }
+
+    @Test
+    fun deletePreFlightRefusalAbortsBeforeAnyDeleteAttempt() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                provider.files = listOf(file("preflight.gba", "preflight"))
+                library.indexLibrary()
+                val game =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
+
+                var deleteAttempted = false
+                val deleter =
+                    deleter(db, {
+                        deleteAttempted = true
+                        true
+                    }, probe = { false })
+                val error =
+                    assertThrows(IllegalStateException::class.java) {
+                        runBlocking { deleter.delete(game) }
+                    }
+                assertTrue(error.message.orEmpty().contains("grant write access"))
+                assertFalse(deleteAttempted)
+                assertEquals(listOf(game), db.gameDao().selectShelfGames().first())
             }
         }
 
@@ -145,17 +180,34 @@ class GameDeleterTest {
                     )
                 provider.files = listOf(source)
                 library.indexLibrary()
-                val game = db.gameDao().selectShelfGames().first().single()
+                val game =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 val corrections = GemLocalCorrections(context)
                 assertTrue(corrections.saveCustom(game, "Keep this", "RPG"))
 
                 deleter(db) { provider.remove(it) }.delete(game, deleteProgress = false)
-                assertEquals(game.cartridgeId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
+                assertEquals(
+                    game.cartridgeId,
+                    db
+                        .retiredCartridgeDao()
+                        .selectAll()
+                        .single()
+                        .cartridgeId,
+                )
                 assertEquals(emptyList<Game>(), db.gameDao().selectShelfGames().first())
 
                 provider.files = listOf(source)
                 library.indexLibrary()
-                val reimported = db.gameDao().selectShelfGames().first().single()
+                val reimported =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 assertEquals(game.cartridgeId, reimported.cartridgeId)
                 assertEquals(corrections.custom(game), corrections.custom(reimported))
             }
@@ -167,7 +219,12 @@ class GameDeleterTest {
             withLibrary { library, db, provider ->
                 provider.files = listOf(file("kept.gba", "kept"))
                 library.indexLibrary()
-                val game = db.gameDao().selectShelfGames().first().single()
+                val game =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 db.dataFileDao().insert(
                     DataFile(
                         gameId = game.id,
@@ -241,6 +298,7 @@ class GameDeleterTest {
     private fun deleter(
         db: RetrogradeDatabase,
         sourceDeleter: GameSourceDeleter,
+        probe: GameSourceDeleteProbe = GameSourceDeleteProbe { true },
     ): GameDeleter {
         val directories = DirectoriesManager(context)
         return GameDeleter(
@@ -253,6 +311,7 @@ class GameDeleterTest {
             ),
             CustomCoverManager(context),
             sourceDeleter,
+            probe,
         )
     }
 

@@ -90,6 +90,7 @@ import com.swordfish.lemuroid.app.shared.game.GameLauncher
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.library.GameDeleteResult
 import com.swordfish.lemuroid.app.shared.library.GameDeleter
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
@@ -963,18 +964,24 @@ class MainActivity :
                             val removeProgress = deleteProgress.value
                             deleteCandidate.value = null
                             refreshScope.launch {
+                                var deleteResult: GameDeleteResult? = null
                                 val result =
                                     runCatching {
                                         withContext(Dispatchers.IO) {
                                             LibraryIndexWork.refreshLock.withLock {
                                                 check(
                                                     GameProcessLock.withIdleAccess(applicationContext) {
-                                                        GameDeleter(
-                                                            applicationContext,
-                                                            retrogradeDb,
-                                                            cartridgeSaveBinding,
-                                                            CustomCoverManager(applicationContext),
-                                                        ).delete(game, vaultVisibility, deleteProgress = removeProgress)
+                                                        deleteResult =
+                                                            GameDeleter(
+                                                                applicationContext,
+                                                                retrogradeDb,
+                                                                cartridgeSaveBinding,
+                                                                CustomCoverManager(applicationContext),
+                                                            ).delete(
+                                                                game,
+                                                                vaultVisibility,
+                                                                deleteProgress = removeProgress,
+                                                            )
                                                     },
                                                 ) { "Close the running game first" }
                                             }
@@ -982,7 +989,19 @@ class MainActivity :
                                     }
                                 if (result.isSuccess) {
                                     onRefreshLibrary()
-                                    refreshMessages.showSnackbar("Game deleted")
+                                    // PREP-10 Step 5: name any record types whose cleanup
+                                    // failed; they remain as inert orphans and cannot
+                                    // restore the deleted game.
+                                    val cleanupFailures = deleteResult?.cleanupFailures.orEmpty()
+                                    if (cleanupFailures.isEmpty()) {
+                                        refreshMessages.showSnackbar("Game deleted")
+                                    } else {
+                                        refreshMessages.showSnackbar(
+                                            "Game deleted. Could not clean up: " +
+                                                cleanupFailures.joinToString(", ") +
+                                                ". Those records are inert and cannot restore the game.",
+                                        )
+                                    }
                                 } else {
                                     refreshMessages.showSnackbar(
                                         "Could not delete the game. Check it before trying again.",
