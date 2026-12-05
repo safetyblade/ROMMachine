@@ -29,7 +29,7 @@ class SafFileStore(
     context: Context,
 ) : FileStore {
     private val app = context.applicationContext
-    private val roots = mutableMapOf<String, RootLocation>()
+    private val roots = java.util.concurrent.ConcurrentHashMap<String, RootLocation>()
 
     private data class RootLocation(
         val info: StorageLocation,
@@ -74,6 +74,16 @@ class SafFileStore(
             )
     }
 
+    /** Removes a File Manager entry without revoking a grant used by the library scanner. */
+    fun forgetLocation(locationId: String): Boolean {
+        val entry = roots[locationId] ?: return false
+        if (entry.treeUri == null) return false
+        return roots.remove(locationId, entry)
+    }
+
+    fun locations(): List<StorageLocation> =
+        roots.keys.mapNotNull(::location).sortedWith(compareBy({ it.kind != StorageKind.APP_PRIVATE }, { it.displayName }))
+
     override fun location(locationId: String): StorageLocation? {
         val entry = roots[locationId] ?: return null
         val available = entry.backingFile?.usableSpace?.takeIf { it > 0 }
@@ -93,9 +103,15 @@ class SafFileStore(
     ): List<FileNode>? {
         val dir = resolve(locationId, path) ?: return null
         if (!dir.isDirectory) return null
-        return dir.listFiles().filter { child ->
+        val children = dir.listFiles().toList()
+        val duplicates = children.groupingBy { it.name }.eachCount()
+        val localRoot = roots[locationId]?.backingFile
+        return children.filter { child ->
             val name = child.name ?: return@filter false
-            validSegment(name) && resolve(locationId, join(path, name)) != null
+            if (!validSegment(name) || duplicates[name] != 1) return@filter false
+            if (localRoot == null) return@filter true
+            val local = File(localRoot, join(path, name))
+            local == local.canonicalFile
         }.map { child ->
             FileNode(
                 locationId = locationId,
@@ -206,7 +222,7 @@ class SafFileStore(
                 if (child != child.canonicalFile) return null
                 local = child
             }
-            current = current.findFile(segment) ?: return null
+            current = current.listFiles().singleOrNull { it.name == segment } ?: return null
         }
         return current
     }
