@@ -15,7 +15,7 @@ git -C "$workspace/source" submodule update --init --recursive --depth 1 --jobs 
 ! git -C "$workspace/source" submodule status --recursive | grep -Eq '^[-+U]'
 src="$workspace/source"
 # Prevent a truncated input from getting stuck in the upstream install loop.
-python3 - "$src/src/core/hle/service/am/am.cpp" <<'PY'
+python3 - "$src/src/core/hle/service/am/am.cpp" "$src/src/common/error.cpp" <<'PY'
 from pathlib import Path
 import sys
 p = Path(sys.argv[1])
@@ -24,6 +24,16 @@ old = '            std::size_t bytes_read = file.ReadBytes(buffer.data(), buffer
 assert text.count(old) == 1
 text = text.replace(old, old + '\n            if (!bytes_read || bytes_read > file_size - total_bytes_read) return InstallStatus::ErrorAborted;')
 p.write_text(text)
+
+# Bionic's GNU strerror_r is available from API 23 and returns char*, like glibc.
+p = Path(sys.argv[2])
+text = p.read_text()
+old = '#if defined(__GLIBC__) && (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && _XOPEN_SOURCE < 600))'
+assert text.count(old) == 1
+p.write_text(text.replace(
+    old,
+    old + ' || (defined(__BIONIC__) && defined(__USE_GNU) && __ANDROID_API__ >= 23)',
+))
 PY
 cat >> "$src/src/citra_libretro/citra_libretro.cpp" <<'CPP'
 
