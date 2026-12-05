@@ -37,7 +37,8 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
 
     suspend fun refresh() {
         report = report.copy(observedAtMillis = null)
-        report = withContext(Dispatchers.IO) { DeviceFitAssessment.report(context) }
+        val fresh = withContext(Dispatchers.IO) { runCatching { DeviceFitAssessment.report(context) }.getOrNull() }
+        if (fresh != null) report = fresh
     }
 
     LaunchedEffect(context, lifecycle) {
@@ -48,7 +49,8 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
             }
         }
     }
-    return report to { scope.launch { refresh() } }
+    val reassess: () -> Unit = { scope.launch { refresh() } }
+    return report to reassess
 }
 
 /** DF-03 uses the same B2-02 report and store as Unified Setup; no second wizard or policy store. */
@@ -138,8 +140,9 @@ internal fun SystemManagementDestination(
                     SystemSelectionPreset.COMFORTABLE_AND_VARIABLE -> "Estimated comfortable and variable systems"
                 }
             Text(label)
+            Text(selected?.sorted()?.joinToString().orEmpty().ifBlank { "No current matching systems" })
             TextButton(
-                enabled = !busy && selected != null,
+                enabled = !busy && !selected.isNullOrEmpty(),
                 onClick = {
                     val ids = selected ?: return@TextButton
                     update { it.copy(excluded = systems.toSet() - ids) }
