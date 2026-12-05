@@ -269,7 +269,7 @@ class MainActivity :
             // reconfiguration, never a mandatory wizard) and it is offered again
             // on the next cold start until a record exists.
             val unifiedSetupStore = remember { UnifiedSetupStore.open(applicationContext) }
-            val unifiedSetupPending = remember { mutableStateOf(!unifiedSetupStore.isCompleted) }
+            val unifiedSetupPending = remember { mutableStateOf(unifiedSetupStore.shouldOfferSetup) }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 MainScreen(navController, showingLaunchBrand.value)
@@ -732,6 +732,7 @@ class MainActivity :
                     composable(MainRoute.DEVICE_FIT) {
                         com.swordfish.lemuroid.app.shared.setup.DeviceFitDestination(
                             modifier = Modifier.padding(padding),
+                            authoriseFirmware = { authoriseDevicePolicyChange(profileHost) },
                             onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS) },
                         )
                     }
