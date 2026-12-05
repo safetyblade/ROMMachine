@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -41,6 +43,7 @@ import com.swordfish.lemuroid.app.shared.filemanager.CancellationToken
 import com.swordfish.lemuroid.app.shared.filemanager.ConflictPolicy
 import com.swordfish.lemuroid.app.shared.filemanager.ContentKind
 import com.swordfish.lemuroid.app.shared.filemanager.ContentRecogniser
+import com.swordfish.lemuroid.app.shared.filemanager.FileFilter
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerIntent
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerScreenCore
@@ -236,7 +239,12 @@ fun FileManagerDestination(
     }
 
     fun reduce(intent: FileManagerIntent) {
+        if (cancellation != null || openingSave) return
         state = core.reduce(state, intent)
+    }
+
+    BackHandler(enabled = state.browse != null || state.destinationPickerFor != null || cancellation != null) {
+        if (cancellation == null) reduce(FileManagerIntent.Back)
     }
 
     fun refreshListings() {
@@ -245,6 +253,7 @@ fun FileManagerDestination(
     }
 
     fun runOperation(request: FileOperationRequest) {
+        if (cancellation != null) return
         if (!LegacySafeSaveAccess.permitted(context)) {
             saveMessage = "Current Manager access is required."
             return
@@ -273,9 +282,11 @@ fun FileManagerDestination(
     LaunchedEffect(browse?.locationId, browse?.pathStack, browse?.loading) {
         val current = state.browse ?: return@LaunchedEffect
         if (!current.loading) return@LaunchedEffect
-        val entries =
-            withContext(Dispatchers.IO) { store.list(current.locationId, current.currentPath) }
-        state = core.listingLoaded(state, entries)
+        val result =
+            withContext(Dispatchers.IO) { runCatching { store.list(current.locationId, current.currentPath) } }
+        if (state.browse?.locationId == current.locationId && state.browse?.currentPath == current.currentPath) {
+            state = core.listingLoaded(state, result.getOrNull(), result.exceptionOrNull()?.message)
+        }
     }
 
     // Recognition for the detail view: directory children or a file header,
@@ -312,7 +323,7 @@ fun FileManagerDestination(
                     ),
                 )
             }
-        state = state.copy(detailRecognition = result)
+        if (state.detail == node) state = state.copy(detailRecognition = result)
     }
 
     // Recovery plans for the recorded incomplete operations (labels need the
@@ -373,11 +384,20 @@ fun FileManagerDestination(
                 onToggleSelection = { reduce(FileManagerIntent.ToggleSelection(it)) },
                 onShowDetail = { reduce(FileManagerIntent.ShowDetail(it)) },
                 onSort = { reduce(FileManagerIntent.ChangeSort(it)) },
+                onSortDirection = { reduce(FileManagerIntent.ToggleSortDirection) },
+                onQuery = { reduce(FileManagerIntent.ChangeQuery(it)) },
+                onFilter = { reduce(FileManagerIntent.ChangeFilter(it)) },
+                onAncestor = { reduce(FileManagerIntent.OpenAncestor(it)) },
+                onRefresh = { reduce(FileManagerIntent.Refresh) },
+                onSelectVisible = { reduce(FileManagerIntent.SelectVisible) },
+                onClearSelection = { reduce(FileManagerIntent.ClearSelection) },
+                onChooseLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
+                controlsEnabled = cancellation == null && !openingSave,
                 onBeginTransfer = { reduce(FileManagerIntent.BeginTransfer(it)) },
                 onCancelDestinationPicker = { reduce(FileManagerIntent.CancelDestinationPicker) },
                 onDestinationChosen = {
                     val kind = state.destinationPickerFor ?: return@FileManagerBrowse
-                    val sources = currentBrowse.selectedNodes
+                    val sources = state.transferSources
                     val destination = currentDirectoryNode(state)
                     reduce(FileManagerIntent.DestinationChosen(destination))
                     val request =
@@ -591,6 +611,15 @@ private fun FileManagerBrowse(
     onToggleSelection: (String) -> Unit,
     onShowDetail: (FileNode) -> Unit,
     onSort: (FileSort) -> Unit,
+    onSortDirection: () -> Unit,
+    onQuery: (String) -> Unit,
+    onFilter: (FileFilter) -> Unit,
+    onAncestor: (Int) -> Unit,
+    onRefresh: () -> Unit,
+    onSelectVisible: () -> Unit,
+    onClearSelection: () -> Unit,
+    onChooseLocation: (String) -> Unit,
+    controlsEnabled: Boolean,
     onBeginTransfer: (FileOperationKind) -> Unit,
     onCancelDestinationPicker: () -> Unit,
     onDestinationChosen: () -> Unit,
@@ -601,19 +630,64 @@ private fun FileManagerBrowse(
     val browse = checkNotNull(state.browse)
     val pickingDestination = state.destinationPickerFor != null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val currentLocation = state.locations.firstOrNull { it.id == browse.locationId }
+        val available = controlsEnabled && !browse.loading && browse.error == null
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
-            Text(
-                browse.currentPath.ifEmpty { "/" },
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            TextButton(enabled = controlsEnabled, onClick = onBack) { Text("‹ Back") }
+            TextButton(enabled = controlsEnabled, onClick = onRefresh) { Text("Refresh") }
+            TextButton(enabled = controlsEnabled, onClick = onSortDirection) {
+                Text(if (browse.ascending) "Ascending" else "Descending")
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            browse.pathStack.forEachIndexed { index, path ->
+                TextButton(
+                    enabled = controlsEnabled && index != browse.pathStack.lastIndex,
+                    onClick = { onAncestor(index) },
+                ) {
+                    Text(if (index == 0) currentLocation?.displayName ?: "Storage" else path.substringAfterLast('/'))
+                }
+            }
+        }
+        OutlinedTextField(
+            value = browse.query,
+            onValueChange = onQuery,
+            enabled = controlsEnabled,
+            label = { Text("Search this folder") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FileFilter.entries.forEach { filter ->
+                FilterChip(
+                    selected = browse.filter == filter,
+                    enabled = controlsEnabled,
+                    onClick = { onFilter(filter) },
+                    label = { Text(filter.name.lowercase().replace('_', ' ')) },
+                )
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FileSort.entries.forEach { sort ->
+                FilterChip(
+                    selected = browse.sort == sort,
+                    enabled = controlsEnabled,
+                    onClick = { onSort(sort) },
+                    label = { Text(sort.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                )
+            }
+        }
+        Text(
+            "${browse.visibleEntries.size} of ${browse.entries.size} items · ${browse.selectedNodes.size} selected",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (!pickingDestination) {
             Row {
-                FileSort.entries.forEach { sort ->
-                    FilterChip(
-                        selected = browse.sort == sort,
-                        onClick = { onSort(sort) },
-                        label = { Text(sort.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                    )
+                TextButton(enabled = available && browse.visibleEntries.isNotEmpty(), onClick = onSelectVisible) {
+                    Text("Select visible")
+                }
+                TextButton(enabled = controlsEnabled && browse.selection.isNotEmpty(), onClick = onClearSelection) {
+                    Text("Clear selection")
                 }
             }
         }
@@ -632,35 +706,60 @@ private fun FileManagerBrowse(
                     )
                 }
             }
-            PrimaryActionButton(label = "Use this folder", onClick = onDestinationChosen)
+            Text("${state.transferSources.size} source items retained", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                state.locations.filter { it.readable && it.destinationAllowed }.forEach { location ->
+                    TextButton(enabled = controlsEnabled, onClick = { onChooseLocation(location.id) }) {
+                        Text(location.displayName)
+                    }
+                }
+            }
+            if (available && currentLocation?.destinationAllowed == true && state.transferSources.isNotEmpty()) {
+                PrimaryActionButton(label = "Use this folder", onClick = onDestinationChosen)
+            }
             TextButton(onClick = onCancelDestinationPicker) { Text("Cancel") }
         } else if (browse.selectedNodes.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onBeginTransfer(FileOperationKind.COPY) }) { Text("Copy") }
-                TextButton(onClick = { onBeginTransfer(FileOperationKind.MOVE) }) { Text("Move") }
-                TextButton(onClick = { onBeginTransfer(FileOperationKind.IMPORT) }) { Text("Import") }
-                TextButton(onClick = onRequestDelete) { Text("Delete") }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(enabled = available, onClick = { onBeginTransfer(FileOperationKind.COPY) }) { Text("Copy") }
+                TextButton(
+                    enabled = available && currentLocation?.destinationAllowed == true,
+                    onClick = { onBeginTransfer(FileOperationKind.MOVE) },
+                ) { Text("Move") }
+                TextButton(enabled = available, onClick = { onBeginTransfer(FileOperationKind.IMPORT) }) { Text("Import") }
+                TextButton(enabled = available && currentLocation?.destinationAllowed == true, onClick = onRequestDelete) {
+                    Text("Delete")
+                }
                 if (browse.selectedNodes.size == 1) {
-                    TextButton(onClick = { onRename(browse.selectedNodes.single()) }) { Text("Rename") }
+                    TextButton(
+                        enabled = available && currentLocation?.destinationAllowed == true,
+                        onClick = { onRename(browse.selectedNodes.single()) },
+                    ) { Text("Rename") }
                 }
             }
         } else {
-            TextButton(onClick = onCreateFolder) { Text("New folder") }
+            TextButton(enabled = available && currentLocation?.destinationAllowed == true, onClick = onCreateFolder) {
+                Text("New folder")
+            }
         }
         when {
             browse.loading -> Text("Loading…", style = MaterialTheme.typography.bodyMedium)
             browse.error != null -> StatusLine(browse.error, StatusKind.ERROR)
             browse.entries.isEmpty() -> Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium)
+            browse.visibleEntries.isEmpty() -> Text("No files match the search or filter.")
             else ->
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(browse.entries) { node ->
+                    items(browse.visibleEntries, key = { it.path }) { node ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Row {
-                                Checkbox(
-                                    checked = node.path in browse.selection,
-                                    onCheckedChange = { onToggleSelection(node.path) },
-                                )
+                                if (!pickingDestination) {
+                                    Checkbox(
+                                        checked = node.path in browse.selection,
+                                        enabled = available,
+                                        onCheckedChange = { onToggleSelection(node.path) },
+                                    )
+                                }
                                 TextButton(
+                                    enabled = available && (!pickingDestination || node.isDirectory),
                                     onClick = { if (node.isDirectory) onOpenFolder(node) else onShowDetail(node) },
                                 ) {
                                     Text(if (node.isDirectory) "${node.name}/" else node.name)
