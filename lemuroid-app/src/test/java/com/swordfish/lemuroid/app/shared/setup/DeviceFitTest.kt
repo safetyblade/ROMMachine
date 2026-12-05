@@ -83,6 +83,45 @@ class DeviceFitTest {
     }
 
     @Test
+    fun onboardingEstimatesDistinguishReadinessIncompatibilityAndStaleEvidence() {
+        val report =
+            DeviceFit.assess(
+                strongDevice,
+                mapOf(
+                    "gb" to listOf(engine("gb")),
+                    "gba" to listOf(engine("gba")),
+                    "ps2" to listOf(engine("ps2")),
+                    "ps3" to listOf(engine("ps3", minimumAndroid = 99)),
+                    "wii" to listOf(engine("wii")),
+                ),
+            )
+        val observed =
+            report.copy(
+                observedAtMillis = 1000L,
+                systems =
+                    report.systems.map { fit ->
+                        fit.copy(
+                            readiness =
+                                fit.eligibleEngineIds.map {
+                                    EngineReadinessEvidence(it, "fixture", emptyList(), null, fit.systemId != "wii")
+                                },
+                        )
+                    },
+            )
+        fun estimate(
+            id: String,
+            now: Long = 1000L,
+        ) = DeviceFit.estimate(observed, requireNotNull(observed.fitFor(id)), now)
+
+        assertEquals(DeviceFit.Estimate.COMFORTABLE, estimate("gb"))
+        assertEquals(DeviceFit.Estimate.VARIABLE, estimate("gba"))
+        assertEquals(DeviceFit.Estimate.DEMANDING, estimate("ps2"))
+        assertEquals(DeviceFit.Estimate.INELIGIBLE, estimate("ps3"))
+        assertEquals(DeviceFit.Estimate.NOT_VERIFIED, estimate("wii"))
+        assertEquals(DeviceFit.Estimate.NOT_VERIFIED, estimate("gb", 1000L + DeviceFitReport.MAX_AGE_MILLIS))
+    }
+
+    @Test
     fun diagnosticSummaryExcludesRawReadinessPathsAndPlayerData() {
         val report = DeviceFit.assess(strongDevice, mapOf("ps2" to listOf(engine("play"))))
         val observed =
