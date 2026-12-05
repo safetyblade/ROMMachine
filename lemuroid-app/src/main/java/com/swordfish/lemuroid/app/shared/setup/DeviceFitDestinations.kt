@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +21,7 @@ import com.swordfish.lemuroid.lib.library.GameSystem
 @Composable
 internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val report = remember(context) { DeviceFitAssessment.report(context) }
+    var report by remember(context) { mutableStateOf(DeviceFitAssessment.report(context)) }
     val store = remember(context) { DeviceFitChoiceStore.open(context) }
     var choices by remember(store, report) {
         mutableStateOf(
@@ -34,6 +35,7 @@ internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Hardware eligibility is not measured gameplay performance.")
+        TextButton(onClick = { report = DeviceFitAssessment.report(context) }) { Text("Reassess device") }
         Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
         DeviceFitStepContent(report, choices) { systemId, engineId ->
             if (engineId == null) {
