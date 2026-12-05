@@ -167,7 +167,8 @@ internal fun SafeSaveScreen(
             text = {
                 Text(
                     "Replace ${nativeTarget.label} for ${nativeGame?.title}? Existing progress will be backed up. " +
-                        "Use a save from the same emulator core. Save states are not replaced; start without an old state.",
+                        "Use a save from the same emulator core. Save states are not replaced; " +
+                        "start without an old state.",
                 )
             },
             confirmButton = {
@@ -407,7 +408,7 @@ internal fun SafeSaveScreen(
                     GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID
                 ) {
                     add(
-                        ProductAction("Native console storage", "Import VMU, Dolphin, Wii U or 3DS savedata") {
+                        ProductAction("Native console storage", "Import engine-native cards, title and PC savedata") {
                             nativeStorageOpen = true
                         },
                     )
@@ -996,6 +997,11 @@ internal enum class NativeSaveTarget(
     SEGACD(SystemID.SEGACD.dbname, "scd-existing-sram", "Sega CD raw save RAM", 32L * 1024 * 1024),
     N64(SystemID.N64.dbname, "n64-existing-sram", "Nintendo 64 raw save RAM", 32L * 1024 * 1024),
     NDS(SystemID.NDS.dbname, "nds-existing-sram", "Nintendo DS melonDS raw save", 32L * 1024 * 1024),
+    ATARI2600(SystemID.ATARI2600.dbname, "atari2600-existing-sram", "Atari 2600 bound save RAM", 32L * 1024 * 1024),
+    ATARI7800(SystemID.ATARI7800.dbname, "atari7800-existing-sram", "Atari 7800 bound save RAM", 32L * 1024 * 1024),
+    LYNX(SystemID.LYNX.dbname, "lynx-existing-sram", "Atari Lynx bound save RAM", 32L * 1024 * 1024),
+    FBNEO(SystemID.FBNEO.dbname, "fbneo-existing-sram", "FinalBurn Neo bound save RAM", 32L * 1024 * 1024),
+    MAME2003PLUS(SystemID.MAME2003PLUS.dbname, "mame2003plus-existing-sram", "MAME 2003 Plus bound save RAM", 32L * 1024 * 1024),
     PS1_STANDARD(SystemID.PSX.dbname, "ps1-raw-pcsx", "PS1 PCSX card", 128L * 1024),
     PS1_MODERN(SystemID.PSX.dbname, "ps1-raw-modern", "PS1 PCSX Modern card", 128L * 1024),
     PS2_SLOT1(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot1", "PS2 ARMSX2 card 1", 64L * 1024 * 528 * 2),
