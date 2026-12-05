@@ -82,7 +82,9 @@ class SafFileStore(
     }
 
     fun locations(): List<StorageLocation> =
-        roots.keys.mapNotNull(::location).sortedWith(compareBy({ it.kind != StorageKind.APP_PRIVATE }, { it.displayName }))
+        roots.keys.mapNotNull(::location).sortedWith(
+            compareBy({ it.kind != StorageKind.APP_PRIVATE }, { it.displayName }),
+        )
 
     override fun location(locationId: String): StorageLocation? {
         val entry = roots[locationId] ?: return null
@@ -95,6 +97,24 @@ class SafFileStore(
             writable = readable && grant?.isWritePermission == true && entry.info.writable && entry.root.canWrite(),
             availableBytes = available,
         )
+    }
+
+    override fun sameFile(
+        firstLocation: String,
+        firstPath: String,
+        secondLocation: String,
+        secondPath: String,
+    ): Boolean {
+        if (firstLocation == secondLocation && firstPath == secondPath) return true
+        val first = resolve(firstLocation, firstPath) ?: return false
+        val second = resolve(secondLocation, secondPath) ?: return false
+        fun identity(file: DocumentFile): String =
+            if (file.uri.scheme == "content") {
+                file.uri.authority + ":" + android.provider.DocumentsContract.getDocumentId(file.uri)
+            } else {
+                file.uri.path.orEmpty()
+            }
+        return runCatching { identity(first) == identity(second) }.getOrDefault(false)
     }
 
     override fun list(
