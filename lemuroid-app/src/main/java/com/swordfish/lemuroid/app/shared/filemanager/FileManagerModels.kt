@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.shared.filemanager
 
+import kotlinx.serialization.Serializable
+
 /**
  * FM-01 shared File Manager — storage model (pure, no Android imports).
  *
@@ -60,6 +62,7 @@ data class FileNode(
     fun parentPath(): String = path.substringBeforeLast('/', "")
 }
 
+@Serializable
 enum class FileOperationKind {
     COPY,
     MOVE,
@@ -70,6 +73,7 @@ enum class FileOperationKind {
 }
 
 /** Structured failure: screens render [code] + [message]; nothing fails as a bare boolean. */
+@Serializable
 enum class FileErrorCode {
     SOURCE_NOT_FOUND,
     SOURCE_NOT_READABLE,
@@ -86,6 +90,7 @@ enum class FileErrorCode {
     UNSUPPORTED_CONTENT,
 }
 
+@Serializable
 data class FileOperationError(
     val code: FileErrorCode,
     val message: String,
@@ -103,6 +108,7 @@ data class DeleteConfirmation(
 )
 
 /** Phase of a staged transfer at the moment it stopped; drives resume/rollback. */
+@Serializable
 enum class TransferPhase {
     STAGING,
     VERIFYING,
@@ -115,6 +121,7 @@ enum class TransferPhase {
  * preserved by construction (a source is removed only after its staged copy is
  * verified and committed); this record describes how to finish or undo the rest.
  */
+@Serializable
 data class IncompleteOperation(
     val operationId: String,
     val kind: FileOperationKind,
@@ -128,8 +135,11 @@ data class IncompleteOperation(
     val expectedSizeBytes: Long,
     val expectedSha256: String?,
     val error: FileOperationError,
+    val displacedPath: String? = null,
+    val displacedSha256: String? = null,
 )
 
+@Serializable
 enum class OperationOutcome {
     SUCCEEDED,
     FAILED,
@@ -137,6 +147,7 @@ enum class OperationOutcome {
 }
 
 /** One entry in the recent-operations log shown by File Manager Home. */
+@Serializable
 data class OperationRecord(
     val operationId: String,
     val kind: FileOperationKind,
