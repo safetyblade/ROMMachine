@@ -63,19 +63,19 @@ fun DeviceFitWelcomeContent(
             Text(if (showDetails) "Hide device details" else "View device details")
         }
         if (showDetails && fresh) {
-                val snapshot = report.snapshot
-                Text("Android API ${snapshot.androidApi} · ${snapshot.architectures.sorted().joinToString()}")
-                snapshot.processorCount?.let { Text("$it logical CPU cores") }
-                snapshot.totalMemoryBytes?.let { Text("${it / (1024L * 1024L)} MB total RAM") }
-                snapshot.availableStorageBytes?.let { Text("${it / (1024L * 1024L * 1024L)} GB free app storage") }
-                Text("OpenGL ES ${snapshot.glesVersion ushr 16}.${snapshot.glesVersion and 0xffff}")
-                Text(
-                    if (snapshot.vulkanVersion == 0) {
-                        "Vulkan not reported"
-                    } else {
-                        "Vulkan ${snapshot.vulkanVersion ushr 22}.${(snapshot.vulkanVersion ushr 12) and 0x3ff}"
-                    },
-                )
+            val snapshot = report.snapshot
+            Text("Android API ${snapshot.androidApi} · ${snapshot.architectures.sorted().joinToString()}")
+            snapshot.processorCount?.let { Text("$it logical CPU cores") }
+            snapshot.totalMemoryBytes?.let { Text("${it / (1024L * 1024L)} MB total RAM") }
+            snapshot.availableStorageBytes?.let { Text("${it / (1024L * 1024L * 1024L)} GB free app storage") }
+            Text("OpenGL ES ${snapshot.glesVersion ushr 16}.${snapshot.glesVersion and 0xffff}")
+            Text(
+                if (snapshot.vulkanVersion == 0) {
+                    "Vulkan not reported"
+                } else {
+                    "Vulkan ${snapshot.vulkanVersion ushr 22}.${(snapshot.vulkanVersion ushr 12) and 0x3ff}"
+                },
+            )
         }
         TextButton(onClick = onReassess) { Text("Reassess device") }
         Text("Your choices, games and saves are preserved. BIOS and firmware can be added later.")
