@@ -2,7 +2,9 @@ package com.swordfish.lemuroid.app.safesave
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.saves.safesave.NativeStorageImports
+import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,5 +149,124 @@ class NativeStorageImportsTest {
         assertEquals("new", owned.readText())
         assertEquals("metadata", metadata.readText())
         assertEquals("other", extdata.readText())
+    }
+
+    @Test
+    fun xboxImportOnlyReplacesExistingUdataGroup() {
+        val root = context.filesDir
+        val group = "native/xbox/hdd/Partition1/UDATA/4d530001/000000000001"
+        val save = file(root, "$group/save.bin", "old")
+        val other = file(root, "native/xbox/hdd/Partition1/UDATA/4d530002/000000000001/save.bin", "other")
+        val tdata = file(root, "native/xbox/hdd/Partition1/TDATA/4d530001/content.bin", "installed")
+        val identity = file(root, "native/xbox/hdd/eeprom.bin", "identity")
+        val target =
+            NativeStorageImports.discover(context, NativeStorageImports.Family.XBOX)
+                .single { it.relativePath == group }
+        assertEquals(1, NativeStorageImports.importExisting(context, target, zip("save.bin" to "new")))
+        assertEquals("new", save.readText())
+        assertEquals("other", other.readText())
+        assertEquals("installed", tdata.readText())
+        assertEquals("identity", identity.readText())
+    }
+
+    @Test
+    fun xeniaImportChecksSavedGameTypeTitleAndProfile() {
+        val root = context.filesDir
+        val xuid = "E030000000000001"
+        val otherXuid = "E030000000000002"
+        val base = "native/xbox360"
+        file(root, "$base/profile/player-one.xuid", xuid)
+        file(root, "$base/content/$xuid/FFFE07D1/00010000/$xuid/Account", "A".repeat(404))
+        val destination =
+            File(root, "$base/content/$xuid/454107D9/00000001/progress").apply { parentFile?.mkdirs() }
+        val other =
+            File(root, "$base/content/$otherXuid/454107D9/00000001/progress").apply { parentFile?.mkdirs() }
+
+        fun writePackage(
+            target: File,
+            title: Int,
+            profile: Long,
+            kind: Int = 1,
+        ) {
+            RandomAccessFile(target, "rw").use {
+                it.setLength(4096)
+                it.writeBytes("CON ")
+                it.seek(0x344)
+                it.writeInt(kind)
+                it.seek(0x360)
+                it.writeInt(title)
+                it.seek(0x371)
+                it.writeLong(profile)
+                it.seek(0x3A9)
+                it.writeInt(0)
+            }
+        }
+        writePackage(destination, 0x454107D9, 7L)
+        writePackage(other, 0x454107D9, 8L)
+        val target = NativeStorageImports.discover(context, NativeStorageImports.Family.XBOX_360).single()
+        assertTrue(target.relativePath.contains(xuid))
+        val source = File.createTempFile("xenia-", ".bin", context.cacheDir.canonicalFile)
+        writePackage(source, 0x454107D9, 8L)
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeStorageImports.importExisting(context, target, source)
+        }
+        writePackage(source, 0x454107DA, 7L)
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeStorageImports.importExisting(context, target, source)
+        }
+        writePackage(source, 0x454107D9, 7L, kind = 0xD0000)
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeStorageImports.importExisting(context, target, source)
+        }
+        writePackage(source, 0x454107D9, 7L)
+        assertEquals(1, NativeStorageImports.importExisting(context, target, source))
+    }
+
+    @Test
+    fun ps3OnlyDiscoversSelectedUserAndRejectsInvalidMetadata() {
+        val storage = Ps3Storage(context.filesDir, "armsx3")
+        val firstUser = storage.create("First")
+        val secondUser = storage.create("Second")
+        storage.select(firstUser.id)
+        val firstSave = File(storage.guest, "dev_hdd0/home/${firstUser.id}/savedata/BLUS12345")
+        val otherSave = File(storage.guest, "dev_hdd0/home/${secondUser.id}/savedata/BLUS12345")
+        file(firstSave, "PARAM.SFO", "invalid")
+        file(firstSave, "PARAM.PFD", "invalid")
+        file(otherSave, "PARAM.SFO", "other")
+        file(otherSave, "PARAM.PFD", "other")
+        val target = NativeStorageImports.discover(context, NativeStorageImports.Family.PS3).single()
+        assertTrue(target.relativePath.contains("/${firstUser.id}/"))
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeStorageImports.importExisting(context, target, zip("PARAM.SFO" to "invalid", "PARAM.PFD" to "invalid"))
+        }
+        storage.select(secondUser.id)
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeStorageImports.importExisting(context, target, zip("PARAM.SFO" to "invalid", "PARAM.PFD" to "invalid"))
+        }
+        assertEquals("other", File(otherSave, "PARAM.SFO").readText())
+    }
+
+    @Test
+    fun pcImportIsCartridgeBoundAndExcludesGuestDisks() {
+        val store = PcCartridgeStore(context.filesDir)
+        val iso = ByteArray(40000).apply { "CD001".toByteArray(Charsets.US_ASCII).copyInto(this, 32769) }
+        val entry = store.importIso("First", iso.inputStream())
+        val otherEntry = store.importIso("Second", iso.inputStream())
+        val workspace = store.workspace(entry)
+        val other = store.workspace(otherEntry)
+        val save = file(workspace.progress, "game.sav", "old")
+        val otherSave = file(other.progress, "game.sav", "other")
+        val disk = file(workspace.guest, "guest.img", "os")
+        val target = NativeStorageImports.discover(context, NativeStorageImports.Family.PC, entry.id.toString()).single()
+        assertEquals(1, NativeStorageImports.importExisting(context, target, zip("game.sav" to "new")))
+        assertEquals("new", save.readText())
+        assertEquals("other", otherSave.readText())
+        assertEquals("os", disk.readText())
+        file(workspace.progress, "credential.dat", "private")
+        val unsafe = zip("game.sav" to "newer", "credential.dat" to "replacement")
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeStorageImports.importExisting(context, target, unsafe)
+        }
+        assertEquals("new", save.readText())
     }
 }
