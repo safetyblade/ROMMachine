@@ -181,6 +181,29 @@ class CartridgeSaveBinding(
         return sramFile(game, legacySharedSram(game), "shared").canonicalFile
     }
 
+    /** Resolve only an explicitly selected PCSX card, using the same scope as SavesManager. */
+    suspend fun nativePs1CardFile(
+        game: Game,
+        modern: Boolean,
+    ): File {
+        require(game.systemId == SystemID.PSX.dbname)
+        requireInstalledCartridge(game)
+        val root = directories.getSavesDirectory()
+        val scope = if (modern) "pcsx_rearmed_modern" else "shared"
+        val directory = if (modern) File(root, "engine-save-ram/$scope") else root
+        check(directory.isDirectory || directory.mkdirs())
+        val legacy = File(directory, "${game.saveFileName().substringBeforeLast('.')}.srm")
+        return sramFile(game, legacy, scope).canonicalFile
+    }
+
+    suspend fun requireInstalledCartridge(game: Game) {
+        require(
+            installedGames().any {
+                it.cartridgeId == game.cartridgeId && it.fileUri == game.fileUri && it.systemId == game.systemId
+            },
+        ) { "Cartridge changed" }
+    }
+
     suspend fun sramFile(
         game: Game,
         legacy: File,
