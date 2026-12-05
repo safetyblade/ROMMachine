@@ -509,7 +509,8 @@ fun FileManagerDestination(
                 linkedGames = linkedGames,
                 allowRelocation =
                     linkedGames?.isEmpty() == true && !node.isDirectory &&
-                        state.detailRecognition?.kind == ContentKind.GAME_FILE && !recoveryBusy && cancellation == null &&
+                        state.detailRecognition?.kind == ContentKind.GAME_FILE &&
+                        !recoveryBusy && cancellation == null &&
                         store.location(node.locationId)?.kind == StorageKind.USER_SELECTED,
                 onRelocate = {
                     relocationTarget = node
@@ -551,14 +552,15 @@ fun FileManagerDestination(
                     when {
                         candidates == null -> Text("Checking compatible cartridges…")
                         candidates.isEmpty() -> Text("No compatible single-file cartridges.")
-                        else -> LazyColumn(Modifier.weight(1f, fill = false)) {
-                            items(candidates, key = { it.cartridgeId }) { game ->
-                                TextButton(onClick = { relocationGame = game }) {
-                                    val mark = if (relocationGame?.cartridgeId == game.cartridgeId) "✓ " else ""
-                                    Text(mark + game.displayName())
+                        else ->
+                            LazyColumn(Modifier.weight(1f, fill = false)) {
+                                items(candidates, key = { it.cartridgeId }) { game ->
+                                    TextButton(onClick = { relocationGame = game }) {
+                                        val mark = if (relocationGame?.cartridgeId == game.cartridgeId) "✓ " else ""
+                                        Text(mark + game.displayName())
+                                    }
                                 }
                             }
-                        }
                     }
                     Row {
                         Checkbox(checked = removeOriginal, onCheckedChange = { removeOriginal = it })
@@ -634,6 +636,7 @@ fun FileManagerDestination(
     if (recursiveSearchOpen) {
         val origin = state.browse
         var term by remember { mutableStateOf(origin?.query.orEmpty()) }
+
         fun closeSearch() {
             recursiveSearchToken?.cancel()
             recursiveSearchOpen = false
@@ -697,7 +700,11 @@ fun FileManagerDestination(
                             val result =
                                 withContext(Dispatchers.IO) {
                                     RecursiveFileSearch.search(
-                                        store, current.locationId, current.currentPath, query, current.filter,
+                                        store,
+                                        current.locationId,
+                                        current.currentPath,
+                                        query,
+                                        current.filter,
                                     ) { token.cancelled }
                                 }
                             if (!token.cancelled) searchResult = result
