@@ -32,6 +32,10 @@ fun DeviceFitStepContent(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${fit.systemId} · ${labelFor(fit.level)}", style = MaterialTheme.typography.titleMedium)
                 fit.reasons.forEach { reason -> Text(reason, style = MaterialTheme.typography.bodySmall) }
+                fit.readiness.forEach { evidence ->
+                    Text("${evidence.engineId}: ${evidence.runtime}", style = MaterialTheme.typography.bodySmall)
+                    evidence.firmware.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
                 if (fit.totalEngines > 1) {
                     val manual = manualChoices[fit.systemId]
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
