@@ -17,11 +17,20 @@ class GemDiscoverySurfaceTest {
         completeness: Double = 0.5,
         cartridgeId: String? = "cart-$id",
         uvlIdentity: String? = null,
+        metric: GemEvidenceMetric = GemEvidenceMetric.CRITIC,
+        glyphKind: GemGlyphKind? = null,
+        explicitlyApproved: Boolean = false,
+        identityValidated: Boolean = true,
+        scope: GemEvidenceScope = GemEvidenceScope.PLATFORM_RELEASE,
+        issuedForPlatformId: String? = null,
+        issuedForEditionId: String? = null,
+        editionId: String? = null,
+        systemId: String = "ps2",
     ) = GemMergedProvenanceRecord(
         discIdentity = id,
         cartridgeId = cartridgeId,
         title = "Game $id",
-        systemId = "ps2",
+        systemId = systemId,
         score = score,
         scoreSource = source,
         validated = validated,
@@ -29,7 +38,20 @@ class GemDiscoverySurfaceTest {
         classification = classification,
         completeness = completeness,
         uvlIdentity = uvlIdentity,
+        metric = metric,
+        glyphKind = glyphKind,
+        explicitlyApproved = explicitlyApproved,
+        identityValidated = identityValidated,
+        scope = scope,
+        issuedForPlatformId = issuedForPlatformId,
+        issuedForEditionId = issuedForEditionId,
+        editionId = editionId,
     )
+
+    private fun GemMergedProvenanceRecord.decision() = GemDiscoveryEligibility.evaluate(this)
+
+    private fun GemMergedProvenanceRecord.failsAt(gate: GemEligibilityGate) =
+        !GemDiscoveryEligibility.evaluate(this).verdict(gate).passed
 
     @Test
     fun validatedWikidataScoreIsEligible() {
@@ -127,6 +149,184 @@ class GemDiscoverySurfaceTest {
         val because = surface.sections.last()
         assertEquals("Because You Played Game seed", because.heading)
         assertEquals(listOf("peer"), because.entries.map { it.discIdentity })
+    }
+
+    // B3-09: Roxy's five-gate contract — one negative test per gate, plus the
+    // propagation and metric-classification consequences.
+
+    @Test
+    fun gate01FailsForUnapprovedSourceAndNamesTheGate() {
+        val rec = record("a", 9.0, GemScoreSource.OTHER)
+        assertTrue(rec.failsAt(GemEligibilityGate.SOURCE_PERMISSION))
+        assertFalse(rec.decision().isEligible)
+        val entry = GemDiscoveryEligibility.project(rec)
+        assertFalse(entry.isRated)
+        assertTrue(entry.exclusionReason!!.contains("SOURCE_PERMISSION"))
+        assertEquals(5, entry.gateVerdicts.size)
+    }
+
+    @Test
+    fun gate01PassesForExplicitlyApprovedIssuer() {
+        val rec = record("a", 88.0, GemScoreSource.OTHER, explicitlyApproved = true)
+        assertTrue(rec.decision().verdict(GemEligibilityGate.SOURCE_PERMISSION).passed)
+        assertTrue(rec.decision().isEligible)
+    }
+
+    @Test
+    fun gate01QuarantinesUvlEvenWhenFlaggedApproved() {
+        val rec = record("a", 9.9, GemScoreSource.UVL, explicitlyApproved = true, uvlIdentity = "uvl:1")
+        assertTrue(rec.failsAt(GemEligibilityGate.SOURCE_PERMISSION))
+        assertFalse(rec.decision().isEligible)
+    }
+
+    @Test
+    fun gate02ExcludesCommunityEvidenceFromCriticRanking() {
+        val community =
+            record("faq", 9.5, GemScoreSource.PERMITTED_CROSSWALK, metric = GemEvidenceMetric.COMMUNITY)
+        assertTrue(community.failsAt(GemEligibilityGate.METRIC_CLASSIFICATION))
+        val critic = record("critic", 7.0, GemScoreSource.WIKIDATA_CC0)
+        val surface = GemDiscoverySurface.build(listOf(community, critic), emptyList())
+        val topRated = surface.sections.single { it.kind == GemDiscoverySection.Kind.TOP_RATED }
+        assertEquals(listOf("critic"), topRated.entries.map { it.discIdentity })
+        val communityEntry = surface.entries.single { it.discIdentity == "faq" }
+        assertFalse(communityEntry.isRated)
+        assertTrue(communityEntry.exclusionReason!!.contains("METRIC_CLASSIFICATION"))
+    }
+
+    @Test
+    fun gate02BombGlyphIsQualitativeOnlyNeverNumericZero() {
+        val bomb =
+            record(
+                "a",
+                0.0,
+                GemScoreSource.OTHER,
+                explicitlyApproved = true,
+                metric = GemEvidenceMetric.QUALITATIVE_VERDICT,
+                glyphKind = GemGlyphKind.BOMB,
+            )
+        assertTrue(bomb.failsAt(GemEligibilityGate.METRIC_CLASSIFICATION))
+        val entry = GemDiscoveryEligibility.project(bomb)
+        assertNull(entry.eligibleScore)
+        assertFalse(entry.isRated)
+    }
+
+    @Test
+    fun gate02StarGlyphIsHeldNotSurfacedAsScore() {
+        val star =
+            record(
+                "a",
+                4.0,
+                GemScoreSource.OTHER,
+                explicitlyApproved = true,
+                metric = GemEvidenceMetric.QUALITATIVE_VERDICT,
+                glyphKind = GemGlyphKind.STAR,
+            )
+        assertTrue(star.failsAt(GemEligibilityGate.METRIC_CLASSIFICATION))
+        assertNull(GemDiscoveryEligibility.project(star).eligibleScore)
+    }
+
+    @Test
+    fun gate03RefusesCrossPlatformPropagation() {
+        val pcReviewOnConsole =
+            record("a", 9.0, GemScoreSource.PERMITTED_CROSSWALK, issuedForPlatformId = "pc", systemId = "ps2")
+        assertTrue(pcReviewOnConsole.failsAt(GemEligibilityGate.IDENTITY_VALIDATION))
+        assertFalse(pcReviewOnConsole.decision().isEligible)
+        val samePlatform =
+            record("a", 9.0, GemScoreSource.PERMITTED_CROSSWALK, issuedForPlatformId = "ps2", systemId = "ps2")
+        assertTrue(samePlatform.decision().isEligible)
+    }
+
+    @Test
+    fun gate03HoldsUnknownPlatformMagazineReview() {
+        val magazine =
+            record("a", 9.0, GemScoreSource.PERMITTED_CROSSWALK, scope = GemEvidenceScope.UNKNOWN_PLATFORM)
+        assertTrue(magazine.failsAt(GemEligibilityGate.IDENTITY_VALIDATION))
+        assertFalse(magazine.decision().isEligible)
+    }
+
+    @Test
+    fun gate03ScopesRemakeReviewToThatEditionOnly() {
+        val remakeOnOriginal =
+            record(
+                "a",
+                9.0,
+                GemScoreSource.PERMITTED_CROSSWALK,
+                scope = GemEvidenceScope.EDITION,
+                issuedForEditionId = "remake-2024",
+                editionId = "original-1998",
+            )
+        assertTrue(remakeOnOriginal.failsAt(GemEligibilityGate.IDENTITY_VALIDATION))
+        val remakeOnRemake =
+            record(
+                "a",
+                9.0,
+                GemScoreSource.PERMITTED_CROSSWALK,
+                scope = GemEvidenceScope.EDITION,
+                issuedForEditionId = "remake-2024",
+                editionId = "remake-2024",
+            )
+        assertTrue(remakeOnRemake.decision().isEligible)
+    }
+
+    @Test
+    fun gate03FailsWhenIdentityNotValidated() {
+        val rec = record("a", 9.0, GemScoreSource.WIKIDATA_CC0, identityValidated = false)
+        assertTrue(rec.failsAt(GemEligibilityGate.IDENTITY_VALIDATION))
+        assertFalse(rec.decision().isEligible)
+    }
+
+    @Test
+    fun gate04FailsForWithheldScoreLink() {
+        val rec = record("a", 9.0, GemScoreSource.WIKIDATA_CC0, withheld = true)
+        assertTrue(rec.failsAt(GemEligibilityGate.CONFLICT_RESOLUTION))
+        assertEquals(
+            GemEligibilityGate.CONFLICT_RESOLUTION,
+            rec.decision().firstFailure!!.gate,
+        )
+    }
+
+    @Test
+    fun gate05FailsWhenNoScoreExistsToSelect() {
+        val rec = record("a", null, GemScoreSource.WIKIDATA_CC0)
+        assertTrue(rec.failsAt(GemEligibilityGate.RUNTIME_SELECTION))
+        assertFalse(rec.decision().isEligible)
+    }
+
+    @Test
+    fun workAggregateKeepsWorkLevelTreatmentAtReducedWeighting() {
+        val aggregate =
+            record(
+                "agg",
+                9.0,
+                GemScoreSource.WIKIDATA_CC0,
+                scope = GemEvidenceScope.WORK_AGGREGATE,
+                issuedForPlatformId = "pc",
+                systemId = "ps2",
+            )
+        val decision = aggregate.decision()
+        assertTrue(decision.isEligible)
+        assertEquals(GemDiscoveryEligibility.WORK_AGGREGATE_RANKING_WEIGHT, decision.rankingWeight, 0.0)
+        val platformReview = record("plat", 6.0, GemScoreSource.WIKIDATA_CC0, completeness = 0.9)
+        val ranked =
+            GemDiscoverySurface.rankRated(
+                listOf(aggregate, platformReview).map { GemDiscoveryEligibility.project(it) },
+            )
+        // 9.0 at weight 0.5 ranks as 4.5, below the platform review's 6.0 at full weight.
+        assertEquals(listOf("plat", "agg"), ranked.map { it.discIdentity })
+    }
+
+    @Test
+    fun failedGateExcludesEvidenceNeverTheGame() {
+        val held = record("held", 9.9, GemScoreSource.UVL, uvlIdentity = "uvl:9")
+        val surface = GemDiscoverySurface.build(listOf(held), emptyList())
+        assertEquals(1, surface.entries.size)
+        assertFalse(surface.entries.single().isRated)
+        assertTrue(
+            surface.entries
+                .single()
+                .exclusionReason!!
+                .contains("SOURCE_PERMISSION"),
+        )
     }
 
     @Test
