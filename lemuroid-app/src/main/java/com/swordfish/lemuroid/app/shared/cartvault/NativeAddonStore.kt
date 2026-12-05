@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.cartvault
 import android.content.Context
 import android.util.AtomicFile
 import com.swordfish.lemuroid.lib.mods.ModFiles
+import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import java.io.File
 import java.security.MessageDigest
 import java.util.Properties
@@ -13,8 +14,12 @@ import java.util.UUID
  * on the same volume. Never overwrite an existing title/package; archive it first.
  * All callers must hold the app's storage/game lock and verify the Manager.
  */
-internal class NativeAddonStore(context: Context) {
-    private val files = context.filesDir.canonicalFile
+internal class NativeAddonStore(
+    context: Context,
+    private val citra: Boolean = false,
+) {
+    private val files =
+        if (citra) DirectoriesManager(context).getSavesDirectory().canonicalFile else context.filesDir.canonicalFile
     private val root = File(files, "cartdeck/native-addons")
 
     enum class Phase { INSTALLING, INSTALLED, ARCHIVING, ARCHIVED, RESTORING }
@@ -46,19 +51,23 @@ internal class NativeAddonStore(context: Context) {
     ): File {
         val xenia =
             Regex(
-            "native/xbox360/content/0000000000000000/[0-9A-F]{8}/" +
-                "(?:(?:00000002|000B0000)/[A-Za-z0-9_-]{1,80}|" +
+                "native/xbox360/content/0000000000000000/[0-9A-F]{8}/" +
+                    "(?:(?:00000002|000B0000)/[A-Za-z0-9_-]{1,80}|" +
                     "Headers/(?:00000002|000B0000)/[A-Za-z0-9_-]{1,80}\\.header)",
             )
         val cemu =
             Regex(
-            "native/wiiu/cartridges/[0-9a-f-]{36}/saves/Cemu/mlc01/usr/title/" +
+                "native/wiiu/cartridges/[0-9a-f-]{36}/saves/Cemu/mlc01/usr/title/" +
                     "(?:0005000e|0005000c)/[0-9a-f]{8}",
             )
+        val ctr = Regex(
+            "Citra/sdmc/Nintendo 3DS/0{32}/0{32}/title/(?:00040000|0004000e|0004008c)/[0-9a-f]{8}/content",
+        )
         require(
             when (engine) {
-                "xenia" -> xenia.matches(path)
-                "cemu" -> cemu.matches(path)
+                "xenia" -> !citra && xenia.matches(path)
+                "cemu" -> !citra && cemu.matches(path)
+                "citra" -> citra && ctr.matches(path)
                 else -> false
             },
         ) { "Not a supported add-on destination" }
