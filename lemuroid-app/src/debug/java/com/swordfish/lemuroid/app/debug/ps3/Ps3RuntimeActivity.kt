@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
+import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
@@ -37,6 +38,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -312,6 +314,18 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             runCatching {
                 withContext(Dispatchers.IO) {
                     GameProcessLock.acquireExclusive(this@Ps3RuntimeActivity)
+                    if (intent.getBooleanExtra("cartdeck.package-only", false) ||
+                        intent.getBooleanExtra("cartdeck.package-recover", false)
+                    ) {
+                        LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
+                        require(engine == "armsx3")
+                    }
+                    if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
+                        Ps3PackageInstall.recover(storage)
+                    }
+                    check(!Ps3PackageInstall.pending(storage)) {
+                        "Recover the interrupted PS3 package installation from CARTVAULT first."
+                    }
                     Ps3Engine.readiness(this@Ps3RuntimeActivity, engine)?.let { error(it) }
                     val selected = Ps3Engine.install(this@Ps3RuntimeActivity, engine)
                     coreLibrary = selected.core
@@ -342,6 +356,31 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     loaded = true
                 }
                 ready = storage.firmwareInstalled() || (retro && File(storage.guest, "PS3UPDAT.PUP").isFile)
+                if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
+                    report = "Interrupted title installation recovered. Retained files were verified."
+                    message = report
+                    loading = false
+                    menu = true
+                    return@launch
+                }
+                if (intent.getBooleanExtra("cartdeck.package-only", false)) {
+                    check(ready && !retro) { "ARMSX3 and installed PS3 firmware are required." }
+                    val source = requireNotNull(intent.data)
+                    val title = requireNotNull(intent.getStringExtra("cartdeck.package-title"))
+                    message = "Installing PS3 package; verifying previous title content"
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
+                            Ps3PackageInstall.install(this@Ps3RuntimeActivity, storage, source, title) { staged ->
+                                Ps3Native.install(staged.inputStream().fdCompat(), false)
+                            }
+                        }
+                    report = "Native installer accepted ${result.titleId}; installed title metadata observed."
+                    message = report
+                    loading = false
+                    menu = true
+                    return@launch
+                }
                 if (!ready) {
                     loading = false
                     message = "PS3 firmware is missing. Import firmware in the game menu or PlayStation 3 setup."
