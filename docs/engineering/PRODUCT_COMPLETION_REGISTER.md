@@ -439,3 +439,16 @@ The application paths below are relative to `lemuroid-app/src/main/java/com/swor
 - Next stage: Stage 2 hosted completion, then 3A.
 - Continuing or stopping: Continue from the existing exact-head workflows.
 - Reason for stopping, if applicable: The remaining APK exit gate depends on hosted native compilation, receipt verification and signing.
+
+# CARTDECK — Stage 3A / Checkpoint 1
+
+Verdict: PARTIAL — repeat setup configuration seed implemented; verification pending.
+
+- Owner-authorised parallel Stage 3 work isolated on `integration/stage3a-device-experience`, based on exact PR #464 head `3d70985378dd5ad6e284bfa44d78b8f767128ef9`. Candidate and master not modified.
+- Source checkpoint: `879b177e4de717a2d98cc1de04f356c31738636e` (coordinator, production host, two regression cases). Both MainActivity first-use and Device Setup route already mount the same UnifiedSetupScreen.
+- New setup sessions prefill completed console identities/volume selections and current System Management exclusions, rather than the stale exclusions recorded at prior setup. Persisted drafts take precedence; restart returns to the seeded configuration. DeviceFit review starts unacknowledged for a new session.
+- Tests added in UnifiedSetupScreenStateTest for repeat completion and draft precedence/restart. Existing tests retained. Repository diff checked: only two setup source files and one test file. No Gradle execution or device acceptance claimed.
+- No visual redesign; existing UI components retained. Specific approved setup screen design comparison and physical checks remain open.
+- Exact-head Stage 2 workflow refresh: Kotlin 47573734431, Room 47573734443, Profile 47573734435, Wii 47573734440, standard APK 47573734487 and PC 47573734415 succeeded; CIA maintenance 47573734718 and consolidation exact native APK 47573734495 failed. Signed consolidated engineering APK remains unverified. Rollback 92332963 retained.
+- Next: verify this checkpoint through applicable hosted gates; implement persistent draft edits and revision-conflict protection against changed records/system policy/manual choices; then optional firmware/BIOS and DeviceFit evidence/review. Do not claim repeat setup completion until those gates pass.
+- No engine, performance, workflow, signing or deployment changes.
