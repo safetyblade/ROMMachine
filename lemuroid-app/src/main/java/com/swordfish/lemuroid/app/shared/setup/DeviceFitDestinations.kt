@@ -9,20 +9,53 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.swordfish.lemuroid.lib.library.GameSystem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Reuse the canonical assessment; refresh when resumed, and expire evidence if collection fails. */
+@Composable
+internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    var report by remember(context) { mutableStateOf(DeviceFitAssessment.report(context)) }
+
+    suspend fun refresh() {
+        report = report.copy(observedAtMillis = null)
+        report = withContext(Dispatchers.IO) { DeviceFitAssessment.report(context) }
+    }
+
+    LaunchedEffect(context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                refresh()
+                delay(DeviceFitReport.MAX_AGE_MILLIS)
+            }
+        }
+    }
+    return report to { scope.launch { refresh() } }
+}
 
 /** DF-03 uses the same B2-02 report and store as Unified Setup; no second wizard or policy store. */
 @Composable
 internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var report by remember(context) { mutableStateOf(DeviceFitAssessment.report(context)) }
+    val (report, reassess) = rememberLiveDeviceFitReport()
     val store = remember(context) { DeviceFitChoiceStore.open(context) }
     var choices by remember(store, report) {
         mutableStateOf(
@@ -36,7 +69,7 @@ internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Hardware eligibility is not measured gameplay performance.")
-        TextButton(onClick = { report = DeviceFitAssessment.report(context) }) { Text("Reassess device") }
+        TextButton(onClick = reassess) { Text("Reassess device") }
         Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
         DeviceFitStepContent(report, choices) { systemId, engineId ->
             if (engineId == null) {
@@ -53,17 +86,34 @@ internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
 @Composable
 internal fun SystemManagementDestination(
     modifier: Modifier = Modifier,
-    mayChangeImportPolicy: Boolean = false,
-    onVerifyManager: () -> Unit = {},
+    authoriseChange: suspend () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val store = remember(context) { SystemExclusionStore.open(context) }
     var state by remember(store) { mutableStateOf(store.load()) }
     val systems = remember { GameSystem.all().map { it.id.dbname } }
+    val (report, reassess) = rememberLiveDeviceFitReport()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
 
-    fun update(next: SystemExclusionState) {
-        store.save(next)
-        state = next
+    fun update(transform: (SystemExclusionState) -> SystemExclusionState) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                if (authoriseChange()) {
+                    val next = transform(store.load())
+                    store.save(next)
+                    state = next
+                    notice = "System preferences saved."
+                } else {
+                    notice = "Manager authorisation required; nothing changed."
+                }
+            } finally {
+                busy = false
+            }
+        }
     }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
@@ -71,22 +121,49 @@ internal fun SystemManagementDestination(
         SystemManagementPanel(
             allSystems = systems,
             state = state,
-            onExclude = { update(state.copy(excluded = state.excluded + it)) },
-            onRestore = { update(state.copy(excluded = state.excluded - it)) },
-            onRestoreAll = { update(SystemManagement.restoreAll(state)) },
+            onExclude = { id -> update { it.copy(excluded = it.excluded + id) } },
+            onRestore = { id -> update { it.copy(excluded = it.excluded - id) } },
+            onRestoreAll = { update(SystemManagement::restoreAll) },
         )
         Text("Automatic discovery is independent of visibility. Existing cartridges and saves stay untouched.")
-        if (!mayChangeImportPolicy) {
-            TextButton(onClick = onVerifyManager) { Text("Verify manager to change automatic discovery") }
+        Text("Changes require fresh manager authorisation.")
+        if (notice.isNotBlank()) Text(notice)
+        TextButton(onClick = reassess) { Text("Refresh DeviceFit estimates") }
+        SystemSelectionPreset.entries.forEach { preset ->
+            val selected = DeviceFit.suggestedSystems(report, preset, System.currentTimeMillis())
+            val label =
+                when (preset) {
+                    SystemSelectionPreset.ALL -> "All systems"
+                    SystemSelectionPreset.COMFORTABLE -> "Estimated comfortable systems"
+                    SystemSelectionPreset.COMFORTABLE_AND_VARIABLE -> "Estimated comfortable and variable systems"
+                }
+            Text(label)
+            TextButton(
+                enabled = !busy && selected != null,
+                onClick = {
+                    val ids = selected ?: return@TextButton
+                    update { it.copy(excluded = systems.toSet() - ids) }
+                },
+            ) { Text("Apply to Shelf / GEM visibility") }
+            TextButton(
+                enabled = !busy && selected != null,
+                onClick = {
+                    val ids = selected ?: return@TextButton
+                    update { it.copy(automaticImportExcluded = systems.toSet() - ids) }
+                },
+            ) { Text("Apply to automatic discovery") }
         }
         systems.sorted().forEach { system ->
             val admitted = system !in state.automaticImportExcluded
             FilterChip(
                 selected = admitted,
-                enabled = mayChangeImportPolicy,
+                enabled = !busy,
                 onClick = {
-                    val excluded = state.automaticImportExcluded
-                    update(state.copy(automaticImportExcluded = if (admitted) excluded + system else excluded - system))
+                    update {
+                        val excluded = it.automaticImportExcluded
+                        val next = if (system in excluded) excluded - system else excluded + system
+                        it.copy(automaticImportExcluded = next)
+                    }
                 },
                 label = { Text("$system · ${if (admitted) "Discover" else "Skip new discoveries"}") },
             )
