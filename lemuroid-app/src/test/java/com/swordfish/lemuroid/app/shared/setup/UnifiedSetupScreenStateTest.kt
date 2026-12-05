@@ -109,6 +109,61 @@ class UnifiedSetupScreenStateTest {
     }
 
     @Test
+    fun repeatSetupUsesCompletedConsoleChoicesAndLiveExclusions() {
+        val console =
+            UnifiedSetupConsoleDefaults.choice(
+                UnifiedSetupConsoleDefaults.option("ps2", "PlayStation 2"),
+            ).copy(volumeKinds = listOf(VolumeKind.VIRTUAL_HDD))
+        val record = SetupRecord(listOf(console), true, setOf("old"), 1L)
+        val initial = setupInitialDraft(record, setOf("current"))
+        val store = MemoryDraftStore()
+        val state =
+            UnifiedSetupScreenState(
+                loadDraftText = { store.text },
+                saveDraftText = { store.text = it },
+                clearDraftText = { store.text = null },
+                initialDraft = initial,
+            )
+
+        assertEquals(SetupStep.CONSOLES, state.currentStep)
+        assertEquals(listOf(console), state.selectedConsoles)
+        assertEquals(setOf("current"), state.excludedSystems)
+        assertFalse(state.deviceFitAcknowledged)
+        state.continueStep()
+        state.continueStep()
+        state.acknowledgeDeviceFit()
+        state.continueStep()
+        state.continueStep()
+        state.continueStep(nowEpochMs = 2L)
+
+        assertEquals(listOf(console), state.completedRecord?.consoles)
+        assertEquals(setOf("current"), state.completedRecord?.excludedSystems)
+    }
+
+    @Test
+    fun repeatSetupResumesDraftAndRestartReturnsToCurrentConfiguration() {
+        val store = MemoryDraftStore()
+        coordinatorWithConsole(store)
+        val persisted = store.text
+        val initial = setupInitialDraft(null, setOf("current"))
+        val state =
+            UnifiedSetupScreenState(
+                loadDraftText = { store.text },
+                saveDraftText = { store.text = it },
+                clearDraftText = { store.text = null },
+                initialDraft = initial,
+            )
+
+        assertTrue(state.resumedFromDraft)
+        assertEquals(SetupStep.DEVICE_FIT, state.currentStep)
+        assertEquals(persisted, store.text)
+        state.restart()
+        assertNull(store.text)
+        assertEquals(SetupStep.CONSOLES, state.currentStep)
+        assertEquals(setOf("current"), state.excludedSystems)
+    }
+
+    @Test
     fun launchGateDecisions() {
         assertEquals(SetupLaunchDecision.SkipSetup, setupLaunchDecision(recordExists = true, draftExists = false))
         assertEquals(SetupLaunchDecision.SkipSetup, setupLaunchDecision(recordExists = true, draftExists = true))
