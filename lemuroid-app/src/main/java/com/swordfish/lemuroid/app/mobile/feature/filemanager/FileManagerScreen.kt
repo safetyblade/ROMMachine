@@ -64,6 +64,8 @@ import com.swordfish.lemuroid.app.shared.filemanager.RecursiveFileSearch
 import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
 import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
 import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
+import com.swordfish.lemuroid.app.shared.library.CartridgeFileAssociation
+import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.screen.ConfirmationDialog
 import com.swordfish.lemuroid.app.shared.screen.ConfirmationRequest
 import com.swordfish.lemuroid.app.shared.screen.PrimaryActionButton
@@ -71,10 +73,12 @@ import com.swordfish.lemuroid.app.shared.screen.StatusKind
 import com.swordfish.lemuroid.app.shared.screen.StatusLine
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /*
@@ -106,6 +110,7 @@ fun FileManagerDestination(
     biosManager: BiosManager,
     games: List<Game>,
     binding: CartridgeSaveBinding,
+    database: RetrogradeDatabase,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -150,6 +155,7 @@ fun FileManagerDestination(
                         .map { treeLocationId(it.uri) }
             ids.mapNotNull { store.location(it) }
         }
+    val association = remember(context, database) { CartridgeFileAssociation(context, database) }
     val recogniser = remember(biosManager) { ContentRecogniser(fileManagerCapabilities(biosManager)) }
     val engineResult =
         remember(store, recogniser) {
@@ -190,6 +196,11 @@ fun FileManagerDestination(
     var searchResult by remember { mutableStateOf<RecursiveFileSearch.Result?>(null) }
     var recoveryCandidate by remember { mutableStateOf<RecoveryPlan?>(null) }
     var recoveryBusy by remember { mutableStateOf(false) }
+    var linkedGames by remember { mutableStateOf<List<CartridgeFileAssociation.Association>?>(null) }
+    var relocationTarget by remember { mutableStateOf<FileNode?>(null) }
+    var relocationCandidates by remember { mutableStateOf<List<Game>?>(null) }
+    var relocationGame by remember { mutableStateOf<Game?>(null) }
+    var removeOriginal by remember { mutableStateOf(false) }
 
     fun refreshLocations() {
         scope.launch {
@@ -297,17 +308,31 @@ fun FileManagerDestination(
         val token = CancellationToken()
         cancellation = token
         scope.launch {
-            withContext(Dispatchers.IO) {
-                engine.execute(request, token) { event ->
-                    state =
-                        core.operationEvent(
-                            state,
-                            event,
-                            engine.recentOperations(),
-                            engine.recentOperations().mapNotNull { it.incomplete },
-                        )
+            val result =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        LibraryIndexWork.refreshLock.withLock {
+                            LegacySafeSaveAccess.requireOwner(context)
+                            store.protectIndexedSources(association.protectedSources())
+                            val destructive =
+                                request is FileOperationRequest.Move ||
+                                    request is FileOperationRequest.Rename || request is FileOperationRequest.Delete
+                            check(!destructive || request.sources.none(store::containsIndexedSource)) {
+                                "Indexed cartridge or dependency selected. Use verified cartridge relocation instead."
+                            }
+                            engine.execute(request, token) { event ->
+                                state =
+                                    core.operationEvent(
+                                        state,
+                                        event,
+                                        engine.recentOperations(),
+                                        engine.recentOperations().mapNotNull { it.incomplete },
+                                    )
+                            }
+                        }
+                    }
                 }
-            }
+            result.onFailure { saveMessage = it.message ?: "File operation refused" }
             cancellation = null
             refreshListings()
         }
@@ -329,7 +354,16 @@ fun FileManagerDestination(
     // read through the provider — never a device path.
     val detail = state.detail
     LaunchedEffect(detail) {
+        linkedGames = null
         val node = detail ?: return@LaunchedEffect
+        val links =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = store.selectedDocumentUri(node)
+                    if (uri == null) emptyList() else association.associations(uri.toString())
+                }.getOrNull()
+            }
+        if (state.detail == node) linkedGames = links
         val result =
             withContext(Dispatchers.IO) {
                 val childNames =
@@ -472,6 +506,17 @@ fun FileManagerDestination(
             FileManagerDetail(
                 node = node,
                 recognition = state.detailRecognition,
+                linkedGames = linkedGames,
+                allowRelocation =
+                    linkedGames?.isEmpty() == true && !node.isDirectory &&
+                        state.detailRecognition?.kind == ContentKind.GAME_FILE && !recoveryBusy && cancellation == null &&
+                        store.location(node.locationId)?.kind == StorageKind.USER_SELECTED,
+                onRelocate = {
+                    relocationTarget = node
+                    relocationCandidates = null
+                    relocationGame = null
+                    removeOriginal = false
+                },
                 allowSave =
                     store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
                         !node.isDirectory && !openingSave && state.transfer == null,
@@ -485,6 +530,63 @@ fun FileManagerDestination(
                 },
             )
         }
+    }
+
+    relocationTarget?.let { target ->
+        LaunchedEffect(target) {
+            relocationCandidates =
+                runCatching { association.candidates(target) }.getOrElse {
+                    saveMessage = it.message ?: "Could not inspect cartridges."
+                    emptyList()
+                }
+        }
+        AlertDialog(
+            onDismissRequest = { relocationTarget = null },
+            title = { Text("Relocate an existing cartridge") },
+            text = {
+                Column {
+                    Text("Selected ROM: ${target.name}")
+                    Text("Choose an existing cartridge. Every byte must match its current ROM.")
+                    val candidates = relocationCandidates
+                    when {
+                        candidates == null -> Text("Checking compatible cartridges…")
+                        candidates.isEmpty() -> Text("No compatible single-file cartridges.")
+                        else -> LazyColumn(Modifier.weight(1f, fill = false)) {
+                            items(candidates, key = { it.cartridgeId }) { game ->
+                                TextButton(onClick = { relocationGame = game }) {
+                                    val mark = if (relocationGame?.cartridgeId == game.cartridgeId) "✓ " else ""
+                                    Text(mark + game.displayName())
+                                }
+                            }
+                        }
+                    }
+                    Row {
+                        Checkbox(checked = removeOriginal, onCheckedChange = { removeOriginal = it })
+                        Text("Remove old ROM only after verified relocation")
+                    }
+                    Text("If retained, the original may be discovered as a separate cartridge on a future scan.")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = relocationGame != null && !recoveryBusy && cancellation == null,
+                    onClick = {
+                        val game = relocationGame ?: return@TextButton
+                        val remove = removeOriginal
+                        relocationTarget = null
+                        recoveryBusy = true
+                        scope.launch {
+                            val result = runCatching { association.relocate(game.cartridgeId, store, target, remove) }
+                            saveMessage = result.getOrElse { it.message ?: "Relocation refused" }
+                            recoveryBusy = false
+                            reduce(FileManagerIntent.DismissDetail)
+                            refreshListings()
+                        }
+                    },
+                ) { Text("Verify and relocate") }
+            },
+            dismissButton = { TextButton(onClick = { relocationTarget = null }) { Text("Cancel") } },
+        )
     }
 
     recoveryCandidate?.let { plan ->
@@ -506,7 +608,10 @@ fun FileManagerDestination(
                             withContext(Dispatchers.IO) {
                                 runCatching {
                                     check(LegacySafeSaveAccess.permitted(context))
-                                    engine.executeRecovery(plan)
+                                    LibraryIndexWork.refreshLock.withLock {
+                                        store.protectIndexedSources(association.protectedSources())
+                                        engine.executeRecovery(plan)
+                                    }
                                 }.getOrDefault(false)
                             }
                         saveMessage =
@@ -982,6 +1087,9 @@ private fun FileManagerBrowse(
 private fun FileManagerDetail(
     node: FileNode,
     recognition: RecognitionResult?,
+    linkedGames: List<CartridgeFileAssociation.Association>?,
+    allowRelocation: Boolean,
+    onRelocate: () -> Unit,
     allowSave: Boolean,
     onSave: (SafeSaveFileKind) -> Unit,
     onDismiss: () -> Unit,
@@ -1012,6 +1120,12 @@ private fun FileManagerDetail(
                 )
             }
         }
+        linkedGames?.forEach { link ->
+            Text("Indexed: ${link.game.displayName()} · ${if (link.sidecar) "disc dependency" else "primary ROM"}")
+        }
+        if (allowRelocation) {
+            TextButton(onClick = onRelocate) { Text("Relocate existing cartridge here") }
+        }
         if (allowSave) {
             when (recognition?.kind) {
                 ContentKind.CARTSAVE_ARCHIVE ->
@@ -1031,8 +1145,8 @@ private fun FileManagerDetail(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onRename) { Text("Rename") }
-            TextButton(onClick = onDelete) { Text("Delete") }
+            TextButton(enabled = linkedGames?.isEmpty() == true, onClick = onRename) { Text("Rename") }
+            TextButton(enabled = linkedGames?.isEmpty() == true, onClick = onDelete) { Text("Delete") }
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     }
