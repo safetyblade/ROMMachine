@@ -46,11 +46,21 @@ data class SystemFit(
     val eligibleEngineIds: List<String>,
     val totalEngines: Int,
     val reasons: List<String>,
+    val readiness: List<EngineReadinessEvidence> = emptyList(),
+)
+
+/** Readiness is separate from hardware fit and never proves gameplay performance. */
+data class EngineReadinessEvidence(
+    val engineId: String,
+    val runtime: String,
+    val firmware: List<String>,
+    val version: String?,
 )
 
 data class DeviceFitReport(
     val snapshot: DeviceCapabilitySnapshot,
     val systems: List<SystemFit>,
+    val observedAtMillis: Long? = null,
 ) {
     fun fitFor(systemId: String): SystemFit? = systems.firstOrNull { it.systemId == systemId }
 }
