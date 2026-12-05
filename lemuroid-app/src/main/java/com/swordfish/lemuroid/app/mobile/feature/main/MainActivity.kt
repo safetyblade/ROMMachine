@@ -290,6 +290,11 @@ class MainActivity :
                         UnifiedSetupScreen(
                             onFinished = { unifiedSetupPending.value = false },
                             onCancelled = { unifiedSetupPending.value = false },
+                            onOpenFirmware = {
+                                unifiedSetupPending.value = false
+                                navController.navigateToRoute(MainRoute.DEVICE_SETUP)
+                                navController.navigateToRoute(MainRoute.SETTINGS_BIOS)
+                            },
                             authoriseFinish = {
                                 authoriseDevicePolicyChange(
                                     Wave3ProfileHost(applicationContext),
@@ -727,6 +732,7 @@ class MainActivity :
                     composable(MainRoute.DEVICE_FIT) {
                         com.swordfish.lemuroid.app.shared.setup.DeviceFitDestination(
                             modifier = Modifier.padding(padding),
+                            onOpenFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
                         )
                     }
                     composable(MainRoute.DEVICE_SETUP) {
@@ -734,7 +740,13 @@ class MainActivity :
                             UnifiedSetupScreen(
                                 onFinished = { navController.returnToShelf() },
                                 onCancelled = { navController.returnToShelf() },
-                                authoriseFinish = { authoriseDevicePolicyChange(profileHost) },
+                                authoriseFinish = {
+                                    authoriseDevicePolicyChange(
+                                        profileHost,
+                                        allowFirstSetup = !UnifiedSetupStore.open(applicationContext).isCompleted,
+                                    )
+                                },
+                                onOpenFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
                             )
                         }
                     }
