@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.lib.saves.safesave
 
 import android.content.Context
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.mods.ModArchive
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
@@ -266,6 +267,7 @@ object NativeStorageImports {
                             sum = (sum + word) and 65535
                             inverse = (inverse + (word xor 65535)) and 65535
                         }
+
                         fun stored(i: Int) = ((header[i].toInt() and 255) shl 8) or (header[i + 1].toInt() and 255)
                         header.any { it != 0.toByte() } && header.any { it != (-1).toByte() } &&
                             stored(0x1fc) == (if (sum == 65535) 0 else sum) &&
@@ -372,6 +374,46 @@ object NativeStorageImports {
     private fun pcProgressFile(path: String): Boolean =
         safeRelative(path) && path.substringAfterLast('.', "").lowercase() in setOf("sav", "srm", "save", "sgm")
 
+    private fun receipt(target: Target): BoundSaveRestore.NativeReceipt =
+        BoundSaveRestore.NativeReceipt(
+            ownerId = PlayerProfile.LEGACY_OWNER_ID,
+            family = target.family.name,
+            relativePath = target.relativePath,
+            cartridgeId = target.cartridgeId,
+            systemRoot = target.systemRoot,
+        )
+
+    /** Re-resolve the exact saved group and reject added files, changed owner or moved storage. */
+    internal fun matchesReceipt(
+        context: Context,
+        receipt: BoundSaveRestore.NativeReceipt,
+        files: List<File>,
+    ): Boolean =
+        runCatching {
+            if (receipt.family == "PLAY") {
+                return@runCatching PlayFolderCards.matchesReceipt(context, receipt, files)
+            }
+            val family = Family.valueOf(receipt.family)
+            val target = Target(family, receipt.relativePath, receipt.cartridgeId, receipt.systemRoot)
+            if (target !in discover(context, family, receipt.cartridgeId)) return@runCatching false
+            val destination = safeFile(root(context, target), target.relativePath)
+            if (!family.directory) {
+                files == listOf(destination)
+            } else {
+                var visited = 0
+                val actual =
+                    destination.walkTopDown().onEnter {
+                        require(it == it.canonicalFile)
+                        require(it.relativeTo(destination).invariantSeparatorsPath.split('/').size < 16)
+                        true
+                    }.filter {
+                        require(++visited <= 1024 && it == it.canonicalFile)
+                        it.isFile
+                    }.toSet()
+                actual == files.toSet()
+            }
+        }.getOrDefault(false)
+
     /** Exact existing save-group shape only; never delete unrecognised files or create foreign title roots. */
     fun importExisting(
         context: Context,
@@ -405,7 +447,10 @@ object NativeStorageImports {
                     CartSaveArchive.Kind.MEMORY_CARD
                 }
             val artifact = CartSaveArchive.artifact(kind, source)
-            BoundSaveRestore(context).restore(listOf(BoundSaveRestore.Replacement(destination, source, artifact)))
+            BoundSaveRestore(context).restore(
+                listOf(BoundSaveRestore.Replacement(destination, source, artifact)),
+                nativeReceipt = receipt(target),
+            )
             return 1
         }
         require(destination.isDirectory)
@@ -454,7 +499,7 @@ object NativeStorageImports {
                         CartSaveArchive.artifact(CartSaveArchive.Kind.GAME_SAVE, file),
                     )
                 }
-            BoundSaveRestore(context).restore(replacements)
+            BoundSaveRestore(context).restore(replacements, nativeReceipt = receipt(target))
             return replacements.size
         } finally {
             stage.deleteRecursively()
