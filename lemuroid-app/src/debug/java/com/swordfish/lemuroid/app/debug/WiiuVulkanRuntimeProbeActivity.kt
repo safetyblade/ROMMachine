@@ -48,6 +48,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
+import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.GameplayAudio
@@ -476,6 +477,9 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         preparation.start(lifecycleScope) launch@{
             try {
                 GameProcessLock.acquireExclusive(this@WiiuVulkanRuntimeProbeActivity)
+                check(!NativeAddonStore(applicationContext).pending("cemu")) {
+                    "Recover interrupted Cemu content management from CARTVAULT first."
+                }
                 val current = requireNotNull(game) { "Open a Wii U cartridge from the shelf" }
                 val job = coroutineContext
                 val prepared =
