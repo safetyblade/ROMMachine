@@ -74,6 +74,7 @@ internal fun SafeSaveScreen(
     if (recordedLibraryOpen) {
         SafeSaveRecordedLibrary(
             games = games,
+            binding = binding,
             modifier = modifier,
             onBack = { recordedLibraryOpen = false },
         )
@@ -133,6 +134,7 @@ internal fun SafeSaveScreen(
         }
 
     var nativeGame by remember { mutableStateOf<Game?>(null) }
+    var nativeTarget by remember { mutableStateOf(NativeSaveTarget.GBA) }
     var nativeUri by remember { mutableStateOf<Uri?>(null) }
     var nativeOwner by remember { mutableStateOf<String?>(null) }
     val nativeOpen =
@@ -145,10 +147,10 @@ internal fun SafeSaveScreen(
                 nativeUri = null
                 nativeGame = null
             },
-            title = { Text("Import native GBA save") },
+            title = { Text("Import ${nativeTarget.label}") },
             text = {
                 Text(
-                    "Replace battery progress for ${nativeGame?.title}? Existing battery data will be backed up. " +
+                    "Replace ${nativeTarget.label} for ${nativeGame?.title}? Existing progress will be backed up. " +
                         "Save states are not replaced; start the game without resuming an old state.",
                 )
             },
@@ -157,13 +159,14 @@ internal fun SafeSaveScreen(
                     val game = checkNotNull(nativeGame)
                     val uri = checkNotNull(nativeUri)
                     val owner = nativeOwner
+                    val target = nativeTarget
                     nativeUri = null
                     nativeGame = null
                     busy = true
                     scope.launch {
                         val result =
                             withContext(Dispatchers.IO) {
-                                runCatching { importNativeGba(context, binding, game, uri, owner) }
+                                runCatching { importNativeSave(context, binding, game, uri, owner, target) }
                             }
                         message =
                             result.fold(
@@ -193,18 +196,22 @@ internal fun SafeSaveScreen(
     if (chooseNative) {
         AlertDialog(
             onDismissRequest = { chooseNative = false },
-            title = { Text("Choose GBA cartridge") },
+            title = { Text("Choose cartridge and save destination") },
             text = {
                 androidx.compose.foundation.lazy.LazyColumn {
-                    val candidates = games.filter { it.systemId == SystemID.GBA.dbname }
+                    val candidates = games.filter { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
                     items(candidates.size) { index ->
                         val game = candidates[index]
-                        TextButton(onClick = {
-                            chooseNative = false
-                            nativeGame = game
-                            nativeOwner = GemRatingLocalStore.open(context).session.profileId
-                            nativeOpen.launch(arrayOf("*/*"))
-                        }) { Text(game.title) }
+                        Text(game.title)
+                        NativeSaveTarget.entries.filter { it.systemId == game.systemId }.forEach { target ->
+                            TextButton(onClick = {
+                                chooseNative = false
+                                nativeGame = game
+                                nativeTarget = target
+                                nativeOwner = GemRatingLocalStore.open(context).session.profileId
+                                nativeOpen.launch(arrayOf("*/*"))
+                            }) { Text(target.label) }
+                        }
                     }
                 }
             },
@@ -263,11 +270,12 @@ internal fun SafeSaveScreen(
             },
         availableActions =
             buildList {
-                if (!busy && games.any { it.systemId == SystemID.GBA.dbname } &&
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
+                    games.any { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } } &&
                     GemRatingLocalStore.open(context).session.profileId ==
                     com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
                 ) {
-                    add(ProductAction("Import native save", "Import a GBA battery save") { chooseNative = true })
+                    add(ProductAction("Import native save", "GBA battery or supported PlayStation memory card") { chooseNative = true })
                 }
                 if (!busy) {
                     add(
@@ -830,48 +838,90 @@ private fun validateStateSize(source: File) {
     }
 }
 
-/** First native adapter: raw GBA battery data, never an emulator state or arbitrary destination. */
-private suspend fun importNativeGba(
+/** Supported native formats are deliberately explicit; no conversion or format guessing. */
+internal enum class NativeSaveTarget(
+    val systemId: String,
+    val formatId: String,
+    val label: String,
+    val limit: Long,
+) {
+    GBA(SystemID.GBA.dbname, "gba-raw-battery", "GBA battery save", 128L * 1024),
+    PS1_STANDARD(SystemID.PSX.dbname, "ps1-raw-pcsx", "PS1 PCSX card", 128L * 1024),
+    PS1_MODERN(SystemID.PSX.dbname, "ps1-raw-modern", "PS1 PCSX Modern card", 128L * 1024),
+    PS2_SLOT1(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot1", "PS2 ARMSX2 card 1", 64L * 1024 * 528 * 2),
+    PS2_SLOT2(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot2", "PS2 ARMSX2 card 2", 64L * 1024 * 528 * 2),
+    ;
+
+    fun validates(file: File): Boolean =
+        when (this) {
+            GBA -> file.length() in setOf(512L, 8192L, 32768L, 65536L, 131072L)
+            PS1_STANDARD, PS1_MODERN ->
+                file.length() == PlayStationMemoryCard.SIZE.toLong() && PlayStationMemoryCard.isRawCard(file.readBytes())
+            PS2_SLOT1, PS2_SLOT2 -> Armsx2FileCards.isFormattedCard(file)
+        }
+
+    suspend fun destination(
+        context: Context,
+        binding: CartridgeSaveBinding,
+        game: Game,
+    ): File {
+        require(game.systemId == systemId)
+        binding.requireInstalledCartridge(game)
+        return when (this) {
+            GBA -> binding.nativeGbaBatteryFile(game)
+            PS1_STANDARD, PS1_MODERN -> binding.nativePs1CardFile(game, this == PS1_MODERN)
+            PS2_SLOT1, PS2_SLOT2 -> {
+                val name = if (this == PS2_SLOT1) "Mcd001.ps2" else "Mcd002.ps2"
+                checkNotNull(
+                    Armsx2FileCards.discover(context.filesDir, game.cartridgeId, includeMissing = true)
+                        .singleOrNull { it.name == name },
+                ) { "ARMSX2 card slot unavailable; initialise this cartridge in ARMSX2 first" }
+            }
+        }
+    }
+}
+
+private suspend fun importNativeSave(
     context: Context,
     binding: CartridgeSaveBinding,
     game: Game,
     uri: Uri,
     approvedOwner: String?,
+    target: NativeSaveTarget,
 ): Boolean {
     require(!PlayerProfile.MULTI_PLAYER_ENABLED) { "Authenticated profile save routing is not active" }
-    require(game.systemId == SystemID.GBA.dbname)
-    val stage = File.createTempFile("native-gba-", ".sav", context.cacheDir.canonicalFile)
+    require(game.systemId == target.systemId)
+    val stage = File.createTempFile("native-save-", ".tmp", context.cacheDir.canonicalFile)
     try {
         requireNotNull(context.contentResolver.openInputStream(uri)).use {
-            ModFiles.copyBounded(it, stage, 128L * 1024)
+            ModFiles.copyBounded(it, stage, target.limit)
         }
-        require(stage.length() in setOf(512L, 8192L, 32768L, 65536L, 131072L)) {
-            "Unsupported raw GBA battery size"
-        }
+        require(target.validates(stage)) { "Unsupported or invalid native save format" }
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
         return lease.use {
             val owner = GemRatingLocalStore.open(context).session.profileId
-            require(
-                owner == approvedOwner &&
-                    owner == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID,
-            ) {
+            require(owner == approvedOwner && owner == PlayerProfile.LEGACY_OWNER_ID) {
                 "Player changed or native import is not enabled for this profile"
             }
             check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
-            val destination = binding.nativeGbaBatteryFile(game)
-            val artifact = CartSaveArchive.artifact(CartSaveArchive.Kind.GAME_SAVE, stage, "sram", null)
-            BoundSaveRestore(context).restore(listOf(BoundSaveRestore.Replacement(destination, stage, artifact)))
-            // The existing transaction verifies the live replacement and retains originals.
-            // Record the import only after that commit; no PSP snapshot ID is invented.
+            val destination = target.destination(context, binding, game)
+            val kind =
+                if (target == NativeSaveTarget.GBA) CartSaveArchive.Kind.GAME_SAVE else CartSaveArchive.Kind.MEMORY_CARD
+            val artifact = CartSaveArchive.artifact(kind, stage, "sram", null)
+            val importId = UUID.randomUUID().toString()
+            BoundSaveRestore(context).restore(
+                listOf(BoundSaveRestore.Replacement(destination, stage, artifact)),
+                transactionId = importId,
+            )
             runCatching {
                 val database = SafeSaveDatabase.create(context.applicationContext)
                 try {
                     RoomSafeSaveIndex(database.safeSaveDao()).registerImport(
                         SafeSaveImportRecord(
-                            importId = UUID.randomUUID().toString(),
+                            importId = importId,
                             cartridgeUuid = game.cartridgeId,
-                            fileName = "GBA battery save",
-                            formatId = "gba-raw-battery",
+                            fileName = target.label,
+                            formatId = target.formatId,
                             outcome = "COMMITTED",
                             completedAt = System.currentTimeMillis(),
                             safetySnapshotId = null,
