@@ -177,12 +177,12 @@ internal object Ps3PackageInstall {
                 }
             val properties =
                 Properties().apply {
-                setProperty("title", id)
-                setProperty("token", token)
-                setProperty("original", previous)
-                setProperty("packageSha256", sha)
-                setProperty("hadReceipt", File(storage.root, "installed-packages/$sha").isFile.toString())
-            }
+                    setProperty("title", id)
+                    setProperty("token", token)
+                    setProperty("original", previous)
+                    setProperty("packageSha256", sha)
+                    setProperty("hadReceipt", File(storage.root, "installed-packages/$sha").isFile.toString())
+                }
             writeRecord(storage, properties)
             try {
                 check(nativeInstall(staged)) { "Native PS3 package installation refused" }
