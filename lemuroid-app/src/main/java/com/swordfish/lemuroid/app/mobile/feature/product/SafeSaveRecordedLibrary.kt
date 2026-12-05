@@ -32,11 +32,13 @@ import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
+import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
 import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveCaptureOrigin
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveDatabase
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveImportRecord
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveStore
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
@@ -49,6 +51,7 @@ import java.io.File
 @Composable
 internal fun SafeSaveRecordedLibrary(
     games: List<Game>,
+    binding: CartridgeSaveBinding,
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
 ) {
@@ -65,6 +68,8 @@ internal fun SafeSaveRecordedLibrary(
     var captureGame by remember { mutableStateOf<Game?>(null) }
     var groupName by remember { mutableStateOf("") }
     var chooseGame by remember { mutableStateOf(false) }
+    var nativeRollbackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingRollback by remember { mutableStateOf<String?>(null) }
 
     fun back() {
         if (busy) return
@@ -166,6 +171,65 @@ internal fun SafeSaveRecordedLibrary(
         )
     }
 
+    LaunchedEffect(history, revision, ids) {
+        nativeRollbackIds = emptySet()
+        if (history) {
+            nativeRollbackIds =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        withNativeHistory(context, games, binding) { _, restore, records ->
+                            records.filter { (record, target, game) ->
+                                runCatching {
+                                    val destination = target.destination(context, binding, game)
+                                    restore.canRollbackCommitted(record.importId, destination, record.candidateSha256)
+                                }.getOrDefault(false)
+                            }.map { it.first.importId }.toSet()
+                        }
+                    }.getOrDefault(emptySet())
+                }
+        }
+    }
+    pendingRollback?.let { importId ->
+        AlertDialog(
+            onDismissRequest = { pendingRollback = null },
+            title = { Text("Undo native save import?") },
+            text = {
+                Text(
+                    "Restore the original save or remove the imported file if none existed before. " +
+                        "New progress is protected.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRollback = null
+                    busy = true
+                    scope.launch {
+                        val result =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    withNativeHistory(context, games, binding) { index, restore, records ->
+                                        val (record, target, game) =
+                                            records.single { it.first.importId == importId }
+                                        val destination = target.destination(context, binding, game)
+                                        restore.rollbackCommitted(importId, destination, record.candidateSha256)
+                                        index.registerImport(record.copy(outcome = "ROLLED_BACK"))
+                                    }
+                                }
+                            }
+                        message =
+                            result.fold(
+                                { "Original native save restored; import rolled back." },
+                                { "Rollback refused or history update failed: ${it.message ?: "storage unavailable"}" },
+                            )
+                        revision++
+                        busy = false
+                    }
+                }) { Text("Undo import") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRollback = null }) { Text("Cancel") } },
+        )
+    }
+
     Column(modifier) {
         message?.let { Text(it) }
         if (busy) Text("SafeSave operation in progress")
@@ -215,10 +279,12 @@ internal fun SafeSaveRecordedLibrary(
                 )
             history ->
                 ImportHistoryScreen(
-                    history = current.importHistory(),
-                    onRollbackRequested = {},
-                    onBack = { history = false },
-                    commitAvailable = false,
+                    history = current.importHistory().map { entry ->
+                        entry.copy(rollbackAvailable = entry.record.importId in nativeRollbackIds)
+                    },
+                    onRollbackRequested = { if (!busy) pendingRollback = it.record.importId },
+                    onBack = { if (!busy) history = false },
+                    commitAvailable = !busy,
                 )
             else -> {
                 Text("Recorded console snapshots. Portable .cartsave archives remain in the main SafeSave screen.")
@@ -264,9 +330,10 @@ private fun <T> withPspStore(
         val engine =
             NativeEngineRegistry.engines(GameSystem.findById(SystemID.PSP.dbname))
                 .single { it.id == PspSavedataAdapter.ENGINE_ID }
-        val version = checkNotNull(NativeEngineRegistry.version(context, engine)) {
-            "PPSSPP Modern engine provenance is unavailable"
-        }
+        val version =
+            checkNotNull(NativeEngineRegistry.version(context, engine)) {
+                "PPSSPP Modern engine provenance is unavailable"
+            }
         val root = File(DirectoriesManager(context).getSavesDirectory(), "engines/${engine.id}").canonicalFile
         val snapshots = File(context.noBackupFilesDir, "safesave/psp-snapshots").canonicalFile
         check(snapshots.isDirectory || snapshots.mkdirs()) { "Cannot create SafeSave snapshot storage" }
@@ -312,4 +379,39 @@ private fun restorePspSnapshot(
         )
     }
     store.restore(backupId, root, engineQuiesced = true)
+}
+
+/** Re-read the authoritative history and acquire the storage fence for review and execution alike. */
+private suspend fun <T> withNativeHistory(
+    context: Context,
+    games: List<Game>,
+    binding: CartridgeSaveBinding,
+    action: suspend (RoomSafeSaveIndex, BoundSaveRestore, List<Triple<SafeSaveImportRecord, NativeSaveTarget, Game>>) -> T,
+): T {
+    val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
+    return lease.use {
+        checkLegacySafeSaveOwner(context)
+        check(!BoundSaveRestore.recoveryPending(context))
+        val database = SafeSaveDatabase.create(context.applicationContext)
+        try {
+            val index = RoomSafeSaveIndex(database.safeSaveDao())
+            val records =
+                index.imports().mapNotNull { record ->
+                    if (record.outcome != "COMMITTED" || record.targetProfileId != PlayerProfile.LEGACY_OWNER_ID) {
+                        return@mapNotNull null
+                    }
+                    val target =
+                        NativeSaveTarget.entries.singleOrNull { it.formatId == record.formatId }
+                            ?: return@mapNotNull null
+                    val game =
+                        games.singleOrNull { it.cartridgeId == record.cartridgeUuid && it.systemId == target.systemId }
+                            ?: return@mapNotNull null
+                    binding.requireInstalledCartridge(game)
+                    Triple(record, target, game)
+                }
+            action(index, BoundSaveRestore(context), records)
+        } finally {
+            database.close()
+        }
+    }
 }
