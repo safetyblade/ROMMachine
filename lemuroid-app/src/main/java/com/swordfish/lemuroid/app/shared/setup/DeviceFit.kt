@@ -92,6 +92,26 @@ object DeviceFit {
             }
         }.trimEnd()
 
+    enum class Estimate { COMFORTABLE, VARIABLE, DEMANDING, NOT_VERIFIED }
+
+    fun estimate(
+        report: DeviceFitReport,
+        fit: SystemFit,
+        nowMillis: Long,
+    ): Estimate {
+        if (!report.isFresh(nowMillis)) return Estimate.NOT_VERIFIED
+        if (fit.readiness.none { it.engineId in fit.eligibleEngineIds && it.prerequisitesReady == true }) {
+            return Estimate.NOT_VERIFIED
+        }
+        val comfortable = suggestedSystems(report, SystemSelectionPreset.COMFORTABLE, nowMillis).orEmpty()
+        val variable = suggestedSystems(report, SystemSelectionPreset.COMFORTABLE_AND_VARIABLE, nowMillis).orEmpty()
+        return when (fit.systemId) {
+            in comfortable -> Estimate.COMFORTABLE
+            in variable -> Estimate.VARIABLE
+            else -> Estimate.DEMANDING
+        }
+    }
+
     /** Conservative estimated demand tiers; no device benchmark or measured performance is claimed. */
     fun suggestedSystems(
         report: DeviceFitReport,
