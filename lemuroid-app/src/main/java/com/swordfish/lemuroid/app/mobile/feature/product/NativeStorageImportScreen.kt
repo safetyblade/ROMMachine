@@ -76,7 +76,7 @@ internal fun NativeStorageImportScreen(
     LaunchedEffect(family, cartridge, revision) {
         targets = null
         val kind = family ?: return@LaunchedEffect
-        if (kind == NativeStorageImports.Family.WII_U && cartridge == null) return@LaunchedEffect
+        if (kind.requiresCartridge && cartridge == null) return@LaunchedEffect
         val id = cartridge?.cartridgeId
         val result =
             withContext(Dispatchers.IO) {
@@ -105,7 +105,7 @@ internal fun NativeStorageImportScreen(
                         if (target.family.directory) {
                             "Choose a ZIP of this exact existing group's complete file set, without a wrapper folder."
                         } else {
-                            "Choose an image or GCI for this exact existing card slot and game."
+                            "Choose a native file for this exact existing storage slot and game."
                         },
                     )
                     Text("Only use matching engine-native data. Shared cards may contain several games.")
@@ -159,21 +159,24 @@ internal fun NativeStorageImportScreen(
         val kind = family
         when {
             kind == null -> {
-                NativeStorageImports.Family.entries.forEach { option ->
-                    TextButton(onClick = {
-                        message = null
-                        family = option
-                    }) { Text(option.label) }
+                LazyColumn {
+                    items(NativeStorageImports.Family.entries) { option ->
+                        TextButton(onClick = {
+                            message = null
+                            family = option
+                        }) { Text(option.label) }
+                    }
                 }
             }
-            kind == NativeStorageImports.Family.WII_U && cartridge == null -> {
-                val candidates = games.filter { it.systemId == SystemID.WII_U.dbname }
+            kind.requiresCartridge && cartridge == null -> {
+                val system = if (kind == NativeStorageImports.Family.PC) SystemID.DOS else SystemID.WII_U
+                val candidates = games.filter { it.systemId == system.dbname }
                 LazyColumn {
                     items(candidates, key = { it.cartridgeId }) { game ->
                         TextButton(onClick = { cartridge = game }) { Text(game.title) }
                     }
                 }
-                if (candidates.isEmpty()) Text("No Wii U cartridges available.")
+                if (candidates.isEmpty()) Text("No matching cartridges available.")
             }
             else -> {
                 Text(kind.label)
@@ -182,17 +185,18 @@ internal fun NativeStorageImportScreen(
                 when {
                     available == null -> Text("Finding existing native save targets…")
                     available.isEmpty() -> Text("No recognised save targets. No new directory will be guessed.")
-                    else -> LazyColumn {
-                        items(available) { item ->
-                            TextButton(onClick = {
-                                selected = item
-                                open.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                            }) {
-                                val prefix = if (item.systemRoot) "Shared system VMU: " else ""
-                                Text(prefix + item.relativePath)
+                    else ->
+                        LazyColumn {
+                            items(available) { item ->
+                                TextButton(onClick = {
+                                    selected = item
+                                    open.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                                }) {
+                                    val prefix = if (item.systemRoot) "Shared system VMU: " else ""
+                                    Text(prefix + item.relativePath)
+                                }
                             }
                         }
-                    }
                 }
             }
         }
@@ -219,9 +223,10 @@ private suspend fun importExistingNative(
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
         return lease.use {
             checkOwner(context)
-            if (target.family == NativeStorageImports.Family.WII_U) {
+            if (target.family.requiresCartridge) {
                 val cartridge = checkNotNull(game)
-                require(cartridge.cartridgeId == target.cartridgeId && cartridge.systemId == SystemID.WII_U.dbname)
+                val system = if (target.family == NativeStorageImports.Family.PC) SystemID.DOS else SystemID.WII_U
+                require(cartridge.cartridgeId == target.cartridgeId && cartridge.systemId == system.dbname)
                 binding.requireInstalledCartridge(cartridge)
             }
             require(target in NativeStorageImports.discover(context, target.family, target.cartridgeId)) {
