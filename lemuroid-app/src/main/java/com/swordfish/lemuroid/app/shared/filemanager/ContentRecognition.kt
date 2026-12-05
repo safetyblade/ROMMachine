@@ -132,8 +132,8 @@ class ContentRecogniser(
             xbox360AdditionalContent(input) != null ->
                 result(
                     ContentKind.UPDATE_OR_DLC,
-                    RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
-                    checkNotNull(xbox360AdditionalContent(input)) + "; native installation adapter not available.",
+                    RecognitionDisposition.ROUTABLE,
+                    checkNotNull(xbox360AdditionalContent(input)) + "; native package validation required.",
                     listOf("xbox360"),
                 )
             ext in capabilities.memoryCardExtensions || isPlayStationCard(input) || isNativeCardCandidate(input) ->
