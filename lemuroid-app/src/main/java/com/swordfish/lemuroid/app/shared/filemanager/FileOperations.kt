@@ -813,9 +813,10 @@ class FileOperationEngine(
                     if (path.isEmpty()) part else "$path/$part"
                 }.distinct()
             val inside =
-                source.isDirectory && ancestors.any { path ->
-                    store.sameFile(source.locationId, source.path, destinationDir.locationId, path)
-                }
+                source.isDirectory &&
+                    ancestors.any { path ->
+                        store.sameFile(source.locationId, source.path, destinationDir.locationId, path)
+                    }
             if (inside) {
                 fail(
                     FileOperationError(
