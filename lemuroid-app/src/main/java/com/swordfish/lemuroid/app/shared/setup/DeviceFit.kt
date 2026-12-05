@@ -55,6 +55,7 @@ data class EngineReadinessEvidence(
     val runtime: String,
     val firmware: List<String>,
     val version: String?,
+    val prerequisitesReady: Boolean? = null,
 )
 
 data class DeviceFitReport(
@@ -63,9 +64,35 @@ data class DeviceFitReport(
     val observedAtMillis: Long? = null,
 ) {
     fun fitFor(systemId: String): SystemFit? = systems.firstOrNull { it.systemId == systemId }
+
+    fun isFresh(nowMillis: Long): Boolean =
+        observedAtMillis?.let { nowMillis >= it && nowMillis - it < MAX_AGE_MILLIS } == true
+
+    companion object {
+        const val MAX_AGE_MILLIS = 5 * 60 * 1000L
+    }
 }
 
+enum class SystemSelectionPreset { ALL, COMFORTABLE, COMFORTABLE_AND_VARIABLE }
+
 object DeviceFit {
+    /** Conservative estimated demand tiers; no device benchmark or measured performance is claimed. */
+    fun suggestedSystems(
+        report: DeviceFitReport,
+        preset: SystemSelectionPreset,
+        nowMillis: Long,
+    ): Set<String>? {
+        if (preset == SystemSelectionPreset.ALL) return report.systems.map { it.systemId }.toSet()
+        if (!report.isFresh(nowMillis)) return null
+        val light = setOf("gb", "gbc", "gg", "nes", "sms", "atari2600", "atari7800", "lynx", "ngp", "ws", "wsc", "pce")
+        val standard = setOf("snes", "md", "scd", "gba", "psx", "fbneo", "mame2003plus", "dos")
+        return report.systems.filter { fit ->
+            val ready = fit.readiness.any { it.engineId in fit.eligibleEngineIds && it.prerequisitesReady == true }
+            ready && (fit.systemId in light ||
+                (preset == SystemSelectionPreset.COMFORTABLE_AND_VARIABLE && fit.systemId in standard))
+        }.map { it.systemId }.toSet()
+    }
+
     /**
      * Assesses one system from its engines' requirements. Eligibility uses the same
      * rule order and reason wording as NativeEngineRegistry.hardwareEligibility.
