@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,7 +51,11 @@ internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun SystemManagementDestination(modifier: Modifier = Modifier) {
+internal fun SystemManagementDestination(
+    modifier: Modifier = Modifier,
+    mayChangeImportPolicy: Boolean = false,
+    onVerifyManager: () -> Unit = {},
+) {
     val context = LocalContext.current
     val store = remember(context) { SystemExclusionStore.open(context) }
     var state by remember(store) { mutableStateOf(store.load()) }
@@ -68,7 +73,23 @@ internal fun SystemManagementDestination(modifier: Modifier = Modifier) {
             state = state,
             onExclude = { update(state.copy(excluded = state.excluded + it)) },
             onRestore = { update(state.copy(excluded = state.excluded - it)) },
-            onRestoreAll = { update(SystemExclusionState()) },
+            onRestoreAll = { update(SystemManagement.restoreAll(state)) },
         )
+        Text("Automatic discovery is independent of visibility. Existing cartridges and saves stay untouched.")
+        if (!mayChangeImportPolicy) {
+            TextButton(onClick = onVerifyManager) { Text("Verify manager to change automatic discovery") }
+        }
+        systems.sorted().forEach { system ->
+            val admitted = system !in state.automaticImportExcluded
+            FilterChip(
+                selected = admitted,
+                enabled = mayChangeImportPolicy,
+                onClick = {
+                    val excluded = state.automaticImportExcluded
+                    update(state.copy(automaticImportExcluded = if (admitted) excluded + system else excluded - system))
+                },
+                label = { Text("$system · ${if (admitted) "Discover" else "Skip new discoveries"}") },
+            )
+        }
     }
 }
