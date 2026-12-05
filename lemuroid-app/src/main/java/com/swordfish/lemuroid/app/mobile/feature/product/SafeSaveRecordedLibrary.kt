@@ -171,6 +171,66 @@ internal fun SafeSaveRecordedLibrary(
         )
     }
 
+    var groupHistory by remember { mutableStateOf<List<BoundSaveRestore.NativeHistory>>(emptyList()) }
+    var pendingGroupRollback by remember { mutableStateOf<BoundSaveRestore.NativeHistory?>(null) }
+    LaunchedEffect(history, revision) {
+        groupHistory = emptyList()
+        if (history) {
+            groupHistory =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        checkLegacySafeSaveOwner(context)
+                        val lease = checkNotNull(SaveStorageLease.acquire(context))
+                        lease.use {
+                            checkLegacySafeSaveOwner(context)
+                            BoundSaveRestore(context).nativeHistory(PlayerProfile.LEGACY_OWNER_ID)
+                        }
+                    }.getOrDefault(emptyList())
+                }
+        }
+    }
+    pendingGroupRollback?.let { transaction ->
+        AlertDialog(
+            onDismissRequest = { pendingGroupRollback = null },
+            title = { Text("Undo native save-group import?") },
+            text = {
+                Text(
+                    "Restore the retained originals for ${transaction.receipt.family}. " +
+                        "This is refused if any live file, owner or group membership changed.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingGroupRollback = null
+                    busy = true
+                    scope.launch {
+                        val result =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val lease = checkNotNull(SaveStorageLease.acquire(context))
+                                    lease.use {
+                                        checkLegacySafeSaveOwner(context)
+                                        BoundSaveRestore(context).rollbackNative(
+                                            transaction.transactionId,
+                                            PlayerProfile.LEGACY_OWNER_ID,
+                                        )
+                                    }
+                                }
+                            }
+                        message =
+                            result.fold(
+                                { "Original native save group restored." },
+                                { "Rollback refused: ${it.message ?: "storage unavailable"}" },
+                            )
+                        revision++
+                        busy = false
+                    }
+                }) { Text("Undo import") }
+            },
+            dismissButton = { TextButton(onClick = { pendingGroupRollback = null }) { Text("Cancel") } },
+        )
+    }
+
     LaunchedEffect(history, revision, ids) {
         nativeRollbackIds = emptySet()
         if (history) {
@@ -277,7 +337,22 @@ internal fun SafeSaveRecordedLibrary(
                                     it.systemId == SystemID.PSP.dbname
                             },
                 )
-            history ->
+            history -> {
+                if (groupHistory.isNotEmpty()) {
+                    Text("Native storage import history")
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+                        items(groupHistory.size) { index ->
+                            val transaction = groupHistory[index]
+                            Text("${transaction.receipt.family} · ${transaction.receipt.relativePath}")
+                            TextButton(
+                                enabled = transaction.rollbackAvailable && !busy,
+                                onClick = { pendingGroupRollback = transaction },
+                            ) {
+                                Text(if (transaction.rollbackAvailable) "Undo import" else "Rollback unavailable")
+                            }
+                        }
+                    }
+                }
                 ImportHistoryScreen(
                     history =
                         current.importHistory().map { entry ->
@@ -287,6 +362,7 @@ internal fun SafeSaveRecordedLibrary(
                     onBack = { if (!busy) history = false },
                     commitAvailable = !busy,
                 )
+            }
             else -> {
                 Text("Recorded console snapshots. Portable .cartsave archives remain in the main SafeSave screen.")
                 TextButton(enabled = !busy, onClick = { history = true }) { Text("Import history") }
