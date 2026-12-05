@@ -1174,7 +1174,7 @@ private fun FileManagerDetail(
             TextButton(onClick = onRelocate) { Text("Relocate existing cartridge here") }
         }
         if (allowSave) {
-            if (recognition?.kind == ContentKind.FIRMWARE_BIOS) {
+            if (recognition?.kind == ContentKind.FIRMWARE_BIOS && node.extension != "pup") {
                 TextButton(onClick = { onConsoleImport(false) }) { Text("Validate / import catalogue BIOS") }
             }
             if (node.extension == "pkg" && recognition?.candidateSystemIds?.contains("ps3") == true) {
