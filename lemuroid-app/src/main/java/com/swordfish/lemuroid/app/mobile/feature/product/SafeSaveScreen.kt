@@ -864,7 +864,8 @@ private suspend fun importNativeGba(
             // The existing transaction verifies the live replacement and retains originals.
             // Record the import only after that commit; no PSP snapshot ID is invented.
             runCatching {
-                SafeSaveDatabase.create(context.applicationContext).use { database ->
+                val database = SafeSaveDatabase.create(context.applicationContext)
+                try {
                     RoomSafeSaveIndex(database.safeSaveDao()).registerImport(
                         SafeSaveImportRecord(
                             importId = UUID.randomUUID().toString(),
@@ -878,6 +879,8 @@ private suspend fun importNativeGba(
                             targetProfileId = owner,
                         ),
                     )
+                } finally {
+                    database.close()
                 }
             }.isSuccess
         }
