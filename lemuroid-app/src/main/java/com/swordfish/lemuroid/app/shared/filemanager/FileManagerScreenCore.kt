@@ -55,7 +55,7 @@ data class BrowseState(
     val error: String? = null,
     val selection: Set<String> = emptySet(),
     val sort: FileSort = FileSort.NAME,
-    val ascending: Boolean = true,
+    val ascending: Boolean = sort == FileSort.NAME,
     val query: String = "",
     val filter: FileFilter = FileFilter.ALL,
 ) {
@@ -245,7 +245,8 @@ class FileManagerScreenCore {
             is FileManagerIntent.ChangeFilter -> {
                 val browse = state.browse ?: return state
                 val next = browse.copy(filter = intent.filter)
-                state.copy(browse = next.copy(selection = next.selection.intersect(next.visibleEntries.map { it.path }.toSet())))
+                val visible = next.visibleEntries.map { it.path }.toSet()
+                state.copy(browse = next.copy(selection = next.selection.intersect(visible)))
             }
             FileManagerIntent.ToggleSortDirection -> {
                 val browse = state.browse ?: return state
@@ -259,7 +260,9 @@ class FileManagerScreenCore {
             }
             is FileManagerIntent.OpenAncestor -> {
                 val browse = state.browse ?: return state
-                if (intent.index !in browse.pathStack.indices || intent.index == browse.pathStack.lastIndex) return state
+                if (intent.index !in browse.pathStack.indices || intent.index == browse.pathStack.lastIndex) {
+                    return state
+                }
                 state.copy(
                     browse = browse.copy(
                         pathStack = browse.pathStack.take(intent.index + 1),
@@ -311,7 +314,8 @@ class FileManagerScreenCore {
                 state.copy(
                     browse = browse.copy(
                         sort = intent.sort,
-                        entries = sortEntries(browse.entries, intent.sort, browse.ascending),
+                        ascending = intent.sort == FileSort.NAME,
+                        entries = sortEntries(browse.entries, intent.sort, intent.sort == FileSort.NAME),
                     ),
                 )
             }
@@ -416,7 +420,7 @@ class FileManagerScreenCore {
         fun sortEntries(
             entries: List<FileNode>,
             sort: FileSort,
-            ascending: Boolean = true,
+            ascending: Boolean = sort == FileSort.NAME,
         ): List<FileNode> {
             val sorted =
                 when (sort) {
