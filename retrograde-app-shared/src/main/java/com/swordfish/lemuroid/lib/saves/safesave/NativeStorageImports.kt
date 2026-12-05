@@ -41,14 +41,20 @@ object NativeStorageImports {
     private fun safeRelative(path: String): Boolean =
         path.length <= 1024 && path.split('/').size <= 24 && path.split('/').all(::validComponent)
 
-    private fun safeFile(root: File, relative: String): File {
+    private fun safeFile(
+        root: File,
+        relative: String,
+    ): File {
         require(safeRelative(relative))
         val file = File(root.canonicalFile, relative)
         require(file.canonicalFile == file) { "Native storage links are not supported" }
         return file
     }
 
-    private fun root(context: Context, target: Target): File =
+    private fun root(
+        context: Context,
+        target: Target,
+    ): File =
         when {
             target.family == Family.WII_U -> context.filesDir
             target.systemRoot -> DirectoriesManager(context).getSystemDirectory()
@@ -124,11 +130,15 @@ object NativeStorageImports {
                     Family.THREE_DS -> 7
                 }
             var visited = 0
-            fun visit(file: File, remaining: Int) {
+            fun visit(
+                file: File,
+                remaining: Int,
+            ) {
                 if (++visited > 4096 || result.size >= MAX_TARGETS) return
                 if (file.canonicalFile != file) return
                 val target = sample.copy(relativePath = file.relativeTo(base).invariantSeparatorsPath)
-                if (matches(target) && if (family.directory) file.isDirectory else file.isFile) {
+                val correctType = if (family.directory) file.isDirectory else file.isFile
+                if (matches(target) && correctType) {
                     if (family.directory || cardValid(target, file)) result += target
                     return
                 }
@@ -140,7 +150,10 @@ object NativeStorageImports {
         return result.distinct().sortedBy { it.relativePath }
     }
 
-    private fun cardValid(target: Target, file: File): Boolean =
+    private fun cardValid(
+        target: Target,
+        file: File,
+    ): Boolean =
         runCatching {
             if (!file.isFile || file.canonicalFile != file) return false
             RandomAccessFile(file, "r").use { input ->
@@ -185,7 +198,10 @@ object NativeStorageImports {
         }.getOrDefault(false)
 
     /** Narrow recovery allowlist; shared root identity is never inferred from filenames. */
-    internal fun isNativeSavePath(context: Context, file: File): Boolean {
+    internal fun isNativeSavePath(
+        context: Context,
+        file: File,
+    ): Boolean {
         val stores = DirectoriesManager(context)
         val roots =
             listOf(
@@ -215,7 +231,11 @@ object NativeStorageImports {
     }
 
     /** Exact existing save-group shape only; never delete unrecognised files or create foreign title roots. */
-    fun importExisting(context: Context, target: Target, source: File): Int {
+    fun importExisting(
+        context: Context,
+        target: Target,
+        source: File,
+    ): Int {
         check(!BoundSaveRestore.recoveryPending(context))
         require(matches(target))
         val destination = safeFile(root(context, target), target.relativePath)
@@ -223,7 +243,8 @@ object NativeStorageImports {
             require(cardValid(target, destination) && cardValid(target, source)) { "Invalid native card format" }
             require(destination.length() == source.length()) { "Card size differs from the existing card" }
             if (target.relativePath.endsWith(".gci", true)) {
-                fun code(file: File): List<Byte> = file.inputStream().use { it.readNBytes(6).toList() }
+                fun code(file: File): List<Byte> =
+                    RandomAccessFile(file, "r").use { input -> ByteArray(6).also(input::readFully).toList() }
                 require(code(destination) == code(source)) { "GCI game identity differs" }
             }
             val artifact = CartSaveArchive.artifact(CartSaveArchive.Kind.MEMORY_CARD, source)
@@ -238,9 +259,15 @@ object NativeStorageImports {
         val entries = inspector.inspect(source).filterNot { it.directory }
         require(entries.isNotEmpty() && entries.all { safeRelative(it.path) })
         val existing = mutableSetOf<String>()
-        destination.walkTopDown().maxDepth(16).forEach {
-            require(it.canonicalFile == it)
+        var visited = 0
+        destination.walkTopDown().onEnter { dir ->
+            require(dir.canonicalFile == dir)
+            require(dir.relativeTo(destination).invariantSeparatorsPath.split('/').size < 16)
+            true
+        }.forEach {
+            require(++visited <= 1024 && it.canonicalFile == it)
             require(existing.size < 512)
+            require(it.isFile || it.isDirectory)
             if (it.isFile) existing += it.relativeTo(destination).invariantSeparatorsPath
         }
         require(existing == entries.map { it.path }.toSet()) {
