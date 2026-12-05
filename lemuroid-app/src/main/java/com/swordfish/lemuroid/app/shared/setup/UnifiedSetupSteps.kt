@@ -162,6 +162,7 @@ fun UnifiedSetupScreen(
     onFinished: (SetupRecord) -> Unit,
     onCancelled: () -> Unit,
     authoriseFinish: suspend () -> Boolean = { false },
+    onOpenFirmware: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember(context) { UnifiedSetupStore.open(context) }
@@ -296,6 +297,13 @@ fun UnifiedSetupScreen(
                 SetupStep.DEVICE_FIT -> {
                     androidx.compose.material3.TextButton(onClick = reassess) {
                         Text("Reassess device")
+                    }
+                    Text("BIOS and firmware are optional for setup. Individual games may require them.")
+                    androidx.compose.material3.TextButton(onClick = {
+                        coordinator.persistForNavigation()
+                        onOpenFirmware()
+                    }) {
+                        Text("Manage BIOS / firmware")
                     }
                     DeviceFitStepContent(
                         report = report,
