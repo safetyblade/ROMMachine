@@ -29,7 +29,9 @@ internal object LegacySafeSaveAccess {
         runCatching {
             if (PlayerProfile.MULTI_PLAYER_ENABLED ||
                 GemRatingLocalStore.open(context).session.profileId != PlayerProfile.LEGACY_OWNER_ID
-            ) return@runCatching false
+            ) {
+                return@runCatching false
+            }
             val root = context.applicationContext.filesDir.canonicalFile
             val registry = File(root, "cartdeck/profile-registry.txt")
             val backup = File(registry.path + ".bak")
@@ -37,7 +39,9 @@ internal object LegacySafeSaveAccess {
             // Do not authorise from a stale backup after a failed profile switch.
             if (registry != registry.canonicalFile || !registry.isFile ||
                 registry.length() !in 1L..1048576L
-            ) return@runCatching false
+            ) {
+                return@runCatching false
+            }
             val active = ProfileRegistryCodec.decode(registry.readText())?.active()
             active != null && active.kind == ProfileKind.MANAGER && !active.archived
         }.getOrDefault(false)
