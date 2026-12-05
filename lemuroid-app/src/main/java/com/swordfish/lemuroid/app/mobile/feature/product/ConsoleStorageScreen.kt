@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.cartvault.CemuAddonInstall
+import com.swordfish.lemuroid.app.shared.cartvault.CemuBaseEvidence
 import com.swordfish.lemuroid.app.shared.cartvault.CitraCiaActivity
 import com.swordfish.lemuroid.app.shared.cartvault.CitraCiaInstall
 import com.swordfish.lemuroid.app.shared.cartvault.DolphinWadActivity
@@ -282,14 +283,14 @@ internal fun ConsoleStorageScreen(
         val compatible =
             games.filter {
                 it.systemId == "wiiu" && it.fileName.substringAfterLast('.').lowercase() in
-                    CemuAddonInstall.extractedBaseFormats
+                    (CemuAddonInstall.extractedBaseFormats + CemuBaseEvidence.formats)
             }
         AlertDialog(
             onDismissRequest = { cemuChooser = false },
-            title = { Text("Choose extracted Wii U base cartridge") },
+            title = { Text("Choose Wii U base cartridge") },
             text = {
                 LazyColumn {
-                    if (compatible.isEmpty()) item { Text("No extracted RPX / ELF / TMD base cartridge with metadata available.") }
+                    if (compatible.isEmpty()) item { Text("No compatible Wii U base cartridge. Packaged media must have native title evidence.") }
                     items(compatible, key = { it.cartridgeId }) { game ->
                         TextButton(onClick = {
                             cemuGame = game
@@ -408,7 +409,9 @@ internal fun ConsoleStorageScreen(
         AlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(label) },
-            text = { Text("Archive or restore the selected item only. Existing saves and other consoles are excluded.") },
+            text = {
+                Text("Archive or restore the selected item only. Existing saves and other consoles are excluded.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmation = null
@@ -531,7 +534,8 @@ internal fun ConsoleStorageScreen(
         }
         item { Text("Managed Wii channels · original WAD retained") }
         items(wiiChannels, key = { it.title }) { channel ->
-            Text("${channel.title} · version ${channel.version} · ${if (channel.installed) "installed" else "archived"}")
+            val status = if (channel.installed) "installed" else "archived"
+            Text("${channel.title} · version ${channel.version} · $status")
             val label = if (channel.installed) "Archive channel" else "Restore channel"
             var confirm by remember(channel.title) { mutableStateOf(false) }
             TextButton(enabled = !busy && !wiiRecovery, onClick = { confirm = true }) { Text(label) }
@@ -539,7 +543,9 @@ internal fun ConsoleStorageScreen(
                 AlertDialog(
                     onDismissRequest = { confirm = false },
                     title = { Text("$label ${channel.title}?") },
-                    text = { Text("Dolphin checks the selected title against a staged NAND; player saves are preserved.") },
+                    text = {
+                        Text("Dolphin checks the selected title against a staged NAND; player saves are preserved.")
+                    },
                     confirmButton = {
                         TextButton(onClick = {
                             confirm = false
