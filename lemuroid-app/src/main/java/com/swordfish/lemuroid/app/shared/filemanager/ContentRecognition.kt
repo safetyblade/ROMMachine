@@ -246,8 +246,10 @@ class ContentRecogniser(
         val ps2 = "Sony PS2 Memory Card Format ".encodeToByteArray()
         return (header.size >= ps2.size && header.copyOfRange(0, ps2.size).contentEquals(ps2)) ||
             (name.endsWith(".raw") && name.startsWith("memorycard")) ||
-            (name.endsWith(".bin") && input.node.sizeBytes == 131072L &&
-                (name.contains("vmu") || name.matches(Regex(".*[._][a-d][12]\\.bin")))) ||
+            (
+                name.endsWith(".bin") && input.node.sizeBytes == 131072L &&
+                    (name.contains("vmu") || name.matches(Regex(".*[._][a-d][12]\\.bin")))
+            ) ||
             (header.size >= 4 && header.copyOfRange(0, 4).contentEquals("CON ".encodeToByteArray()))
     }
 
