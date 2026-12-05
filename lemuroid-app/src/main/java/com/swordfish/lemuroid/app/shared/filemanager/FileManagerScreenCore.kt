@@ -31,6 +31,15 @@ enum class FileManagerEntry {
     PC_FINAL,
 }
 
+enum class FileFilter {
+    ALL,
+    FOLDERS,
+    FILES,
+    SAVE_CANDIDATES,
+    ARCHIVES,
+    GAME_CANDIDATES,
+}
+
 enum class FileSort {
     NAME,
     SIZE,
@@ -46,10 +55,15 @@ data class BrowseState(
     val error: String? = null,
     val selection: Set<String> = emptySet(),
     val sort: FileSort = FileSort.NAME,
+    val ascending: Boolean = true,
+    val query: String = "",
+    val filter: FileFilter = FileFilter.ALL,
 ) {
     val currentPath: String get() = pathStack.last()
     val canGoBack: Boolean get() = pathStack.size > 1
-    val selectedNodes: List<FileNode> get() = entries.filter { it.path in selection }
+    val visibleEntries: List<FileNode>
+        get() = entries.filter { FileManagerScreenCore.matches(it, query, filter) }
+    val selectedNodes: List<FileNode> get() = visibleEntries.filter { it.path in selection }
 }
 
 data class TransferState(
@@ -75,6 +89,8 @@ data class FileManagerScreenState(
     val detail: FileNode? = null,
     val detailRecognition: RecognitionResult? = null,
     val destinationPickerFor: FileOperationKind? = null,
+    val transferSources: List<FileNode> = emptyList(),
+    val transferOrigin: BrowseState? = null,
     val transfer: TransferState? = null,
     val lastReceipt: String? = null,
     val lastError: FileOperationError? = null,
@@ -99,6 +115,18 @@ sealed interface FileManagerIntent {
     ) : FileManagerIntent
 
     data object ClearSelection : FileManagerIntent
+
+    data object SelectVisible : FileManagerIntent
+
+    data object ToggleSortDirection : FileManagerIntent
+
+    data class ChangeQuery(val query: String) : FileManagerIntent
+
+    data class ChangeFilter(val filter: FileFilter) : FileManagerIntent
+
+    data class OpenAncestor(val index: Int) : FileManagerIntent
+
+    data object Refresh : FileManagerIntent
 
     data class ShowDetail(
         val node: FileNode,
@@ -143,11 +171,14 @@ class FileManagerScreenCore {
                 state.copy(
                     browse = BrowseState(locationId = intent.locationId),
                     detail = null,
+                    detailRecognition = null,
                     destinationPickerFor = state.destinationPickerFor,
                 )
             is FileManagerIntent.OpenFolder -> {
                 val browse = state.browse ?: return state
-                if (!intent.node.isDirectory || intent.node.locationId != browse.locationId) {
+                if (browse.loading || !intent.node.isDirectory || intent.node.locationId != browse.locationId ||
+                    intent.node !in browse.entries || intent.node.parentPath() != browse.currentPath
+                ) {
                     state
                 } else {
                     state.copy(
@@ -155,6 +186,9 @@ class FileManagerScreenCore {
                             browse.copy(
                                 pathStack = browse.pathStack + intent.node.path,
                                 loading = true,
+                                entries = emptyList(),
+                                error = null,
+                                query = "",
                                 selection = emptySet(),
                             ),
                         detail = null,
@@ -165,13 +199,15 @@ class FileManagerScreenCore {
                 val browse = state.browse
                 when {
                     state.detail != null -> state.copy(detail = null, detailRecognition = null)
-                    state.destinationPickerFor != null -> state.copy(destinationPickerFor = null)
                     browse != null && browse.canGoBack ->
                         state.copy(
                             browse =
                                 browse.copy(
                                     pathStack = browse.pathStack.dropLast(1),
                                     loading = true,
+                                    entries = emptyList(),
+                                    error = null,
+                                    query = "",
                                     selection = emptySet(),
                                 ),
                         )
@@ -180,6 +216,7 @@ class FileManagerScreenCore {
             }
             is FileManagerIntent.ToggleSelection -> {
                 val browse = state.browse ?: return state
+                if (browse.loading || browse.visibleEntries.none { it.path == intent.path }) return state
                 val next =
                     if (intent.path in
                         browse.selection
@@ -194,21 +231,89 @@ class FileManagerScreenCore {
                 val browse = state.browse ?: return state
                 state.copy(browse = browse.copy(selection = emptySet()))
             }
-            is FileManagerIntent.ShowDetail -> state.copy(detail = intent.node, detailRecognition = null)
+            FileManagerIntent.SelectVisible -> {
+                val browse = state.browse ?: return state
+                if (browse.loading || state.destinationPickerFor != null) return state
+                state.copy(browse = browse.copy(selection = browse.visibleEntries.map { it.path }.toSet()))
+            }
+            is FileManagerIntent.ChangeQuery -> {
+                val browse = state.browse ?: return state
+                val next = browse.copy(query = intent.query.take(256))
+                val visible = next.visibleEntries.map { it.path }.toSet()
+                state.copy(browse = next.copy(selection = next.selection.intersect(visible)))
+            }
+            is FileManagerIntent.ChangeFilter -> {
+                val browse = state.browse ?: return state
+                val next = browse.copy(filter = intent.filter)
+                state.copy(browse = next.copy(selection = next.selection.intersect(next.visibleEntries.map { it.path }.toSet())))
+            }
+            FileManagerIntent.ToggleSortDirection -> {
+                val browse = state.browse ?: return state
+                val ascending = !browse.ascending
+                state.copy(
+                    browse = browse.copy(
+                        ascending = ascending,
+                        entries = sortEntries(browse.entries, browse.sort, ascending),
+                    ),
+                )
+            }
+            is FileManagerIntent.OpenAncestor -> {
+                val browse = state.browse ?: return state
+                if (intent.index !in browse.pathStack.indices || intent.index == browse.pathStack.lastIndex) return state
+                state.copy(
+                    browse = browse.copy(
+                        pathStack = browse.pathStack.take(intent.index + 1),
+                        entries = emptyList(),
+                        selection = emptySet(),
+                        query = "",
+                        loading = true,
+                        error = null,
+                    ),
+                    detail = null,
+                    detailRecognition = null,
+                )
+            }
+            FileManagerIntent.Refresh -> {
+                val browse = state.browse ?: return state
+                state.copy(browse = browse.copy(loading = true, error = null), detail = null, detailRecognition = null)
+            }
+            is FileManagerIntent.ShowDetail -> {
+                val browse = state.browse ?: return state
+                if (browse.loading || intent.node !in browse.visibleEntries) return state
+                state.copy(detail = intent.node, detailRecognition = null)
+            }
             FileManagerIntent.DismissDetail -> state.copy(detail = null, detailRecognition = null)
             is FileManagerIntent.BeginTransfer ->
                 if (state.browse?.selectedNodes.isNullOrEmpty()) {
                     state
                 } else {
-                    state.copy(destinationPickerFor = intent.kind, lastError = null)
+                    state.copy(
+                        destinationPickerFor = intent.kind,
+                        transferSources = state.browse?.selectedNodes.orEmpty(),
+                        transferOrigin = state.browse,
+                        lastError = null,
+                        detail = null,
+                        detailRecognition = null,
+                    )
                 }
-            is FileManagerIntent.DestinationChosen -> state.copy(destinationPickerFor = null)
-            FileManagerIntent.CancelDestinationPicker -> state.copy(destinationPickerFor = null)
+            is FileManagerIntent.DestinationChosen ->
+                state.copy(destinationPickerFor = null, transferSources = emptyList(), transferOrigin = null)
+            FileManagerIntent.CancelDestinationPicker -> state.copy(
+                browse = state.transferOrigin ?: state.browse,
+                destinationPickerFor = null,
+                transferSources = emptyList(),
+                transferOrigin = null,
+            )
             is FileManagerIntent.RequestDelete -> state.copy(pendingDelete = intent.confirmation)
             FileManagerIntent.DismissDelete -> state.copy(pendingDelete = null)
             is FileManagerIntent.ChangeSort -> {
                 val browse = state.browse ?: return state
-                state.copy(browse = browse.copy(sort = intent.sort, entries = sortEntries(browse.entries, intent.sort)))
+                state.copy(
+                    browse = browse.copy(
+                        sort = intent.sort,
+                        entries = sortEntries(browse.entries, intent.sort, browse.ascending),
+                    ),
+                )
             }
         }
     }
@@ -223,7 +328,8 @@ class FileManagerScreenCore {
         return state.copy(
             browse =
                 browse.copy(
-                    entries = sortEntries(entries.orEmpty(), browse.sort),
+                    entries = sortEntries(entries.orEmpty(), browse.sort, browse.ascending),
+                    selection = browse.selectedNodes.filter { it in entries.orEmpty() }.map { it.path }.toSet(),
                     loading = false,
                     error = error ?: if (entries == null) "This location could not be read." else null,
                 ),
@@ -279,17 +385,46 @@ class FileManagerScreenCore {
         }
 
     companion object {
+        /** Fast name/extension filters are candidates, not format validation. */
+        fun matches(
+            node: FileNode,
+            query: String,
+            filter: FileFilter,
+        ): Boolean {
+            if (!node.name.contains(query.trim(), ignoreCase = true)) return false
+            return when (filter) {
+                FileFilter.ALL -> true
+                FileFilter.FOLDERS -> node.isDirectory
+                FileFilter.FILES -> !node.isDirectory
+                FileFilter.SAVE_CANDIDATES -> !node.isDirectory && node.extension in SAVE_EXTENSIONS
+                FileFilter.ARCHIVES -> !node.isDirectory && node.extension in ARCHIVE_EXTENSIONS
+                FileFilter.GAME_CANDIDATES -> !node.isDirectory && node.extension in GAME_EXTENSIONS
+            }
+        }
+
+        private val SAVE_EXTENSIONS = setOf(
+            "sav", "srm", "dsv", "eep", "fla", "sra", "ml2", "save", "sgm", "mcr", "mcd", "mem", "vmc",
+            "ps2", "gci", "vmu", "raw", "cartsave",
+        )
+        private val ARCHIVE_EXTENSIONS = setOf("zip", "7z", "rar", "cartsave")
+        private val GAME_EXTENSIONS = setOf(
+            "gb", "gbc", "gba", "nes", "sfc", "smc", "nds", "n64", "z64", "v64", "iso", "chd", "cue", "bin",
+            "gdi", "cso", "pbp", "rvz", "wbfs", "wux", "wud", "rpx", "3ds", "cia", "xex", "xbe", "exe",
+            "md", "gen", "sms", "gg", "pce", "ngp", "ngc", "ws", "wsc", "zip", "7z",
+        )
+
         fun sortEntries(
             entries: List<FileNode>,
             sort: FileSort,
+            ascending: Boolean = true,
         ): List<FileNode> {
             val sorted =
                 when (sort) {
                     FileSort.NAME -> entries.sortedBy { it.name.lowercase() }
-                    FileSort.SIZE -> entries.sortedByDescending { it.sizeBytes }
-                    FileSort.MODIFIED -> entries.sortedByDescending { it.lastModifiedMs }
+                    FileSort.SIZE -> entries.sortedBy { it.sizeBytes }
+                    FileSort.MODIFIED -> entries.sortedBy { it.lastModifiedMs }
                 }
-            return sorted.sortedByDescending { it.isDirectory }
+            return (if (ascending) sorted else sorted.reversed()).sortedByDescending { it.isDirectory }
         }
     }
 }
