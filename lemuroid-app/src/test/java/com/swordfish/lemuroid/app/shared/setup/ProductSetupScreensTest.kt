@@ -62,6 +62,29 @@ class ProductSetupScreensTest {
         capture("setup-assessment-unavailable")
     }
 
+    @Test
+    fun skipIsDurableAndDoesNotCreateAppliedConfiguration() {
+        val context = compose.activity.applicationContext
+        val store = UnifiedSetupStore.open(context)
+        store.skipSetup()
+        val reopened = UnifiedSetupStore.open(context)
+        assertTrue(!reopened.shouldOfferSetup)
+        assertTrue(!reopened.isCompleted)
+    }
+
+    @Test
+    fun guidedCompletionPreservesUncommittedCustomDraft() {
+        val context = compose.activity.applicationContext
+        val store = UnifiedSetupStore.open(context)
+        val draft = SetupDraft(excludedSystems = setOf("ps3"))
+        store.saveDraft(draft)
+        store.finishGuidance()
+        val reopened = UnifiedSetupStore.open(context)
+        assertEquals(draft, reopened.loadDraft())
+        assertTrue(!reopened.shouldOfferSetup)
+        assertTrue(!reopened.isCompleted)
+    }
+
     private fun verifyWelcome(name: String) {
         var recommended = 0
         var custom = 0
