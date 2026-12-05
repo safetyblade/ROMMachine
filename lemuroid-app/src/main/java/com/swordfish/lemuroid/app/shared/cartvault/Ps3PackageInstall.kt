@@ -24,8 +24,7 @@ internal object Ps3PackageInstall {
 
     private fun record(storage: Ps3Storage) = File(storage.root, "package-recovery.properties")
 
-    fun pending(storage: Ps3Storage): Boolean =
-        record(storage).let { it.exists() || File(it.path + ".bak").exists() }
+    fun pending(storage: Ps3Storage): Boolean = record(storage).let { it.exists() || File(it.path + ".bak").exists() }
 
     private fun title(
         storage: Ps3Storage,
@@ -176,7 +175,8 @@ internal object Ps3PackageInstall {
                 } else {
                     "absent"
                 }
-            val properties = Properties().apply {
+            val properties =
+                Properties().apply {
                 setProperty("title", id)
                 setProperty("token", token)
                 setProperty("original", previous)
