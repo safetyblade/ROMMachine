@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   source-tests:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'engineering/consolidation-prof-support' || github.head_ref == 'engineering/master-build-repair')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'engineering/consolidation-prof-support' || github.head_ref == 'engineering/master-build-repair' || github.head_ref == 'integration/wave3-consolidated')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
