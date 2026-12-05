@@ -61,6 +61,7 @@ object SafeSavePresentation {
             BackupOrigin.IMPORT_SAFETY -> "Import safety"
             BackupOrigin.MANUAL_CAPTURE -> "Manual capture"
             BackupOrigin.PRE_RESTORE -> "Pre-restore"
+            BackupOrigin.UNRECORDED -> "Origin not recorded"
         }
 
     fun outcomeLabel(stage: SaveImportStage): String =
