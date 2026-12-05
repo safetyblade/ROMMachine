@@ -8,6 +8,8 @@ import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * P1B-05B: existing native save targets only. No arbitrary filesystem picker,
@@ -118,7 +120,8 @@ object NativeStorageImports {
                 val home =
                     when (p.getOrNull(2)) {
                         "armsx3" -> listOf("native", "ps3", "armsx3", "guest", "dev_hdd0", "home")
-                        "rpcs3-libretro" -> listOf("native", "ps3", "rpcs3-libretro", "system", "rpcs3", "dev_hdd0", "home")
+                        "rpcs3-libretro" ->
+                            listOf("native", "ps3", "rpcs3-libretro", "system", "rpcs3", "dev_hdd0", "home")
                         else -> return false
                     }
                 !target.systemRoot && target.cartridgeId == null && p.size == home.size + 3 &&
@@ -173,7 +176,8 @@ object NativeStorageImports {
                     val id = requireCartridgeUuid(requireNotNull(cartridgeId))
                     val store = PcCartridgeStore(context.filesDir)
                     val entry = store.entries().singleOrNull { it.id.toString() == id } ?: return emptyList()
-                    listOf(store.workspace(entry).progress.relativeTo(context.filesDir).invariantSeparatorsPath to false)
+                    val progress = store.workspace(entry).progress.relativeTo(context.filesDir).invariantSeparatorsPath
+                    listOf(progress to false)
                 }
             }
         val result = mutableListOf<Target>()
@@ -301,7 +305,8 @@ object NativeStorageImports {
                     for (end in 1 until parts.size) {
                         val group = parts.take(end).joinToString("/")
                         if (matches(Target(family, group, id, system)) &&
-                            safeRelative(parts.drop(end).joinToString("/"))
+                            safeRelative(parts.drop(end).joinToString("/")) &&
+                            (family != Family.PC || pcProgressFile(parts.drop(end).joinToString("/")))
                         ) {
                             return true
                         }
@@ -336,9 +341,32 @@ object NativeStorageImports {
         val sfo = safeFile(directory, "PARAM.SFO")
         val pfd = safeFile(directory, "PARAM.PFD")
         require(sfo.isFile && sfo.length() in 20L..1048576L && pfd.isFile && pfd.length() > 0)
-        val fields = checkNotNull(Ps3Metadata.fields(sfo.readBytes())) { "Invalid PS3 save metadata" }
+        val bytes = sfo.readBytes()
+        val fields = checkNotNull(Ps3Metadata.fields(bytes)) { "Invalid PS3 save metadata" }
         require(fields["CATEGORY"] == "SD" && !fields["SAVEDATA_DIRECTORY"].isNullOrBlank())
-        return fields.filterKeys { it in setOf("CATEGORY", "SAVEDATA_DIRECTORY", "ACCOUNT_ID", "TITLE_ID") }
+        // Account and PARAMS can be binary PSF fields. Preserve them rather than
+        // relying only on the text parser or claiming that PFD signatures were checked.
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val keys = buffer.getInt(8)
+        val values = buffer.getInt(12)
+        val count = buffer.getInt(16)
+        val identity = fields.filterKeys { it in setOf("CATEGORY", "SAVEDATA_DIRECTORY", "ACCOUNT_ID", "TITLE_ID") }
+        val result = identity.toMutableMap()
+        repeat(count) { index ->
+            val offset = 20 + index * 16
+            val key = keys + (buffer.getShort(offset).toInt() and 65535)
+            var end = key
+            while (end < values && bytes[end] != 0.toByte()) end++
+            val name = bytes.copyOfRange(key, end).toString(Charsets.US_ASCII)
+            if (name in setOf("ACCOUNT_ID", "PARAMS", "PARAMS2")) {
+                val size = buffer.getInt(offset + 4)
+                val start = values + buffer.getInt(offset + 12)
+                require(size in 0..1048576 && start >= values && start <= bytes.size - size)
+                result["binary:$name"] =
+                    bytes.copyOfRange(start, start + size).joinToString("") { "%02x".format(it.toInt() and 255) }
+            }
+        }
+        return result
     }
 
     private fun pcProgressFile(path: String): Boolean =
@@ -371,7 +399,11 @@ object NativeStorageImports {
                 require(code(destination) == code(source)) { "GCI game identity differs" }
             }
             val kind =
-                if (target.family == Family.XBOX_360) CartSaveArchive.Kind.GAME_SAVE else CartSaveArchive.Kind.MEMORY_CARD
+                if (target.family == Family.XBOX_360) {
+                    CartSaveArchive.Kind.GAME_SAVE
+                } else {
+                    CartSaveArchive.Kind.MEMORY_CARD
+                }
             val artifact = CartSaveArchive.artifact(kind, source)
             BoundSaveRestore(context).restore(listOf(BoundSaveRestore.Replacement(destination, source, artifact)))
             return 1
@@ -402,10 +434,14 @@ object NativeStorageImports {
         try {
             if (target.family == Family.PS3) {
                 val old = ps3SaveIdentity(destination)
-                require(old == ps3SaveIdentity(stage)) { "PS3 save metadata identity differs" }
+                require(old["SAVEDATA_DIRECTORY"] == destination.name && old == ps3SaveIdentity(stage)) {
+                    "PS3 save metadata identity differs"
+                }
             }
             if (target.family == Family.PC) {
-                require(entries.all { pcProgressFile(it.path) }) { "Only explicitly classified PC progress files are allowed" }
+                require(entries.all { pcProgressFile(it.path) }) {
+                    "Only explicitly classified PC progress files are allowed"
+                }
             }
             val replacements =
                 entries.map { entry ->
