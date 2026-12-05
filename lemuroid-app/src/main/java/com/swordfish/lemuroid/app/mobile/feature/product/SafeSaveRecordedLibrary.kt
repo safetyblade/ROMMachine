@@ -186,7 +186,7 @@ internal fun SafeSaveRecordedLibrary(
                     onConfirmPlan = {
                         val chosen = currentPlan as? RestoreFlowState.BackupChosen
                         val game = games.firstOrNull { it.cartridgeId == chosen?.plan?.backup?.cartridgeId }
-                        if (!busy && chosen != null && game?.systemId == SystemID.PSP.dbname) {
+                        if (!busy && chosen != null && game != null && game.systemId == SystemID.PSP.dbname) {
                             busy = true
                             scope.launch {
                                 val result =
@@ -229,12 +229,12 @@ internal fun SafeSaveRecordedLibrary(
                 BackupLibraryScreen(
                     library = current,
                     onSelectBackup = { backup ->
-                        plan =
+                        if (!busy) plan =
                             RestoreFlow().dispatch(
                                 RestoreFlowEvent.ChooseBackup(RestorePlanner().plan(current, backup.backupId)),
                             )
                     },
-                    onBack = onBack,
+                    onBack = ::back,
                 )
             }
         }
@@ -260,7 +260,7 @@ private fun <T> withPspStore(
         checkLegacySafeSaveOwner(context)
         check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
         val engine =
-            NativeEngineRegistry.engines(GameSystem.findById(SystemID.PSP))
+            NativeEngineRegistry.engines(GameSystem.findById(SystemID.PSP.dbname))
                 .single { it.id == PspSavedataAdapter.ENGINE_ID }
         val version = checkNotNull(NativeEngineRegistry.version(context, engine)) {
             "PPSSPP Modern engine provenance is unavailable"
@@ -297,6 +297,7 @@ private fun restorePspSnapshot(
     check(snapshot.cartridgeUuid == game.cartridgeId && snapshot.engineId == PspSavedataAdapter.ENGINE_ID)
     check(snapshot.engineVersion == version) { "Backup engine version differs from current engine" }
     check(store.verify(backupId)) { "Backup checksum verification failed" }
+    require(snapshot.groupName.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
     val group = File(PspSavedataAdapter.savedataRoot(root), snapshot.groupName)
     if (group.exists()) {
         store.capture(
