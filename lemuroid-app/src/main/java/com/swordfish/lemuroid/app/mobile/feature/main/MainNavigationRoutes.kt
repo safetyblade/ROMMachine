@@ -182,6 +182,24 @@ enum class MainRoute(
     // Wave 3 Phase B mounted destinations (see tranche2/INTEGRATION-REGISTER.md
     // NAV HOOK register). Each is a child of its existing host surface; none of
     // them is a dock root and none replaces a working baseline destination.
+    DEVICE_FIT(
+        route = "cartvault/devicefit",
+        titleId = R.string.cartdeck_cartvault_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    DEVICE_SETUP(
+        route = "cartvault/setup",
+        titleId = R.string.cartdeck_cartvault_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    SYSTEM_MANAGEMENT(
+        route = "cartvault/systems",
+        titleId = R.string.cartdeck_cartvault_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
     PLAYER_ACTIVITY(
         route = "gem/activity",
         titleId = R.string.cartdeck_player_activity_title,

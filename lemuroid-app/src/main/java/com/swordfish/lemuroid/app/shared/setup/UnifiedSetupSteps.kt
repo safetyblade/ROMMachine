@@ -220,6 +220,14 @@ fun UnifiedSetupScreen(
             coordinator.completedRecord?.let { record ->
                 store.saveRecord(record)
                 exclusionStore.save(SystemExclusionState(record.excludedSystems))
+                report.systems.forEach { fit ->
+                    val choice = manualChoices[fit.systemId]
+                    if (choice == null) {
+                        choiceStore.clearManualChoice(fit.systemId)
+                    } else {
+                        choiceStore.saveManualChoice(fit.systemId, choice)
+                    }
+                }
                 onFinished(record)
             }
         },
@@ -251,16 +259,12 @@ fun UnifiedSetupScreen(
                         report = report,
                         manualChoices = manualChoices,
                         onManualChoice = { systemId, engineId ->
-                            if (engineId == null) {
-                                choiceStore.clearManualChoice(systemId)
-                            } else {
-                                choiceStore.saveManualChoice(systemId, engineId)
-                            }
                             manualChoices =
-                                report.systems
-                                    .mapNotNull { fit ->
-                                        choiceStore.manualChoice(fit.systemId)?.let { fit.systemId to it }
-                                    }.toMap()
+                                if (engineId == null) {
+                                    manualChoices - systemId
+                                } else {
+                                    manualChoices + (systemId to engineId)
+                                }
                         },
                     )
                 SetupStep.SYSTEMS ->

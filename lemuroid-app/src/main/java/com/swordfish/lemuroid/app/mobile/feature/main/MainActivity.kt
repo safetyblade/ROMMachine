@@ -668,12 +668,33 @@ class MainActivity :
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
                             onOpenConsoleManager = { navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES) },
+                            onOpenDeviceFit = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
+                            onOpenDeviceSetup = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
+                            onOpenSystemManagement = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
                             onOpenStorageBrowser = {
                                 navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                             },
                             onOpenPcFiles = {
                                 navController.navigate("files/${FileManagerEntry.PC_FINAL.name}")
                             },
+                        )
+                    }
+                    composable(MainRoute.DEVICE_FIT) {
+                        com.swordfish.lemuroid.app.shared.setup.DeviceFitDestination(
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.DEVICE_SETUP) {
+                        androidx.compose.foundation.layout.Column(Modifier.padding(padding)) {
+                            UnifiedSetupScreen(
+                                onFinished = { navController.returnToShelf() },
+                                onCancelled = { navController.returnToShelf() },
+                            )
+                        }
+                    }
+                    composable(MainRoute.SYSTEM_MANAGEMENT) {
+                        com.swordfish.lemuroid.app.shared.setup.SystemManagementDestination(
+                            modifier = Modifier.padding(padding),
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
