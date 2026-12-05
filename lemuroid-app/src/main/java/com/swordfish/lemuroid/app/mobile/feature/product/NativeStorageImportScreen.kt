@@ -87,7 +87,13 @@ internal fun NativeStorageImportScreen(
                         }
                     message =
                         result.fold(
-                            { if (it) "Native backup written and verified." else "Native backup written; no readback." },
+                            { verified ->
+                                if (verified) {
+                                    "Native backup written and verified."
+                                } else {
+                                    "Native backup written; no readback."
+                                }
+                            },
                             { "Native backup failed: ${it.message ?: "storage unavailable"}" },
                         )
                     busy = false
