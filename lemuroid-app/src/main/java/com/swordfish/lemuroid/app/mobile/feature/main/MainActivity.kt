@@ -989,6 +989,7 @@ class MainActivity :
                                 biosManager = biosManager,
                                 games = gemRoster,
                                 binding = cartridgeSaveBinding,
+                                database = retrogradeDb,
                                 modifier = Modifier.padding(padding),
                             )
                         }
