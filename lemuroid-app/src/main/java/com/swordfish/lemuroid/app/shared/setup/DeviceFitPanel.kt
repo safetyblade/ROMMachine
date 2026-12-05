@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,41 @@ import java.util.Date
  * engine chip records a manual choice, which always wins. Nothing is applied to
  * graphics or engine settings by this surface.
  */
+@Composable
+fun DeviceFitWelcomeContent(
+    report: DeviceFitReport,
+    onReassess: () -> Unit,
+) {
+    val now = System.currentTimeMillis()
+    val fresh = report.isFresh(now)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("What your device can play", style = MaterialTheme.typography.titleLarge)
+        Text("Estimated suitability from current device capabilities and runtime readiness. Not measured game speed.")
+        if (!fresh) {
+            Text("Checking your device, or assessment unavailable. You can still customise or skip.")
+        } else {
+            Text("Android API ${report.snapshot.androidApi} · ${report.snapshot.architectures.sorted().joinToString()}")
+            DeviceFit.Estimate.entries.forEach { estimate ->
+                val systems = report.systems.filter { DeviceFit.estimate(report, it, now) == estimate }
+                val label =
+                    when (estimate) {
+                        DeviceFit.Estimate.COMFORTABLE -> "Likely comfortable"
+                        DeviceFit.Estimate.VARIABLE -> "May vary by game"
+                        DeviceFit.Estimate.DEMANDING -> "Demanding — game dependent"
+                        DeviceFit.Estimate.NOT_VERIFIED -> "Not verified / prerequisites missing"
+                    }
+                Text("$label · ${systems.size}", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    systems.joinToString { it.systemId.uppercase(java.util.Locale.ROOT) }.ifBlank { "None" },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        TextButton(onClick = onReassess) { Text("Reassess device") }
+        Text("Your choices, games and saves are preserved. BIOS and firmware can be added later.")
+    }
+}
+
 @Composable
 fun DeviceFitStepContent(
     report: DeviceFitReport,
