@@ -192,7 +192,7 @@ class CartridgeSaveBinding(
         val scope = if (modern) "pcsx_rearmed_modern" else "shared"
         val directory = if (modern) File(root, "engine-save-ram/$scope") else root
         check(directory.isDirectory || directory.mkdirs())
-        val legacy = File(directory, "${game.saveFileName().substringBeforeLast('.')}.srm")
+        val legacy = File(directory, legacySharedSram(game).name)
         return sramFile(game, legacy, scope).canonicalFile
     }
 
