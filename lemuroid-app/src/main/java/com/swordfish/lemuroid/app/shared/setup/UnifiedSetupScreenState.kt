@@ -84,6 +84,7 @@ class UnifiedSetupScreenState(
     private val clearDraftText: () -> Unit,
     private val initialDraft: SetupDraft = SetupDraft(),
     private val currentInitialDraft: () -> SetupDraft = { initialDraft },
+    private val clearOnCompletion: Boolean = true,
 ) {
     private val restored = restoredDraft()
     private var session: UnifiedSetupSession =
@@ -148,7 +149,7 @@ class UnifiedSetupScreenState(
 
     fun isSelected(consoleId: String): Boolean = selected.any { it.console.consoleId == consoleId }
 
-    /** Toggles one console in the working selection; volume kinds survive re-selection within the step. */
+    /** Toggles one console in the working selection. */
     fun toggleConsole(
         systemId: String,
         displayName: String,
@@ -161,7 +162,8 @@ class UnifiedSetupScreenState(
             selected +=
                 ConsoleSetupChoice(
                     console = ConsoleIdentity(systemId, persistentId, displayName),
-                    volumeKinds = emptyList(),
+                    volumeKinds =
+                        currentInitialDraft().consoles.firstOrNull { it.console.consoleId == systemId }?.volumeKinds.orEmpty(),
                 )
         }
         persistWorkingState()
@@ -270,7 +272,7 @@ class UnifiedSetupScreenState(
             is SetupOutcome.Completed -> {
                 error = null
                 completedRecord = outcome.record
-                clearDraftText()
+                if (clearOnCompletion) clearDraftText()
                 outcome
             }
             is SetupOutcome.Rejected -> {
