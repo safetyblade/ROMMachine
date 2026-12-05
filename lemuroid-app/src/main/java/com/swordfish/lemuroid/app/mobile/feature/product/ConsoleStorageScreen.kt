@@ -24,10 +24,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.shared.cartvault.CemuAddonInstall
+import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory
 import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
+import com.swordfish.lemuroid.app.shared.cartvault.XeniaAddonInstall
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
+import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360Activity
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -39,7 +43,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal data class ConsoleDocument(val uri: Uri, val packageFile: Boolean)
+internal data class ConsoleDocument(
+    val uri: Uri,
+    val packageFile: Boolean,
+    val xeniaFile: Boolean = false,
+)
 
 @Composable
 internal fun ConsoleStorageScreen(
@@ -60,11 +68,17 @@ internal fun ConsoleStorageScreen(
     var volumes by remember { mutableStateOf(emptyList<NativeConsoleInventory.Volume>()) }
     var titles by remember { mutableStateOf(emptyList<NativeConsoleInventory.Ps3Title>()) }
     var archives by remember { mutableStateOf(emptyList<NativeConsoleInventory.ArchivedTitle>()) }
-    var recovery by remember { mutableStateOf(false) }
+    var recovery by remember { mutableStateOf(emptySet<String>()) }
+    var ps3Engine by remember { mutableStateOf("armsx3") }
+    var addons by remember { mutableStateOf(emptyList<NativeAddonStore.Receipt>()) }
+    var xeniaSource by remember { mutableStateOf(initialDocument?.takeIf { it.xeniaFile }?.uri) }
+    var cemuChooser by remember { mutableStateOf(false) }
+    var cemuGame by remember { mutableStateOf<Game?>(null) }
+    var cemuSource by remember { mutableStateOf<Uri?>(null) }
     var revision by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var selected by remember { mutableStateOf(initialDocument) }
+    var selected by remember { mutableStateOf(initialDocument?.takeUnless { it.xeniaFile }) }
     var confirmation by remember { mutableStateOf<Pair<String, suspend () -> String>?>(null) }
 
     fun mutate(action: suspend () -> String) {
@@ -99,6 +113,10 @@ internal fun ConsoleStorageScreen(
         }
     val nativeSetup =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { revision++ }
+    val xeniaPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { xeniaSource = it }
+    val cemuPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { cemuSource = it }
 
     LaunchedEffect(revision, games) {
         val result =
@@ -110,7 +128,11 @@ internal fun ConsoleStorageScreen(
                     volumes = NativeConsoleInventory.volumes(context, games)
                     titles = NativeConsoleInventory.ps3Titles(context.filesDir)
                     archives = NativeConsoleInventory.archivedPs3Titles(context.filesDir)
-                    recovery = Ps3PackageInstall.pending(Ps3Storage(context.filesDir, "armsx3"))
+                    recovery =
+                        listOf("armsx3", "rpcs3-libretro").filter {
+                            Ps3PackageInstall.pending(Ps3Storage(context.filesDir, it))
+                        }.toSet()
+                    addons = NativeAddonStore(context).receipts()
                 }
             }
         result.onFailure { message = it.message ?: "Could not read console inventory" }
@@ -146,7 +168,7 @@ internal fun ConsoleStorageScreen(
                     if (document.packageFile) {
                         val status = if (checked) "Invalid package" else "Checking…"
                         Text(packageTitle?.let { "Package title ID: $it" } ?: status)
-                        Text("ARMSX3 installs the original package. Existing title files are backed up first.")
+                        Text("$ps3Engine installs the original package. Existing title files are backed up first.")
                         Text("This does not prove DLC entitlement or guest recognition. Only use your own content.")
                     } else {
                         Text("BIOS digest must match the supported catalogue. Existing conflicting BIOS is retained.")
@@ -166,7 +188,7 @@ internal fun ConsoleStorageScreen(
                                     Intent().setClassName(context, Ps3Engine.ACTIVITY)
                                         .setData(document.uri)
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        .putExtra("cartdeck.engine", "armsx3")
+                                        .putExtra("cartdeck.engine", ps3Engine)
                                         .putExtra("cartdeck.package-only", true)
                                         .putExtra("cartdeck.package-title", title),
                                 )
@@ -184,6 +206,102 @@ internal fun ConsoleStorageScreen(
                 ) { Text("Confirm") }
             },
             dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancel") } },
+        )
+    }
+
+    xeniaSource?.let { source ->
+        var identity by remember(source) { mutableStateOf<XeniaAddonInstall.Identity?>(null) }
+        var inspected by remember(source) { mutableStateOf(false) }
+        LaunchedEffect(source) {
+            identity =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        requireNotNull(context.contentResolver.openInputStream(source)).use(XeniaAddonInstall::identify)
+                    }.getOrNull()
+                }
+            inspected = true
+        }
+        AlertDialog(
+            onDismissRequest = { xeniaSource = null },
+            title = { Text("Install Xbox 360 add-on?") },
+            text = {
+                Column {
+                    val status = if (inspected) "Invalid package" else "Checking…"
+                    Text(identity?.let { "${it.kind} · title ${it.title}" } ?: status)
+                    Text("The native installer verifies and extracts the package. Confirm the displayed title ID.")
+                    Text("Existing packages are not overwritten. Guest recognition and ownership are not inferred.")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = identity != null && !busy,
+                    onClick = {
+                        val selectedIdentity = identity ?: return@TextButton
+                        xeniaSource = null
+                        runCatching {
+                            LegacySafeSaveAccess.requireOwner(context)
+                            nativeSetup.launch(
+                                Intent(context, Xbox360Activity::class.java)
+                                    .setData(source)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    .putExtra("cartdeck.addon-install", true)
+                                    .putExtra("cartdeck.addon-title", selectedIdentity.title)
+                                    .putExtra("cartdeck.addon-type", selectedIdentity.type)
+                                    .putExtra("cartdeck.gameTitle", "Install Xbox 360 add-on"),
+                            )
+                        }.onFailure { message = it.message ?: "Native installer unavailable" }
+                    },
+                ) { Text("Install") }
+            },
+            dismissButton = { TextButton(onClick = { xeniaSource = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (cemuChooser) {
+        val compatible = games.filter { it.systemId == "wiiu" && it.fileName.endsWith(".rpx", true) }
+        AlertDialog(
+            onDismissRequest = { cemuChooser = false },
+            title = { Text("Choose extracted Wii U base cartridge") },
+            text = {
+                LazyColumn {
+                    if (compatible.isEmpty()) item { Text("No extracted RPX base cartridge with metadata available.") }
+                    items(compatible, key = { it.cartridgeId }) { game ->
+                        TextButton(onClick = {
+                            cemuGame = game
+                            cemuChooser = false
+                            cemuPicker.launch(null)
+                        }) { Text(game.displayName()) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { cemuChooser = false }) { Text("Cancel") } },
+        )
+    }
+    cemuSource?.let { source ->
+        val game = cemuGame
+        AlertDialog(
+            onDismissRequest = { cemuSource = null },
+            title = { Text("Install Wii U extracted add-on?") },
+            text = {
+                Text(
+                    "Selected base: ${game?.displayName()}. Select only decrypted code/content/meta files. " +
+                        "The title IDs must match. Existing installed content will not be overwritten.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = game != null && game in games && !busy,
+                    onClick = {
+                        val base = game ?: return@TextButton
+                        cemuSource = null
+                        mutate {
+                            val receipt = CemuAddonInstall.install(context, source, base)
+                            "Installed ${receipt.kind} ${receipt.title}; guest recognition remains unverified."
+                        }
+                    },
+                ) { Text("Verify and install") }
+            },
+            dismissButton = { TextButton(onClick = { cemuSource = null }) { Text("Cancel") } },
         )
     }
 
@@ -225,18 +343,30 @@ internal fun ConsoleStorageScreen(
                     )
                 }) { Text("PS3 firmware setup · $engine") }
             }
-            TextButton(enabled = !busy && !recovery, onClick = { packagePicker.launch(arrayOf("*/*")) }) {
-                Text("Install PS3 game / update / DLC package")
+            for (engine in listOf("armsx3", "rpcs3-libretro")) {
+                TextButton(
+                    enabled = !busy && engine !in recovery,
+                    onClick = {
+                        ps3Engine = engine
+                        packagePicker.launch(arrayOf("*/*"))
+                    },
+                ) { Text("Install PS3 game / update / DLC · $engine") }
+                if (engine in recovery) {
+                    TextButton(enabled = !busy, onClick = {
+                        nativeSetup.launch(
+                            Intent().setClassName(context, Ps3Engine.ACTIVITY)
+                                .putExtra("cartdeck.engine", engine).putExtra("cartdeck.package-recover", true),
+                        )
+                    }) { Text("Recover interrupted PS3 package · $engine") }
+                }
             }
-            if (recovery) {
-                TextButton(enabled = !busy, onClick = {
-                    nativeSetup.launch(
-                        Intent().setClassName(context, Ps3Engine.ACTIVITY)
-                            .putExtra("cartdeck.engine", "armsx3").putExtra("cartdeck.package-recover", true),
-                    )
-                }) { Text("Recover interrupted PS3 package install") }
+            TextButton(enabled = !busy, onClick = { xeniaPicker.launch(arrayOf("*/*")) }) {
+                Text("Install Xbox 360 DLC / title update")
             }
-            Text("Other engine package installation requires a verified engine adapter; no generic NAND/HDD writes.")
+            TextButton(enabled = !busy, onClick = { cemuChooser = true }) {
+                Text("Install extracted Wii U DLC / update")
+            }
+            Text("CIA and WAD installation requires a verified native installer. Raw NAND writes are disabled.")
             Text("Firmware and BIOS")
         }
         items(bios) { entry ->
@@ -283,6 +413,29 @@ internal fun ConsoleStorageScreen(
                     "Installed title archived: $name. Saves and user data retained."
                 }
             }) { Text("Archive installed title") }
+        }
+        item { Text("Managed native add-ons · guest recognition unverified") }
+        items(addons, key = { it.id }) { receipt ->
+            Text("${receipt.engine} · ${receipt.kind} · ${receipt.title} · ${receipt.phase.name.lowercase()}")
+            val label =
+                when (receipt.phase) {
+                    NativeAddonStore.Phase.INSTALLED -> "Archive add-on"
+                    NativeAddonStore.Phase.ARCHIVED -> "Restore add-on"
+                    else -> "Recover interrupted add-on into archive"
+                }
+            TextButton(enabled = !busy, onClick = {
+                confirmation =
+                    "$label ${receipt.title}?" to suspend {
+                        val store = NativeAddonStore(context)
+                        val result =
+                            when (receipt.phase) {
+                                NativeAddonStore.Phase.INSTALLED -> store.archive(receipt)
+                                NativeAddonStore.Phase.ARCHIVED -> store.restore(receipt)
+                                else -> store.recover(receipt)
+                            }
+                        "${result.kind} ${result.title}: ${result.phase.name.lowercase()}"
+                    }
+            }) { Text(label) }
         }
         item { Text("Retained installed-title archives") }
         items(archives) { archive ->
