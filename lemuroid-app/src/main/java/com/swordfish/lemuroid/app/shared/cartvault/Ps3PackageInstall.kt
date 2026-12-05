@@ -109,6 +109,11 @@ internal object Ps3PackageInstall {
         val root = backupRoot(storage)
         val original = File(root, "$token-original")
         val rejected = File(root, "$token-rejected")
+        val sha = properties.getProperty("packageSha256")
+        require(sha.matches(Regex("[0-9a-f]{64}")))
+        if (properties.getProperty("hadReceipt") == "false") {
+            AtomicFile(File(storage.root, "installed-packages/$sha")).delete()
+        }
         val expected = properties.getProperty("original")
         require(expected == "absent" || expected.matches(Regex("[0-9a-f]{64}")))
         if (expected == "absent") {
@@ -175,6 +180,8 @@ internal object Ps3PackageInstall {
                 setProperty("title", id)
                 setProperty("token", token)
                 setProperty("original", previous)
+                setProperty("packageSha256", sha)
+                setProperty("hadReceipt", File(storage.root, "installed-packages/$sha").isFile.toString())
             }
             writeRecord(storage, properties)
             try {
