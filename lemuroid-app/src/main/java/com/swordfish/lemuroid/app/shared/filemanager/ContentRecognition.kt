@@ -250,7 +250,10 @@ class ContentRecogniser(
                 name.endsWith(".bin") && input.node.sizeBytes == 131072L &&
                     (name.contains("vmu") || name.matches(Regex(".*[._][a-d][12]\\.bin")))
             ) ||
-            (header.size >= 4 && header.copyOfRange(0, 4).contentEquals("CON ".encodeToByteArray()))
+            (
+                header.size >= 0x348 && header.copyOfRange(0, 4).contentEquals("CON ".encodeToByteArray()) &&
+                    header.copyOfRange(0x344, 0x348).contentEquals(byteArrayOf(0, 0, 0, 1))
+            )
     }
 
     private fun systemsFor(extension: String): List<String> = capabilities.gameExtensions[extension].orEmpty()
