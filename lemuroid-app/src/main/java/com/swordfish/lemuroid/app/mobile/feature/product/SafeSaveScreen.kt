@@ -79,6 +79,7 @@ internal fun SafeSaveScreen(
     var selected by remember { mutableStateOf<Game?>(null) }
     var importPreview by remember { mutableStateOf<ImportPreview?>(null) }
     var unassigned by remember { mutableStateOf<List<File>>(emptyList()) }
+    var unassignedNative by remember { mutableStateOf<List<File>>(emptyList()) }
     var showUnassigned by remember { mutableStateOf(false) }
     var showBackupCoverage by remember { mutableStateOf(false) }
     var keepUnassigned by remember { mutableStateOf<UnassignedBackup?>(null) }
@@ -86,6 +87,7 @@ internal fun SafeSaveScreen(
     var busy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<ExportRequest?>(null) }
     var recordedLibraryOpen by remember { mutableStateOf(false) }
+    var activeSelection by remember(fileSelection) { mutableStateOf(fileSelection) }
     var nativeStorageOpen by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.NATIVE_STORAGE) }
 
     if (nativeStorageOpen) {
@@ -93,7 +95,7 @@ internal fun SafeSaveScreen(
             games = games,
             binding = binding,
             modifier = modifier,
-            initialDocument = fileSelection?.takeIf { it.kind == SafeSaveFileKind.NATIVE_STORAGE }?.uri,
+            initialDocument = activeSelection?.takeIf { it.kind == SafeSaveFileKind.NATIVE_STORAGE }?.uri,
             onBack = {
                 nativeStorageOpen = false
                 revision++
@@ -122,6 +124,10 @@ internal fun SafeSaveScreen(
 
     LaunchedEffect(revision) {
         unassigned = withContext(Dispatchers.IO) { unassignedArchives(context) }
+        unassignedNative =
+            withContext(Dispatchers.IO) {
+                runCatching { UnassignedNativeSaves.list(context) }.getOrDefault(emptyList())
+            }
     }
 
     fun review(
@@ -229,24 +235,39 @@ internal fun SafeSaveScreen(
         )
     }
     var chooseNative by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.RAW) }
+    var compatibleTargets by remember { mutableStateOf<Set<NativeSaveTarget>?>(null) }
+    LaunchedEffect(activeSelection, chooseNative) {
+        compatibleTargets = null
+        val source = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW } ?: return@LaunchedEffect
+        if (!chooseNative) return@LaunchedEffect
+        compatibleTargets =
+            withContext(Dispatchers.IO) {
+                runCatching { nativeImportCandidates(context, source.uri) }.getOrDefault(emptySet())
+            }
+    }
     if (chooseNative) {
         AlertDialog(
             onDismissRequest = { chooseNative = false },
             title = { Text("Choose cartridge and save destination") },
             text = {
                 androidx.compose.foundation.lazy.LazyColumn {
-                    val candidates =
-                        games.filter { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
+                    val supplied = activeSelection?.kind == SafeSaveFileKind.RAW
+                    val permitted = if (supplied) compatibleTargets.orEmpty() else NativeSaveTarget.entries.toSet()
+                    if (supplied && compatibleTargets == null) item { Text("Checking native save format…") }
+                    if (supplied && compatibleTargets?.isEmpty() == true) {
+                        item { Text("No compatible raw format detected. Use native storage or retain unassigned.") }
+                    }
+                    val candidates = games.filter { game -> permitted.any { it.systemId == game.systemId } }
                     items(candidates.size) { index ->
                         val game = candidates[index]
                         Text(game.title)
-                        NativeSaveTarget.entries.filter { it.systemId == game.systemId }.forEach { target ->
+                        NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }.forEach { target ->
                             TextButton(onClick = {
                                 chooseNative = false
                                 nativeGame = game
                                 nativeTarget = target
                                 nativeOwner = GemRatingLocalStore.open(context).session.profileId
-                                val supplied = fileSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
+                                val supplied = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
                                 if (supplied != null) nativeUri = supplied else nativeOpen.launch(arrayOf("*/*"))
                             }) {
                                 val label =
@@ -438,6 +459,28 @@ internal fun SafeSaveScreen(
                         },
                     )
                 }
+                val supplied = activeSelection
+                if (!busy && supplied != null && supplied.kind != SafeSaveFileKind.ARCHIVE) {
+                    add(
+                        ProductAction("Keep selected file unassigned", "Retain bytes without assigning a cartridge") {
+                            busy = true
+                            scope.launch {
+                                val result =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching { UnassignedNativeSaves.retain(context, supplied) }
+                                    }
+                                message =
+                                    if (result.isSuccess) {
+                                        "File retained unassigned; no live save changed."
+                                    } else {
+                                        "Could not retain the selected file."
+                                    }
+                                revision++
+                                busy = false
+                            }
+                        },
+                    )
+                }
                 if (!busy) {
                     add(
                         ProductAction("Recovery", "Roll back an interrupted restore") {
@@ -615,7 +658,7 @@ internal fun SafeSaveScreen(
             onDismissRequest = { showUnassigned = false },
             title = { Text("Unassigned Backups") },
             text = {
-                if (unassigned.isEmpty()) {
+                if (unassigned.isEmpty() && unassignedNative.isEmpty()) {
                     Text("No unassigned backups.")
                 } else {
                     androidx.compose.foundation.lazy.LazyColumn {
@@ -626,6 +669,32 @@ internal fun SafeSaveScreen(
                                 showUnassigned = false
                                 review(Uri.fromFile(archive), alreadyStored = true)
                             }, modifier = Modifier.gemFocusTarget()) { Text(date) }
+                        }
+                        items(unassignedNative.size) { index ->
+                            val file = unassignedNative[index]
+                            Text("Unassigned native file · ${file.name.take(12)} · ${file.length()} bytes")
+                            if (file.extension == "raw") {
+                                TextButton(onClick = {
+                                    showUnassigned = false
+                                    activeSelection =
+                                        SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.RAW, file.name)
+                                    chooseNative = true
+                                }) { Text("Choose cartridge") }
+                            }
+                            TextButton(onClick = {
+                                showUnassigned = false
+                                activeSelection =
+                                    SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.NATIVE_STORAGE, file.name)
+                                nativeStorageOpen = true
+                            }) { Text("Choose native storage") }
+                            if (file.extension == "zip") {
+                                TextButton(onClick = {
+                                    showUnassigned = false
+                                    activeSelection =
+                                        SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.PLAY, file.name)
+                                    choosePlaySlot = true
+                                }) { Text("Choose Play! card") }
+                            }
                         }
                     }
                 }
@@ -1162,6 +1231,24 @@ private fun importPlayGroup(
             LegacySafeSaveAccess.requireOwner(context)
             PlayFolderCards.importGroup(context, stage, slot, group)
         }
+    } finally {
+        stage.delete()
+    }
+}
+
+/** Reuse the actual import format validators; a matching raw length remains advisory. */
+private fun nativeImportCandidates(
+    context: Context,
+    uri: Uri,
+): Set<NativeSaveTarget> {
+    val stage = File.createTempFile("native-review-", ".tmp", context.cacheDir.canonicalFile)
+    try {
+        requireNotNull(context.contentResolver.openInputStream(uri)).use {
+            ModFiles.copyBounded(it, stage, NativeSaveTarget.entries.maxOf { target -> target.limit })
+        }
+        val candidates = NativeSaveTarget.entries.filter { stage.length() <= it.limit && it.validates(stage) }
+        val cards = candidates.filter { !it.requiresExistingSize && it != NativeSaveTarget.GBA }
+        return (cards.ifEmpty { candidates }).toSet()
     } finally {
         stage.delete()
     }
