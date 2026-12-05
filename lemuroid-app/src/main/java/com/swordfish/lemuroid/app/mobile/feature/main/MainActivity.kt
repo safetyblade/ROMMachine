@@ -703,12 +703,18 @@ class MainActivity :
                     composable(MainRoute.SYSTEM_MANAGEMENT) {
                         com.swordfish.lemuroid.app.shared.setup.SystemManagementDestination(
                             modifier = Modifier.padding(padding),
-                            mayChangeImportPolicy = managerCredentialVerified.value,
-                            onVerifyManager = {
-                                lifecycleScope.launch {
-                                    if (parentCredentialVerifier.verify()) {
-                                        managerCredentialVerified.value = true
-                                    }
+                            authoriseChange = {
+                                profileHost.reload()
+                                val before = profileHost.activeProfile
+                                val legacy = before == null && profileHost.state.profiles.isEmpty()
+                                val manager =
+                                    before?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
+                                if ((!legacy && !manager) || !parentCredentialVerifier.verify()) {
+                                    false
+                                } else {
+                                    profileHost.reload()
+                                    profileHost.activeProfile == before &&
+                                        (!legacy || profileHost.state.profiles.isEmpty())
                                 }
                             },
                         )
