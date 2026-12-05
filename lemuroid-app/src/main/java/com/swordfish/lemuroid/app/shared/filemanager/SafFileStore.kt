@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.filemanager
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import com.swordfish.lemuroid.lib.library.CartridgeSourceMatch
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -30,6 +31,32 @@ class SafFileStore(
 ) : FileStore {
     private val app = context.applicationContext
     private val roots = java.util.concurrent.ConcurrentHashMap<String, RootLocation>()
+
+    @Volatile
+    private var protectedSources: Set<String> = emptySet()
+
+    /** Set from the current Room inventory under the library refresh lock. */
+    fun protectIndexedSources(sources: Set<String>) {
+        protectedSources = sources.toSet()
+    }
+
+    private fun protectedTree(file: DocumentFile): Boolean {
+        if (protectedSources.isEmpty()) return false
+        val queue = ArrayDeque<DocumentFile>()
+        queue.add(file)
+        var examined = 0
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (++examined > 10000) return true
+            if (protectedSources.any { CartridgeSourceMatch.sameDocument(it, current.uri.toString()) }) return true
+            if (current.isDirectory) {
+                val children = runCatching { current.listFiles() }.getOrNull() ?: return true
+                if (children.size > 10000 - queue.size) return true
+                children.forEach { queue.add(it) }
+            }
+        }
+        return false
+    }
 
     private data class RootLocation(
         val info: StorageLocation,
@@ -108,6 +135,7 @@ class SafFileStore(
         if (firstLocation == secondLocation && firstPath == secondPath) return true
         val first = resolve(firstLocation, firstPath) ?: return false
         val second = resolve(secondLocation, secondPath) ?: return false
+
         fun identity(file: DocumentFile): String =
             if (file.uri.scheme == "content") {
                 file.uri.authority + ":" + android.provider.DocumentsContract.getDocumentId(file.uri)
@@ -187,7 +215,7 @@ class SafFileStore(
         val name = path.substringAfterLast('/')
         val parent = resolve(locationId, parentPath) ?: return null
         val existing = parent.findFile(name)
-        if (existing != null && resolve(locationId, path) == null) return null
+        if (existing != null && (resolve(locationId, path) == null || protectedTree(existing))) return null
         val target =
             existing ?: parent.createFile("application/octet-stream", name) ?: return null
         return app.contentResolver.openOutputStream(target.uri, "wt")
@@ -211,6 +239,7 @@ class SafFileStore(
     ): Boolean {
         if (location(locationId)?.destinationAllowed != true || path.isEmpty()) return false
         val file = resolve(locationId, path) ?: return false
+        if (protectedTree(file)) return false
         if (file.isDirectory && file.listFiles().isNotEmpty()) return false
         return file.delete()
     }
@@ -225,6 +254,7 @@ class SafFileStore(
         if (fromPath.substringBeforeLast('/', "") != toPath.substringBeforeLast('/', "")) return false
         if (stat(locationId, toPath) != null) return false
         val file = resolve(locationId, fromPath) ?: return false
+        if (protectedTree(file)) return false
         return file.renameTo(toPath.substringAfterLast('/'))
     }
 
