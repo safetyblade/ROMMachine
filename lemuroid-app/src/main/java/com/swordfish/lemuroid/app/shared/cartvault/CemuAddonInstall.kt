@@ -52,28 +52,40 @@ internal object CemuAddonInstall {
         return Identity(id, version)
     }
 
+    val extractedBaseFormats = setOf("rpx", "elf", "tmd")
+
     private fun baseId(
         context: Context,
         game: Game,
     ): String {
-        require(game.systemId == "wiiu" && game.fileName.substringAfterLast('.').lowercase() == "rpx")
+        val extension = game.fileName.substringAfterLast('.').lowercase()
+        require(game.systemId == "wiiu" && extension in extractedBaseFormats)
         val uri = Uri.parse(game.fileUri)
-        val meta =
+        val metadata =
             if (uri.scheme == "file") {
-                val rpx = File(requireNotNull(uri.path)).canonicalFile
-                require(rpx.parentFile?.name == "code")
-                Uri.fromFile(File(rpx.parentFile!!.parentFile, "meta/meta.xml"))
+                val source = File(requireNotNull(uri.path)).canonicalFile
+                val parent = requireNotNull(source.parentFile)
+                val root = if (parent.name == "code") requireNotNull(parent.parentFile) else parent
+                listOf("meta/meta.xml", "code/app.xml").map { name ->
+                    val file = File(root, name)
+                    require(file == file.canonicalFile && file.isFile)
+                    Uri.fromFile(file)
+                }
             } else {
                 require(DocumentsContract.isTreeUri(uri))
                 val id = DocumentsContract.getDocumentId(uri)
-                val code = id.substringBeforeLast('/')
-                require(code.substringAfterLast('/') == "code")
-                val root = code.substringBeforeLast('/')
-                DocumentsContract.buildDocumentUriUsingTree(uri, "$root/meta/meta.xml")
+                require('/' in id)
+                val parent = id.substringBeforeLast('/')
+                val root = if (parent.substringAfterLast('/') == "code") parent.substringBeforeLast('/') else parent
+                listOf("meta/meta.xml", "code/app.xml").map { name ->
+                    DocumentsContract.buildDocumentUriUsingTree(uri, "$root/$name")
+                }
             }
-        return requireNotNull(context.contentResolver.openInputStream(meta)).use(::identity).id.also {
-            require(it.startsWith("00050000"))
+        val titles = metadata.map { document ->
+            requireNotNull(context.contentResolver.openInputStream(document)).use(::identity)
         }
+        require(titles[0].id == titles[1].id && titles[0].id.startsWith("00050000"))
+        return titles[0].id
     }
 
     fun install(
