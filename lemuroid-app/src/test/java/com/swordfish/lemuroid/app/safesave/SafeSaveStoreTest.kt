@@ -160,6 +160,37 @@ class SafeSaveStoreTest {
     }
 
     @Test
+    fun activatedSaveVerificationFailureRestoresOriginal() {
+        val (parent, saveRoot, snapshotRoot) = fixture()
+        try {
+            val saved = InMemoryIndex()
+            val index =
+                object : SafeSaveIndex by saved {
+                    override fun appendJournal(record: SafeSaveJournalRecord) {
+                        if (record.kind == "RESTORE" && record.stage == "ACTIVATING") {
+                            val staging =
+                                File(saveRoot, "PSP/SAVEDATA").listFiles().orEmpty()
+                                    .single { it.name.startsWith(".restore-staging-") }
+                            File(staging, "DATA.BIN").writeText("damaged during activation")
+                        }
+                        saved.appendJournal(record)
+                    }
+                }
+            val store = SafeSaveStore(index, snapshotRoot)
+            val captured = store.capture(saveRoot, "ULUS10001", cartridgeA, "v", engineQuiesced = true)
+            val live = File(saveRoot, "PSP/SAVEDATA/ULUS10001/DATA.BIN")
+            live.writeText("current-progress")
+            assertThrows(IllegalStateException::class.java) {
+                store.restore(captured.snapshot.snapshotId, saveRoot, engineQuiesced = true)
+            }
+            assertEquals("current-progress", live.readText())
+            assertEquals("FAILED", saved.journal().last().stage)
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
     fun corruptedSnapshotIsRefusedAndLiveSavePreserved() {
         val (parent, saveRoot, snapshotRoot) = fixture()
         try {
