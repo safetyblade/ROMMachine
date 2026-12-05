@@ -532,7 +532,7 @@ internal fun SafeSaveScreen(
             },
         onDetails = { id -> if (!busy) selected = games.firstOrNull { it.cartridgeId == id } },
         modifier = modifier,
-        unassignedCount = unassigned.size,
+        unassignedCount = unassigned.size + unassignedNative.size,
         onUnassigned = if (busy) null else ({ showUnassigned = true }),
     )
 
