@@ -30,6 +30,52 @@ class DeviceFitTest {
     ) = EngineRequirement(id, id, minimumAndroid, architectures, minimumGles, minimumVulkan)
 
     @Test
+    fun selectionPresetsRequireFreshEvidenceAndKeepDemandingSystemsAdvisory() {
+        val report =
+            DeviceFit.assess(
+                strongDevice,
+                mapOf(
+                    "gb" to listOf(engine("gb-core")),
+                    "gba" to listOf(engine("gba-core")),
+                    "lynx" to listOf(engine("lynx-core")),
+                    "ps2" to listOf(engine("ps2-core")),
+                ),
+            )
+        val now = 1_000L
+        val observed =
+            report.copy(
+                observedAtMillis = now,
+                systems =
+                    report.systems.map { fit ->
+                        fit.copy(
+                            readiness =
+                                listOf(
+                                    EngineReadinessEvidence(
+                                        fit.eligibleEngineIds.single(), "fixture", emptyList(), "v1",
+                                        prerequisitesReady = fit.systemId != "lynx",
+                                    ),
+                                ),
+                        )
+                    },
+            )
+        assertEquals(setOf("gb"), DeviceFit.suggestedSystems(observed, SystemSelectionPreset.COMFORTABLE, now))
+        assertEquals(
+            setOf("gb", "gba"),
+            DeviceFit.suggestedSystems(observed, SystemSelectionPreset.COMFORTABLE_AND_VARIABLE, now),
+        )
+        assertNull(
+            DeviceFit.suggestedSystems(
+                observed, SystemSelectionPreset.COMFORTABLE, now + DeviceFitReport.MAX_AGE_MILLIS,
+            ),
+        )
+        assertNull(DeviceFit.suggestedSystems(observed, SystemSelectionPreset.COMFORTABLE, now - 1))
+        assertEquals(
+            setOf("gb", "gba", "lynx", "ps2"),
+            DeviceFit.suggestedSystems(observed, SystemSelectionPreset.ALL, now),
+        )
+    }
+
+    @Test
     fun allEnginesEligibleIsRecommended() {
         val fit = DeviceFit.assessSystem("psx", listOf(engine("pcsx"), engine("duck")), strongDevice)
         assertEquals(FitLevel.RECOMMENDED, fit.level)
