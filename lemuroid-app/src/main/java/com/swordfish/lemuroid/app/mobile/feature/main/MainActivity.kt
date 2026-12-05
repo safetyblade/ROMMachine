@@ -290,6 +290,12 @@ class MainActivity :
                         UnifiedSetupScreen(
                             onFinished = { unifiedSetupPending.value = false },
                             onCancelled = { unifiedSetupPending.value = false },
+                            authoriseFinish = {
+                                authoriseDevicePolicyChange(
+                                    Wave3ProfileHost(applicationContext),
+                                    allowFirstSetup = !unifiedSetupStore.isCompleted,
+                                )
+                            },
                         )
                     }
                 }
@@ -302,6 +308,20 @@ class MainActivity :
                 }
             }
         }
+    }
+
+    private suspend fun authoriseDevicePolicyChange(
+        profileHost: Wave3ProfileHost,
+        allowFirstSetup: Boolean = false,
+    ): Boolean {
+        profileHost.reload()
+        val before = profileHost.activeProfile
+        val legacy = before == null && profileHost.state.profiles.isEmpty()
+        if (legacy && allowFirstSetup) return true
+        val manager = before?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
+        if ((!legacy && !manager) || !parentCredentialVerifier.verify()) return false
+        profileHost.reload()
+        return profileHost.activeProfile == before && (!legacy || profileHost.state.profiles.isEmpty())
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -320,6 +340,10 @@ class MainActivity :
         val profileHost = remember { Wave3ProfileHost(applicationContext) }
         val onOpenSupport: () -> Unit = { startActivity(SupportActivity.intent(applicationContext)) }
         val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
+        val systemExclusions =
+            remember {
+                com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore.open(applicationContext).observe()
+            }.collectAsState(com.swordfish.lemuroid.app.shared.setup.SystemExclusionState()).value
         val removeCandidate = remember { mutableStateOf<Game?>(null) }
         val deleteCandidate = remember { mutableStateOf<Game?>(null) }
         val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
@@ -446,6 +470,10 @@ class MainActivity :
                     .selectShelfGames()
                     .collectAsState(emptyList())
                     .value
+            val visibleGemRoster = gemRoster.filterNot { it.systemId in systemExclusions.excluded }
+            val hiddenFromShelf =
+                hiddenCartridges +
+                    gemRoster.filter { it.systemId in systemExclusions.excluded }.map { it.cartridgeId }
             val achievementRoster = gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
             val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
             val openAchievements = rememberSaveable { mutableStateOf(false) }
@@ -594,7 +622,7 @@ class MainActivity :
                             onGameClick = onGameClick,
                             onGameLongClick = onGameLongClick,
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
-                            hiddenCartridges = hiddenCartridges,
+                            hiddenCartridges = hiddenFromShelf,
                             arrange = arrangingShelf.value,
                             onSectionEdit = { editingSection.value = it },
                             shelfActions = {
@@ -613,7 +641,7 @@ class MainActivity :
                     }
                     composable(MainRoute.GEM) {
                         com.swordfish.lemuroid.app.mobile.feature.product.GemLibraryScreen(
-                            games = gemRoster,
+                            games = visibleGemRoster,
                             achievementGames = achievementRoster,
                             modifier = Modifier.padding(padding),
                             initialAchievements = openAchievements.value,
@@ -627,20 +655,36 @@ class MainActivity :
                         )
                     }
                     composable(MainRoute.SAFESAVE) {
-                        com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                            games =
-                                retrogradeDb
-                                    .gameDao()
-                                    .selectShelfGames()
-                                    .collectAsState(emptyList())
-                                    .value,
-                            binding = cartridgeSaveBinding,
-                            modifier = Modifier.padding(padding),
-                            onBrowseSaveFiles = {
-                                navController.navigate("files/${FileManagerEntry.SAFESAVE_FILES.name}")
-                            },
-                            onOpenBackupLibrary = { navController.navigateToRoute(MainRoute.SAFESAVE_LIBRARY) },
-                        )
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                        ) {
+                            com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
+                                games =
+                                    retrogradeDb
+                                        .gameDao()
+                                        .selectShelfGames()
+                                        .collectAsState(emptyList())
+                                        .value,
+                                binding = cartridgeSaveBinding,
+                                modifier = Modifier.padding(padding),
+                                onBrowseSaveFiles = {
+                                    navController.navigate("files/${FileManagerEntry.SAFESAVE_FILES.name}")
+                                },
+                                onOpenBackupLibrary = { navController.navigateToRoute(MainRoute.SAFESAVE_LIBRARY) },
+                            )
+                        }
+                    }
+                    composable(MainRoute.SAFESAVE_LIBRARY) {
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                        ) {
+                            com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary(
+                                games = gemRoster,
+                                binding = cartridgeSaveBinding,
+                                modifier = Modifier.padding(padding),
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
                     }
                     composable(MainRoute.CARTMOD) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
@@ -669,12 +713,35 @@ class MainActivity :
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
                             onOpenConsoleManager = { navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES) },
+                            onOpenDeviceFit = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
+                            onOpenDeviceSetup = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
+                            onOpenSystemManagement = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
                             onOpenStorageBrowser = {
                                 navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                             },
                             onOpenPcFiles = {
                                 navController.navigate("files/${FileManagerEntry.PC_FINAL.name}")
                             },
+                        )
+                    }
+                    composable(MainRoute.DEVICE_FIT) {
+                        com.swordfish.lemuroid.app.shared.setup.DeviceFitDestination(
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.DEVICE_SETUP) {
+                        androidx.compose.foundation.layout.Column(Modifier.padding(padding)) {
+                            UnifiedSetupScreen(
+                                onFinished = { navController.returnToShelf() },
+                                onCancelled = { navController.returnToShelf() },
+                                authoriseFinish = { authoriseDevicePolicyChange(profileHost) },
+                            )
+                        }
+                    }
+                    composable(MainRoute.SYSTEM_MANAGEMENT) {
+                        com.swordfish.lemuroid.app.shared.setup.SystemManagementDestination(
+                            modifier = Modifier.padding(padding),
+                            authoriseChange = { authoriseDevicePolicyChange(profileHost) },
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
@@ -923,15 +990,22 @@ class MainActivity :
                         )
                     }
                     composable(MainRoute.FILE_MANAGER) { entry ->
-                        val fileEntry =
-                            runCatching {
-                                FileManagerEntry.valueOf(entry.arguments?.getString("entry").orEmpty())
-                            }.getOrDefault(FileManagerEntry.HOME)
-                        FileManagerDestination(
-                            entry = fileEntry,
-                            biosManager = biosManager,
-                            modifier = Modifier.padding(padding),
-                        )
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                        ) {
+                            val fileEntry =
+                                runCatching {
+                                    FileManagerEntry.valueOf(entry.arguments?.getString("entry").orEmpty())
+                                }.getOrDefault(FileManagerEntry.HOME)
+                            FileManagerDestination(
+                                entry = fileEntry,
+                                biosManager = biosManager,
+                                games = gemRoster,
+                                binding = cartridgeSaveBinding,
+                                database = retrogradeDb,
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
                     }
                     composable(MainRoute.JUNIOR_PLAYROOM) {
                         JuniorPlayroomDestination(
@@ -940,14 +1014,6 @@ class MainActivity :
                             managerVerified = managerCredentialVerified.value,
                             onPlay = gameInteractor::onGamePlay,
                             onOpenManagerSettings = { navController.navigateToRoute(MainRoute.PROFILES) },
-                            modifier = Modifier.padding(padding),
-                        )
-                    }
-                    composable(MainRoute.SAFESAVE_LIBRARY) {
-                        SafeSaveLibraryDestination(
-                            profileHost = profileHost,
-                            onBack = { navController.popBackStack() },
-                            onSupport = onOpenSupport,
                             modifier = Modifier.padding(padding),
                         )
                     }

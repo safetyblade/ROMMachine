@@ -487,4 +487,94 @@ class FileManagerTest {
         state = core.listingLoaded(state, listOf(file, dir))
         assertFalse(state.browse!!.loading)
     }
+
+    @Test
+    fun interruptedMoveSurvivesEngineRecreationAndRejectsCorruptStage() {
+        val store = storeWithLocations()
+        val source = store.addFile("ext", "game.iso", "data".toByteArray())
+        val destination = store.node("app", "Games", true, 0L)
+        val journal =
+            object : FileOperationJournal {
+                var records = emptyList<OperationRecord>()
+
+                override fun load() = records.toList()
+
+                override fun save(records: List<OperationRecord>) {
+                    this.records = records.toList()
+                }
+            }
+        store.failRename = true
+        val first = FileOperationEngine(store, journal = journal)
+        val failure = first.execute(FileOperationRequest.Move(listOf(source), destination))
+        val pending = checkNotNull(failure.incomplete)
+        val stage = checkNotNull(pending.stagingPath)
+        val resumed = FileOperationEngine(store, journal = journal)
+        assertEquals(pending, resumed.recentOperations().single().incomplete)
+        store.failRename = false
+        store.files["app" to stage] = "bad!".toByteArray()
+        assertFalse(resumed.executeRecovery(RecoveryPlan.ResumeCommit(pending)))
+        assertNotNull(store.files["ext" to "game.iso"])
+        assertNull(store.files["app" to "Games/game.iso"])
+        store.files["app" to stage] = "data".toByteArray()
+        assertTrue(resumed.executeRecovery(resumed.planRecovery(pending)))
+        assertNull(store.files["ext" to "game.iso"])
+        assertEquals("data", store.files["app" to "Games/game.iso"]?.decodeToString())
+        assertNull(FileOperationEngine(store, journal = journal).recentOperations().single().incomplete)
+    }
+
+    @Test
+    fun replaceFailurePreservesExistingTargetAndSource() {
+        val store = storeWithLocations()
+        val source = store.addFile("ext", "game.iso", "new".toByteArray())
+        store.addFile("app", "Games/game.iso", "old".toByteArray())
+        val destination = store.node("app", "Games", true, 0L)
+        store.failRename = true
+        val record =
+            engine(store).execute(FileOperationRequest.Copy(listOf(source), destination, ConflictPolicy.REPLACE))
+        assertEquals(OperationOutcome.FAILED, record.outcome)
+        assertEquals("old", store.files["app" to "Games/game.iso"]?.decodeToString())
+        assertEquals("new", store.files["ext" to "game.iso"]?.decodeToString())
+    }
+
+    @Test
+    fun recursiveSearchUsesFilterAndReportsCancellation() {
+        val store = storeWithLocations()
+        store.addFile("ext", "Games/PS1/Final.sav", "x".toByteArray())
+        store.addFile("ext", "Games/PS1/Final.iso", "x".toByteArray())
+        store.addFile("ext", "Games/PS2/Other.sav", "x".toByteArray())
+        val result = RecursiveFileSearch.search(store, "ext", "", "final", FileFilter.SAVE_CANDIDATES)
+        assertEquals(listOf("Games/PS1/Final.sav"), result.matches.map { it.path })
+        assertFalse(result.incomplete)
+        assertTrue(RecursiveFileSearch.search(store, "ext", "", "final", FileFilter.ALL) { true }.incomplete)
+    }
+
+    @Test
+    fun selectionCannotExpandToHiddenOrChangedItems() {
+        val core = FileManagerScreenCore()
+        val first = fileNode("first.sav")
+        val second = fileNode("second.iso")
+        var state = core.reduce(FileManagerScreenState(), FileManagerIntent.OpenLocation("ext"))
+        state = core.listingLoaded(state, listOf(first, second))
+        state = core.reduce(state, FileManagerIntent.SelectVisible)
+        state = core.reduce(state, FileManagerIntent.ChangeFilter(FileFilter.SAVE_CANDIDATES))
+        assertEquals(listOf(first), state.browse?.selectedNodes)
+        state = core.listingLoaded(state, listOf(first.copy(sizeBytes = 100), second))
+        assertTrue(state.browse?.selectedNodes.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun transferRetainsSelectedSourcesAcrossDestinationNavigation() {
+        val core = FileManagerScreenCore()
+        val first = fileNode("first.sav")
+        var state = core.reduce(FileManagerScreenState(), FileManagerIntent.OpenLocation("ext"))
+        state = core.listingLoaded(state, listOf(first))
+        state = core.reduce(state, FileManagerIntent.SelectVisible)
+        state = core.reduce(state, FileManagerIntent.BeginTransfer(FileOperationKind.COPY))
+        state = core.reduce(state, FileManagerIntent.OpenLocation("app"))
+        state = core.listingLoaded(state, emptyList())
+        assertEquals(listOf(first), state.transferSources)
+        state = core.reduce(state, FileManagerIntent.CancelDestinationPicker)
+        assertEquals(listOf(first), state.browse?.selectedNodes)
+        assertTrue(state.transferSources.isEmpty())
+    }
 }

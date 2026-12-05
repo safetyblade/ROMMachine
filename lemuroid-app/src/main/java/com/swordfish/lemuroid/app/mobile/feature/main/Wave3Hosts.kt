@@ -4,15 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,40 +66,15 @@ import com.swordfish.lemuroid.app.shared.profile.ProfileManagerScreen
 import com.swordfish.lemuroid.app.shared.profile.ProfileManagerScreenCore
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryState
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryStore
-import com.swordfish.lemuroid.app.shared.saves.BackupLibrary
-import com.swordfish.lemuroid.app.shared.saves.BackupLibraryScreen
-import com.swordfish.lemuroid.app.shared.saves.BeginRestoreResult
-import com.swordfish.lemuroid.app.shared.saves.ImportHistoryScreen
-import com.swordfish.lemuroid.app.shared.saves.RestoreConfirmation
-import com.swordfish.lemuroid.app.shared.saves.RestoreExecutionResult
-import com.swordfish.lemuroid.app.shared.saves.RestoreFlowEvent
-import com.swordfish.lemuroid.app.shared.saves.RestoreFlowState
-import com.swordfish.lemuroid.app.shared.saves.RestorePlannerScreen
-import com.swordfish.lemuroid.app.shared.saves.SafeSaveHostAdapter
-import com.swordfish.lemuroid.app.shared.saves.SafeSaveImportService
-import com.swordfish.lemuroid.app.shared.saves.SafeSaveLibrarySource
-import com.swordfish.lemuroid.app.shared.saves.SafeSavePresentation
-import com.swordfish.lemuroid.app.shared.saves.SafeSaveRestoreExecutor
-import com.swordfish.lemuroid.app.shared.saves.SafeSaveRestoreSession
-import com.swordfish.lemuroid.app.shared.saves.SaveActor
-import com.swordfish.lemuroid.app.shared.saves.SaveActorRole
-import com.swordfish.lemuroid.app.shared.saves.SaveCandidate
-import com.swordfish.lemuroid.app.shared.saves.SaveFormatRegistry
 import com.swordfish.lemuroid.app.shared.screen.StatusKind
 import com.swordfish.lemuroid.app.shared.screen.StatusLine
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
-import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
-import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
-import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveDatabase
-import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveIndex
-import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveStore
-import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -699,281 +671,5 @@ private fun retryCleanupStep(
         "Cover" -> CustomCoverManager(context).deleteCoversForGames(listOf(game))
         "Visibility" -> vaultVisibility.setHidden(cartridgeId, false)
         else -> throw IllegalArgumentException("Unknown cleanup record type: $recordType")
-    }
-}
-
-/**
- * B3-10 production SafeSave host: the composition the B3-03 screens were
- * waiting for. Owns the Room-backed [SafeSaveIndex], the snapshot store, the
- * library adapter and the restore executor over them, plus the import-service
- * factory. No engine save adapter is registered — ENG-02 owns the native
- * commit — so [restoreExecutor] parks every restore truthfully at that seam
- * after its host steps, exactly as B3-03 designed.
- */
-internal class Wave3SafeSaveHost(
-    context: Context,
-) {
-    private val appContext = context.applicationContext
-    private val database = SafeSaveDatabase.create(appContext)
-    val index: SafeSaveIndex = RoomSafeSaveIndex(database.safeSaveDao())
-    val store = SafeSaveStore(index, File(appContext.filesDir, "safesave/snapshots"))
-    val librarySource: SafeSaveLibrarySource = SafeSaveHostAdapter(index)
-    val restoreExecutor = SafeSaveRestoreExecutor(store, index)
-    private val directories = DirectoriesManager(appContext)
-
-    /**
-     * The import service over this host's index and store. The registry and
-     * the two lambdas are per-console host facts — what the destination
-     * console's current save hashes to, and how a staged candidate is written
-     * for it — so the import UI supplies them when it starts a run; until one
-     * does, no import run can start, and nothing here invents them.
-     */
-    fun importService(
-        registry: SaveFormatRegistry,
-        existingSaveSha256: () -> String?,
-        stageWrite: (SaveCandidate) -> String,
-    ): SafeSaveImportService = SafeSaveImportService(index, store, registry, existingSaveSha256, stageWrite)
-
-    /** The actor a save operation runs as: the active profile, its kind mapped to the save role. */
-    fun actorFor(profile: ManagedProfile?): SaveActor =
-        if (profile == null) {
-            SaveActor(DEFAULT_PROFILE_ID, SaveActorRole.STANDARD)
-        } else {
-            SaveActor(
-                profile.profileId,
-                when (profile.kind) {
-                    ProfileKind.MANAGER -> SaveActorRole.MANAGER
-                    ProfileKind.STANDARD -> SaveActorRole.STANDARD
-                    ProfileKind.JUNIOR -> SaveActorRole.JUNIOR
-                },
-            )
-        }
-
-    /**
-     * The live save root the restore executor's safety capture reads, resolved
-     * the way GameLoader resolves it without a profile runtime: the modern
-     * PPSSPP engine's saves live under the saves directory's engines folder,
-     * every other engine directly under it. With the baseline profile runtime
-     * active, saves live in that runtime's own storage, which this host
-     * cannot see yet; a capture that finds no savedata group under the root
-     * fails truthfully and overwrites nothing.
-     */
-    fun modernSaveRoot(engineId: String): File {
-        val saves = directories.getSavesDirectory()
-        return if (engineId == CoreID.PPSSPP_MODERN.coreName) {
-            File(saves, "engines/${CoreID.PPSSPP_MODERN.coreName}")
-        } else {
-            saves
-        }
-    }
-}
-
-/** Pages of the SafeSave library destination. */
-private enum class SafeSaveLibraryPage {
-    LIBRARY,
-    PLANNER,
-    HISTORY,
-}
-
-/**
- * B3-03/B3-10 host: the SafeSave backup library, restore planner and import
- * history over [Wave3SafeSaveHost]. Selecting a backup begins a restore
- * through the executor — ownership guard first, plan second — and the
- * planner page renders the executor's [RestoreConfirmation] (the incoming
- * save's identity and the target profile) above the planner screen, before
- * its Confirm action. Confirming runs the host steps under the game-process
- * idle lock, so the executor's quiescence assertion is the lock's own
- * guarantee, and parks at the ENG-02 native-commit seam; the library is
- * reloaded afterwards because the safety step registers a real PRE_RESTORE
- * backup. Rollback from the import history is a restore of the import's
- * safety backup through the same executor — never a separate path.
- */
-@Composable
-internal fun SafeSaveLibraryDestination(
-    profileHost: Wave3ProfileHost,
-    onBack: () -> Unit,
-    onSupport: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val host = remember(context) { Wave3SafeSaveHost(context) }
-    var library by remember(host) { mutableStateOf<BackupLibrary?>(null) }
-    var loadFailed by remember(host) { mutableStateOf(false) }
-    var page by remember(host) { mutableStateOf(SafeSaveLibraryPage.LIBRARY) }
-    var session by remember(host) { mutableStateOf<SafeSaveRestoreSession?>(null) }
-    var flowState by remember(host) { mutableStateOf<RestoreFlowState>(RestoreFlowState.Idle) }
-    var busy by remember(host) { mutableStateOf(false) }
-    var notice by remember(host) { mutableStateOf<String?>(null) }
-    var noticeKind by remember(host) { mutableStateOf(StatusKind.WARNING) }
-    var revision by remember(host) { mutableStateOf(0) }
-
-    LaunchedEffect(host, revision) {
-        val loaded =
-            withContext(Dispatchers.IO) {
-                runCatching { host.librarySource.load() }
-            }
-        loaded.fold(
-            onSuccess = {
-                library = it
-                loadFailed = false
-            },
-            onFailure = { loadFailed = true },
-        )
-    }
-
-    fun beginRestore(backupId: String) {
-        val current = library ?: return
-        if (busy) return
-        busy = true
-        notice = null
-        scope.launch {
-            val actor = host.actorFor(profileHost.activeProfile)
-            val result =
-                withContext(Dispatchers.IO) {
-                    host.restoreExecutor.begin(current, backupId, actor, actor.profileId)
-                }
-            busy = false
-            when (result) {
-                is BeginRestoreResult.Started -> {
-                    session = result.session
-                    flowState = result.session.flow.state
-                }
-                is BeginRestoreResult.Refused -> {
-                    session = null
-                    flowState = result.flow.state
-                }
-            }
-            page = SafeSaveLibraryPage.PLANNER
-        }
-    }
-
-    fun confirmRestore() {
-        val current = session ?: return
-        if (busy) return
-        busy = true
-        notice = null
-        scope.launch {
-            var execution: RestoreExecutionResult? = null
-            val ran =
-                GameProcessLock.withIdleAccess(context.applicationContext) {
-                    execution =
-                        withContext(Dispatchers.IO) {
-                            host.restoreExecutor.execute(
-                                current,
-                                host.modernSaveRoot(current.snapshot.engineId),
-                                engineQuiesced = true,
-                            )
-                        }
-                }
-            busy = false
-            if (!ran) {
-                notice = "Close the running game first — a restore cannot start while a game is active."
-                noticeKind = StatusKind.ERROR
-            } else {
-                when (val result = execution) {
-                    is RestoreExecutionResult.ParkedAtNativeCommit -> {
-                        notice = result.missingCapability
-                        noticeKind = StatusKind.WARNING
-                    }
-                    is RestoreExecutionResult.HostStepFailed -> {
-                        notice =
-                            "Restore stopped at ${SafeSavePresentation.stepLabel(result.step)}: ${result.reason}"
-                        noticeKind = StatusKind.ERROR
-                    }
-                    else -> Unit
-                }
-            }
-            flowState = current.flow.state
-            revision++
-        }
-    }
-
-    fun cancelRestore() {
-        session?.flow?.dispatch(RestoreFlowEvent.Cancel)
-        session = null
-        flowState = RestoreFlowState.Idle
-        notice = null
-        page = SafeSaveLibraryPage.LIBRARY
-        revision++
-    }
-
-    Column(modifier) {
-        notice?.let { StatusLine(it, noticeKind) }
-        when (page) {
-            SafeSaveLibraryPage.LIBRARY -> {
-                val current = library
-                when {
-                    current != null -> {
-                        BackupLibraryScreen(
-                            library = current,
-                            onSelectBackup = { backup -> beginRestore(backup.backupId) },
-                            onBack = onBack,
-                        )
-                        TextButton(onClick = { page = SafeSaveLibraryPage.HISTORY }) {
-                            Text("Import history")
-                        }
-                    }
-                    loadFailed -> StatusLine("The backup library could not be read.", StatusKind.ERROR)
-                    else -> Text("Loading backup library…")
-                }
-            }
-            SafeSaveLibraryPage.PLANNER -> {
-                val active = session
-                if (active != null && flowState is RestoreFlowState.BackupChosen) {
-                    RestoreConfirmationPanel(active.confirmation)
-                }
-                RestorePlannerScreen(
-                    flowState = flowState,
-                    onConfirmPlan = { confirmRestore() },
-                    onCancel = { cancelRestore() },
-                    onSupportRequested = onSupport,
-                )
-            }
-            SafeSaveLibraryPage.HISTORY -> {
-                val current = library
-                if (current != null) {
-                    ImportHistoryScreen(
-                        history = current.importHistory(),
-                        onRollbackRequested = { entry ->
-                            entry.record.safetyBackupId?.let { backupId -> beginRestore(backupId) }
-                        },
-                        onBack = { page = SafeSaveLibraryPage.LIBRARY },
-                    )
-                } else {
-                    Text("Loading backup library…")
-                }
-            }
-        }
-    }
-}
-
-/**
- * The B3-10 restore confirmation, rendered before the planner's Confirm
- * action: the incoming save's identity and the target profile. An unrecorded
- * aggregate hash reads "not recorded" — never invented.
- */
-@Composable
-private fun RestoreConfirmationPanel(confirmation: RestoreConfirmation) {
-    Column(Modifier.padding(horizontal = 12.dp)) {
-        Text("Incoming save", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Backup ${confirmation.backupId} · ${SafeSavePresentation.originLabel(confirmation.origin)} · " +
-                SafeSavePresentation.formatSize(confirmation.sizeBytes),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            "Cartridge ${confirmation.cartridgeId} · captured " +
-                SafeSavePresentation.formatTimestamp(confirmation.capturedAt),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            "SHA-256 ${confirmation.sha256 ?: "not recorded"}",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            "Target profile ${confirmation.targetProfileId}",
-            style = MaterialTheme.typography.bodyMedium,
-        )
     }
 }

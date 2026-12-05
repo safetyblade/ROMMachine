@@ -58,6 +58,18 @@ class SystemManagementTest {
     }
 
     @Test
+    fun visibilityAndAutomaticAdmissionAreIndependentAndPreserveLegacyPreferences() {
+        val state = SystemExclusionState(excluded = setOf("ps3"), automaticImportExcluded = setOf("wii"))
+        assertTrue(SystemManagement.admitsAutomaticImport(state, "ps3", authorised = true))
+        assertFalse(SystemManagement.admitsAutomaticImport(state, "wii", authorised = true))
+        assertFalse(SystemManagement.admitsAutomaticImport(state, "gb", authorised = false))
+        assertTrue("wii" in SystemManagement.visibleSystems(systems, state))
+        assertEquals(state, SystemExclusionCodec.decode(SystemExclusionCodec.encode(state)))
+        assertEquals(setOf("wii"), SystemManagement.restoreAll(state).automaticImportExcluded)
+        assertEquals(SystemExclusionState(setOf("ps3")), SystemExclusionCodec.decode("version=v1\nexcluded=ps3"))
+    }
+
+    @Test
     fun codecRoundTripsAndCorruptStateDecodesToNull() {
         val state = SystemExclusionState(setOf("ps3", "n3ds"))
         assertEquals(state, SystemExclusionCodec.decode(SystemExclusionCodec.encode(state)))

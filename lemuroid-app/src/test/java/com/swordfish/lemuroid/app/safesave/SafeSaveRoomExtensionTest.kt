@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * B3-10 step 1 at the Room layer: the v2 fields round-trip, rows shaped as
@@ -25,12 +26,17 @@ import org.robolectric.RobolectricTestRunner
  * and an unrecognised stored origin decodes to null instead of crashing.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = android.app.Application::class)
 class SafeSaveRoomExtensionTest {
     private val cartridge = "11111111-1111-1111-1111-111111111111"
 
     private fun index(): Pair<SafeSaveDatabase, RoomSafeSaveIndex> {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = Room.inMemoryDatabaseBuilder(context, SafeSaveDatabase::class.java).build()
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(context, SafeSaveDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
         return db to RoomSafeSaveIndex(db.safeSaveDao())
     }
 

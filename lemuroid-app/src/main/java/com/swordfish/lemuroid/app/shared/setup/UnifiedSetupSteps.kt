@@ -12,12 +12,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.cartvault.VolumeKind
 import com.swordfish.lemuroid.lib.library.GameSystem
+import kotlinx.coroutines.launch
 
 /**
  * B3-01 step bodies for the B2-01 [UnifiedSetupPanel] shell, plus the
@@ -160,12 +162,15 @@ private fun labelFor(kind: VolumeKind): String =
 fun UnifiedSetupScreen(
     onFinished: (SetupRecord) -> Unit,
     onCancelled: () -> Unit,
+    authoriseFinish: suspend () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val store = remember(context) { UnifiedSetupStore.open(context) }
     val exclusionStore = remember(context) { SystemExclusionStore.open(context) }
     val choiceStore = remember(context) { DeviceFitChoiceStore.open(context) }
-    val report = remember(context) { DeviceFitAssessment.report(context) }
+    val (report, _) = rememberLiveDeviceFitReport()
+    val scope = rememberCoroutineScope()
+    var finishing by remember { mutableStateOf(false) }
     val coordinator =
         remember(context) {
             UnifiedSetupScreenState(
@@ -184,9 +189,10 @@ fun UnifiedSetupScreen(
     var excluded by remember { mutableStateOf(coordinator.excludedSystems) }
     var manualChoices by remember {
         mutableStateOf(
-            report.systems
-                .mapNotNull { fit ->
-                    choiceStore.manualChoice(fit.systemId)?.let { fit.systemId to it }
+            GameSystem.all()
+                .mapNotNull { system ->
+                    val id = system.id.dbname
+                    choiceStore.manualChoice(id)?.let { id to it }
                 }.toMap(),
         )
     }
@@ -215,12 +221,33 @@ fun UnifiedSetupScreen(
         draft = draft,
         error = error,
         onContinue = {
-            coordinator.continueStep()
-            refresh()
-            coordinator.completedRecord?.let { record ->
-                store.saveRecord(record)
-                exclusionStore.save(SystemExclusionState(record.excludedSystems))
-                onFinished(record)
+            if (!finishing) {
+                finishing = true
+                scope.launch {
+                    try {
+                        if (draft.currentStep != SetupStep.REVIEW || authoriseFinish()) {
+                            coordinator.continueStep()
+                            refresh()
+                            coordinator.completedRecord?.let { record ->
+                                store.saveRecord(record)
+                                exclusionStore.save(exclusionStore.load().copy(excluded = record.excludedSystems))
+                                report.systems.forEach { fit ->
+                                    val choice = manualChoices[fit.systemId]
+                                    if (choice == null) {
+                                        choiceStore.clearManualChoice(fit.systemId)
+                                    } else {
+                                        choiceStore.saveManualChoice(fit.systemId, choice)
+                                    }
+                                }
+                                onFinished(record)
+                            }
+                        } else {
+                            error = "Manager authorisation required; setup changes were not applied."
+                        }
+                    } finally {
+                        finishing = false
+                    }
+                }
             }
         },
         onCancel = {
@@ -251,16 +278,12 @@ fun UnifiedSetupScreen(
                         report = report,
                         manualChoices = manualChoices,
                         onManualChoice = { systemId, engineId ->
-                            if (engineId == null) {
-                                choiceStore.clearManualChoice(systemId)
-                            } else {
-                                choiceStore.saveManualChoice(systemId, engineId)
-                            }
                             manualChoices =
-                                report.systems
-                                    .mapNotNull { fit ->
-                                        choiceStore.manualChoice(fit.systemId)?.let { fit.systemId to it }
-                                    }.toMap()
+                                if (engineId == null) {
+                                    manualChoices - systemId
+                                } else {
+                                    manualChoices + (systemId to engineId)
+                                }
                         },
                     )
                 SetupStep.SYSTEMS ->

@@ -61,7 +61,7 @@ class MakerCreativeToolsTest {
 
         val wide = state.copy(map = MakerMapGrid(300, 3, List(900) { -1 }))
         assertEquals(
-            MakerProjectContract.validate(MakerProject(uuid, "Fixture", 300, 3, emptyList())),
+            MakerProjectContract.validate(MakerProjectContract.newProject(uuid, "Fixture", 300, 3)),
             MakerEditorValidation.validate(wide).contractErrors,
         )
         val gba = state.copy(targetSystem = "gba")

@@ -26,17 +26,18 @@ import androidx.compose.ui.unit.dp
 // flow state machine in SafeSavePresentation.kt. Panel styling follows
 // shared/main/QuickSetupPanel.kt.
 //
-// NAV HOOK — MOUNTED on integration/wave3-consolidated (B3-10 wiring): the
-// missing piece named in Phase B (the store/workflow persistence extension)
-// landed as B3-10, and the host now wires MainRoute.SAFESAVE_LIBRARY
-// ("safesave/library", child of SAFESAVE) to these screens through
-// SafeSaveLibraryDestination in Wave3Hosts.kt: the library is built by
-// SafeSaveHostAdapter over the Room-backed index, onSelectBackup begins a
-// restore through SafeSaveRestoreExecutor (its RestoreConfirmation rendered
-// before Confirm), onSupportRequested goes to the host's Support surface,
-// and import-history rollback is a restore of the import's safety backup
-// through the same executor. MainRoute.SAFESAVE keeps the working baseline
-// product SafeSaveScreen, which gained the additive "Backup library" entry.
+// NAV HOOK — NOT MOUNTED on integration/wave3-consolidated (Phase B), with
+// the precise missing piece: the lib saves store/workflow persistence
+// extension named in SafeSaveLibrarySource.kt — in-tree backup records lack
+// BackupRecord.origin, a single aggregate SHA-256, and
+// sourceImportId/import-completion records, so no truthful BackupLibrary can
+// be built from real data yet. That is store-layer feature work (Phase D),
+// not a route or binding. MainRoute.SAFESAVE therefore keeps the working
+// baseline product SafeSaveScreen; mounting this screen fed by an empty or
+// fabricated library would be a false surface. When the store extension
+// lands, the host wires SAFESAVE -> BackupLibraryScreen(library,
+// onSelectBackup, onBack), drives RestoreFlow from onSelectBackup via
+// RestorePlanner, and wires onSupportRequested to its Support surface.
 //
 // Truthfulness rule (GC01 C10): these screens render recorded state only.
 // Executing APPLY_BACKUP belongs to the ENG-02 console save adapter, which is
@@ -95,6 +96,7 @@ fun RestorePlannerScreen(
     onConfirmPlan: () -> Unit,
     onCancel: () -> Unit,
     onSupportRequested: () -> Unit = {},
+    commitAvailable: Boolean = true,
 ) {
     // The panel's Back button (onCancel) is present in EVERY state: no state of
     // this flow is a dead end.
@@ -110,7 +112,15 @@ fun RestorePlannerScreen(
             is RestoreFlowState.BackupChosen -> {
                 RestorePlanSummary(flowState.plan)
                 RestoreStepChecklist(flowState.plan, completedSteps = emptySet(), adapterPending = false)
-                Button(onClick = onConfirmPlan, modifier = Modifier.fillMaxWidth()) { Text("Confirm restore plan") }
+                if (commitAvailable) {
+                    Button(onClick = onConfirmPlan, modifier = Modifier.fillMaxWidth()) { Text("Confirm restore plan") }
+                } else {
+                    Text(
+                        "Restore execution is unavailable until the console save adapter " +
+                            "and ownership checks are connected.",
+                    )
+                    TextButton(onClick = onSupportRequested) { Text("Get support") }
+                }
             }
             is RestoreFlowState.AwaitingAdapter -> {
                 RestorePlanSummary(flowState.plan)
@@ -173,6 +183,7 @@ fun ImportHistoryScreen(
     history: List<ImportHistoryEntry>,
     onRollbackRequested: (ImportHistoryEntry) -> Unit,
     onBack: () -> Unit = {},
+    commitAvailable: Boolean = true,
 ) {
     val rows = SafeSavePresentation.importHistoryRows(history)
     SafeSavePanel(title = "Import history", onBack = onBack) {
@@ -196,7 +207,11 @@ fun ImportHistoryScreen(
                 }
                 // Rollback is offered only when the live index says it is available.
                 if (row.showRollbackBadge) {
-                    TextButton(onClick = { onRollbackRequested(row.entry) }) { Text("Rollback available") }
+                    if (commitAvailable) {
+                        TextButton(onClick = { onRollbackRequested(row.entry) }) { Text("Rollback available") }
+                    } else {
+                        Text("Safety backup recorded; restore execution unavailable.")
+                    }
                 }
             }
         }
