@@ -76,6 +76,22 @@ data class DeviceFitReport(
 enum class SystemSelectionPreset { ALL, COMFORTABLE, COMFORTABLE_AND_VARIABLE }
 
 object DeviceFit {
+    /** Share only capability and readiness evidence, never paths, device IDs or player data. */
+    fun diagnosticSummary(report: DeviceFitReport): String =
+        buildString {
+            appendLine("CARTDECK DeviceFit — hardware eligibility, not gameplay benchmarking")
+            appendLine("Android API: ${report.snapshot.androidApi}")
+            appendLine("Architectures: ${report.snapshot.architectures.sorted().joinToString()}")
+            appendLine("OpenGL ES: ${report.snapshot.glesVersion}; Vulkan: ${report.snapshot.vulkanVersion}")
+            appendLine("Assessment timestamp: ${report.observedAtMillis ?: "unavailable"}")
+            report.systems.sortedBy { it.systemId }.forEach { fit ->
+                appendLine("${fit.systemId}: ${fit.level}; eligible: ${fit.eligibleEngineIds.joinToString()}")
+                fit.readiness.forEach { evidence ->
+                    appendLine("  ${evidence.engineId}: prerequisites ready=${evidence.prerequisitesReady}")
+                }
+            }
+        }.trimEnd()
+
     /** Conservative estimated demand tiers; no device benchmark or measured performance is claimed. */
     fun suggestedSystems(
         report: DeviceFitReport,
