@@ -57,13 +57,20 @@ class SafeSaveHostAdapter(
         allowedCartridgeIds: Set<String>,
         legacyProfileId: String,
     ): BackupLibrary {
+        val recordedImports = index.imports()
+        val ownedImports =
+            recordedImports.filter { it.cartridgeUuid in allowedCartridgeIds && it.targetProfileId == legacyProfileId }
+        val ownedImportIds = ownedImports.map { it.importId }.toSet()
+        val foreignSnapshotIds =
+            recordedImports.filter { it.targetProfileId != legacyProfileId }.mapNotNull { it.safetySnapshotId }.toSet()
         val backups =
             index.allSnapshots()
-                .filter { it.cartridgeUuid in allowedCartridgeIds }
-                .map { it.toBackupRecord() }
+                .filter { snapshot ->
+                    snapshot.cartridgeUuid in allowedCartridgeIds && snapshot.snapshotId !in foreignSnapshotIds &&
+                        (snapshot.sourceImportId == null || snapshot.sourceImportId in ownedImportIds)
+                }.map { it.toBackupRecord() }
         val imports =
-            index.imports()
-                .filter { it.cartridgeUuid in allowedCartridgeIds && it.targetProfileId == legacyProfileId }
+            ownedImports
                 .mapNotNull { it.toHistoryRecord() }
         return SafeSaveLibrary.build(backups, imports)
     }
