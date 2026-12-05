@@ -69,8 +69,18 @@ internal object NativeConsoleInventory {
 
             addVolume("Flycast per-content storage", "Shared engine", VolumeKind.MEMORY_CARD, File(saves, "native/dc"))
             addVolume("Flycast system VMUs", "Shared engine", VolumeKind.MEMORY_CARD, File(system, "native/dc/dc"))
-            addVolume("Dolphin GameCube cards", "Shared engine", VolumeKind.MEMORY_CARD, File(saves, "native/gc/User/GC"))
-            addVolume("Play! cards", "Shared engine", VolumeKind.MEMORY_CARD, File(saves, "native/ps2/Play Data Files/vfs"))
+            addVolume(
+                "Dolphin GameCube cards",
+                "Shared engine",
+                VolumeKind.MEMORY_CARD,
+                File(saves, "native/gc/User/GC"),
+            )
+            addVolume(
+                "Play! cards",
+                "Shared engine",
+                VolumeKind.MEMORY_CARD,
+                File(saves, "native/ps2/Play Data Files/vfs"),
+            )
             addVolume("Dolphin Wii NAND", "Shared engine", VolumeKind.VIRTUAL_NAND, File(saves, "native/wii/User/Wii"))
             addVolume("Citra SD storage", "Shared engine", VolumeKind.VIRTUAL_NAND, File(saves, "Citra"))
             addVolume("Original Xbox HDD", "Shared engine", VolumeKind.VIRTUAL_HDD, File(files, "native/xbox/hdd"))
