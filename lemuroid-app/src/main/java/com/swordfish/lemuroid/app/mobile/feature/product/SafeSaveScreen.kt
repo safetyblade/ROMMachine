@@ -268,7 +268,7 @@ internal fun SafeSaveScreen(
                                 chooseNative = false
                                 nativeGame = game
                                 nativeTarget = target
-                                nativeOwner = GemRatingLocalStore.open(context).session.profileId
+                                nativeOwner = PlayerProfile.LEGACY_OWNER_ID
                                 val supplied = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
                                 if (supplied != null) nativeUri = supplied else nativeOpen.launch(arrayOf("*/*"))
                             }) {
@@ -432,9 +432,7 @@ internal fun SafeSaveScreen(
         availableActions =
             buildList {
                 if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
-                    games.any { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } } &&
-                    GemRatingLocalStore.open(context).session.profileId ==
-                    com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+                    games.any { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
                 ) {
                     add(
                         ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {
@@ -443,8 +441,7 @@ internal fun SafeSaveScreen(
                     )
                 }
                 if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
-                    games.any { it.systemId == SystemID.PLAYSTATION_2.dbname } &&
-                    GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID
+                    games.any { it.systemId == SystemID.PLAYSTATION_2.dbname }
                 ) {
                     add(
                         ProductAction("Import Play! save group", "Native folder ZIP into shared memory card") {
@@ -452,9 +449,7 @@ internal fun SafeSaveScreen(
                         },
                     )
                 }
-                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
-                    GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID
-                ) {
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED) {
                     add(
                         ProductAction("Native console storage", "Import engine-native cards, title and PC savedata") {
                             nativeStorageOpen = true
@@ -1171,8 +1166,8 @@ private suspend fun importNativeSave(
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
         return lease.use {
             LegacySafeSaveAccess.requireOwner(context)
-            val owner = GemRatingLocalStore.open(context).session.profileId
-            require(owner == approvedOwner && owner == PlayerProfile.LEGACY_OWNER_ID) {
+            val owner = PlayerProfile.LEGACY_OWNER_ID
+            require(owner == approvedOwner) {
                 "Player changed or native import is not enabled for this profile"
             }
             check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
