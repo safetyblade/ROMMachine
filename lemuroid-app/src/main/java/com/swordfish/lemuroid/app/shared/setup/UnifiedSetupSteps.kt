@@ -189,9 +189,10 @@ fun UnifiedSetupScreen(
     var excluded by remember { mutableStateOf(coordinator.excludedSystems) }
     var manualChoices by remember {
         mutableStateOf(
-            report.systems
-                .mapNotNull { fit ->
-                    choiceStore.manualChoice(fit.systemId)?.let { fit.systemId to it }
+            GameSystem.all()
+                .mapNotNull { system ->
+                    val id = system.id.dbname
+                    choiceStore.manualChoice(id)?.let { id to it }
                 }.toMap(),
         )
     }
