@@ -261,7 +261,8 @@ internal fun SafeSaveScreen(
                     items(candidates.size) { index ->
                         val game = candidates[index]
                         Text(game.title)
-                        NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }.forEach { target ->
+                        val options = NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }
+                        options.forEach { target ->
                             TextButton(onClick = {
                                 chooseNative = false
                                 nativeGame = game
@@ -684,7 +685,11 @@ internal fun SafeSaveScreen(
                             TextButton(onClick = {
                                 showUnassigned = false
                                 activeSelection =
-                                    SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.NATIVE_STORAGE, file.name)
+                                    SafeSaveFileSelection(
+                                        Uri.fromFile(file),
+                                        SafeSaveFileKind.NATIVE_STORAGE,
+                                        file.name,
+                                    )
                                 nativeStorageOpen = true
                             }) { Text("Choose native storage") }
                             if (file.extension == "zip") {
