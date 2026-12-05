@@ -211,7 +211,9 @@ internal fun SafeSaveScreen(
                                 nativeTarget = target
                                 nativeOwner = GemRatingLocalStore.open(context).session.profileId
                                 nativeOpen.launch(arrayOf("*/*"))
-                            }) { Text(target.label) }
+                            }) {
+                                Text(if (target.requiresExistingSize) "${target.label} (matching existing size)" else target.label)
+                            }
                         }
                     }
                 }
@@ -277,7 +279,7 @@ internal fun SafeSaveScreen(
                     com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
                 ) {
                     add(
-                        ProductAction("Import native save", "GBA battery or supported PlayStation memory card") {
+                        ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {
                             chooseNative = true
                         },
                     )
@@ -851,6 +853,20 @@ internal enum class NativeSaveTarget(
     val limit: Long,
 ) {
     GBA(SystemID.GBA.dbname, "gba-raw-battery", "GBA battery save", 128L * 1024),
+    GB(SystemID.GB.dbname, "gb-existing-sram", "Game Boy raw save RAM", 32L * 1024 * 1024),
+    GBC(SystemID.GBC.dbname, "gbc-existing-sram", "Game Boy Color raw save RAM", 32L * 1024 * 1024),
+    NES(SystemID.NES.dbname, "nes-existing-sram", "NES raw save RAM", 32L * 1024 * 1024),
+    SNES(SystemID.SNES.dbname, "snes-existing-sram", "SNES raw save RAM", 32L * 1024 * 1024),
+    GENESIS(SystemID.GENESIS.dbname, "md-existing-sram", "Mega Drive raw save RAM", 32L * 1024 * 1024),
+    SMS(SystemID.SMS.dbname, "sms-existing-sram", "Master System raw save RAM", 32L * 1024 * 1024),
+    GG(SystemID.GG.dbname, "gg-existing-sram", "Game Gear raw save RAM", 32L * 1024 * 1024),
+    NGP(SystemID.NGP.dbname, "ngp-existing-sram", "Neo Geo Pocket raw save RAM", 32L * 1024 * 1024),
+    NGC(SystemID.NGC.dbname, "ngc-existing-sram", "Neo Geo Pocket Color raw save RAM", 32L * 1024 * 1024),
+    WS(SystemID.WS.dbname, "ws-existing-sram", "WonderSwan raw save RAM", 32L * 1024 * 1024),
+    WSC(SystemID.WSC.dbname, "wsc-existing-sram", "WonderSwan Color raw save RAM", 32L * 1024 * 1024),
+    PC_ENGINE(SystemID.PC_ENGINE.dbname, "pce-existing-sram", "PC Engine raw save RAM", 32L * 1024 * 1024),
+    SEGACD(SystemID.SEGACD.dbname, "scd-existing-sram", "Sega CD raw save RAM", 32L * 1024 * 1024),
+    N64(SystemID.N64.dbname, "n64-existing-sram", "Nintendo 64 raw save RAM", 32L * 1024 * 1024),
     PS1_STANDARD(SystemID.PSX.dbname, "ps1-raw-pcsx", "PS1 PCSX card", 128L * 1024),
     PS1_MODERN(SystemID.PSX.dbname, "ps1-raw-modern", "PS1 PCSX Modern card", 128L * 1024),
     PS2_SLOT1(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot1", "PS2 ARMSX2 card 1", 64L * 1024 * 528 * 2),
@@ -864,7 +880,10 @@ internal enum class NativeSaveTarget(
                 file.length() == PlayStationMemoryCard.SIZE.toLong() &&
                     PlayStationMemoryCard.isRawCard(file.readBytes())
             PS2_SLOT1, PS2_SLOT2 -> Armsx2FileCards.isFormattedCard(file)
+            else -> file.isFile && file.length() in 1..limit
         }
+
+    val requiresExistingSize: Boolean get() = formatId.endsWith("-existing-sram")
 
     suspend fun destination(
         context: Context,
@@ -883,6 +902,7 @@ internal enum class NativeSaveTarget(
                         .singleOrNull { it.name == name },
                 ) { "ARMSX2 card slot unavailable; initialise this cartridge in ARMSX2 first" }
             }
+            else -> binding.nativeSharedBatteryFile(game, SystemID.entries.single { it.dbname == systemId })
         }
     }
 }
@@ -911,8 +931,17 @@ private suspend fun importNativeSave(
             }
             check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
             val destination = target.destination(context, binding, game)
+            if (target.requiresExistingSize) {
+                require(destination.isFile && destination.length() == stage.length()) {
+                    "This format requires a previously written save of identical length from the same core"
+                }
+            }
             val kind =
-                if (target == NativeSaveTarget.GBA) CartSaveArchive.Kind.GAME_SAVE else CartSaveArchive.Kind.MEMORY_CARD
+                if (target == NativeSaveTarget.GBA || target.requiresExistingSize) {
+                    CartSaveArchive.Kind.GAME_SAVE
+                } else {
+                    CartSaveArchive.Kind.MEMORY_CARD
+                }
             val artifact = CartSaveArchive.artifact(kind, stage, "sram", null)
             val importId = UUID.randomUUID().toString()
             BoundSaveRestore(context).restore(
