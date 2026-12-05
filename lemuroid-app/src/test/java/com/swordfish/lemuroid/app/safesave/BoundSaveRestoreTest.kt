@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.swordfish.lemuroid.app.mobile.feature.product.NativeSaveTarget
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
+import com.swordfish.lemuroid.lib.saves.safesave.PlayFolderCards
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,6 +19,8 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 class BoundSaveRestoreTest {
@@ -95,6 +98,61 @@ class BoundSaveRestoreTest {
             card.delete()
         }
     }
+
+    @Test
+    fun playFolderImportPreservesOtherSharedCardGroupsAndRejectsIncompleteReplacement() {
+        val root =
+            File(DirectoriesManager(context).getSavesDirectory(), "native/ps2/Play Data Files/vfs/mc0")
+                .apply { mkdirs() }
+        val group = File(root, "BASLUS-12345").apply { mkdirs() }
+        val other = File(root, "BASLUS-99999").apply { mkdirs() }
+        File(other, "DATA").writeText("unrelated progress")
+        File(group, "icon.sys").writeText("PS2D-old")
+        File(group, "DATA").writeText("original")
+        val zip = playZip(mapOf("icon.sys" to "PS2D-new", "DATA" to "replacement"))
+        try {
+            assertEquals(2, PlayFolderCards.importGroup(context, zip, 0, group.name))
+            assertEquals("replacement", File(group, "DATA").readText())
+            assertEquals("unrelated progress", File(other, "DATA").readText())
+            val incomplete = playZip(mapOf("icon.sys" to "PS2D-incomplete"))
+            try {
+                assertThrows(IllegalArgumentException::class.java) {
+                    PlayFolderCards.importGroup(context, incomplete, 0, group.name)
+                }
+                assertEquals("replacement", File(group, "DATA").readText())
+            } finally {
+                incomplete.delete()
+            }
+        } finally {
+            zip.delete()
+        }
+    }
+
+    @Test
+    fun playFolderImportRejectsRawOrWrongFormatBeforeTouchingCard() {
+        val zip = playZip(mapOf("icon.sys" to "wrong header", "DATA" to "not a save"))
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                PlayFolderCards.importGroup(context, zip, 0, "BASLUS-12345")
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                PlayFolderCards.importGroup(context, zip, 0, "../unsafe")
+            }
+        } finally {
+            zip.delete()
+        }
+    }
+
+    private fun playZip(files: Map<String, String>): File =
+        File.createTempFile("play-card-", ".zip", context.cacheDir.canonicalFile).apply {
+            ZipOutputStream(outputStream()).use { zip ->
+                files.forEach { (name, data) ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(data.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+        }
 
     @Test
     fun refusesChangedPayloadBeforeWritingAnyDestination() {
