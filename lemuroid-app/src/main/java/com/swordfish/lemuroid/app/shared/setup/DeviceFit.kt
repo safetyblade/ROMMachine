@@ -1,0 +1,179 @@
+package com.swordfish.lemuroid.app.shared.setup
+
+/**
+ * B2-02 DeviceFit: a capability-fit model over the device and the engines the app
+ * already ships. The requirements below mirror NativeEngineRegistry's per-engine
+ * minimums and its hardwareEligibility rules exactly; DeviceFit adds no benchmarking
+ * (DF deep benchmarking is deferred) and changes nothing on the device.
+ *
+ * Output is a recommendation surface only: a manual engine choice always wins over
+ * a recommendation, and nothing here applies a graphics or engine change.
+ */
+data class DeviceCapabilitySnapshot(
+    val androidApi: Int,
+    val architectures: Set<String>,
+    val glesVersion: Int,
+    val vulkanVersion: Int,
+)
+
+/** One engine's minimum requirements, as declared by the engine registry. */
+data class EngineRequirement(
+    val engineId: String,
+    val engineName: String,
+    val minimumAndroid: Int,
+    val architectures: Set<String>,
+    val minimumGles: Int,
+    val minimumVulkan: Int,
+)
+
+enum class FitLevel {
+    /** Every known engine route for the system is eligible on this device. */
+    RECOMMENDED,
+
+    /** At least one engine route is eligible; others are not. */
+    SUPPORTED,
+
+    /** No engine route is eligible on this device. */
+    NOT_RECOMMENDED,
+
+    /** No requirement data exists for the system, so no claim is made. */
+    UNKNOWN,
+}
+
+data class SystemFit(
+    val systemId: String,
+    val level: FitLevel,
+    val eligibleEngineIds: List<String>,
+    val totalEngines: Int,
+    val reasons: List<String>,
+    val readiness: List<EngineReadinessEvidence> = emptyList(),
+)
+
+/** Readiness is separate from hardware fit and never proves gameplay performance. */
+data class EngineReadinessEvidence(
+    val engineId: String,
+    val runtime: String,
+    val firmware: List<String>,
+    val version: String?,
+    val prerequisitesReady: Boolean? = null,
+)
+
+data class DeviceFitReport(
+    val snapshot: DeviceCapabilitySnapshot,
+    val systems: List<SystemFit>,
+    val observedAtMillis: Long? = null,
+) {
+    fun fitFor(systemId: String): SystemFit? = systems.firstOrNull { it.systemId == systemId }
+
+    fun isFresh(nowMillis: Long): Boolean =
+        observedAtMillis?.let { nowMillis >= it && nowMillis - it < MAX_AGE_MILLIS } == true
+
+    companion object {
+        const val MAX_AGE_MILLIS = 5 * 60 * 1000L
+    }
+}
+
+enum class SystemSelectionPreset { ALL, COMFORTABLE, COMFORTABLE_AND_VARIABLE }
+
+object DeviceFit {
+    /** Conservative estimated demand tiers; no device benchmark or measured performance is claimed. */
+    fun suggestedSystems(
+        report: DeviceFitReport,
+        preset: SystemSelectionPreset,
+        nowMillis: Long,
+    ): Set<String>? {
+        if (preset == SystemSelectionPreset.ALL) return report.systems.map { it.systemId }.toSet()
+        if (!report.isFresh(nowMillis)) return null
+        val light = setOf("gb", "gbc", "gg", "nes", "sms", "atari2600", "atari7800", "lynx", "ngp", "ws", "wsc", "pce")
+        val standard = setOf("snes", "md", "scd", "gba", "psx", "fbneo", "mame2003plus", "dos")
+        return report.systems
+            .filter { fit ->
+                val ready = fit.readiness.any { it.engineId in fit.eligibleEngineIds && it.prerequisitesReady == true }
+                val suitable =
+                    fit.systemId in light ||
+                        (preset == SystemSelectionPreset.COMFORTABLE_AND_VARIABLE && fit.systemId in standard)
+                ready && suitable
+            }.map { it.systemId }.toSet()
+    }
+
+    /**
+     * Assesses one system from its engines' requirements. Eligibility uses the same
+     * rule order and reason wording as NativeEngineRegistry.hardwareEligibility.
+     */
+    fun assessSystem(
+        systemId: String,
+        engines: List<EngineRequirement>,
+        snapshot: DeviceCapabilitySnapshot,
+    ): SystemFit {
+        if (engines.isEmpty()) {
+            return SystemFit(systemId, FitLevel.UNKNOWN, emptyList(), 0, listOf("No engine data for this system"))
+        }
+        val eligible = engines.filter { unmetRequirements(it, snapshot).isEmpty() }
+        val level =
+            when {
+                eligible.size == engines.size -> FitLevel.RECOMMENDED
+                eligible.isNotEmpty() -> FitLevel.SUPPORTED
+                else -> FitLevel.NOT_RECOMMENDED
+            }
+        val reasons =
+            if (level == FitLevel.NOT_RECOMMENDED) {
+                // Explain with the closest engine: the one with the fewest unmet requirements.
+                engines
+                    .minByOrNull { unmetRequirements(it, snapshot).size }
+                    ?.let { unmetRequirements(it, snapshot) }
+                    .orEmpty()
+            } else {
+                emptyList()
+            }
+        return SystemFit(
+            systemId = systemId,
+            level = level,
+            eligibleEngineIds = eligible.map { it.engineId },
+            totalEngines = engines.size,
+            reasons = reasons,
+        )
+    }
+
+    fun assess(
+        snapshot: DeviceCapabilitySnapshot,
+        requirementsBySystem: Map<String, List<EngineRequirement>>,
+    ): DeviceFitReport =
+        DeviceFitReport(
+            snapshot = snapshot,
+            systems =
+                requirementsBySystem.entries
+                    .sortedBy { it.key }
+                    .map { (systemId, engines) -> assessSystem(systemId, engines, snapshot) },
+        )
+
+    /** The unmet requirements of one engine on this device, in registry rule order. */
+    fun unmetRequirements(
+        engine: EngineRequirement,
+        snapshot: DeviceCapabilitySnapshot,
+    ): List<String> {
+        val unmet = mutableListOf<String>()
+        if (snapshot.androidApi < engine.minimumAndroid) {
+            unmet += "Requires Android API ${engine.minimumAndroid} or newer"
+        }
+        if (engine.architectures.isNotEmpty() && engine.architectures.intersect(snapshot.architectures).isEmpty()) {
+            unmet += "Requires ${engine.architectures.joinToString()}"
+        }
+        if (snapshot.glesVersion < engine.minimumGles) {
+            unmet += "Requires OpenGL ES ${engine.minimumGles ushr 16}.${engine.minimumGles and 0xffff}"
+        }
+        if (snapshot.vulkanVersion < engine.minimumVulkan) {
+            unmet += "Requires Vulkan 1.1"
+        }
+        return unmet
+    }
+
+    /**
+     * Effective engine choice for a system: the player's manual choice when one
+     * exists, otherwise the first eligible recommended engine, otherwise null.
+     * A manual choice is never overridden by a recommendation.
+     */
+    fun effectiveEngine(
+        manualChoice: String?,
+        fit: SystemFit,
+    ): String? = manualChoice ?: fit.eligibleEngineIds.firstOrNull()
+}

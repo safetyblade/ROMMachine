@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   source-tests:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'engineering/consolidation-prof-support' || github.head_ref == 'engineering/master-build-repair')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'engineering/consolidation-prof-support' || github.head_ref == 'engineering/master-build-repair' || github.head_ref == 'integration/wave3-consolidated')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +31,10 @@ jobs:
     uses: ./.github/workflows/cartdeck-ci01-native-engine.yml
     with:
       engine: xenia
-      xenia_grid_baseline: true
+      # Wave 3 includes the P1C content-install JNI and has a different
+      # immutable recipe from the protected GRID artifact.
+      xenia_grid_baseline: ${{ github.head_ref != 'integration/wave3-consolidated' }}
+      force_rebuild: ${{ github.head_ref == 'integration/wave3-consolidated' }}
     secrets: inherit
   patched-cemu:
     needs: source-tests

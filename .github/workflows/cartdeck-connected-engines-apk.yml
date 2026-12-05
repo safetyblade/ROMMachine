@@ -270,7 +270,11 @@ jobs:
                   context.payload.pull_request?.head?.repo?.full_name === fullName &&
                   ['perf-hot-01-recovery-ps2-import', 'engineering/consolidation-prof-support',
                     'engineering/master-build-repair', 'engineering/def-recovery'].includes(context.payload.pull_request?.head?.ref);
-                if (ps2Run !== String(context.runId) || (!trustedMaster && !trustedPr)) {
+                const trustedWave3 = context.eventName === 'pull_request' &&
+                  context.payload.pull_request?.head?.repo?.full_name === fullName &&
+                  context.payload.pull_request?.number === 464 &&
+                  context.payload.pull_request?.head?.ref === 'integration/wave3-consolidated';
+                if (ps2Run !== String(context.runId) || (!trustedMaster && !trustedPr && !trustedWave3)) {
                   throw new Error('PS2 same-run candidate requires a trusted master or engineering producer');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
@@ -394,6 +398,11 @@ jobs:
               ...context.repo, per_page: 100
             });
             const runs = new Map();
+            const fullName = context.repo.owner + '/' + context.repo.repo;
+            const wave3Ref = context.payload.pull_request?.head?.ref === 'integration/wave3-consolidated';
+            const trustedWave3 = wave3Ref && context.eventName === 'pull_request' &&
+              context.payload.pull_request?.number === 464 &&
+              context.payload.pull_request?.head?.repo?.full_name === fullName;
             for (const engine of engines) {
               const prefix = 'native-ci01-' + engine + '-';
               let chosen = null;
@@ -401,10 +410,9 @@ jobs:
               const pcHostRun = '${{ inputs.pc_host_native_run_id }}';
               const xeniaRun = '${{ inputs.xenia_native_run_id }}';
               if (engine === 'xenia' && xeniaRun !== '') {
-                const fullName = context.repo.owner + '/' + context.repo.repo;
                 if (xeniaRun !== String(context.runId) || context.eventName !== 'pull_request' ||
                     context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                    !['engineering/perf-x360-br007-input-progression', 'engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref)) {
+                    (!trustedWave3 && !['engineering/perf-x360-br007-input-progression', 'engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref))) {
                   throw new Error('Xenia same-run override requires the trusted X360 improvement PR');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
@@ -428,7 +436,7 @@ jobs:
                 if (cemuRun !== String(context.runId) ||
                     context.eventName !== 'pull_request' ||
                     context.payload.pull_request?.head?.repo?.full_name !== context.repo.owner + '/' + context.repo.repo ||
-                    !['engineering/perf-wiiu-br010-input-lifecycle', 'engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref)) {
+                    (!trustedWave3 && !['engineering/perf-wiiu-br010-input-lifecycle', 'engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref))) {
                   throw new Error('Cemu candidate requires the trusted current BR-010 pull request');
                 }
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
@@ -448,9 +456,10 @@ jobs:
               const exactRun = engine === 'libretrodroid' ? pcHostRun :
                 (['cemu','xenia'].includes(engine) ? recoveryRun : '');
               if (exactRun) {
-                if (engine === 'libretrodroid' && ['engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref)) {
-                  const fullName = context.repo.owner + '/' + context.repo.repo;
-                  if (context.eventName !== 'pull_request' || context.payload.pull_request?.head?.repo?.full_name !== fullName) {
+                if (engine === 'libretrodroid' && (wave3Ref ||
+                  ['engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref))) {
+                  if (context.eventName !== 'pull_request' || context.payload.pull_request?.head?.repo?.full_name !== fullName ||
+                      (wave3Ref && !trustedWave3)) {
                     throw new Error('Consolidation host receipt requires trusted same-repository PR');
                   }
                   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {

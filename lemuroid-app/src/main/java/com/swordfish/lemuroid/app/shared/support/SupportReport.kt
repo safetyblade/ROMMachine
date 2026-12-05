@@ -286,6 +286,14 @@ class SupportReport private constructor(
                             diagnosticField(cleanDiagnostic, "stage"),
                         )
                     if (stage == null || stage == NOT_CAPTURED) add("lastVerifiedStage=$NOT_CAPTURED")
+                    // HS-3: missing graphics/native-error evidence is named too, so a
+                    // failure report says when those are the gaps that matter.
+                    if (firstCapturedOrNull(diagnosticField(cleanDiagnostic, "graphicsDriver")) == null) {
+                        add("graphicsDriver=$NOT_CAPTURED")
+                    }
+                    if (firstCapturedOrNull(diagnosticField(cleanDiagnostic, "nativeError")) == null) {
+                        add("nativeError=$NOT_CAPTURED")
+                    }
                 }
             return missing.takeIf { it.isNotEmpty() }?.joinToString("; ") ?: NOT_CAPTURED
         }
@@ -390,20 +398,56 @@ class SupportReport private constructor(
         private val reportTextKeys =
             evidenceKeys +
                 setOf(
-                    "id", "createdAt", "source", "category", "description", "frequency",
-                    "game", "console", "engine", "session", "discSerial", "cartridgeId",
-                    "mediaFormat", "launchStage", "version", "buildRevision", "buildChannel",
-                    "manufacturer", "deviceModel", "androidVersion", "abis", "diagnostic",
-                    "replyAddress", "screenshot", "screenshotSha256", "sourceDiscId", "sourceDiscConfidence",
-                    "hostBuild", "androidExitReason", "androidExitCode", "androidExitPid",
-                    "androidExitTimestamp", "androidShutdownIntent",
+                    "id",
+                    "createdAt",
+                    "source",
+                    "category",
+                    "description",
+                    "frequency",
+                    "game",
+                    "console",
+                    "engine",
+                    "session",
+                    "discSerial",
+                    "cartridgeId",
+                    "mediaFormat",
+                    "launchStage",
+                    "version",
+                    "buildRevision",
+                    "buildChannel",
+                    "manufacturer",
+                    "deviceModel",
+                    "androidVersion",
+                    "abis",
+                    "diagnostic",
+                    "replyAddress",
+                    "screenshot",
+                    "screenshotSha256",
+                    "sourceDiscId",
+                    "sourceDiscConfidence",
+                    "hostBuild",
+                    "androidExitReason",
+                    "androidExitCode",
+                    "androidExitPid",
+                    "androidExitTimestamp",
+                    "androidShutdownIntent",
                 )
 
         private val diagnosticV2Required =
             setOf(
-                "processName", "selectedEngineSHA256", "host", "hostBuild", "exitMatchStatus",
-                "saveScope", "saveWriteAt", "captureUnavailableReason", "androidExitReason",
-                "androidExitCode", "androidExitPid", "androidExitTimestamp", "androidShutdownIntent",
+                "processName",
+                "selectedEngineSHA256",
+                "host",
+                "hostBuild",
+                "exitMatchStatus",
+                "saveScope",
+                "saveWriteAt",
+                "captureUnavailableReason",
+                "androidExitReason",
+                "androidExitCode",
+                "androidExitPid",
+                "androidExitTimestamp",
+                "androidShutdownIntent",
             )
 
         private val redactionExempt =

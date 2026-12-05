@@ -1,0 +1,441 @@
+# CARTDECK — Stage 1 / Checkpoint 1
+
+Verdict: PARTIAL
+Work package: Repository intake and protected reference refresh.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated`, authoritative draft [PR #464](https://github.com/safetyblade/ROMMachine/pull/464).
+- Starting SHA: `7bb180dd97cb62ebd8ff50347c226d6d5be64cb9`.
+- Current SHA: The starting SHA is the exact product tree evaluated here. This report is in its documentation-only child commit, identifiable with `git log -1 --format=%H -- docs/engineering/PRODUCT_COMPLETION_REGISTER.md`.
+- Commits delivered: This register checkpoint.
+- PRs closed: None by this checkpoint. GitHub already shows #429, #430, #439, #445, #446, #447, #449, #450, #451, #452, #453, #454, #455, #456, #457, #458, #459 and #462 closed. Their technical dispositions still require evidence.
+- PRs remaining: #427 Maker contract, #432 DeviceFit/Setup foundations, #444 Maker Studio, #463 File Manager and candidate #464.
+
+## Delivery
+
+- Original roadmap requirements addressed: Product Completion Roadmap and owner directive Sections 4–11. Repository reference [master roadmap](CARTDECK_MASTER_ROADMAP.md), [owner verification ledger](cartdeck-consolidated-closeout.md), and the programme-workspace `tranche2/INTEGRATION-REGISTER.md` identified by PR #464. The latter was not located in the candidate tree or supplied shared files at intake.
+- Functionality completed: Repository and CI intake.
+- Functionality remaining: Audit actual source diffs against the candidate, including production entry points, regression evidence and persistence. Complete build recovery and Stage 3–5 requirements.
+- Files changed: This register.
+- Existing functionality preserved: Documentation-only checkpoint.
+
+## Verification
+
+- Tests executed: Git reference checks, GitHub PR inventory and exact-head workflow inventory. Application tests were not run locally during intake.
+- Passed: Hosted Room schema and migration run [47560882160](https://github.com/safetyblade/ROMMachine/actions/runs/47560882160).
+- Failed: Kotlin 47560882011, Profile 47560882021, Wii 47560882063, PC 47560882055, Citra CIA 47560882079, Xbox 360 47560882229, APK 47560882104 and exact native APK 47560882076. All refer to the starting SHA.
+- Pending: Inspect job logs and formatter artifacts, restore required gates and verify the signed consolidated APK.
+- Active workflow IDs and exact heads: All exact-starting-SHA runs were terminal at intake. Refresh after publication.
+- Latest APK ID and link: No verified candidate APK identified. Protected rollback ID 92332963 is recorded in the master promotion commit; GitHub Actions artifact and release asset lookups by numeric ID returned HTTP 404. Availability and download link still need the original provenance record.
+
+## Product register
+
+- Products completed: None established by intake.
+- Products connected: PR #464 reports mounted Unified Setup and eight other screens, plus six contextual File Manager entries. This checkpoint has not verified their runtime behavior.
+- Products partial: Device setup, DeviceFit, system management, MotionARC/controller mapping, SmartVisual, CARTVAULT, profiles, SafeSave, File Manager, GEM, JUNIOR, Player Activity, cartridge management, PC and Maker remain open pending requirement-level evidence.
+- Products blocked: Candidate build certification. SafeSave native and production restore, approved GEM data integration, JUNIOR session enforcement, PC retained gameplay and Maker playable output are open.
+- Physical acceptance outstanding: All candidate-specific device and gameplay scenarios, including install/upgrade, continuity, controller use and owner/Marcus review.
+
+## Protection
+
+- Engine changes and justification: None in this checkpoint. Baseline comparison pending.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83`; protected signed rollback ID 92332963.
+- Master unchanged: Remote `ca44a3fbe4b0b02c8792a54b19ced47dd8781393` confirmed at intake.
+- No gate weakening: None.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: Audit #427 and #444 together for contract, codec, packer, lifecycle and navigation parity, then #432 and #463. Inspect the 18 already-closed PRs for original intent and closure evidence. Record a disposition and evidence per PR before requesting any additional closure.
+- Required files and implementation references: Each PR changed-file list and source head, candidate production call sites in `lemuroid-app/src/main`, persistence and tests in `lemuroid-app/src`, Maker upstream contract in `spikes/cartmod-maker`. For Stage 2 consult `.github/workflows/cartdeck-kotlin-source-gate.yml`, `cartdeck-citra-maintenance.yml`, `cartdeck-prof-01-verification.yml`, `cartdeck-wii-regression.yml` and `cartdeck-consolidation-20261130.yml`.
+- Required acceptance criteria: One implementation per requirement, retained regressions, and each unresolved requirement assigned to the corresponding Stage 3 package before source closure.
+- Outstanding blockers: Missing programme-workspace register, rollback download provenance lookup and failed verification runs listed above.
+- Safe handover commit: The documentation-only commit containing this checkpoint. It carries no application verification claim.
+
+## Execution position
+
+- Current stage: 1, repository reconciliation.
+- Next stage: 2, engine protection and build recovery, after Stage 1 reconciliation.
+- Continuing or stopping: Intake complete. Stage 1 remains partial.
+- Reason for stopping, if applicable: N/A.
+
+# CARTDECK — Stage 1 / Checkpoint 2
+
+Verdict: PARTIAL
+Work package: Source inventory and initial parity review. Scope is the 22 source PRs from the directive. Completion requires semantic review of differences and a disposition per requirement before closure.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated` ([#464](https://github.com/safetyblade/ROMMachine/pull/464)).
+- Starting SHA: `f838abc9e9e3952b5b6723467a41e04b3d5efdc7` (intake checkpoint).
+- Current SHA: Documentation-only child of the starting SHA. Use `git log -1 --format=%H -- docs/engineering/PRODUCT_COMPLETION_REGISTER.md` on this checkpoint revision to resolve its immutable SHA. Source comparisons used `7bb180dd97cb62ebd8ff50347c226d6d5be64cb9`.
+- Commits delivered: Intake commit above and this audit checkpoint.
+- PRs closed: None by this work package.
+- PRs remaining: #427, #432, #444, #463 and candidate #464.
+
+## Delivery
+
+- Original roadmap requirements addressed: PREP-07/09/10, DF-01–05, B2-02/03/10/14/15, B3-01/02/03/05a–h/10 and FM-01 source traceability.
+- Functionality completed: Refreshed the listed PRs and compared every path in their GitHub changed-file lists against the candidate. Initial dispositions are below.
+- Functionality remaining: Verify divergent paths at the function and production call-site level, inspect prior closure evidence, and close or transfer each remaining PR only when its requirements are accounted for.
+- Files changed: This register.
+- Existing functionality preserved: There are no application changes in either checkpoint.
+
+| PR | Requirement | Matching / divergent / absent candidate paths | Preliminary disposition or work package |
+| --- | --- | --- | --- |
+| #427 | MK-N01 canonical Maker contract and deterministic packer | 1 / 1 / 0 | Partial. Packer-side path retained by blob; host contract now uses typed runtime model. Native contract parity and runnable packaging belong in 3D. |
+| #429 | SUP-DIAG-01 host labels and sentinel correctness | 6 / 1 / 0 | Already closed. Review divergent path and carry live intake/crash correlation to Stage 4. |
+| #430 | SAF write grant upgrade, delete preflight and cleanup visibility | 4 / 2 / 0 | Already closed. Validate guards in candidate cartridge management in 3C. |
+| #432 | DeviceFit, permanent Setup and System Management | 2 / 6 / 14 | Partial. Canonical destinations in shared/setup exist. Compare omitted hardware collection, policy, firmware/readiness, discovery admission, and regression fixtures for 3A. |
+| #439 | SafeSave library and restore planner | 1 / 1 / 0 | Already closed. Review against #462 and authenticated restore requirements in 3B. |
+| #444 | Maker Studio lifecycle and host packaging | 1 / 3 / 0 | Partial. Lifecycle service retained. Candidate Studio codec uses a different format and rejects earlier headers. Check whether legacy payloads exist and preserve explicit migration or recovery. No production MakerStudio constructor call found. 3D. |
+| #445 | DeviceFit recommendations and manual authority | 0 / 4 / 0 | Already closed. Review with #432 in 3A. |
+| #446 | Non-destructive exclusion and restore | 1 / 3 / 0 | Already closed. Trace persistence and discovery in 3A. |
+| #447 | Maker GB/GBC creative editing | 4 / 2 / 0 | Already closed. Validate typed contract and production editor in 3D. |
+| #449 | First-launch Unified Setup | 2 / 5 / 0 | Already closed. Check startup vs repeat setup and durable decisions in 3A. |
+| #450 | Activity, recently played, favourites and achievements | 2 / 1 / 0 | Already closed. Verify authenticated attribution in 3C. |
+| #451 | SafeSave library and restore UI | 1 / 3 / 0 | Already closed. Verify authenticated mount and actual restore in 3B. |
+| #452 | Controller Mapping editor | 2 / 1 / 0 | Already closed. Verify persistent mapping and runtime behavior in 3A. |
+| #453 | SmartVisual settings | 2 / 1 / 0 | Already closed. Verify persisted choice and application in 3A. |
+| #454 | Cartridge Management and safe deletion | 2 / 1 / 0 | Already closed. Verify identity preservation with #430 in 3C. |
+| #455 | CARTVAULT Console Manager and evidence | 2 / 1 / 1 | Already closed. Verify that B3-08 supersedes the absent evidence implementation and that management routes remain connected in 3B. |
+| #456 | Profile Manager UI | 2 / 1 / 0 | Already closed. Verify authenticated switching, ownership and isolation in 3B. |
+| #457 | JUNIOR Playroom | 2 / 1 / 0 | Already closed. Verify approved-content gating and leave session limits disabled in 3C. |
+| #458 | GEM eligibility presentation | 2 / 1 / 0 | Already closed. Verify production RANK-03-FINAL adapter in canonical GEM route in 3C. |
+| #459 | PC journey and recovery | 2 / 1 / 0 | Already closed. Verify the approved Shandalar journey in 3D. |
+| #462 | SafeSave host adapter, persistence and ownership | 6 / 4 / 0 | Already closed. Verify post-integration deltas, Room schemas and production restore path in 3B. |
+| #463 | Shared File Manager | 0 / 6 / 0 | Substantially retained in existing engine and mounted destination. Candidate adds durable journal, recursive search, identity protection and coverage. Verify source recognition/operation behavior and contextual entry parity before closing. 3B. |
+
+Path counts are source comparisons against GitHub's PR changed-file lists. They do not establish behavioral equivalence or closure readiness.
+
+## Verification
+
+- Tests executed: Source changed-file blob comparison, targeted Maker and File Manager diffs, production constructor/route search, and staged whitespace checks. Application tests were not executed locally.
+- Passed: The source audit ran for all 22 PRs. Earlier Room pass remains scoped to the original candidate head.
+- Failed: The old Kotlin artifact download through `gh run download` received HTTP 403 from artifact storage. Original head build failures are recorded above.
+- Pending: Refresh hosted runs after checkpoint publication. Retry formatter artifact retrieval via the connected GitHub artifact capability or regenerate with pinned `./gradlew ktlintFormat --continue`, then run repository-wide `ktlintCheck`. Capture the hosted logs for CIA, parser and native package gates.
+- Active workflow IDs and exact heads: On intake SHA `f838abc9e9e3952b5b6723467a41e04b3d5efdc7`, observed APK 47570198178, Room 47570197755, Wii 47570197841, Xbox 47570197837, Kotlin 47570197916, PS3 47570197902, CIA 47570197845, PC 47570197968, GC 47570197843, PS2 47570197840, Profile 47570197903, Wii U 47570198275 and exact native APK 47570198095 queued or in progress at observation. Check before dispatching.
+- Latest APK ID and link: No verified consolidated APK. Original-head Kotlin diagnostics artifact [15948929395](https://github.com/safetyblade/ROMMachine/actions/runs/47560882011/artifacts/15948929395).
+
+## Product register
+
+- Products completed: None verified.
+- Products connected: DeviceFit and File Manager have production call sites in `MainActivity.kt`. File Manager has a SAF store and persistent operation journal.
+- Products partial: The preliminary dispositions above qualify source coverage. No stage exit gate is signed off.
+- Products blocked: Build certification, verified APK and downstream integrated acceptance.
+- Physical acceptance outstanding: Candidate install and upgrade, data retention, profiles, device/control behavior, gameplay, storage, Shandalar, Maker and support.
+
+## Protection
+
+- Engine changes and justification: None. Stage 2 must classify the changes against `5ae47ea6`.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83` and signed rollback ID 92332963.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+- No gate weakening: None.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: Review #463 first as a bounded closure package. Trace its six source files and all six contextual callers into the candidate, compare each source regression and record any 3B residual before closure. Then review #432 and #427/#444 and complete the closed-PR requirements and evidence ledger.
+- Required files and implementation references: `lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/filemanager/`, `app/mobile/feature/filemanager/FileManagerScreen.kt` under the same package root, `MainActivity.kt`, `FileManagerTest.kt`, `SafFileStoreBoundaryTest.kt`. PR #463 source head `539dfff8ce5be03ccebb24f07cf0d499f9a9ca7e`. For Maker inspect `MakerProjectContract.kt`, `MakerStudioStore.kt`, `MakerStudioTest.kt` and `spikes/cartmod-maker`.
+- Required acceptance criteria: Verify PR intent against actual production call sites, SAF and journal persistence, regression cases, and identity protections. Explicitly transfer any unfinished obligation before closure.
+- Outstanding blockers: Programme-workspace Integration Register and rollback download provenance still unavailable. Hosted exact-head source/build gates are unresolved.
+- Safe handover commit: This checkpoint commit on PR #464. Resume by comparing its product tree with the verified starting references and refreshing all current run states.
+
+## Execution position
+
+- Current stage: 1.
+- Next stage: 2 after reconciliation.
+- Continuing or stopping: Checkpoint at the end of the source inventory package.
+- Reason for stopping, if applicable: A full source-parity or Stage 2 implementation package cannot be represented as complete at this checkpoint.
+
+### Concurrent candidate update
+
+The first publication of this checkpoint was rejected as non-fast-forward. The live branch had advanced to `ea938b83eb37a9fb24999ba6df0d694e35db2ad5`, a product commit atop intake SHA `f838abc9e9e3952b5b6723467a41e04b3d5efdc7`. This report was rebased as documentation on top of that update. The table above is historical and cannot support closures at the new head without rechecking.
+
+The live update adds `Wave3Hosts.kt` and changes SafeSave production routing. Its delta also removes substantial portions of `FileManagerScreen.kt`, `FileOperations.kt`, and tests in `FileManagerTest.kt`, `SafeSaveHostAdapterTest.kt`, `DeviceFitTest.kt` and `SystemManagementTest.kt`. It also changes the Maker contract and Studio codec. Before closure or build repairs, compare `git diff f838abc9e..ea938b83e` for these paths. Determine which behaviors and regression cases are still covered, and reconcile regressions into the existing implementation alongside the SafeSave wiring. Confirm earlier report findings against that revised tree.
+
+Runs observed active on `ea938b83eb37a9fb24999ba6df0d694e35db2ad5` were Room 47570253088, Wii 47570252958, GC 47570252991, PS3 47570253066, PS2 47570252994, Profile 47570252933, Kotlin 47570252934, Xbox 47570252952, PC 47570253121, exact native APK 47570253028, Citra CIA 47570252964 and APK 47570252962. No manual runs were dispatched. Master was refreshed after the concurrent update and was still `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+
+# CARTDECK — Stage 1 / Checkpoint 3
+
+Verdict: COMPLETE
+Work package: Reconcile concurrent candidate changes and recover regression coverage.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated`, draft PR #464.
+- Starting SHA: `21480264b787e44573bbab7372763336a8e80eb4`.
+- Current product SHA: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218`. This register is a documentation-only descendant.
+- Commits delivered: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218` and this checkpoint.
+- PRs closed: #427, #432, #444 and #463 closed with disposition evidence. All 39 earlier source closures were reviewed against the concurrent commit. Branches retained.
+- PRs remaining: Draft #464, the sole open candidate.
+
+## Delivery
+
+- Original roadmap requirements addressed: FM-01, DF-01–05, B2-01/02/03/10/14/15, B3-03/10, PREP-07/09/10 and P1C-05C content integration.
+- Functionality completed: Compared all 36 paths from `f838abc9e..ea938b83e`. Recovered the pre-existing behavior across the affected paths and retained the new SafeSave navigation contract. Against the intake tree only three production files differ: `MainActivity.kt`, `MainNavigationRoutes.kt` and `SafeSaveScreen.kt`.
+- Functionality remaining: Exact-head build and product verification in Stages 2–5. Source dispositions are published and Stage 3 residuals are assigned below.
+- Files changed and disposition of the concurrent diff:
+
+| Paths | Disposition |
+| --- | --- |
+| `FileManagerScreen.kt`, `ContentRecognition.kt`, `FileManagerModels.kt`, `FileManagerScreenCore.kt`, `FileOperations.kt`, `SafFileStore.kt`, `FileManagerTest.kt` | Recovered the single mounted browser, recursive search, durable journal/history, staged transfer and restart recovery, stable SAF grant IDs, exact-target confirmation, private workspace confinement, indexed cartridge protection, typed recognition and contextual dispatch. The weak in-memory and whole-private-directory variant is superseded. Existing `FileOperationJournal.kt`, `RecursiveFileSearch.kt` and `SafFileStoreBoundaryTest.kt` now have their intended integrations again. |
+| `CartmodScreen.kt`, `SettingsScreen.kt`, `DeviceFit.kt`, `DeviceFitAssessment.kt`, `DeviceFitPanel.kt`, `SystemExclusionStore.kt`, `SystemManagement.kt`, `UnifiedSetupSteps.kt`, `DeviceFitTest.kt`, `SystemManagementTest.kt` | Recovered permanent device destinations, timestamped readiness and firmware evidence, staged choices, independent discovery policy, durable exclusions, restores and settings entry points. |
+| `MainActivity.kt`, `MainNavigationRoutes.kt`, `SafeSaveScreen.kt`, `Wave3Hosts.kt`, `SafeSaveScreens.kt`, `SafeSaveHostAdapter.kt`, `SafeSaveStore.kt`, `SafeSaveHostAdapterTest.kt`, `SafeSaveRoomExtensionTest.kt` | Kept the new `safesave/library` child route and backup action. Relocated its binding onto the existing canonical `SafeSaveRecordedLibrary` screen. Restored DeviceFit and File Manager navigation, credential gates, legacy owner and cartridge filtering, the save storage lease, PSP restore and live checksum verification, multi-format native imports, retained import history and rollback, and archive actions. Removed the competing unscoped library host that parked at native apply. The contextual File Manager entry reaches the same canonical screen through its existing inline navigation. |
+| `MakerEditorValidation.kt`, `MakerProjectContract.kt`, `MakerStudio.kt`, `MakerStudioStore.kt`, `MakerCreativeToolsTest.kt`, `MakerStudioTest.kt` | Recovered the single typed project and rule model with UUID, versioned full-field JSON, deterministic encoding and explicit handling of ambiguous legacy rules. The duplicate type declarations and reduced line codec are superseded. |
+| `GameDeleterTest.kt`, `SupportReportTest.kt` | Recovered automatic-admission identity regression and the existing capture-unavailability sentinel assertion. |
+| `WiiuVulkanRuntimeProbeActivity.kt`, `GameLoader.kt` | Recovered existing P1C content recovery guards and the checksum-bound foreground Wii U title identity association. Only previously present product integration behavior was recovered. |
+
+- Existing functionality preserved: `git diff f838abc9e 3e5e7b2ae -- '*.kt'` shows only the three additive SafeSave navigation changes above. No other audited behavior was relocated into a second implementation.
+
+## Source PR disposition
+
+| PR | Candidate evidence and disposition |
+| --- | --- |
+| #463 | Retained in the canonical File Manager. All six source files are present, the source test cases are retained, and five additional transfer, recovery, selection and search regressions are restored. All six contextual callers are present: CARTVAULT, cartridge, SafeSave, firmware/BIOS, Settings and PC. Stage 3B retains authenticated ownership and real SAF provider/device acceptance. |
+| #432 | Canonical functionality retained in `shared/setup`, `MainActivity` and the existing admission-aware library index. Do not import the alternative DeviceFit stores/screens. Stage 3A owns the residual exact assessment-context invalidation, diagnostic export, engine/renderer/controller recommendation review, setup revision-conflict and resume parity, optional firmware flows, and physical/device evidence. Any GEM preference work must respect the approved ranking and eligibility policy. |
+| #427 | Deterministic packer is blob-identical. The typed Maker contract supersedes reduced duplicate types and preserves ambiguous legacy rules for explicit migration. Stage 3D owns approved schema/native packer parity, legacy rule migration fixture and playable output. |
+| #444 | Lifecycle, browser, confirmation-gated deletion and packaging history are retained. Full project codec and round-trip fixture restored. Stage 3D owns production studio mount, upgrade/reopen of the legacy v1 persisted format without data loss, and verified cartridge packaging. |
+
+The 39 prior closures were reviewed by intersecting all GitHub changed-file lists with the 36 concurrently changed paths and checking the shared navigation/host changes. Direct overlaps were #429, #430, #445, #446, #447, #449, #451 and #462, covered in the delivery table. #421–426, #428, #431, #433–444 (excluding open #444), #448, #450, #452–461 had no direct overlap except the listed direct hits. Navigation consumers including CARTVAULT, GEM, profile, JUNIOR, PC, SmartVisual, Controller Mapping and cartridge management retain their pre-concurrent route code. No reopen is needed for this concurrent delta.
+
+## Verification
+
+- Tests executed: Git whitespace checks, changed-file and fixture comparison, production route trace. Ran pinned whole-repo `ktlintFormat --continue` and focused Android unit tests for File Manager, SAF boundaries, DeviceFit, System Management, SafeSave Room and host, Maker studio and creative tools, cartridge deletion and Support.
+- Passed: Whitespace and source parity checks. All original #463 test methods were found and the candidate includes the additional five File Manager fixtures. Prior Room pass 47570381858 applies to the starting checkpoint SHA only.
+- Failed: Initial formatter reported a non-auto-correctable long line in the recovered Wii U probe. Prior candidate Kotlin 47570381894, Citra CIA 47570381930, Profile 47570381837 and Wii 47570381851 failed. These workflows are scoped to the prior tree. Local focused tests stopped before execution because the second checkout lacked the pinned `lemuroid-cores` submodule and therefore had no bundled-core Gradle variant.
+- Pending: Focused unit test result, formatter completion and `ktlintCheck`, exact-head app compile, Room and native receipts. No repaired APK is verified.
+- Active workflow IDs and exact heads: Published product checkpoint `55c407d43cc4f37065d0ccfc7aeac83da1ccf88a` had native APK 47571179448, APK 47571179390, Kotlin 47571179337, Room 47571179289, Wii 47571179298, Profile 47571179319, PC 47571179321, Xbox 47571179296 and CIA 47571179322 queued or active at the last check. Refresh before dispatching. Starting checkpoint `21480264b787e44573bbab7372763336a8e80eb4` had native APK 47570382008, APK 47570381946 and PC 47570381988 on the last recorded check.
+- Latest APK ID and link: No verified consolidated APK. Protected rollback ID 92332963 remains as recorded above.
+
+## Product register
+
+- Products completed: None certified as product complete.
+- Products connected: File Manager, Unified Setup, DeviceFit, System Management and SafeSave library have production routes. SafeSave library uses the existing owner-scoped Room-backed path.
+- Products partial: Stage 3A device and presentation parity; 3B authenticated storage and profile ownership, remaining native save adapters and provider/device verification; 3C approved GEM records, JUNIOR enforcement, player activity attribution and cartridge identity acceptance; 3D Shandalar retained progress and Maker production studio, migration and playable output.
+- Products blocked: Consolidated engineering APK and downstream acceptance remain gated on Stage 2.
+- Physical acceptance outstanding: All named candidate scenarios.
+
+## Protection
+
+- Engine changes and justification: Restored only P1C-05C content integration already in the intake tree. No native source, pins, emulation settings or performance work changed.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83` and rollback APK 92332963.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+- No gate weakening: Test cases and existing assertions recovered. No workflow or signing changes.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: Enter Stage 2. Compare engine-related source against the protected baseline and classify the changes. Finish the pinned formatter and check, initialize the pinned core submodule for local tests, then repair CIA/SPIR-V, the parser environment and trusted native workflow in bounded commits.
+- Required files and implementation references: The delivery table, exact recovery commit above, `.github/workflows/cartdeck-kotlin-source-gate.yml`, `cartdeck-citra-maintenance.yml`, `cartdeck-prof-01-verification.yml`, `cartdeck-wii-regression.yml` and `cartdeck-consolidation-20261130.yml`.
+- Required acceptance criteria: All closures supported by a source disposition and Stage 3 assignment where needed. All stage exit checks must subsequently pass at the proposed exact head.
+- Outstanding blockers: Hosted and local build results pending. Original rollback artifact download provenance remains unavailable.
+- Safe handover commit: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218` is the repair boundary. Use this register's commit for continuity.
+
+## Execution position
+
+- Current stage: 1 complete for source reconciliation. Build and runtime certification carry forward.
+- Next stage: 2, engine protection and build recovery.
+- Continuing or stopping: Proceeding to Stage 2.
+- Reason for stopping, if applicable: Not applicable at publication.
+
+# CARTDECK — Stage 2 / Checkpoint 1
+
+Verdict: PARTIAL
+Work package: Engine delta review and initial build recovery.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated`, draft PR #464.
+- Starting SHA: `8988611731deb455c55c499f21fc674101cae9ca`.
+- Current source SHA: `20710bec6f0cd153869b505e3c991cc5cdc2c4b6`. The checkpoint documenting it is a documentation-only descendant.
+- Commits delivered: `27909d429425f29d4205fc4cca6906488eb3af9b` CIA configuration and initial trust fix, `74fa84a5126856f8eadbe4ac794947c888f12d49` corrected Xenia producer selection, `b878d0bcd6adcdbf2d4440bb7be953f3b2c51749` private process names, and `20710bec6f0cd153869b505e3c991cc5cdc2c4b6` Kotlin formatter.
+- PRs closed: None during Stage 2. Stage 1 closed #427, #432, #444 and #463.
+- PRs remaining: Draft #464.
+
+## Delivery
+
+- Original roadmap requirements addressed: ENG-BUILD-01, ENG-BUILD-02, ENG-BUILD-03 and native consolidation with source and binary receipts.
+- Functionality completed in source: Applied pinned repository formatting output and split three non-auto-correctable lines. Selected the no-optimizer glslang configuration only for the isolated CIA maintenance library. Changed the two new non-exported maintenance process suffixes from hyphenated names to Android-valid underscore names. Old hosted Profile logs show a shared Android `PackageParserException` at test startup. Exact-head hosted execution must confirm the manifest correction resolves it.
+- Functionality remaining: Validate hosted Android compilation, Room/migration, Profile, Wii and PC regressions; complete native packaging and signing. The candidate has a different Xenia immutable recipe from verified GRID artifact 14855321292, including `scripts/ci/xbox360/prepare_source.py`. The first trust change was superseded in the next commit. The wave branch now builds from pinned source through the usual native provenance path; older callers retain the exact GRID allowlist and artifact rules.
+- Files changed: `.github/workflows/cartdeck-consolidation-20261130.yml`, `scripts/ci/build_citra_maintenance_arm64.sh`, `lemuroid-app/src/main/AndroidManifest.xml`, and the 11 Kotlin files in the formatter commit.
+- Existing functionality preserved: No app logic or gate was removed. Existing dependency pins, exact artifact checksum checks, receipt verification and package signing rules remain in place.
+
+## Verification
+
+- Tests executed: Pinned `ktlintFormat --continue`; repository `ktlintCheck --continue` started; Bash syntax and manifest XML/private process validation; existing native artifact and receipt suites; focused Android unit test rerun following submodule initialization.
+- Passed: Pinned formatter completed successfully. Native artifact resolver passed 18 tests, receipt issuance passed five, legacy component verification passed five, and remaining-engine verification passed seven. Both maintenance components remain private and isolated in the parsed manifest.
+- Failed: Stage 1 local focused test attempt lacked the pinned core submodule. It is now initialized at `fee2e824525daa22bcf318f96127fe43fa8a15ad`. Older CIA workflow 47570381930 logged glslang failing at configuration because optimizer dependencies were unavailable. The old Profile job 145801635734 logged `ShadowPackageParser.java:57` caused by Android `PackageParserException`.
+- Pending: Final local check and focused rerun results. New hosted Kotlin, compile, Room, Profile/SafeSave, Wii, PC, CIA and signed native APK outcomes.
+- Active workflow IDs and exact heads: Refresh after push. A workflow triggered by the new source is required for all repaired gates; older heads cannot certify this checkpoint. No duplicate manual dispatches or speculative retries were started.
+- Latest APK ID and link: No verified candidate APK produced. GRID input artifact [14855321292](https://github.com/safetyblade/ROMMachine/actions/runs/45246698038/artifacts/14855321292) remains available and was not repurposed for the changed recipe.
+
+## Product register
+
+- Products completed: No product acceptance status changed by build repair.
+- Products connected: Stage 1 mounts and candidate scope are recorded in Checkpoint 3 above.
+- Products partial: Stage 3A setup, DeviceFit, system rules, controls and presentation; 3B profiles, storage, SafeSave and File Manager; 3C GEM, JUNIOR, activity and cartridge management; 3D PC and Maker.
+- Products blocked: Signed engineering APK and integrated acceptance pending hosted verification.
+- Physical acceptance outstanding: Full Stage 5 scenario list in the owner directive.
+
+## Protection
+
+- Engine changes and justification: Compared the product candidate to `5ae47ea6`. Retained PS2 BIOS-gated Enhanced Compatibility default from #431 as accepted engine behavior. Classified Cemu foreground title export in `wiiu_cemu_contract.py` and `WiiuLibretroRunner.cpp` as required content identity integration. Cemu, Wii, Xenia and PS3 recovery/launch guards and maintenance entry points are content installation; Xenia VFS path/short-write checks protect installation integrity. `build_gamecube_upstream_core.sh` adds isolated WAD maintenance export and verification; the distinct CIA binary remains maintenance-only. Native storage, SafeSave and CartridgeSaveBinding changes are save/storage integration. ARMSX2 Gradle retries and the Profile SDK fetch changes are build verification with pins retained. No tuning or unrelated engine upgrade identified in the runtime/native recipe delta. Formatting-only edits are behavior-neutral.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83`; rollback 92332963 untouched.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+- No gate weakening: Original tests, source pins, receipt verification and signing retained. The CIA optimizer switch is confined to a maintenance target which never starts graphics.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: Inspect exact-head Kotlin, Profile, Wii, PC, Room and CIA jobs and the reusable Xenia/Cemu/Play/LibretroDroid native jobs. If `ShadowPackageParser` persists, inspect the published test-results XML for the underlying manifest error. If an exact-head failure is proven to be transient HTTP 429, rerun only the failed job(s). Verify the candidate APK artifact and its producing run/digest before reporting green.
+- Required files and implementation references: `AndroidManifest.xml`, `scripts/ci/build_citra_maintenance_arm64.sh`, `.github/workflows/cartdeck-consolidation-20261130.yml`, `cartdeck-ci01-native-engine.yml`, and the Profile, Wii and PC test workflows. Dependency-ordered Stage 3 work remains 3A `shared/setup` and DeviceFit/SystemManagement/controller/presentation tests; 3B `shared/profile`, `shared/cartvault`, `shared/saves`, `shared/filemanager` and their ownership/migration/provider fixtures; 3C `shared/discovery`/GEM, JUNIOR, activity and library integration tests; 3D PC journey/runtime and `feature/cartmod/maker` lifecycle, codec, packaging and gameplay tests.
+- Required acceptance criteria: Whole-repo Kotlin pass; Android compilation, Room/migrations and regression suites pass; native receipt and binary packaging pass; signed exact-head engineering APK exists.
+- Outstanding blockers: Await connected workflows and the local rerun. If local dependency resolution blocks compilation, use the connected hosted APK and focused verification, preserving their normal checks.
+- Safe handover commit: `20710bec6f0cd153869b505e3c991cc5cdc2c4b6` for source, with this register's publication commit for context.
+
+## Execution position
+
+- Current stage: 2, build recovery under verification.
+- Next stage: Stage 2 exact-head verification before Stage 3A.
+- Continuing or stopping: Continue checks at the published head.
+- Reason for stopping, if applicable: Not applicable at checkpoint publication.
+
+# CARTDECK — Stage 2 / Checkpoint 2
+
+Verdict: PARTIAL
+Work package: Verify source gates and repair the next standalone CIA build failure.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated`, draft PR #464.
+- Starting SHA: `47ed4924be68307879a929286f09280090f97bdc`.
+- Current source SHA: `57f6a98955f9235778fbaf15e1c71cd01dd34dee`, followed by this report-only commit.
+- Commits delivered: `57f6a98955f9235778fbaf15e1c71cd01dd34dee`.
+- PRs closed: None in Stage 2.
+- PRs remaining: #464 only. All four source refs closed in Stage 1 were checked and remain present.
+
+## Delivery
+
+- Original roadmap requirements addressed: ENG-BUILD-01 through ENG-BUILD-03 and native build recovery.
+- Functionality completed: Standalone CIA advanced from the glslang/SPIR-V configuration error to Android ARM64 compilation. It then exposed the pinned Citra source's incorrect Bionic `strerror_r` return-type selection. The isolated build patch selects the existing GNU branch where Android exposes that signature. Profile/SafeSave and Wii hosted gates passed after the manifest process-name repair.
+- Functionality remaining: Compile and package the updated standalone CIA library, finish PC and focused local regression verification, and verify native receipts and the signed engineering APK.
+- Files changed: `scripts/ci/build_citra_maintenance_arm64.sh` and this register.
+- Existing functionality preserved: Emulator source pin, existing installer bounds, non-exported process, gameplay core and verification gates retained.
+
+## Verification
+
+- Tests executed: Pinned Gradle formatter and whole-repo lint, Android compilation within focused local unit invocation, Bash syntax, exact pinned patch-anchor smoke test, Cemu contract suite and host native regression tests. Hosted exact-head gates checked.
+- Passed: Local Kotlin formatting/check and both Cemu host executables. Cemu contract tests passed 13/13 after installing pinned CMake 3.30.3 in task scratch. On `47ed4924be68307879a929286f09280090f97bdc`, Kotlin 47571594693, Room 47571594793, Profile/SafeSave/File Manager 47571594742 and Wii 47571594735 passed. Local app Kotlin/Java compilation completed before test compilation. Bash syntax and both upstream patch anchors passed for the new CIA script.
+- Failed: CIA 47571594794 on the preceding head stopped in `src/common/error.cpp` after successfully generating the CMake build. Xbox engineering 47571594790 encountered documented dependency-only HTTP 429 failures in source preflight attempts 1 and 2. Only the failed jobs were rerun at the same head.
+- Pending: Local focused unit result, updated CIA native compilation and artifacts, PC, exact native receipt/packaging and candidate signing. Do not treat prior native outputs as verification of the new tree.
+- Active workflow IDs and exact heads: See the [exact-head evidence comment](https://github.com/safetyblade/ROMMachine/pull/464#issuecomment-7445789231). On `47ed4924be68307879a929286f09280090f97bdc`, exact native APK 47571594816, connected APK 47571594982 and PC 47571594795 were queued or active, with Xbox run 47571594790 retried only for confirmed 429. Refresh the newly published head after push.
+- Latest APK ID and link: No verified signed consolidated APK. No rollback artifact replacement.
+
+## Product register
+
+- Products completed: No new product acceptance.
+- Products connected: Source integration recovered and documented in Stage 1 / Checkpoint 3.
+- Products partial: Stage 3A–3D scope and handover references are recorded in Stage 2 / Checkpoint 1.
+- Products blocked: Native certification and signed engineering APK.
+- Physical acceptance outstanding: All Stage 5 scenarios.
+
+## Protection
+
+- Engine changes and justification: Maintenance-only Bionic compile compatibility. No gameplay change, core upgrade or performance work.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83`; rollback ID 92332963.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393` at last fetch.
+- No gate weakening: Original trust and receipt rules retained.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: On the newly published revision, inspect the existing CIA and native APK workflows before any dispatch. Confirm CIA ARM64 export and provenance output. Verify app/Robolectric results, including PC, then verify connected receipt checks and signing. Preserve the unchanged SHA for failed-job retries proven to be 429.
+- Required files and implementation references: `scripts/ci/build_citra_maintenance_arm64.sh`, `.github/workflows/cartdeck-citra-maintenance.yml`, and `.github/workflows/cartdeck-consolidation-20261130.yml`.
+- Required acceptance criteria: All Stage 2 source checks, migration and regression suites, native inputs and signed APK pass at the proposed exact revision.
+- Outstanding blockers: Hosted CIA rerun and native build/receipt/signing remain unresolved. Local focused tests are in progress.
+- Safe handover commit: `57f6a98955f9235778fbaf15e1c71cd01dd34dee` with its report-only descendant on PR #464.
+
+## Execution position
+
+- Current stage: 2, partial.
+- Next stage: Finish Stage 2 verification before Stage 3A.
+- Continuing or stopping: Continue with the existing hosted jobs and focused local suite.
+- Reason for stopping, if applicable: Not applicable at checkpoint publication.
+
+### SafeSave Room v2 schema evidence
+
+Source commit `6732a2e66cfe1769009ae07100b4d16cd716f5ca` tracks the missing Room v2 JSON generated by the actual Gradle annotation processor. The historical v1 schema is unchanged. A local SQLite check created the database from the committed v1 DDL, inserted a snapshot and its save file, ran the five production `MIGRATION_1_2` statements, and compared column, foreign key and index metadata against the generated v2 DDL. The migration retained both records, left the three new fields NULL and created an empty import history table. Application compilation completed and the focused Android suite entered test execution. This source checkpoint does not change the migration or runtime code.
+
+The focused local `:lemuroid-app:testFreeBundleDebugUnitTest` run passed 97 tests across 10 suites, with zero failures and zero skips. Coverage included File Manager and SAF boundaries, DeviceFit, System Management, SafeSave host and Room, Maker studio and creative tools, cartridge deletion and Support. The test variant compiled the app and tests successfully. Results are for the application source from `47ed4924be68307879a929286f09280090f97bdc`; subsequent changes affect only the CIA build script, the generated schema export and this register.
+
+# CARTDECK — Stage 2 / Checkpoint 3
+
+Verdict: PARTIAL
+
+## Repository
+
+- Branch: `integration/wave3-consolidated` ([draft PR #464](https://github.com/safetyblade/ROMMachine/pull/464)).
+- Starting SHA: `6e148591061ba446af367c9a189a1ba45a9668d3`.
+- Current source SHA: `cafaff7e095b4857391816a488bd602063cb237c`; this report is in its documentation-only child commit.
+- Commits delivered: `cafaff7e095b4857391816a488bd602063cb237c`, verified same-run packaging authorization.
+- PRs closed: None in this checkpoint.
+- PRs remaining: #464 only.
+
+## Delivery
+
+- Original roadmap requirements addressed: ENG-BUILD-01–03 and trusted native receipt packaging.
+- Functionality completed: Connected assembly now recognizes same-repository PR #464 on the expected branch for its Play!, Xenia, Cemu and LibretroDroid producer artifacts. It still requires the exact current run, a successful named producer and the exact workflow SHA artifact; receipt and binary verification downstream are unchanged.
+- Functionality remaining: Finish CIA ARM64 compilation and artifact verification, hosted PC integration, native producers, connected receipt assembly and signed APK verification.
+- Files changed: `.github/workflows/cartdeck-connected-engines-apk.yml` and this register.
+- Existing functionality preserved: Application, database, tests, engine source and pins unchanged in this chunk.
+
+## Verification
+
+- Tests executed: Full local `:lemuroid-app:testFreeBundleDebugUnitTest`; focused PC run; 24 direct checks of both workflow selector scripts using mock GitHub responses; repository whitespace and workflow YAML checks.
+- Passed: All 1,410 unit tests across 287 suites on the starting application tree. All 36 focused PC tests passed. Selector checks pass for correct artifacts and reject fork, wrong PR, wrong run, failed producer and wrong SHA for each of four engines. Kotlin run 47572486724, Room 47572486653 and Profile/SafeSave 47572486732 passed on the starting SHA.
+- Failed: Prior CIA 47571594794 exposed Bionic compile mismatch after successful CMake configure; fixed in the previous chunk. Earlier native and PC runs interrupted by superseding commits have no completion claim.
+- Pending: Verify the repaired workflow against the new head and obtain the signed APK. Local PC unit tests do not establish hosted PC packaging or gameplay.
+- Active workflow IDs and exact heads: On `6e148591061ba446af367c9a189a1ba45a9668d3`, CIA 47572486617, native APK 47572486623, connected APK 47572486734 and PC runtime 47572486828 were active or queued during this chunk. Use the draft PR checks to resolve replacement exact-head run IDs after publication.
+- Latest APK ID and link: None verified. Require the named connected engineering artifact, SHA-256, application source SHA or audited merge-tree identity, ARM64 package identity, version code and certificate evidence from `verify_standalone_apk.sh`.
+
+## Product register
+
+- Products completed: Stage 1 source reconciliation only.
+- Products connected: Product mounts and recovered implementations recorded in Stage 1 / Checkpoint 3.
+- Products partial: 3A device experience, 3B storage and identity, 3C player experience, 3D PC and Maker.
+- Products blocked: Exact-head native build, connected signing and engineering APK.
+- Physical acceptance outstanding: All device, controller, gameplay and upgrade acceptance remains under Stages 4–5.
+
+## Protection
+
+- Engine changes and justification: Build/receipt selection only. The reviewed baseline delta remains limited to the accepted PS2 selection change and required content, storage and build integration documented in Stage 2 / Checkpoints 1–2.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83`; rollback APK 92332963.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+- No gate weakening: Same-repository/PR authorization and exact-run/SHA checks kept. All existing unit tests and receipt gates retained.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: Follow the already queued CIA, PC, native producer and connected assembly runs for the current PR head. Use job logs to repair deterministic failures. For proven dependency-only 429 retry the failed job on its existing SHA. Download the successful artifact, check `evidence/sha256.txt`, `evidence/signing.txt`, and `evidence/app-source-sha.txt`, and verify the APK certificate and ARM64 inventory independently.
+- Required files and implementation references: `.github/workflows/cartdeck-connected-engines-apk.yml`, `cartdeck-consolidation-20261130.yml`, `cartdeck-citra-maintenance.yml`, `cartdeck-pc-native-lab.yml`, `scripts/ci/build_citra_maintenance_arm64.sh`, and `scripts/ci/verify_standalone_apk.sh`.
+- Required acceptance criteria: Stage 2 exact-head Kotlin, app/Room/regression, CIA/PC and native receipt gates pass and the correct signed APK exists. Do not start the ordered packages below before Stage 2 certification.
+- Outstanding blockers: Hosted native/packaging result and signed engineering APK.
+- Safe handover commit: `cafaff7e095b4857391816a488bd602063cb237c` plus the published report commit.
+
+### Ordered Stage 3 work packages
+
+The application paths below are relative to `lemuroid-app/src/main/java/com/swordfish/lemuroid/app/`. The named tests are under `lemuroid-app/src/test`. Keep each numbered change in a reviewable implementation commit.
+
+1. **3A — Device experience.** Start from `mobile/feature/main/MainActivity.kt`, `shared/setup/UnifiedSetupSteps.kt`, `UnifiedSetupStore.kt`, `DeviceFitAssessment.kt`, `DeviceFitDestinations.kt` and `SystemExclusionStore.kt` in `shared/setup`. Complete draft reopen and revision conflict handling, evidence invalidation, optional firmware/BIOS and review-only recommendation flow. Check non-destructive exclusions separately from new Discovery admission in `shared/library/LibraryIndexWork.kt`. Connect the existing controls and presentation choices through `shared/input/ControllerMappingEditorContent.kt`, `shared/game/MotionArcSettings.kt`, `shared/presentation/GamePresentationProfileStore.kt` and `mobile/feature/main/Wave3Hosts.kt`. Run UnifiedSetupTest, UnifiedSetupScreenStateTest, DeviceFitTest, SystemManagementTest, ControllerMappingEditorModelTest, and SmartVisualTest. Accept when first and repeat setup preserve manual decisions across relaunch, exclusion restores prior cartridge identity, mappings persist, and the selected presentation is applied. Leave physical controls/gameplay evidence open until tested on device.
+2. **3B — Storage and identity.** Wire the authenticated session from `shared/profile/ProfileSessionAdapters.kt` and `ProfileSessionCoordinator.kt` through `mobile/feature/main/Wave3Hosts.kt`, content and save actions. The feature flag in `retrograde-app-shared/.../library/db/entity/PlayerProfile.kt` is disabled; enable only after storage routing and access checks are exercised end-to-end. Extend existing console identity and ownership in `shared/cartvault` and `NativeConsoleInventory.kt`. Use `mobile/feature/product/SafeSaveScreen.kt`, `SafeSaveRecordedLibrary.kt`, `NativeStorageImportScreen.kt`, `shared/saves/SafeSaveHostAdapter.kt`, and library `BoundSaveRestore.kt` to preserve Manager data while connecting authenticated owners and remaining planned native restore adapters. Use the existing `mobile/feature/filemanager/FileManagerScreen.kt` and `shared/filemanager/SafFileStore.kt` for scoped transfer recovery. Run ProfileSessionCoordinatorTest, ProfileSaveRoundtripTest, SafeSaveRoomExtensionTest, SafeSaveHostAdapterTest, NativeStorageImportsTest, FileManagerTest and SafFileStoreBoundaryTest. Accept with authenticated owner isolation across restart, verified import/rollback and blocked cross-owner access, plus SAF provider recovery and retention of cartridge metadata and saves.
+3. **3C — Player experience.** Work after 3B session ownership is authoritative. Route approved RANK-03-FINAL records through the five-gate services in `gemrating/GemDiscovery.kt`, `GemDiscoveryScreenModel.kt` and `GemDiscoverySurface.kt` into `mobile/feature/product/GemLibraryScreen.kt`; protect existing discovery and local ratings. Bind approved-content and profile-specific home/actions to `shared/profile/JuniorPlayroom.kt` and the playroom host in `mobile/feature/main/Wave3Hosts.kt`; keep session-limit enforcement disabled. Bind `gemrating/PlayerActivityService.kt` and `shared/game/GameSessionCheckpoint.kt` to session authority. Finish relocation/reassociation/delete using `shared/library/CartridgeFileAssociation.kt`, `CartridgeRecoveryManager.kt` and the existing cartridge destination. Run GemDiscoveryTest, GemDiscoverySurfaceTest, JuniorPlayroomTest, PlayerActivityTest, CartridgeFileAssociationTest and GameDeleterTest. Accept only with approved-source data, no hidden/blocked content launches, activity and saves isolated per session, and identity retained after storage operations.
+4. **3D — PC and Maker.** Preserve `shared/game/pc/PcWineRuntime.kt`, `PcWineFolderTree.kt`, `PcJourneyProgressStore.kt` and `PcJourneyDestination` in `mobile/feature/main/Wave3Hosts.kt`. Bind folder recognition, persistent `PcCartridgeStore.kt` in the library module, runtime launch/exit and actual retained progress into one Shandalar path. Run PcJourneyProgressTest, PcCartridgeStoreTest, PcWineFolderBundleTest and PcWineExecutionTest, then demonstrate lawful device gameplay/save/exit/resume. Mount Maker Studio from `mobile/feature/cartmod/CartmodCreatorScreen.kt` using `feature/cartmod/maker/MakerStudio.kt`, `MakerProjectBrowser.kt`, `MakerStudioStore.kt`, `MakerEditorCodec.kt`, `MakerEditorValidation.kt` and `MakerDeterministicPacker.kt`. Add verified lossless legacy reopen/migration and native packer parity before creating an ordinary library cartridge. Run MakerStudioTest and MakerCreativeToolsTest, then verify create/edit/save/reopen/validate/package/play with real output.
+
+## Execution position
+
+- Current stage: 2, partial.
+- Next stage: Stage 2 hosted completion, then 3A.
+- Continuing or stopping: Continue from the existing exact-head workflows.
+- Reason for stopping, if applicable: The remaining APK exit gate depends on hosted native compilation, receipt verification and signing.

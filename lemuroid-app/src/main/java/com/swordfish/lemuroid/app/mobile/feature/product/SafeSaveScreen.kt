@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,12 +23,17 @@ import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.saves.PlayStationMemoryCard
 import com.swordfish.lemuroid.lib.saves.safesave.Armsx2FileCards
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
+import com.swordfish.lemuroid.lib.saves.safesave.PlayFolderCards
+import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveDatabase
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveImportRecord
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +46,15 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
+internal enum class SafeSaveFileKind {
+    ARCHIVE,
+    RAW,
+    NATIVE_STORAGE,
+    PLAY,
+}
+
+internal data class SafeSaveFileSelection(val uri: Uri, val kind: SafeSaveFileKind, val name: String)
+
 /** The action and the export confirmation must describe exactly the same bounded backup. */
 internal const val SAFESAVE_BACKUP_COVERAGE =
     "Includes app-managed saves and states, recognized PS1 cards and standard ARMSX2 PS2 cards. " +
@@ -50,20 +65,55 @@ internal fun SafeSaveScreen(
     games: List<Game>,
     binding: CartridgeSaveBinding,
     modifier: Modifier = Modifier,
+    onBrowseSaveFiles: (() -> Unit)? = null,
+    fileSelection: SafeSaveFileSelection? = null,
+    onOpenBackupLibrary: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    if (!LegacySafeSaveAccess.permitted(context)) {
+        Text("SafeSave is locked. Return to the local Manager profile.", modifier = modifier)
+        return
+    }
     val scope = rememberCoroutineScope()
     var inventory by remember { mutableStateOf<Map<String, List<CartridgeSaveBinding.BoundSaveGroup>>>(emptyMap()) }
     var message by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Game?>(null) }
     var importPreview by remember { mutableStateOf<ImportPreview?>(null) }
     var unassigned by remember { mutableStateOf<List<File>>(emptyList()) }
+    var unassignedNative by remember { mutableStateOf<List<File>>(emptyList()) }
     var showUnassigned by remember { mutableStateOf(false) }
     var showBackupCoverage by remember { mutableStateOf(false) }
     var keepUnassigned by remember { mutableStateOf<UnassignedBackup?>(null) }
     var revision by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<ExportRequest?>(null) }
+    var recordedLibraryOpen by remember { mutableStateOf(false) }
+    var activeSelection by remember(fileSelection) { mutableStateOf(fileSelection) }
+    var nativeStorageOpen by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.NATIVE_STORAGE) }
+
+    if (nativeStorageOpen) {
+        NativeStorageImportScreen(
+            games = games,
+            binding = binding,
+            modifier = modifier,
+            initialDocument = activeSelection?.takeIf { it.kind == SafeSaveFileKind.NATIVE_STORAGE }?.uri,
+            onBack = {
+                nativeStorageOpen = false
+                revision++
+            },
+        )
+        return
+    }
+
+    if (recordedLibraryOpen) {
+        SafeSaveRecordedLibrary(
+            games = games,
+            binding = binding,
+            modifier = modifier,
+            onBack = { recordedLibraryOpen = false },
+        )
+        return
+    }
 
     LaunchedEffect(games, binding, revision) {
         val result =
@@ -75,6 +125,10 @@ internal fun SafeSaveScreen(
 
     LaunchedEffect(revision) {
         unassigned = withContext(Dispatchers.IO) { unassignedArchives(context) }
+        unassignedNative =
+            withContext(Dispatchers.IO) {
+                runCatching { UnassignedNativeSaves.list(context) }.getOrDefault(emptyList())
+            }
     }
 
     fun review(
@@ -93,6 +147,10 @@ internal fun SafeSaveScreen(
             }
             busy = false
         }
+    }
+
+    LaunchedEffect(fileSelection) {
+        if (fileSelection?.kind == SafeSaveFileKind.ARCHIVE) review(fileSelection.uri)
     }
 
     val open =
@@ -118,6 +176,7 @@ internal fun SafeSaveScreen(
         }
 
     var nativeGame by remember { mutableStateOf<Game?>(null) }
+    var nativeTarget by remember { mutableStateOf(NativeSaveTarget.GBA) }
     var nativeUri by remember { mutableStateOf<Uri?>(null) }
     var nativeOwner by remember { mutableStateOf<String?>(null) }
     val nativeOpen =
@@ -130,11 +189,12 @@ internal fun SafeSaveScreen(
                 nativeUri = null
                 nativeGame = null
             },
-            title = { Text("Import native GBA save") },
+            title = { Text("Import ${nativeTarget.label}") },
             text = {
                 Text(
-                    "Replace battery progress for ${nativeGame?.title}? Existing battery data will be backed up. " +
-                        "Save states are not replaced; start the game without resuming an old state.",
+                    "Replace ${nativeTarget.label} for ${nativeGame?.title}? Existing progress will be backed up. " +
+                        "Use a save from the same emulator core. Save states are not replaced; " +
+                        "start without an old state.",
                 )
             },
             confirmButton = {
@@ -142,17 +202,24 @@ internal fun SafeSaveScreen(
                     val game = checkNotNull(nativeGame)
                     val uri = checkNotNull(nativeUri)
                     val owner = nativeOwner
+                    val target = nativeTarget
                     nativeUri = null
                     nativeGame = null
                     busy = true
                     scope.launch {
                         val result =
                             withContext(Dispatchers.IO) {
-                                runCatching { importNativeGba(context, binding, game, uri, owner) }
+                                runCatching { importNativeSave(context, binding, game, uri, owner, target) }
                             }
                         message =
                             result.fold(
-                                { "Native save imported. Start the game without an old save state." },
+                                { recorded ->
+                                    if (recorded) {
+                                        "Native save imported and recorded. Start without an old save state."
+                                    } else {
+                                        "Native save imported, but import history could not be recorded."
+                                    }
+                                },
                                 { "Native save refused: ${it.message ?: "invalid or busy storage"}" },
                             )
                         revision++
@@ -168,26 +235,149 @@ internal fun SafeSaveScreen(
             },
         )
     }
-    var chooseNative by remember { mutableStateOf(false) }
+    var chooseNative by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.RAW) }
+    var compatibleTargets by remember { mutableStateOf<Set<NativeSaveTarget>?>(null) }
+    LaunchedEffect(activeSelection, chooseNative) {
+        compatibleTargets = null
+        val source = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW } ?: return@LaunchedEffect
+        if (!chooseNative) return@LaunchedEffect
+        compatibleTargets =
+            withContext(Dispatchers.IO) {
+                runCatching { nativeImportCandidates(context, source.uri) }.getOrDefault(emptySet())
+            }
+    }
     if (chooseNative) {
         AlertDialog(
             onDismissRequest = { chooseNative = false },
-            title = { Text("Choose GBA cartridge") },
+            title = { Text("Choose cartridge and save destination") },
             text = {
                 androidx.compose.foundation.lazy.LazyColumn {
-                    val candidates = games.filter { it.systemId == SystemID.GBA.dbname }
+                    val supplied = activeSelection?.kind == SafeSaveFileKind.RAW
+                    val permitted = if (supplied) compatibleTargets.orEmpty() else NativeSaveTarget.entries.toSet()
+                    if (supplied && compatibleTargets == null) item { Text("Checking native save format…") }
+                    if (supplied && compatibleTargets?.isEmpty() == true) {
+                        item { Text("No compatible raw format detected. Use native storage or retain unassigned.") }
+                    }
+                    val candidates = games.filter { game -> permitted.any { it.systemId == game.systemId } }
                     items(candidates.size) { index ->
                         val game = candidates[index]
-                        TextButton(onClick = {
-                            chooseNative = false
-                            nativeGame = game
-                            nativeOwner = GemRatingLocalStore.open(context).session.profileId
-                            nativeOpen.launch(arrayOf("*/*"))
-                        }) { Text(game.title) }
+                        Text(game.title)
+                        val options =
+                            NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }
+                        options.forEach { target ->
+                            TextButton(onClick = {
+                                chooseNative = false
+                                nativeGame = game
+                                nativeTarget = target
+                                nativeOwner = PlayerProfile.LEGACY_OWNER_ID
+                                val supplied = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
+                                if (supplied != null) nativeUri = supplied else nativeOpen.launch(arrayOf("*/*"))
+                            }) {
+                                val label =
+                                    if (target.requiresExistingSize) {
+                                        "${target.label} (matching existing size)"
+                                    } else {
+                                        target.label
+                                    }
+                                Text(label)
+                            }
+                        }
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { chooseNative = false }) { Text("Cancel") } },
+        )
+    }
+
+    var playSlot by remember { mutableStateOf<Int?>(null) }
+    var playGroup by remember { mutableStateOf("") }
+    var playUri by remember { mutableStateOf<Uri?>(null) }
+    var choosePlaySlot by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.PLAY) }
+    val playOpen =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) playSlot = null else playUri = uri
+        }
+    if (choosePlaySlot) {
+        AlertDialog(
+            onDismissRequest = { choosePlaySlot = false },
+            title = { Text("Choose shared Play! memory card") },
+            text = {
+                Column {
+                    Text("Play! cards are shared across PS2 titles, not bound to one cartridge.")
+                    (0..1).forEach { slot ->
+                        TextButton(onClick = {
+                            choosePlaySlot = false
+                            playSlot = slot
+                            playGroup = ""
+                            val supplied = fileSelection?.takeIf { it.kind == SafeSaveFileKind.PLAY }?.uri
+                            if (supplied != null) {
+                                playUri = supplied
+                            } else {
+                                playOpen.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                            }
+                        }) { Text("Card ${slot + 1} (mc$slot)") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosePlaySlot = false }) { Text("Cancel") } },
+        )
+    }
+    if (playSlot != null && playUri != null) {
+        AlertDialog(
+            onDismissRequest = {
+                playUri = null
+                playSlot = null
+            },
+            title = { Text("Import Play! save directory") },
+            text = {
+                Column {
+                    Text(
+                        "Card ${checkNotNull(playSlot) + 1}. ZIP the files inside one native save directory, " +
+                            "including icon.sys.",
+                    )
+                    OutlinedTextField(
+                        value = playGroup,
+                        onValueChange = { playGroup = it.take(32) },
+                        label = { Text("Exact original save directory name") },
+                        singleLine = true,
+                    )
+                    Text("Existing files in this group will be backed up. Other save groups are not replaced.")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = playGroup.isNotBlank() && !busy,
+                    onClick = {
+                        val slot = checkNotNull(playSlot)
+                        val uri = checkNotNull(playUri)
+                        val group = playGroup
+                        playUri = null
+                        playSlot = null
+                        busy = true
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { importPlayGroup(context, uri, slot, group) }
+                                }
+                            message =
+                                result.fold(
+                                    { count ->
+                                        "Play! save group imported ($count files verified). Check progress in the game."
+                                    },
+                                    { "Play! import refused: ${it.message ?: "invalid or busy storage"}" },
+                                )
+                            revision++
+                            busy = false
+                        }
+                    },
+                ) { Text("Import into shared card after backup") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    playUri = null
+                    playSlot = null
+                }) { Text("Cancel") }
+            },
         )
     }
 
@@ -242,11 +432,52 @@ internal fun SafeSaveScreen(
             },
         availableActions =
             buildList {
-                if (!busy && games.any { it.systemId == SystemID.GBA.dbname } &&
-                    GemRatingLocalStore.open(context).session.profileId ==
-                    com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
+                    games.any { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
                 ) {
-                    add(ProductAction("Import native save", "Import a GBA battery save") { chooseNative = true })
+                    add(
+                        ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {
+                            chooseNative = true
+                        },
+                    )
+                }
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
+                    games.any { it.systemId == SystemID.PLAYSTATION_2.dbname }
+                ) {
+                    add(
+                        ProductAction("Import Play! save group", "Native folder ZIP into shared memory card") {
+                            choosePlaySlot = true
+                        },
+                    )
+                }
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED) {
+                    add(
+                        ProductAction("Native console storage", "Import engine-native cards, title and PC savedata") {
+                            nativeStorageOpen = true
+                        },
+                    )
+                }
+                val supplied = activeSelection
+                if (!busy && supplied != null && supplied.kind != SafeSaveFileKind.ARCHIVE) {
+                    add(
+                        ProductAction("Keep selected file unassigned", "Retain bytes without assigning a cartridge") {
+                            busy = true
+                            scope.launch {
+                                val result =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching { UnassignedNativeSaves.retain(context, supplied) }
+                                    }
+                                message =
+                                    if (result.isSuccess) {
+                                        "File retained unassigned; no live save changed."
+                                    } else {
+                                        "Could not retain the selected file."
+                                    }
+                                revision++
+                                busy = false
+                            }
+                        },
+                    )
                 }
                 if (!busy) {
                     add(
@@ -258,6 +489,7 @@ internal fun SafeSaveScreen(
                                         runCatching {
                                             val lease = checkNotNull(SaveStorageLease.acquire(context))
                                             lease.use {
+                                                LegacySafeSaveAccess.requireOwner(context)
                                                 val pending = BoundSaveRestore.recoveryPending(context)
                                                 if (pending) BoundSaveRestore(context).recover()
                                                 pending
@@ -280,10 +512,30 @@ internal fun SafeSaveScreen(
                         message = SAFESAVE_BACKUP_COVERAGE
                     },
                 )
+                if (!com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.MULTI_PLAYER_ENABLED) {
+                    add(
+                        ProductAction("Backup library", "Review recorded SafeSave snapshots and import history") {
+                            if (!busy) {
+                                if (onOpenBackupLibrary == null) {
+                                    recordedLibraryOpen = true
+                                } else {
+                                    onOpenBackupLibrary()
+                                }
+                            }
+                        },
+                    )
+                }
+                if (onBrowseSaveFiles != null) {
+                    add(
+                        ProductAction("Browse save files", "Open the File Manager at the save files entry") {
+                            onBrowseSaveFiles()
+                        },
+                    )
+                }
             },
         onDetails = { id -> if (!busy) selected = games.firstOrNull { it.cartridgeId == id } },
         modifier = modifier,
-        unassignedCount = unassigned.size,
+        unassignedCount = unassigned.size + unassignedNative.size,
         onUnassigned = if (busy) null else ({ showUnassigned = true }),
     )
 
@@ -410,7 +662,7 @@ internal fun SafeSaveScreen(
             onDismissRequest = { showUnassigned = false },
             title = { Text("Unassigned Backups") },
             text = {
-                if (unassigned.isEmpty()) {
+                if (unassigned.isEmpty() && unassignedNative.isEmpty()) {
                     Text("No unassigned backups.")
                 } else {
                     androidx.compose.foundation.lazy.LazyColumn {
@@ -421,6 +673,36 @@ internal fun SafeSaveScreen(
                                 showUnassigned = false
                                 review(Uri.fromFile(archive), alreadyStored = true)
                             }, modifier = Modifier.gemFocusTarget()) { Text(date) }
+                        }
+                        items(unassignedNative.size) { index ->
+                            val file = unassignedNative[index]
+                            Text("Unassigned native file · ${file.name.take(12)} · ${file.length()} bytes")
+                            if (file.extension == "raw") {
+                                TextButton(onClick = {
+                                    showUnassigned = false
+                                    activeSelection =
+                                        SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.RAW, file.name)
+                                    chooseNative = true
+                                }) { Text("Choose cartridge") }
+                            }
+                            TextButton(onClick = {
+                                showUnassigned = false
+                                activeSelection =
+                                    SafeSaveFileSelection(
+                                        Uri.fromFile(file),
+                                        SafeSaveFileKind.NATIVE_STORAGE,
+                                        file.name,
+                                    )
+                                nativeStorageOpen = true
+                            }) { Text("Choose native storage") }
+                            if (file.extension == "zip") {
+                                TextButton(onClick = {
+                                    showUnassigned = false
+                                    activeSelection =
+                                        SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.PLAY, file.name)
+                                    choosePlaySlot = true
+                                }) { Text("Choose Play! card") }
+                            }
                         }
                     }
                 }
@@ -492,6 +774,7 @@ private fun export(
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Save storage is busy" }
         val manifest =
             lease.use {
+                LegacySafeSaveAccess.requireOwner(context)
                 check(!BoundSaveRestore.recoveryPending(context))
                 val player = GemRatingLocalStore.open(context).session.profileId
                 val payloads = mutableMapOf<String, File>()
@@ -593,6 +876,7 @@ private fun retainUnassigned(
 ) {
     val lease = checkNotNull(SaveStorageLease.acquire(context))
     lease.use {
+        LegacySafeSaveAccess.requireOwner(context)
         storeUnassignedArchive(unassignedDirectory(context), candidate.manifest) {
             requireNotNull(context.contentResolver.openInputStream(candidate.uri))
         }
@@ -632,6 +916,7 @@ private fun previewDocument(
     val manifest = inspectDocument(context, uri)
     val lease = SaveStorageLease.acquire(context) ?: throw RestoreRefused("Close the game or wait for save sync.")
     return lease.use {
+        LegacySafeSaveAccess.requireOwner(context)
         if (BoundSaveRestore.recoveryPending(context)) {
             throw RestoreRefused("Complete the interrupted restore in Recovery first.")
         }
@@ -681,6 +966,7 @@ private fun restoreDocument(
                 SaveStorageLease.acquire(context)
                     ?: throw RestoreRefused("Close the game or wait for save sync to finish.")
             lease.use {
+                LegacySafeSaveAccess.requireOwner(context)
                 val owner = GemRatingLocalStore.open(context).session.profileId
                 val targets = restoreTargets(context, binding, games, manifest, owner)
                 if (existingSaveFingerprints(targets.map { it.file }) != preview.existingFiles) {
@@ -795,37 +1081,182 @@ private fun validateStateSize(source: File) {
     }
 }
 
-/** First native adapter: raw GBA battery data, never an emulator state or arbitrary destination. */
-private suspend fun importNativeGba(
+/** Supported native formats are deliberately explicit; no conversion or format guessing. */
+internal enum class NativeSaveTarget(
+    val systemId: String,
+    val formatId: String,
+    val label: String,
+    val limit: Long,
+) {
+    GBA(SystemID.GBA.dbname, "gba-raw-battery", "GBA battery save", 128L * 1024),
+    GB(SystemID.GB.dbname, "gb-existing-sram", "Game Boy raw save RAM", 32L * 1024 * 1024),
+    GBC(SystemID.GBC.dbname, "gbc-existing-sram", "Game Boy Color raw save RAM", 32L * 1024 * 1024),
+    NES(SystemID.NES.dbname, "nes-existing-sram", "NES raw save RAM", 32L * 1024 * 1024),
+    SNES(SystemID.SNES.dbname, "snes-existing-sram", "SNES raw save RAM", 32L * 1024 * 1024),
+    GENESIS(SystemID.GENESIS.dbname, "md-existing-sram", "Mega Drive raw save RAM", 32L * 1024 * 1024),
+    SMS(SystemID.SMS.dbname, "sms-existing-sram", "Master System raw save RAM", 32L * 1024 * 1024),
+    GG(SystemID.GG.dbname, "gg-existing-sram", "Game Gear raw save RAM", 32L * 1024 * 1024),
+    NGP(SystemID.NGP.dbname, "ngp-existing-sram", "Neo Geo Pocket raw save RAM", 32L * 1024 * 1024),
+    NGC(SystemID.NGC.dbname, "ngc-existing-sram", "Neo Geo Pocket Color raw save RAM", 32L * 1024 * 1024),
+    WS(SystemID.WS.dbname, "ws-existing-sram", "WonderSwan raw save RAM", 32L * 1024 * 1024),
+    WSC(SystemID.WSC.dbname, "wsc-existing-sram", "WonderSwan Color raw save RAM", 32L * 1024 * 1024),
+    PC_ENGINE(SystemID.PC_ENGINE.dbname, "pce-existing-sram", "PC Engine raw save RAM", 32L * 1024 * 1024),
+    SEGACD(SystemID.SEGACD.dbname, "scd-existing-sram", "Sega CD raw save RAM", 32L * 1024 * 1024),
+    N64(SystemID.N64.dbname, "n64-existing-sram", "Nintendo 64 raw save RAM", 32L * 1024 * 1024),
+    NDS(SystemID.NDS.dbname, "nds-existing-sram", "Nintendo DS melonDS raw save", 32L * 1024 * 1024),
+    ATARI2600(SystemID.ATARI2600.dbname, "atari2600-existing-sram", "Atari 2600 bound save RAM", 32L * 1024 * 1024),
+    ATARI7800(SystemID.ATARI7800.dbname, "atari7800-existing-sram", "Atari 7800 bound save RAM", 32L * 1024 * 1024),
+    LYNX(SystemID.LYNX.dbname, "lynx-existing-sram", "Atari Lynx bound save RAM", 32L * 1024 * 1024),
+    FBNEO(SystemID.FBNEO.dbname, "fbneo-existing-sram", "FinalBurn Neo bound save RAM", 32L * 1024 * 1024),
+    MAME2003PLUS(
+        SystemID.MAME2003PLUS.dbname,
+        "mame2003plus-existing-sram",
+        "MAME 2003 Plus bound save RAM",
+        32L * 1024 * 1024,
+    ),
+    PS1_STANDARD(SystemID.PSX.dbname, "ps1-raw-pcsx", "PS1 PCSX card", 128L * 1024),
+    PS1_MODERN(SystemID.PSX.dbname, "ps1-raw-modern", "PS1 PCSX Modern card", 128L * 1024),
+    PS2_SLOT1(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot1", "PS2 ARMSX2 card 1", 64L * 1024 * 528 * 2),
+    PS2_SLOT2(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot2", "PS2 ARMSX2 card 2", 64L * 1024 * 528 * 2),
+    ;
+
+    fun validates(file: File): Boolean =
+        when (this) {
+            GBA -> file.length() in setOf(512L, 8192L, 32768L, 65536L, 131072L)
+            PS1_STANDARD, PS1_MODERN ->
+                file.length() == PlayStationMemoryCard.SIZE.toLong() &&
+                    PlayStationMemoryCard.isRawCard(file.readBytes())
+            PS2_SLOT1, PS2_SLOT2 -> Armsx2FileCards.isFormattedCard(file)
+            else -> file.isFile && file.length() in 1..limit
+        }
+
+    val requiresExistingSize: Boolean get() = formatId.endsWith("-existing-sram")
+
+    suspend fun destination(
+        context: Context,
+        binding: CartridgeSaveBinding,
+        game: Game,
+    ): File {
+        require(game.systemId == systemId)
+        binding.requireInstalledCartridge(game)
+        return when (this) {
+            GBA -> binding.nativeGbaBatteryFile(game)
+            PS1_STANDARD, PS1_MODERN -> binding.nativePs1CardFile(game, this == PS1_MODERN)
+            PS2_SLOT1, PS2_SLOT2 -> {
+                val name = if (this == PS2_SLOT1) "Mcd001.ps2" else "Mcd002.ps2"
+                checkNotNull(
+                    Armsx2FileCards.discover(context.filesDir, game.cartridgeId, includeMissing = true)
+                        .singleOrNull { it.name == name },
+                ) { "ARMSX2 card slot unavailable; initialise this cartridge in ARMSX2 first" }
+            }
+            else -> binding.nativeSharedBatteryFile(game, SystemID.entries.single { it.dbname == systemId })
+        }
+    }
+}
+
+private suspend fun importNativeSave(
     context: Context,
     binding: CartridgeSaveBinding,
     game: Game,
     uri: Uri,
     approvedOwner: String?,
-) {
-    require(game.systemId == SystemID.GBA.dbname)
-    val stage = File.createTempFile("native-gba-", ".sav", context.cacheDir.canonicalFile)
+    target: NativeSaveTarget,
+): Boolean {
+    require(!PlayerProfile.MULTI_PLAYER_ENABLED) { "Authenticated profile save routing is not active" }
+    require(game.systemId == target.systemId)
+    val stage = File.createTempFile("native-save-", ".tmp", context.cacheDir.canonicalFile)
     try {
         requireNotNull(context.contentResolver.openInputStream(uri)).use {
-            ModFiles.copyBounded(it, stage, 128L * 1024)
+            ModFiles.copyBounded(it, stage, target.limit)
         }
-        require(stage.length() in setOf(512L, 8192L, 32768L, 65536L, 131072L)) {
-            "Unsupported raw GBA battery size"
-        }
+        require(target.validates(stage)) { "Unsupported or invalid native save format" }
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
-        lease.use {
-            val owner = GemRatingLocalStore.open(context).session.profileId
-            require(
-                owner == approvedOwner &&
-                    owner == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID,
-            ) {
+        return lease.use {
+            LegacySafeSaveAccess.requireOwner(context)
+            val owner = PlayerProfile.LEGACY_OWNER_ID
+            require(owner == approvedOwner) {
                 "Player changed or native import is not enabled for this profile"
             }
             check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
-            val destination = binding.nativeGbaBatteryFile(game)
-            val artifact = CartSaveArchive.artifact(CartSaveArchive.Kind.GAME_SAVE, stage, "sram", null)
-            BoundSaveRestore(context).restore(listOf(BoundSaveRestore.Replacement(destination, stage, artifact)))
+            val destination = target.destination(context, binding, game)
+            if (target.requiresExistingSize) {
+                require(destination.isFile && destination.length() == stage.length()) {
+                    "This format requires a previously written save of identical length from the same core"
+                }
+            }
+            val kind =
+                if (target == NativeSaveTarget.GBA || target.requiresExistingSize) {
+                    CartSaveArchive.Kind.GAME_SAVE
+                } else {
+                    CartSaveArchive.Kind.MEMORY_CARD
+                }
+            val artifact = CartSaveArchive.artifact(kind, stage, "sram", null)
+            val importId = UUID.randomUUID().toString()
+            BoundSaveRestore(context).restore(
+                listOf(BoundSaveRestore.Replacement(destination, stage, artifact)),
+                transactionId = importId,
+            )
+            runCatching {
+                val database = SafeSaveDatabase.create(context.applicationContext)
+                try {
+                    RoomSafeSaveIndex(database.safeSaveDao()).registerImport(
+                        SafeSaveImportRecord(
+                            importId = importId,
+                            cartridgeUuid = game.cartridgeId,
+                            fileName = target.label,
+                            formatId = target.formatId,
+                            outcome = "COMMITTED",
+                            completedAt = System.currentTimeMillis(),
+                            safetySnapshotId = null,
+                            candidateSha256 = artifact.sha256,
+                            targetProfileId = owner,
+                        ),
+                    )
+                } finally {
+                    database.close()
+                }
+            }.isSuccess
         }
+    } finally {
+        stage.delete()
+    }
+}
+
+private fun importPlayGroup(
+    context: Context,
+    uri: Uri,
+    slot: Int,
+    group: String,
+): Int {
+    require(!PlayerProfile.MULTI_PLAYER_ENABLED)
+    val stage = File.createTempFile("play-card-", ".zip", context.cacheDir.canonicalFile)
+    try {
+        requireNotNull(context.contentResolver.openInputStream(uri)).use {
+            ModFiles.copyBounded(it, stage, PlayFolderCards.MAX_ARCHIVE_BYTES)
+        }
+        val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
+        return lease.use {
+            LegacySafeSaveAccess.requireOwner(context)
+            PlayFolderCards.importGroup(context, stage, slot, group)
+        }
+    } finally {
+        stage.delete()
+    }
+}
+
+/** Reuse the actual import format validators; a matching raw length remains advisory. */
+private fun nativeImportCandidates(
+    context: Context,
+    uri: Uri,
+): Set<NativeSaveTarget> {
+    val stage = File.createTempFile("native-review-", ".tmp", context.cacheDir.canonicalFile)
+    try {
+        requireNotNull(context.contentResolver.openInputStream(uri)).use {
+            ModFiles.copyBounded(it, stage, NativeSaveTarget.entries.maxOf { target -> target.limit })
+        }
+        val candidates = NativeSaveTarget.entries.filter { stage.length() <= it.limit && it.validates(stage) }
+        val cards = candidates.filter { !it.requiresExistingSize && it != NativeSaveTarget.GBA }
+        return (cards.ifEmpty { candidates }).toSet()
     } finally {
         stage.delete()
     }

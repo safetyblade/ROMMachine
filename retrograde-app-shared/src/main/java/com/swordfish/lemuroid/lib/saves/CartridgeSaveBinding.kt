@@ -181,6 +181,52 @@ class CartridgeSaveBinding(
         return sramFile(game, legacySharedSram(game), "shared").canonicalFile
     }
 
+    /** Read an already-authoritative SRAM slot; never activate legacy migration during an import preview. */
+    suspend fun nativeSharedBatteryFile(
+        game: Game,
+        allowedSystem: SystemID,
+    ): File {
+        require(game.systemId == allowedSystem.dbname)
+        requireInstalledCartridge(game)
+        if (allowedSystem == SystemID.NDS) {
+            val legacy = legacySharedSram(game)
+            val base = legacy.nameWithoutExtension
+            require(!File(legacy.parentFile, "$base.dsv").exists() && !File(legacy.parentFile, "$base.sav").exists()) {
+                "Legacy Nintendo DS save conversion could override the import; resolve legacy saves first"
+            }
+        }
+        val directory =
+            checkNotNull(
+                boundDirectory(id(game), "sram", "shared", directories.getSavesDirectory(), "sram/${key("shared")}"),
+            ) { "Start this cartridge and create an in-game save first" }
+        return checkNotNull(boundFile(directory, legacySharedSram(game).name, false)) {
+            "No previously written cartridge-bound save"
+        }
+    }
+
+    /** Resolve only an explicitly selected PCSX card, using the same scope as SavesManager. */
+    suspend fun nativePs1CardFile(
+        game: Game,
+        modern: Boolean,
+    ): File {
+        require(game.systemId == SystemID.PSX.dbname)
+        requireInstalledCartridge(game)
+        val root = directories.getSavesDirectory()
+        val scope = if (modern) "pcsx_rearmed_modern" else "shared"
+        val directory = if (modern) File(root, "engine-save-ram/$scope") else root
+        check(directory.isDirectory || directory.mkdirs())
+        val legacy = File(directory, legacySharedSram(game).name)
+        return sramFile(game, legacy, scope).canonicalFile
+    }
+
+    suspend fun requireInstalledCartridge(game: Game) {
+        require(
+            installedGames().any {
+                it.cartridgeId == game.cartridgeId && it.fileUri == game.fileUri && it.systemId == game.systemId
+            },
+        ) { "Cartridge changed" }
+    }
+
     suspend fun sramFile(
         game: Game,
         legacy: File,

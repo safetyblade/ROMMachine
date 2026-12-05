@@ -10,6 +10,17 @@ on:
       - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/game/GameLoader.kt'
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/profile/**'
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/profile/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/safesave/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/saves/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/filemanager/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/product/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/filemanager/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/filemanager/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/library/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/library/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/cartvault/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/cartvault/**'
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/bios/**'
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/*MigrationTest.kt'
       - '.github/workflows/cartdeck-prof-01-verification.yml'
   workflow_dispatch:
@@ -24,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: recursive
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -41,7 +53,42 @@ jobs:
           "$manager" --sdk_root="$sdk_root" --install 'platforms;android-35' 'build-tools;34.0.0'
           echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
           bash scripts/ci/bootstrap_gradle.sh
-      - name: Run profile session and actual Room migration fixtures
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: cartdeck-robolectric-4.14.1-sdk-28-34-35-v1
+      - name: Verify and prefetch the test SDK jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r version digest; do
+            dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$version"
+            jar="android-all-instrumented-$version.jar"
+            mkdir -p "$dir"
+            if [[ ! -s "$dir/$jar" ]] || ! printf '%s  %s\n' "$digest" "$dir/$jar" | sha512sum --check --status; then
+              verified=false
+              for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+                url="$base/org/robolectric/android-all-instrumented/$version/$jar"
+                if curl --fail --silent --show-error --retry 3 --retry-delay 8 --max-time 180 \
+                    "$url" --output "$dir/$jar.tmp" &&
+                    printf '%s  %s\n' "$digest" "$dir/$jar.tmp" | sha512sum --check; then
+                  mv "$dir/$jar.tmp" "$dir/$jar"
+                  verified=true
+                  break
+                fi
+              done
+              if [[ "$verified" != true ]]; then
+                echo "::error::Unable to fetch a checksum-verified Robolectric SDK $version"
+                exit 1
+              fi
+            fi
+          done <<'SDKS'
+          9-robolectric-4913185-2-i7 24687b9ea919eb20f5e27e47274f2aa711e98eb332d4769d34044a3b4952a71393831d0a3f61ba726dc8fe220673a76138c11a0716f304999e5b029146fe88eb
+          14-robolectric-10818077-i7 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+          15-robolectric-12650502-i7 87bdd0341838f5f630e1ff412ab29cb2f06e0f8cb7751f14679d11b4ee6084873001f8f6a8581ae6e139fa7c9a654b632412827430f984ebecc3c2588674f7e7
+          SDKS
+      - name: Run profile, SafeSave, File Manager and Room regression fixtures
         shell: bash
         run: |
           set -euo pipefail
@@ -56,12 +103,22 @@ jobs:
             --tests '*ProductNavigationTest' \
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
+            --tests '*CartridgeFileAssociationTest' \
+            --tests '*NativeConsoleInventoryTest' \
+            --tests '*NativeAddonStoreTest' \
+            --tests '*NintendoMaintenanceTest' \
+            --tests '*CartridgeRecoveryManagerTest' \
+            --tests '*CartridgeSourceMatchTest' \
             --tests '*SearchMigrationTest' \
+            --tests 'com.swordfish.lemuroid.app.safesave.*' \
+            --tests 'com.swordfish.lemuroid.app.shared.saves.*' \
+            --tests 'com.swordfish.lemuroid.app.shared.filemanager.*' \
+            --tests '*ProductSurfacesTest' \
             --no-daemon --no-configuration-cache --max-workers=2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: prof-01-test-results
+          name: prof-01-and-safesave-filemanager-test-results
           path: lemuroid-app/build/test-results/testFreeBundleDebugUnitTest/
           if-no-files-found: warn
           retention-days: 14

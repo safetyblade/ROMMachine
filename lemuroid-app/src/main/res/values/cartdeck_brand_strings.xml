@@ -1,3 +1,11 @@
 <resources>
     <string name="cartdeck_gem_title">GEM</string>
+    <string name="cartdeck_player_activity_title">Player Activity</string>
+    <string name="cartdeck_cartvault_consoles_title">Console Manager</string>
+    <string name="cartdeck_cartridge_management_title">Cartridge management</string>
+    <string name="cartdeck_pc_journey_title">PC cartridge journey</string>
+    <string name="cartdeck_profiles_title">Profiles</string>
+    <string name="cartdeck_smartvisual_title">SmartVisual</string>
+    <string name="cartdeck_file_manager_title">File Manager</string>
+    <string name="cartdeck_junior_playroom_title">Junior Playroom</string>
 </resources>

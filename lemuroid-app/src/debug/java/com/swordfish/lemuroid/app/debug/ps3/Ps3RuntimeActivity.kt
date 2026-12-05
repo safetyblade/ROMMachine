@@ -37,6 +37,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
+import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -187,7 +189,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         game = intent.getSerializableExtra("cartdeck.game") as? Game
         engine = intent.getStringExtra("cartdeck.engine") ?: "armsx3"
-        storage = Ps3Storage(filesDir, engine)
+        storage = Ps3Storage(filesDir.canonicalFile, engine)
         surface = SurfaceView(this).also { it.holder.addCallback(this) }
         val root = FrameLayout(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1))
@@ -312,6 +314,19 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             runCatching {
                 withContext(Dispatchers.IO) {
                     GameProcessLock.acquireExclusive(this@Ps3RuntimeActivity)
+                    if (intent.getBooleanExtra("cartdeck.package-only", false) ||
+                        intent.getBooleanExtra("cartdeck.package-recover", false)
+                    ) {
+                        LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
+                        require(engine in setOf("armsx3", "rpcs3-libretro"))
+                    }
+                    if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
+                        Ps3PackageInstall.recover(storage)
+                        return@withContext
+                    }
+                    check(!Ps3PackageInstall.pending(storage)) {
+                        "Recover the interrupted PS3 package installation from CARTVAULT first."
+                    }
                     Ps3Engine.readiness(this@Ps3RuntimeActivity, engine)?.let { error(it) }
                     val selected = Ps3Engine.install(this@Ps3RuntimeActivity, engine)
                     coreLibrary = selected.core
@@ -342,6 +357,48 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     loaded = true
                 }
                 ready = storage.firmwareInstalled() || (retro && File(storage.guest, "PS3UPDAT.PUP").isFile)
+                if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
+                    report = "Interrupted title installation recovered. Retained files were verified."
+                    message = report
+                    loading = false
+                    menu = true
+                    return@launch
+                }
+                if (intent.getBooleanExtra("cartdeck.package-only", false)) {
+                    check(ready && storage.firmwareInstalled()) { "Installed PS3 firmware is required." }
+                    val source = requireNotNull(intent.data)
+                    val title = requireNotNull(intent.getStringExtra("cartdeck.package-title"))
+                    message = "Installing PS3 package; verifying previous title content"
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
+                            Ps3PackageInstall.install(this@Ps3RuntimeActivity, storage, source, title) { staged ->
+                                if (retro) {
+                                    runActive = true
+                                    try {
+                                        Ps3Libretro.nativeRun(
+                                            surface.holder.surface,
+                                            storage.root.path,
+                                            staged.path,
+                                            0,
+                                            requireNotNull(coreLibrary).path,
+                                            staged.parentFile!!.path,
+                                        )
+                                        Regex("(?m)^package_installed=1$").containsMatchIn(Ps3Libretro.nativeReport())
+                                    } finally {
+                                        runActive = false
+                                    }
+                                } else {
+                                    Ps3Native.install(staged.inputStream().fdCompat(), false)
+                                }
+                            }
+                        }
+                    report = "Native installer accepted ${result.titleId}; installed title metadata observed."
+                    message = report
+                    loading = false
+                    menu = true
+                    return@launch
+                }
                 if (!ready) {
                     loading = false
                     message = "PS3 firmware is missing. Import firmware in the game menu or PlayStation 3 setup."

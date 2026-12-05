@@ -46,6 +46,12 @@ internal fun CartvaultScreen(
     onChooseSource: () -> Unit = {},
     onRefreshSources: () -> Unit = {},
     visibility: VaultVisibility? = null,
+    onOpenConsoleManager: (() -> Unit)? = null,
+    onOpenStorageBrowser: (() -> Unit)? = null,
+    onOpenPcFiles: (() -> Unit)? = null,
+    onOpenDeviceFit: (() -> Unit)? = null,
+    onOpenDeviceSetup: (() -> Unit)? = null,
+    onOpenSystemManagement: (() -> Unit)? = null,
 ) {
     var revision by remember { mutableStateOf(0) }
     var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
@@ -70,6 +76,25 @@ internal fun CartvaultScreen(
                     VaultDestination("Recovery", "Hidden and deleted", R.drawable.cartdeck_action_refresh, "recovery"),
                     null,
                 ) { page = it }
+            }
+            onOpenDeviceFit?.let {
+                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("DeviceFit") }
+            }
+            onOpenDeviceSetup?.let {
+                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Device Setup") }
+            }
+            onOpenSystemManagement?.let {
+                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("System Management") }
+            }
+            if (onOpenConsoleManager != null) {
+                OutlinedButton(onClick = onOpenConsoleManager, modifier = Modifier.fillMaxWidth()) {
+                    Text("Console Manager")
+                }
+            }
+            if (onOpenStorageBrowser != null) {
+                OutlinedButton(onClick = onOpenStorageBrowser, modifier = Modifier.fillMaxWidth()) {
+                    Text("Storage Browser")
+                }
             }
         } else {
             if (cartridgeId == null) {
@@ -102,6 +127,11 @@ internal fun CartvaultScreen(
                         games = games,
                         onOpenGuest = onOpenGuest,
                     )
+                    if (onOpenPcFiles != null) {
+                        OutlinedButton(onClick = onOpenPcFiles, modifier = Modifier.fillMaxWidth()) {
+                            Text("Browse PC files")
+                        }
+                    }
                     OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
                         Text("Return to Shelf")
                     }
