@@ -174,6 +174,50 @@ class SafeSaveHostAdapterTest {
     }
 
     @Test
+    fun legacyLibraryDoesNotExposeForeignOrUnlinkedImportSafetyBackups() {
+        val index = HostInMemoryIndex()
+        listOf("owned" to "a", "foreign" to "b", "unlinked" to "missing").forEach { (id, importId) ->
+            index.registerCapture(
+                legacySnapshot(id).copy(origin = SafeSaveCaptureOrigin.IMPORT_SAFETY, sourceImportId = importId),
+                SafeSaveJournalRecord("op-$id", "CAPTURE", id, "COMPLETE", "VERIFIED", 20L),
+            )
+        }
+        index.registerImport(
+            SafeSaveImportRecord("a", cartridge, "a.bin", null, "COMMITTED", 1L, "owned", "c".repeat(64), profileA),
+        )
+        index.registerImport(
+            SafeSaveImportRecord("b", cartridge, "b.bin", null, "COMMITTED", 1L, "foreign", "d".repeat(64), profileB),
+        )
+        val library = SafeSaveHostAdapter(index).loadLegacy(setOf(cartridge), profileA)
+        assertEquals(listOf("owned"), library.backupsFor(cartridge).map { it.backupId })
+        assertEquals(listOf("a"), library.imports.map { it.importId })
+        assertNull(library.backup("foreign"))
+        assertNull(library.backup("unlinked"))
+    }
+
+    @Test
+    fun recordedNativeImportDoesNotInventRollbackSnapshot() {
+        val index = HostInMemoryIndex()
+        index.registerImport(
+            SafeSaveImportRecord(
+                importId = "gba-1",
+                cartridgeUuid = cartridge,
+                fileName = "GBA battery save",
+                formatId = "gba-raw-battery",
+                outcome = "COMMITTED",
+                completedAt = 1L,
+                safetySnapshotId = null,
+                candidateSha256 = "c".repeat(64),
+                targetProfileId = profileA,
+            ),
+        )
+        val entry = SafeSaveHostAdapter(index).loadLegacy(setOf(cartridge), profileA).importHistory().single()
+        assertEquals(SaveImportStage.COMMITTED, entry.record.outcome)
+        assertFalse(entry.rollbackAvailable)
+        assertNull(entry.safetyBackup)
+    }
+
+    @Test
     fun adapterSkipsImportRecordsWithUndecodableOutcome() {
         val index = HostInMemoryIndex()
         index.registerImport(
