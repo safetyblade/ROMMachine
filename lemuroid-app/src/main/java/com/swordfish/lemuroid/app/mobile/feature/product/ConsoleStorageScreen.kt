@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.cartvault.CemuAddonInstall
+import com.swordfish.lemuroid.app.shared.cartvault.CitraCiaActivity
+import com.swordfish.lemuroid.app.shared.cartvault.CitraCiaInstall
 import com.swordfish.lemuroid.app.shared.cartvault.DolphinWadActivity
 import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory
@@ -77,6 +79,7 @@ internal fun ConsoleStorageScreen(
     var nintendoTitles by remember { mutableStateOf(emptyList<NintendoInstallEvidence.Observed>()) }
     var wiiChannels by remember { mutableStateOf(emptyList<WiiChannelStore.Channel>()) }
     var wiiRecovery by remember { mutableStateOf(false) }
+    var ciaAvailable by remember { mutableStateOf(false) }
     var nintendoFormat by remember { mutableStateOf(NintendoInstallEvidence.Format.CIA) }
     var nintendoSource by remember { mutableStateOf<Uri?>(null) }
     var xeniaSource by remember { mutableStateOf(initialDocument?.takeIf { it.xeniaFile }?.uri) }
@@ -145,7 +148,8 @@ internal fun ConsoleStorageScreen(
                         listOf("armsx3", "rpcs3-libretro").filter {
                             Ps3PackageInstall.pending(Ps3Storage(context.filesDir, it))
                         }.toSet()
-                    addons = NativeAddonStore(context).receipts()
+                    addons = NativeAddonStore(context).receipts() + NativeAddonStore(context, citra = true).receipts()
+                    ciaAvailable = CitraCiaInstall.verifiedLibrary(context) != null
                     nintendoTitles = NintendoInstallEvidence.observed(context)
                     val wii = WiiChannelStore(context)
                     wiiChannels = wii.channels()
@@ -352,7 +356,10 @@ internal fun ConsoleStorageScreen(
                     if (nintendoFormat == NintendoInstallEvidence.Format.WAD) {
                         Text("Install into an initialised Wii NAND using Dolphin. Existing saves are checked and retained.")
                     } else {
-                        Text("Metadata evidence only. The CIA installer candidate is not included in this build.")
+                        Text(
+                            if (ciaAvailable) "Native CIA installation verifies every title content checksum." else
+                                "Metadata evidence only. The verified CIA installer is not included in this build.",
+                        )
                     }
                     Text("No changes have been made to console storage.")
                 }
@@ -373,6 +380,20 @@ internal fun ConsoleStorageScreen(
                                         .putExtra("cartdeck.wad-title", title.id),
                                 )
                             }.onFailure { message = it.message ?: "Dolphin maintenance unavailable" }
+                        },
+                    ) { Text("Verify and install") }
+                } else if (ciaAvailable) {
+                    TextButton(
+                        enabled = evidence != null && !busy,
+                        onClick = {
+                            val title = evidence ?: return@TextButton
+                            nintendoSource = null
+                            nativeSetup.launch(
+                                Intent(context, CitraCiaActivity::class.java)
+                                    .setData(source)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    .putExtra("cartdeck.cia-title", title.id),
+                            )
                         },
                     ) { Text("Verify and install") }
                 } else {
@@ -550,7 +571,7 @@ internal fun ConsoleStorageScreen(
             TextButton(enabled = !busy, onClick = {
                 confirmation =
                     "$label ${receipt.title}?" to suspend {
-                        val store = NativeAddonStore(context)
+                        val store = NativeAddonStore(context, citra = receipt.engine == "citra")
                         val result =
                             when (receipt.phase) {
                                 NativeAddonStore.Phase.INSTALLED -> store.archive(receipt)
