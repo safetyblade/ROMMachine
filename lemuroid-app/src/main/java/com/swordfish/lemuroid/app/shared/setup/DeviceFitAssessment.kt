@@ -26,15 +26,15 @@ object DeviceFitAssessment {
         val requirements =
             enginesBySystem.mapValues { (_, engines) ->
                 engines.map { engine ->
-                        EngineRequirement(
-                            engineId = engine.id,
-                            engineName = engine.name,
-                            minimumAndroid = engine.minimumAndroid,
-                            architectures = engine.architectures,
-                            minimumGles = engine.minimumGles,
-                            minimumVulkan = engine.minimumVulkan,
-                        )
-                    }
+                    EngineRequirement(
+                        engineId = engine.id,
+                        engineName = engine.name,
+                        minimumAndroid = engine.minimumAndroid,
+                        architectures = engine.architectures,
+                        minimumGles = engine.minimumGles,
+                        minimumVulkan = engine.minimumVulkan,
+                    )
+                }
             }
         val directory = DirectoriesManager(context).getSystemDirectory()
         val fit = DeviceFit.assess(snapshot, requirements)
@@ -42,7 +42,8 @@ object DeviceFitAssessment {
             systems =
                 fit.systems.map { system ->
                     system.copy(
-                        readiness = enginesBySystem[system.systemId].orEmpty().map { readiness(context, directory, it) },
+                        readiness =
+                            enginesBySystem[system.systemId].orEmpty().map { readiness(context, directory, it) },
                     )
                 },
             observedAtMillis = System.currentTimeMillis(),
@@ -65,8 +66,10 @@ object DeviceFitAssessment {
         val firmware =
             if (engine.config != null) {
                 val config = engine.config
+
                 fun status(name: String): String =
                     if (File(directory, name).let { it.isFile && it.length() > 0L }) "present" else "not found"
+
                 config.requiredBIOSFiles.map { "$it: ${status(it)} (required)" } +
                     config.regionalBIOSFiles.values.distinct().map { "$it: ${status(it)} (region dependent)" }
             } else {
