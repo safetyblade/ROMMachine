@@ -239,3 +239,65 @@ The 39 prior closures were reviewed by intersecting all GitHub changed-file list
 - Next stage: 2, engine protection and build recovery.
 - Continuing or stopping: Proceeding to Stage 2.
 - Reason for stopping, if applicable: Not applicable at publication.
+
+# CARTDECK — Stage 2 / Checkpoint 1
+
+Verdict: PARTIAL
+Work package: Engine delta review and initial build recovery.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated`, draft PR #464.
+- Starting SHA: `8988611731deb455c55c499f21fc674101cae9ca`.
+- Current source SHA: `20710bec6f0cd153869b505e3c991cc5cdc2c4b6`. The checkpoint documenting it is a documentation-only descendant.
+- Commits delivered: `27909d429425f29d4205fc4cca6906488eb3af9b` CIA configuration and initial trust fix, `74fa84a5126856f8eadbe4ac794947c888f12d49` corrected Xenia producer selection, `b878d0bcd6adcdbf2d4440bb7be953f3b2c51749` private process names, and `20710bec6f0cd153869b505e3c991cc5cdc2c4b6` Kotlin formatter.
+- PRs closed: None during Stage 2. Stage 1 closed #427, #432, #444 and #463.
+- PRs remaining: Draft #464.
+
+## Delivery
+
+- Original roadmap requirements addressed: ENG-BUILD-01, ENG-BUILD-02, ENG-BUILD-03 and native consolidation with source and binary receipts.
+- Functionality completed in source: Applied pinned repository formatting output and split three non-auto-correctable lines. Selected the no-optimizer glslang configuration only for the isolated CIA maintenance library. Changed the two new non-exported maintenance process suffixes from hyphenated names to Android-valid underscore names. Old hosted Profile logs show a shared Android `PackageParserException` at test startup. Exact-head hosted execution must confirm the manifest correction resolves it.
+- Functionality remaining: Validate hosted Android compilation, Room/migration, Profile, Wii and PC regressions; complete native packaging and signing. The candidate has a different Xenia immutable recipe from verified GRID artifact 14855321292, including `scripts/ci/xbox360/prepare_source.py`. The first trust change was superseded in the next commit. The wave branch now builds from pinned source through the usual native provenance path; older callers retain the exact GRID allowlist and artifact rules.
+- Files changed: `.github/workflows/cartdeck-consolidation-20261130.yml`, `scripts/ci/build_citra_maintenance_arm64.sh`, `lemuroid-app/src/main/AndroidManifest.xml`, and the 11 Kotlin files in the formatter commit.
+- Existing functionality preserved: No app logic or gate was removed. Existing dependency pins, exact artifact checksum checks, receipt verification and package signing rules remain in place.
+
+## Verification
+
+- Tests executed: Pinned `ktlintFormat --continue`; repository `ktlintCheck --continue` started; Bash syntax and manifest XML/private process validation; existing native artifact and receipt suites; focused Android unit test rerun following submodule initialization.
+- Passed: Pinned formatter completed successfully. Native artifact resolver passed 18 tests, receipt issuance passed five, legacy component verification passed five, and remaining-engine verification passed seven. Both maintenance components remain private and isolated in the parsed manifest.
+- Failed: Stage 1 local focused test attempt lacked the pinned core submodule. It is now initialized at `fee2e824525daa22bcf318f96127fe43fa8a15ad`. Older CIA workflow 47570381930 logged glslang failing at configuration because optimizer dependencies were unavailable. The old Profile job 145801635734 logged `ShadowPackageParser.java:57` caused by Android `PackageParserException`.
+- Pending: Final local check and focused rerun results. New hosted Kotlin, compile, Room, Profile/SafeSave, Wii, PC, CIA and signed native APK outcomes.
+- Active workflow IDs and exact heads: Refresh after push. A workflow triggered by the new source is required for all repaired gates; older heads cannot certify this checkpoint. No duplicate manual dispatches or speculative retries were started.
+- Latest APK ID and link: No verified candidate APK produced. GRID input artifact [14855321292](https://github.com/safetyblade/ROMMachine/actions/runs/45246698038/artifacts/14855321292) remains available and was not repurposed for the changed recipe.
+
+## Product register
+
+- Products completed: No product acceptance status changed by build repair.
+- Products connected: Stage 1 mounts and candidate scope are recorded in Checkpoint 3 above.
+- Products partial: Stage 3A setup, DeviceFit, system rules, controls and presentation; 3B profiles, storage, SafeSave and File Manager; 3C GEM, JUNIOR, activity and cartridge management; 3D PC and Maker.
+- Products blocked: Signed engineering APK and integrated acceptance pending hosted verification.
+- Physical acceptance outstanding: Full Stage 5 scenario list in the owner directive.
+
+## Protection
+
+- Engine changes and justification: Compared the product candidate to `5ae47ea6`. Retained PS2 BIOS-gated Enhanced Compatibility default from #431 as accepted engine behavior. Classified Cemu foreground title export in `wiiu_cemu_contract.py` and `WiiuLibretroRunner.cpp` as required content identity integration. Cemu, Wii, Xenia and PS3 recovery/launch guards and maintenance entry points are content installation; Xenia VFS path/short-write checks protect installation integrity. `build_gamecube_upstream_core.sh` adds isolated WAD maintenance export and verification; the distinct CIA binary remains maintenance-only. Native storage, SafeSave and CartridgeSaveBinding changes are save/storage integration. ARMSX2 Gradle retries and the Profile SDK fetch changes are build verification with pins retained. No tuning or unrelated engine upgrade identified in the runtime/native recipe delta. Formatting-only edits are behavior-neutral.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83`; rollback 92332963 untouched.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+- No gate weakening: Original tests, source pins, receipt verification and signing retained. The CIA optimizer switch is confined to a maintenance target which never starts graphics.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: Inspect exact-head Kotlin, Profile, Wii, PC, Room and CIA jobs and the reusable Xenia/Cemu/Play/LibretroDroid native jobs. If `ShadowPackageParser` persists, inspect the published test-results XML for the underlying manifest error. If an exact-head failure is proven to be transient HTTP 429, rerun only the failed job(s). Verify the candidate APK artifact and its producing run/digest before reporting green.
+- Required files and implementation references: `AndroidManifest.xml`, `scripts/ci/build_citra_maintenance_arm64.sh`, `.github/workflows/cartdeck-consolidation-20261130.yml`, `cartdeck-ci01-native-engine.yml`, and the Profile, Wii and PC test workflows. Dependency-ordered Stage 3 work remains 3A `shared/setup` and DeviceFit/SystemManagement/controller/presentation tests; 3B `shared/profile`, `shared/cartvault`, `shared/saves`, `shared/filemanager` and their ownership/migration/provider fixtures; 3C `shared/discovery`/GEM, JUNIOR, activity and library integration tests; 3D PC journey/runtime and `feature/cartmod/maker` lifecycle, codec, packaging and gameplay tests.
+- Required acceptance criteria: Whole-repo Kotlin pass; Android compilation, Room/migrations and regression suites pass; native receipt and binary packaging pass; signed exact-head engineering APK exists.
+- Outstanding blockers: Await connected workflows and the local rerun. If local dependency resolution blocks compilation, use the connected hosted APK and focused verification, preserving their normal checks.
+- Safe handover commit: `20710bec6f0cd153869b505e3c991cc5cdc2c4b6` for source, with this register's publication commit for context.
+
+## Execution position
+
+- Current stage: 2, build recovery under verification.
+- Next stage: Stage 2 exact-head verification before Stage 3A.
+- Continuing or stopping: Continue checks at the published head.
+- Reason for stopping, if applicable: Not applicable at checkpoint publication.
