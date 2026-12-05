@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -38,7 +39,7 @@ fun ConsolesStepContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Choose the consoles to set up. Setup is reconfiguration, not a reset: " +
+            "Review the consoles you want to set up. Setup is reconfiguration, not a reset: " +
                 "running it again only changes these choices — your games, saves and profiles are never wiped, " +
                 "and changing a cartridge or controller never forces you through setup again.",
             style = MaterialTheme.typography.bodySmall,
@@ -171,6 +172,7 @@ fun UnifiedSetupScreen(
     val (report, reassess) = rememberLiveDeviceFitReport()
     val scope = rememberCoroutineScope()
     var finishing by remember { mutableStateOf(false) }
+    var welcome by rememberSaveable { mutableStateOf(true) }
     fun currentDraft(): SetupDraft {
         val record = store.loadRecord()
         val exclusions = exclusionStore.load()
@@ -223,7 +225,32 @@ fun UnifiedSetupScreen(
         excluded = coordinator.excludedSystems
     }
 
+    val now = System.currentTimeMillis()
+    val recommendedIds =
+        DeviceFit.suggestedSystems(report, SystemSelectionPreset.COMFORTABLE_AND_VARIABLE, now).orEmpty()
     UnifiedSetupPanel(
+        welcome = welcome,
+        recommendedAvailable = recommendedIds.isNotEmpty(),
+        onRecommended = {
+            if (report.isFresh(System.currentTimeMillis())) {
+                if (coordinator.currentStep == SetupStep.CONSOLES && coordinator.selectedConsoles.isEmpty()) {
+                    consoleOptions.filter { it.consoleId in recommendedIds }.forEach { coordinator.toggleConsole(it) }
+                }
+                refresh()
+                welcome = false
+            }
+        },
+        onCustom = { welcome = false },
+        welcomeContent = {
+            Text(
+                "See what your device can handle. CARTDECK will guide you through any setup you need.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (coordinator.resumedFromDraft) {
+                androidx.compose.material3.TextButton(onClick = { welcome = false }) { Text("Resume saved setup") }
+            }
+            DeviceFitWelcomeContent(report, reassess)
+        },
         draft = draft,
         error = error,
         onContinue = {
@@ -266,6 +293,7 @@ fun UnifiedSetupScreen(
         onCancel = {
             if (!finishing) {
                 coordinator.cancel()
+                store.skipSetup()
                 onCancelled()
             }
         },
@@ -273,6 +301,7 @@ fun UnifiedSetupScreen(
             if (!finishing) {
                 coordinator.restart()
                 refresh()
+                welcome = true
             }
         },
         busy = finishing,
