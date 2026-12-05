@@ -101,6 +101,7 @@ import com.swordfish.lemuroid.app.shared.main.BusyActivity
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
 import com.swordfish.lemuroid.app.shared.profile.DeviceParentCredentialVerifier
 import com.swordfish.lemuroid.app.shared.settings.SettingsInteractor
+import com.swordfish.lemuroid.app.shared.setup.SetupGuidanceSection
 import com.swordfish.lemuroid.app.shared.setup.UnifiedSetupScreen
 import com.swordfish.lemuroid.app.shared.setup.UnifiedSetupStore
 import com.swordfish.lemuroid.app.shared.startup.CartdeckStartupVideo
@@ -722,6 +723,18 @@ class MainActivity :
                                     )
                                 },
                                 onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
+                                onOpenGuidance = { section ->
+                                    val route =
+                                        when (section) {
+                                            SetupGuidanceSection.PROFILE -> MainRoute.PROFILES
+                                            SetupGuidanceSection.SYSTEMS -> MainRoute.SYSTEM_MANAGEMENT
+                                            SetupGuidanceSection.VISUALS -> MainRoute.SETTINGS_SMARTVISUAL
+                                            SetupGuidanceSection.CONTROLS -> MainRoute.SETTINGS_INPUT_DEVICES
+                                            SetupGuidanceSection.SOURCES -> MainRoute.CARTVAULT
+                                            SetupGuidanceSection.FIRMWARE -> MainRoute.SETTINGS_BIOS
+                                        }
+                                    navController.navigate(route.route)
+                                },
                             )
                         }
                     }
