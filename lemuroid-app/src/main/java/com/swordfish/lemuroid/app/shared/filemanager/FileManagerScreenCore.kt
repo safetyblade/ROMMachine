@@ -257,10 +257,11 @@ class FileManagerScreenCore {
                 val browse = state.browse ?: return state
                 val ascending = !browse.ascending
                 state.copy(
-                    browse = browse.copy(
-                        ascending = ascending,
-                        entries = sortEntries(browse.entries, browse.sort, ascending),
-                    ),
+                    browse =
+                        browse.copy(
+                            ascending = ascending,
+                            entries = sortEntries(browse.entries, browse.sort, ascending),
+                        ),
                 )
             }
             is FileManagerIntent.OpenAncestor -> {
@@ -269,14 +270,15 @@ class FileManagerScreenCore {
                     return state
                 }
                 state.copy(
-                    browse = browse.copy(
-                        pathStack = browse.pathStack.take(intent.index + 1),
-                        entries = emptyList(),
-                        selection = emptySet(),
-                        query = "",
-                        loading = true,
-                        error = null,
-                    ),
+                    browse =
+                        browse.copy(
+                            pathStack = browse.pathStack.take(intent.index + 1),
+                            entries = emptyList(),
+                            selection = emptySet(),
+                            query = "",
+                            loading = true,
+                            error = null,
+                        ),
                     detail = null,
                     detailRecognition = null,
                 )
@@ -320,11 +322,12 @@ class FileManagerScreenCore {
             is FileManagerIntent.ChangeSort -> {
                 val browse = state.browse ?: return state
                 state.copy(
-                    browse = browse.copy(
-                        sort = intent.sort,
-                        ascending = intent.sort == FileSort.NAME,
-                        entries = sortEntries(browse.entries, intent.sort, intent.sort == FileSort.NAME),
-                    ),
+                    browse =
+                        browse.copy(
+                            sort = intent.sort,
+                            ascending = intent.sort == FileSort.NAME,
+                            entries = sortEntries(browse.entries, intent.sort, intent.sort == FileSort.NAME),
+                        ),
                 )
             }
         }
@@ -414,16 +417,18 @@ class FileManagerScreenCore {
             }
         }
 
-        private val SAVE_EXTENSIONS = setOf(
-            "sav", "srm", "dsv", "eep", "fla", "sra", "ml2", "save", "sgm", "mcr", "mcd", "mem", "vmc",
-            "ps2", "gci", "vmu", "raw", "cartsave",
-        )
+        private val SAVE_EXTENSIONS =
+            setOf(
+                "sav", "srm", "dsv", "eep", "fla", "sra", "ml2", "save", "sgm", "mcr", "mcd", "mem", "vmc",
+                "ps2", "gci", "vmu", "raw", "cartsave",
+            )
         private val ARCHIVE_EXTENSIONS = setOf("zip", "7z", "rar", "cartsave")
-        private val GAME_EXTENSIONS = setOf(
-            "gb", "gbc", "gba", "nes", "sfc", "smc", "nds", "n64", "z64", "v64", "iso", "chd", "cue", "bin",
-            "gdi", "cso", "pbp", "rvz", "wbfs", "wux", "wud", "rpx", "3ds", "cia", "xex", "xbe", "exe",
-            "md", "gen", "sms", "gg", "pce", "ngp", "ngc", "ws", "wsc", "zip", "7z",
-        )
+        private val GAME_EXTENSIONS =
+            setOf(
+                "gb", "gbc", "gba", "nes", "sfc", "smc", "nds", "n64", "z64", "v64", "iso", "chd", "cue", "bin",
+                "gdi", "cso", "pbp", "rvz", "wbfs", "wux", "wud", "rpx", "3ds", "cia", "xex", "xbe", "exe",
+                "md", "gen", "sms", "gg", "pce", "ngp", "ngc", "ws", "wsc", "zip", "7z",
+            )
 
         fun sortEntries(
             entries: List<FileNode>,
