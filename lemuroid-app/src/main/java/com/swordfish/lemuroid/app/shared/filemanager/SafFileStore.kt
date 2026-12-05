@@ -111,6 +111,14 @@ class SafFileStore(
         )
     }
 
+    /** The selected source remains provider-owned; SafeSave reads and stages it itself. */
+    fun selectedDocumentUri(node: FileNode): Uri? {
+        if (location(node.locationId)?.kind != StorageKind.USER_SELECTED) return null
+        val current = stat(node.locationId, node.path) ?: return null
+        if (current != node || current.isDirectory) return null
+        return resolve(node.locationId, node.path)?.takeIf { it.canRead() }?.uri
+    }
+
     override fun openInput(
         locationId: String,
         path: String,
