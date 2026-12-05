@@ -292,8 +292,8 @@ class MainActivity :
                             onCancelled = { unifiedSetupPending.value = false },
                             onOpenFirmware = {
                                 unifiedSetupPending.value = false
-                                navController.navigateToRoute(MainRoute.DEVICE_SETUP)
-                                navController.navigateToRoute(MainRoute.SETTINGS_BIOS)
+                                navController.navigate(MainRoute.DEVICE_SETUP)
+                                navController.navigate(MainRoute.SETTINGS_BIOS)
                             },
                             authoriseFinish = {
                                 authoriseDevicePolicyChange(
@@ -732,7 +732,7 @@ class MainActivity :
                     composable(MainRoute.DEVICE_FIT) {
                         com.swordfish.lemuroid.app.shared.setup.DeviceFitDestination(
                             modifier = Modifier.padding(padding),
-                            onOpenFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
+                            onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS) },
                         )
                     }
                     composable(MainRoute.DEVICE_SETUP) {
@@ -746,7 +746,7 @@ class MainActivity :
                                         allowFirstSetup = !UnifiedSetupStore.open(applicationContext).isCompleted,
                                     )
                                 },
-                                onOpenFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
+                                onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS) },
                             )
                         }
                     }
