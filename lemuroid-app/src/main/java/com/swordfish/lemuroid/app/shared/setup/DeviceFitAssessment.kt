@@ -72,17 +72,22 @@ object DeviceFitAssessment {
                 NativeEngineRegistry.Host.ARMSX3_ANDROID, NativeEngineRegistry.Host.RPCS3_LIBRETRO ->
                     Ps3Storage(context.filesDir, engine.id).firmwareInstalled()
                 NativeEngineRegistry.Host.CEMU_VULKAN -> null // Keys are cartridge-specific, not system-wide.
-                else -> config?.let {
-                    it.requiredBIOSFiles.all { name ->
-                        File(directory, name).let { file -> file.isFile && file.length() > 0L }
-                    } &&
-                        it.regionalBIOSFiles.isEmpty()
-                } ?: if (engine.firmware.isEmpty()) true else null
+                else -> {
+                    if (config == null) {
+                        if (engine.firmware.isEmpty()) true else null
+                    } else if (config.requiredBIOSFiles.any { name -> !File(directory, name).isFile }) {
+                        false
+                    } else if (config.requiredBIOSFiles.any { name -> File(directory, name).length() == 0L }) {
+                        false
+                    } else if (config.regionalBIOSFiles.isNotEmpty()) {
+                        null
+                    } else {
+                        true
+                    }
+                }
             }
         val firmware =
-            if (engine.config != null) {
-                val config = engine.config
-
+            if (config != null) {
                 fun status(name: String): String =
                     if (File(directory, name).let { it.isFile && it.length() > 0L }) "present" else "not found"
 
@@ -90,11 +95,12 @@ object DeviceFitAssessment {
                     config.regionalBIOSFiles.values.distinct().map { "$it: ${status(it)} (region dependent)" }
             } else {
                 engine.firmware.map {
-                    val status = when (firmwareReady) {
-                        true -> "engine-owned firmware present; runtime validation still required"
-                        false -> "not installed"
-                        null -> "cartridge-specific; check during launch"
-                    }
+                    val status =
+                        when (firmwareReady) {
+                            true -> "engine-owned firmware present; runtime validation still required"
+                            false -> "not installed"
+                            null -> "cartridge-specific; check during launch"
+                        }
                     "$it: $status"
                 }
             }
