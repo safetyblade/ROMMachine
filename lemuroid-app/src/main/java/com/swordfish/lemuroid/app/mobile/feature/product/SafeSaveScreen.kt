@@ -199,7 +199,8 @@ internal fun SafeSaveScreen(
             title = { Text("Choose cartridge and save destination") },
             text = {
                 androidx.compose.foundation.lazy.LazyColumn {
-                    val candidates = games.filter { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
+                    val candidates =
+                        games.filter { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
                     items(candidates.size) { index ->
                         val game = candidates[index]
                         Text(game.title)
@@ -275,7 +276,11 @@ internal fun SafeSaveScreen(
                     GemRatingLocalStore.open(context).session.profileId ==
                     com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
                 ) {
-                    add(ProductAction("Import native save", "GBA battery or supported PlayStation memory card") { chooseNative = true })
+                    add(
+                        ProductAction("Import native save", "GBA battery or supported PlayStation memory card") {
+                            chooseNative = true
+                        },
+                    )
                 }
                 if (!busy) {
                     add(
@@ -856,7 +861,8 @@ internal enum class NativeSaveTarget(
         when (this) {
             GBA -> file.length() in setOf(512L, 8192L, 32768L, 65536L, 131072L)
             PS1_STANDARD, PS1_MODERN ->
-                file.length() == PlayStationMemoryCard.SIZE.toLong() && PlayStationMemoryCard.isRawCard(file.readBytes())
+                file.length() == PlayStationMemoryCard.SIZE.toLong() &&
+                    PlayStationMemoryCard.isRawCard(file.readBytes())
             PS2_SLOT1, PS2_SLOT2 -> Armsx2FileCards.isFormattedCard(file)
         }
 
