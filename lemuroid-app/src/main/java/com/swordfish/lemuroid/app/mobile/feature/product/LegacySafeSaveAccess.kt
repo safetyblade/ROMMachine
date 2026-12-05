@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryCodec
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
@@ -27,9 +26,8 @@ internal object LegacySafeSaveAccess {
 
     fun permitted(context: Context): Boolean =
         runCatching {
-            if (PlayerProfile.MULTI_PLAYER_ENABLED ||
-                GemRatingLocalStore.open(context).session.profileId != PlayerProfile.LEGACY_OWNER_ID
-            ) {
+            // GEM ratings use a different installation identifier, not save ownership.
+            if (PlayerProfile.MULTI_PLAYER_ENABLED) {
                 return@runCatching false
             }
             val root = context.applicationContext.filesDir.canonicalFile
