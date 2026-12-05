@@ -23,10 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.saves.safesave.NativeStorageImports
@@ -209,8 +207,7 @@ internal fun NativeStorageImportScreen(
 }
 
 private fun checkOwner(context: Context) {
-    check(!PlayerProfile.MULTI_PLAYER_ENABLED)
-    check(GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID)
+    LegacySafeSaveAccess.requireOwner(context)
 }
 
 private suspend fun importExistingNative(
