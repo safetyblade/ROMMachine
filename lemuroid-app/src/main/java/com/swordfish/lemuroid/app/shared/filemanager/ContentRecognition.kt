@@ -1,5 +1,9 @@
 package com.swordfish.lemuroid.app.shared.filemanager
 
+import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
 /**
  * FM-01 content recognition (pure). Classification uses actual format evidence
  * and declared engine capability — never a filename guess presented as fact.
@@ -117,6 +121,21 @@ class ContentRecogniser(
                     RecognitionDisposition.ROUTABLE,
                     "Known firmware/BIOS file; routes to Firmware and BIOS.",
                 )
+            ext == "pkg" -> recognisePs3Package(input)
+            ext == "pup" && input.header.size >= 8 &&
+                input.header.copyOfRange(0, 5).toString(Charsets.US_ASCII) == "SCEUF" ->
+                result(
+                    ContentKind.FIRMWARE_BIOS,
+                    RecognitionDisposition.ROUTABLE,
+                    "PS3 PUP candidate; native setup validates it.",
+                )
+            xbox360AdditionalContent(input) != null ->
+                result(
+                    ContentKind.UPDATE_OR_DLC,
+                    RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
+                    checkNotNull(xbox360AdditionalContent(input)) + "; native installation adapter not available.",
+                    listOf("xbox360"),
+                )
             ext in capabilities.memoryCardExtensions || isPlayStationCard(input) || isNativeCardCandidate(input) ->
                 result(
                     ContentKind.MEMORY_CARD_IMAGE,
@@ -159,6 +178,42 @@ class ContentRecogniser(
         }
     }
 
+    private fun recognisePs3Package(input: RecognitionInput): RecognitionResult {
+        val title = Ps3Metadata.pkg(input.header, input.node.sizeBytes)
+        return if (title != null) {
+            result(
+                ContentKind.GAME_FILE,
+                RecognitionDisposition.ROUTABLE,
+                "PS3 package header identifies $title. Native install determines acceptance.",
+                listOf("ps3"),
+            )
+        } else {
+            result(
+                ContentKind.GAME_FILE,
+                RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
+                "Package header is unreadable or not a supported PS3 PKG.",
+            )
+        }
+    }
+
+    private fun xbox360AdditionalContent(input: RecognitionInput): String? {
+        val header = input.header
+        if (header.size < 0x3AD ||
+            header.copyOfRange(0, 4).toString(Charsets.US_ASCII) !in setOf("CON ", "LIVE", "PIRS")
+        ) {
+            return null
+        }
+        val metadata = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
+        if (metadata.getInt(0x3A9) != 0 || metadata.getInt(0x360) == 0) return null
+        val kind =
+            when (metadata.getInt(0x344)) {
+                2 -> "DLC"
+                0xB0000 -> "title update"
+                else -> return null
+            }
+        return "Xbox 360 $kind candidate for %08X".format(metadata.getInt(0x360))
+    }
+
     private fun recogniseGameFile(
         input: RecognitionInput,
         ext: String,
@@ -171,8 +226,8 @@ class ContentRecogniser(
         return if (("updates" in parentSegments || "dlc" in parentSegments) && systems.isNotEmpty()) {
             result(
                 ContentKind.UPDATE_OR_DLC,
-                RecognitionDisposition.ROUTABLE,
-                "Update/DLC content for a supported system.",
+                RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
+                "Possible update/DLC based on folder context; engine metadata validation required.",
                 systems,
             )
         } else {
