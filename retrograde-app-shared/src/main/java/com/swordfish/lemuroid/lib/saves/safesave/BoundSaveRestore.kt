@@ -33,7 +33,12 @@ class BoundSaveRestore(context: Context) {
     private val stores = DirectoriesManager(context)
     private val filesDir = context.filesDir
 
-    fun restore(replacements: List<Replacement>) {
+    fun restore(
+        replacements: List<Replacement>,
+        transactionId: String = UUID.randomUUID().toString(),
+    ) {
+        val committed = committedDirectory(transactionId)
+        check(!committed.exists()) { "Restore transaction already exists" }
         require(replacements.isNotEmpty())
         require(replacements.map { it.destination }.distinct().size == replacements.size)
         check(!pending.exists()) { "Recover the interrupted restore before replacing more saves" }
@@ -86,7 +91,7 @@ class BoundSaveRestore(context: Context) {
                 )
             }
             // An atomic directory rename marks the commit and retains the verified originals.
-            check(pending.renameTo(File(directory, "previous-${UUID.randomUUID()}"))) { "Could not commit restore" }
+            check(pending.renameTo(committed)) { "Could not commit restore" }
         } catch (failure: Throwable) {
             try {
                 recover()
@@ -96,6 +101,53 @@ class BoundSaveRestore(context: Context) {
             }
             throw failure
         }
+    }
+
+    private fun committedDirectory(transactionId: String): File {
+        require(UUID.fromString(transactionId).toString() == transactionId)
+        val committed = File(directory.canonicalFile, "previous-$transactionId")
+        require(committed.canonicalFile == committed)
+        return committed
+    }
+
+    /** Inspect only the exact one-file transaction, bound destination and imported bytes. */
+    private fun committedEntry(
+        transactionId: String,
+        destination: File,
+        importedHash: String,
+    ): Entry {
+        check(!pending.exists()) { "Recover the interrupted restore first" }
+        val committed = committedDirectory(transactionId)
+        val recorded = readJournal(AtomicFile(File(committed, "journal.json"))).single()
+        val live = target(destination.path)
+        require(recorded.destination == live.path && recorded.replacementHash == importedHash)
+        check(live.isFile && ModFiles.sha256(live) == importedHash) {
+            "Save has changed since import; rollback would discard newer progress"
+        }
+        recorded.priorHash?.let { hash ->
+            val original = File(committed, "original-0")
+            require(original.canonicalFile == original && original.isFile)
+            require(original.length() == recorded.priorSize && ModFiles.sha256(original) == hash)
+        }
+        return recorded
+    }
+
+    fun canRollbackCommitted(
+        transactionId: String,
+        destination: File,
+        importedHash: String,
+    ): Boolean = runCatching { committedEntry(transactionId, destination, importedHash) }.isSuccess
+
+    /** Caller holds the same save lease and verifies the recorded owner and cartridge. */
+    fun rollbackCommitted(
+        transactionId: String,
+        destination: File,
+        importedHash: String,
+    ) {
+        committedEntry(transactionId, destination, importedHash)
+        check(committedDirectory(transactionId).renameTo(pending)) { "Could not stage rollback" }
+        // Reuse the crash-recoverable journal and original-byte verification.
+        recover()
     }
 
     /** Roll back any partly applied transaction before an emulator can reopen the affected storage. */
@@ -130,9 +182,9 @@ class BoundSaveRestore(context: Context) {
         check(pending.renameTo(File(directory, "recovered-${UUID.randomUUID()}")))
     }
 
-    private fun readJournal(): List<Entry> =
-        journal.openRead().use {
-            require(journal.baseFile.length() in 1..JOURNAL_LIMIT.toLong())
+    private fun readJournal(source: AtomicFile = journal): List<Entry> =
+        source.openRead().use {
+            require(source.baseFile.length() in 1..JOURNAL_LIMIT.toLong())
             json.decodeFromString(entriesSerializer, it.reader(Charsets.UTF_8).readText())
         }
 
