@@ -188,6 +188,13 @@ class CartridgeSaveBinding(
     ): File {
         require(game.systemId == allowedSystem.dbname)
         requireInstalledCartridge(game)
+        if (allowedSystem == SystemID.NDS) {
+            val legacy = legacySharedSram(game)
+            val base = legacy.nameWithoutExtension
+            require(!File(legacy.parentFile, "$base.dsv").exists() && !File(legacy.parentFile, "$base.sav").exists()) {
+                "Legacy Nintendo DS save conversion could override the import; resolve legacy saves first"
+            }
+        }
         val directory =
             checkNotNull(
                 boundDirectory(id(game), "sram", "shared", directories.getSavesDirectory(), "sram/${key("shared")}"),
