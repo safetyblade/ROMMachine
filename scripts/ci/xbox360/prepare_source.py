@@ -25,6 +25,7 @@ def prepare(source, support):
     end = text.index('    return env->RegisterNatives', start)
     text = text[:start] + '''    static const JNINativeMethod methods[] = {
         {"setup_context", "(Landroid/content/Context;)V", (void*)j_setup_context},
+        {"install_content", "(Ljava/lang/String;Ljava/lang/String;)I", (void*)j_install_content},
         {"setup_launch_args", "([Ljava/lang/String;)V", (void*)j_setup_launch_args},
         {"setup_uri_info_list_file", "(Ljava/lang/String;)V", (void*)j_setup_uri_info_list_file},
         {"cartdeck_report", "()Ljava/lang/String;", (void*)j_cartdeck_report},
