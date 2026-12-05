@@ -64,15 +64,27 @@ fun setupLaunchDecision(
         SetupLaunchDecision.ShowSetup(resumeAvailable = draftExists)
     }
 
+/** Start a new setup review from the current configuration, never from stale exclusions. */
+fun setupInitialDraft(
+    record: SetupRecord?,
+    excludedSystems: Set<String>,
+): SetupDraft =
+    SetupDraft(
+        consoles = record?.consoles.orEmpty(),
+        excludedSystems = excludedSystems,
+    )
+
 class UnifiedSetupScreenState(
     private val loadDraftText: () -> String?,
     private val saveDraftText: (String) -> Unit,
     private val clearDraftText: () -> Unit,
+    private val initialDraft: SetupDraft = SetupDraft(),
 ) {
-    private var session: UnifiedSetupSession = UnifiedSetupSession(restoredDraft() ?: SetupDraft())
+    private val restored = restoredDraft()
+    private var session: UnifiedSetupSession = UnifiedSetupSession(restored ?: initialDraft)
 
     /** True when this state was built from a persisted draft (a resume, not a fresh start). */
-    val resumedFromDraft: Boolean = restoredDraft() != null
+    val resumedFromDraft: Boolean = restored != null
 
     var error: String? = null
         private set
@@ -180,13 +192,11 @@ class UnifiedSetupScreenState(
         return outcome
     }
 
-    /** Restart choice at the launch gate: discard the persisted draft and start fresh. */
+    /** Restart discards uncommitted choices and returns to the current configuration. */
     fun restart() {
         clearDraftText()
-        session = UnifiedSetupSession()
-        selected = mutableListOf()
-        excluded = mutableSetOf()
-        deviceFitAcknowledged = false
+        session = UnifiedSetupSession(initialDraft)
+        syncWorkingState()
         completedRecord = null
         cancelled = false
         error = null
