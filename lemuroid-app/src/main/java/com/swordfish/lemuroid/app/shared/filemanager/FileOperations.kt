@@ -896,6 +896,7 @@ class FileOperationEngine(
             checkpoint(incomplete.copy(phase = TransferPhase.REMOVING_SOURCE))
             val source = store.stat(incomplete.sourceLocationId, incomplete.sourcePath)
             if (source != null) {
+                if (store.sameFile(source.locationId, source.path, dest, target)) return false
                 requireDestructiveSource(source)
                 if (!verified(source.locationId, source.path, expected)) return false
                 if (!store.delete(source.locationId, source.path)) return false
