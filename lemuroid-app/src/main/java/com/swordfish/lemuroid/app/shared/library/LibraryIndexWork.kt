@@ -102,6 +102,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                                         publish(phase)
                                     }
                                 },
+                                onPhase = { if (phase != it) publish(it) },
                                 admitNewSystem = { system ->
                                     val admission =
                                         com.swordfish.lemuroid.app.shared.devicefit.DeviceFitLibraryFilter
@@ -110,7 +111,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                                         com.swordfish.lemuroid.app.shared.devicefit.DeviceFitLibraryFilter
                                             .Admission.ADMIT
                                 },
-                            ) { if (phase != it) publish(it) }
+                            )
                         publish("shelf_reconciliation")
                         journal.reconcile(
                             retrogradeDb.gameDao().selectShelfGames().first(),
