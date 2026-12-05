@@ -35,7 +35,19 @@ fun DeviceFitWelcomeContent(
         if (!fresh) {
             Text("Checking your device, or assessment unavailable. You can still customise or skip.")
         } else {
-            Text("Android API ${report.snapshot.androidApi} · ${report.snapshot.architectures.sorted().joinToString()}")
+            val snapshot = report.snapshot
+            Text("Android API ${snapshot.androidApi} · ${snapshot.architectures.sorted().joinToString()}")
+            snapshot.processorCount?.let { Text("$it logical CPU cores") }
+            snapshot.totalMemoryBytes?.let { Text("${it / (1024L * 1024L)} MB total RAM") }
+            snapshot.availableStorageBytes?.let { Text("${it / (1024L * 1024L * 1024L)} GB free app storage") }
+            Text("OpenGL ES ${snapshot.glesVersion ushr 16}.${snapshot.glesVersion and 0xffff}")
+            Text(
+                if (snapshot.vulkanVersion == 0) {
+                    "Vulkan not reported"
+                } else {
+                    "Vulkan ${snapshot.vulkanVersion ushr 22}.${(snapshot.vulkanVersion ushr 12) and 0x3ff}"
+                },
+            )
             DeviceFit.Estimate.entries.forEach { estimate ->
                 val systems = report.systems.filter { DeviceFit.estimate(report, it, now) == estimate }
                 val label =
@@ -43,6 +55,7 @@ fun DeviceFitWelcomeContent(
                         DeviceFit.Estimate.COMFORTABLE -> "Likely comfortable"
                         DeviceFit.Estimate.VARIABLE -> "May vary by game"
                         DeviceFit.Estimate.DEMANDING -> "Demanding — game dependent"
+                        DeviceFit.Estimate.INELIGIBLE -> "Current hardware requirements not met"
                         DeviceFit.Estimate.NOT_VERIFIED -> "Not verified / prerequisites missing"
                     }
                 Text("$label · ${systems.size}", style = MaterialTheme.typography.titleMedium)
@@ -93,7 +106,10 @@ fun DeviceFitStepContent(
                 }
                 val manual = manualChoices[fit.systemId]
                 if (manual != null && (!fresh || manual !in fit.eligibleEngineIds)) {
-                    Text("Saved choice: $manual — current eligibility not confirmed.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                    "Saved choice: $manual — current eligibility not confirmed.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 }
                 if (fresh && (fit.totalEngines > 1 || manual != null)) {
                     Row(
