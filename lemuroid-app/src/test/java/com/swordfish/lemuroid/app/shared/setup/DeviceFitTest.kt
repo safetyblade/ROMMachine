@@ -1,7 +1,9 @@
 package com.swordfish.lemuroid.app.shared.setup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeviceFitTest {
@@ -78,6 +80,32 @@ class DeviceFitTest {
             setOf("gb", "gba", "lynx", "ps2"),
             DeviceFit.suggestedSystems(observed, SystemSelectionPreset.ALL, now),
         )
+    }
+
+    @Test
+    fun diagnosticSummaryExcludesRawReadinessPathsAndPlayerData() {
+        val report = DeviceFit.assess(strongDevice, mapOf("ps2" to listOf(engine("play"))))
+        val observed =
+            report.copy(
+                observedAtMillis = 1000L,
+                systems =
+                    report.systems.map { fit ->
+                        fit.copy(
+                            readiness =
+                                listOf(
+                                    EngineReadinessEvidence(
+                                        "play", "/private/runtime", listOf("/private/bios"), "private-version", true,
+                                    ),
+                                ),
+                        )
+                    },
+            )
+        val summary = DeviceFit.diagnosticSummary(observed)
+        assertTrue(summary.contains("ps2"))
+        assertTrue(summary.contains("prerequisites ready=true"))
+        assertTrue(summary.contains("not gameplay benchmarking"))
+        assertFalse(summary.contains("/private/"))
+        assertFalse(summary.contains("private-version"))
     }
 
     @Test
