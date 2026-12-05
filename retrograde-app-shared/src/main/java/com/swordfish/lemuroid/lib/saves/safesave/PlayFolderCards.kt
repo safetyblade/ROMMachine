@@ -40,7 +40,7 @@ object PlayFolderCards {
                 when (card.name) {
                     "mc0" -> 0
                     "mc1" -> 1
-                    else -> return false
+                    else -> return@runCatching false
                 }
             card == cardRoot(saves, slot) && group == group.canonicalFile &&
                 file == file.canonicalFile && validName(group.name) && validName(file.name)
