@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -83,6 +84,34 @@ class ProductSetupScreensTest {
         assertEquals(draft, reopened.loadDraft())
         assertTrue(!reopened.shouldOfferSetup)
         assertTrue(!reopened.isCompleted)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun deviceFitProductionSurfaceRendersAndSharesAssessment() {
+        var shared = 0
+        var refreshed = 0
+        compose.setContent {
+            CartridgeLibraryTheme {
+                DeviceFitProductSurface(
+                    report = ProductSetupFixtures.report(),
+                    choices = emptyMap(),
+                    onReassess = { refreshed++ },
+                    onOpenFirmware = {},
+                    onShare = { shared++ },
+                    onManualChoice = { _, _ -> },
+                )
+            }
+        }
+        compose.onNodeWithText("What your device can play").assertIsDisplayed()
+        capture("devicefit-portrait")
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("Reassess device"))
+        compose.onNodeWithText("Reassess device").performClick()
+        scroll.performScrollToNode(hasText("Share assessment"))
+        compose.onNodeWithText("Share assessment").assertIsEnabled().performClick()
+        assertEquals(1, refreshed)
+        assertEquals(1, shared)
     }
 
     private fun verifyWelcome(name: String) {
