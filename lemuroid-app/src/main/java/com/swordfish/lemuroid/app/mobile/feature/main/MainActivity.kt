@@ -703,6 +703,14 @@ class MainActivity :
                     composable(MainRoute.SYSTEM_MANAGEMENT) {
                         com.swordfish.lemuroid.app.shared.setup.SystemManagementDestination(
                             modifier = Modifier.padding(padding),
+                            mayChangeImportPolicy = managerCredentialVerified.value,
+                            onVerifyManager = {
+                                lifecycleScope.launch {
+                                    if (parentCredentialVerifier.verify()) {
+                                        managerCredentialVerified.value = true
+                                    }
+                                }
+                            },
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
