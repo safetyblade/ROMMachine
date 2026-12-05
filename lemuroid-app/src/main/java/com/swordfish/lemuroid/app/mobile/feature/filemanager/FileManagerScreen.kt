@@ -112,6 +112,10 @@ fun FileManagerDestination(
         return
     }
     val scope = rememberCoroutineScope()
+    val preferences = remember(context) { context.getSharedPreferences("cartdeck-file-manager", 0) }
+    var hiddenLocations by remember {
+        mutableStateOf(preferences.getStringSet("hidden-locations", emptySet()).orEmpty().toSet())
+    }
     val store =
         remember(context) {
             SafFileStore(context).apply {
@@ -123,6 +127,7 @@ fun FileManagerDestination(
                 )
                 context.contentResolver.persistedUriPermissions
                     .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
+                    .filterNot { treeLocationId(it.uri) in hiddenLocations }
                     .forEach { permission ->
                         registerTree(
                             locationId = treeLocationId(permission.uri),
@@ -164,6 +169,15 @@ fun FileManagerDestination(
     var saveSelection by remember { mutableStateOf<SafeSaveFileSelection?>(null) }
     var saveMessage by remember { mutableStateOf<String?>(null) }
     var openingSave by remember { mutableStateOf(false) }
+    var forgetLocation by remember { mutableStateOf<StorageLocation?>(null) }
+
+    fun refreshLocations() {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { store.locations() } }
+            result.onSuccess { state = state.copy(locations = it) }
+                .onFailure { saveMessage = "Storage locations could not be refreshed." }
+        }
+    }
 
     val addFolder =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -194,7 +208,9 @@ fun FileManagerDestination(
                             }
                         }
                     result.onSuccess { location ->
-                        state = state.copy(locations = (state.locations.filterNot { it.id == location.id } + location))
+                        hiddenLocations = hiddenLocations - location.id
+                        preferences.edit().putStringSet("hidden-locations", hiddenLocations).apply()
+                        state = state.copy(locations = state.locations.filterNot { it.id == location.id } + location)
                         saveMessage = null
                     }.onFailure {
                         saveMessage = "Folder could not be added. A persisted read grant is required."
@@ -356,8 +372,16 @@ fun FileManagerDestination(
                 enabled = state.transfer == null && !openingSave,
                 onClick = { addFolder.launch(null) },
             ) { Text("Add storage folder") }
+            TextButton(enabled = cancellation == null && !openingSave, onClick = ::refreshLocations) {
+                Text("Refresh storage permissions")
+            }
+            if (state.destinationPickerFor != null) {
+                TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) { Text("Cancel destination") }
+            }
             FileManagerHome(
                 locations = state.locations,
+                onForgetLocation = { forgetLocation = it },
+                canManageLocations = cancellation == null && state.destinationPickerFor == null && !openingSave,
                 recentOperations = state.recentOperations,
                 recoverable = state.recoverable,
                 recoveryPlans = recoveryPlans,
@@ -388,7 +412,10 @@ fun FileManagerDestination(
                 onQuery = { reduce(FileManagerIntent.ChangeQuery(it)) },
                 onFilter = { reduce(FileManagerIntent.ChangeFilter(it)) },
                 onAncestor = { reduce(FileManagerIntent.OpenAncestor(it)) },
-                onRefresh = { reduce(FileManagerIntent.Refresh) },
+                onRefresh = {
+                    refreshLocations()
+                    reduce(FileManagerIntent.Refresh)
+                },
                 onSelectVisible = { reduce(FileManagerIntent.SelectVisible) },
                 onClearSelection = { reduce(FileManagerIntent.ClearSelection) },
                 onChooseLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
@@ -440,6 +467,27 @@ fun FileManagerDestination(
                 },
             )
         }
+    }
+
+    forgetLocation?.let { location ->
+        AlertDialog(
+            onDismissRequest = { forgetLocation = null },
+            title = { Text("Remove storage location?") },
+            text = { Text("Hide this folder in File Manager. Files and existing library permissions are not removed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (cancellation == null && LegacySafeSaveAccess.permitted(context) &&
+                        store.forgetLocation(location.id)
+                    ) {
+                        hiddenLocations = hiddenLocations + location.id
+                        preferences.edit().putStringSet("hidden-locations", hiddenLocations).apply()
+                        state = state.copy(locations = state.locations.filterNot { it.id == location.id })
+                    }
+                    forgetLocation = null
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { forgetLocation = null }) { Text("Cancel") } },
+        )
     }
 
     state.pendingDelete?.let { confirmation ->
@@ -544,6 +592,8 @@ private fun FileManagerHome(
     recoverable: List<IncompleteOperation>,
     recoveryPlans: Map<String, RecoveryPlan>,
     onOpenLocation: (String) -> Unit,
+    onForgetLocation: (StorageLocation) -> Unit,
+    canManageLocations: Boolean,
     onRecover: (IncompleteOperation) -> Unit,
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -559,8 +609,13 @@ private fun FileManagerHome(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                if (location.readable) {
-                    TextButton(onClick = { onOpenLocation(location.id) }) { Text("Browse") }
+                Column {
+                    if (location.readable) {
+                        TextButton(onClick = { onOpenLocation(location.id) }) { Text("Browse") }
+                    }
+                    if (canManageLocations && location.kind == StorageKind.USER_SELECTED) {
+                        TextButton(onClick = { onForgetLocation(location) }) { Text("Remove") }
+                    }
                 }
             }
         }
@@ -725,8 +780,13 @@ private fun FileManagerBrowse(
                     enabled = available && currentLocation?.destinationAllowed == true,
                     onClick = { onBeginTransfer(FileOperationKind.MOVE) },
                 ) { Text("Move") }
-                TextButton(enabled = available, onClick = { onBeginTransfer(FileOperationKind.IMPORT) }) { Text("Import") }
-                TextButton(enabled = available && currentLocation?.destinationAllowed == true, onClick = onRequestDelete) {
+                TextButton(enabled = available, onClick = { onBeginTransfer(FileOperationKind.IMPORT) }) {
+                    Text("Import")
+                }
+                TextButton(
+                    enabled = available && currentLocation?.destinationAllowed == true,
+                    onClick = onRequestDelete,
+                ) {
                     Text("Delete")
                 }
                 if (browse.selectedNodes.size == 1) {
