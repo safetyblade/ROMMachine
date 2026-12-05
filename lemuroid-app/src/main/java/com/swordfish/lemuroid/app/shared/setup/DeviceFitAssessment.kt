@@ -3,8 +3,10 @@ package com.swordfish.lemuroid.app.shared.setup
 import android.content.Context
 import android.content.SharedPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import java.io.File
 
 /**
@@ -63,6 +65,20 @@ object DeviceFitAssessment {
                 engine.manifest == null -> "Hardware eligible; provisioned core not verified"
                 else -> "Packaged runtime eligible; gameplay not verified"
             }
+        val config = engine.config
+        val firmwareReady: Boolean? =
+            when (engine.host) {
+                NativeEngineRegistry.Host.ARMSX2_ANDROID -> Armsx2Storage.hasUserBios(context.filesDir)
+                NativeEngineRegistry.Host.ARMSX3_ANDROID, NativeEngineRegistry.Host.RPCS3_LIBRETRO ->
+                    Ps3Storage(context.filesDir, engine.id).firmwareInstalled()
+                NativeEngineRegistry.Host.CEMU_VULKAN -> null // Keys are cartridge-specific, not system-wide.
+                else -> config?.let {
+                    it.requiredBIOSFiles.all { name ->
+                        File(directory, name).let { file -> file.isFile && file.length() > 0L }
+                    } &&
+                        it.regionalBIOSFiles.isEmpty()
+                } ?: if (engine.firmware.isEmpty()) true else null
+            }
         val firmware =
             if (engine.config != null) {
                 val config = engine.config
@@ -73,13 +89,21 @@ object DeviceFitAssessment {
                 config.requiredBIOSFiles.map { "$it: ${status(it)} (required)" } +
                     config.regionalBIOSFiles.values.distinct().map { "$it: ${status(it)} (region dependent)" }
             } else {
-                engine.firmware.map { "$it: readiness must be checked by the engine" }
+                engine.firmware.map {
+                    val status = when (firmwareReady) {
+                        true -> "engine-owned firmware present; runtime validation still required"
+                        false -> "not installed"
+                        null -> "cartridge-specific; check during launch"
+                    }
+                    "$it: $status"
+                }
             }
         return EngineReadinessEvidence(
             engineId = engine.id,
             runtime = runtime,
             firmware = firmware,
             version = NativeEngineRegistry.version(context, engine),
+            prerequisitesReady = if (availability?.eligible != true) false else firmwareReady,
         )
     }
 }
