@@ -129,11 +129,14 @@ class UnifiedSetupScreenState(
         get() = excluded.toSet()
 
     fun setManualChoice(systemId: String, engineId: String?) {
+        if (cancelled) return
         val choices = draft.manualChoices
         val updated = if (engineId == null) choices - systemId else choices + (systemId to engineId)
         session.updateWorkingDraft(draft.copy(manualChoices = updated))
         persistWorkingState()
     }
+
+    fun persistForNavigation() = persistWorkingState()
 
     private fun persistWorkingState() {
         if (cancelled) return
