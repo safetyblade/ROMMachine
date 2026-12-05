@@ -106,6 +106,7 @@ jobs:
             --tests '*CartridgeFileAssociationTest' \
             --tests '*NativeConsoleInventoryTest' \
             --tests '*NativeAddonStoreTest' \
+            --tests '*NintendoMaintenanceTest' \
             --tests '*CartridgeRecoveryManagerTest' \
             --tests '*CartridgeSourceMatchTest' \
             --tests '*SearchMigrationTest' \
