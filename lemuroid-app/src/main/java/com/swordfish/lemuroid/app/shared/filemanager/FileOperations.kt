@@ -11,6 +11,13 @@ import java.security.MessageDigest
  * Implementations resolve opaque location ids — never hard-coded device paths.
  */
 interface FileStore {
+    fun sameFile(
+        firstLocation: String,
+        firstPath: String,
+        secondLocation: String,
+        secondPath: String,
+    ): Boolean = firstLocation == secondLocation && firstPath == secondPath
+
     fun location(locationId: String): StorageLocation?
 
     /** Children of a directory, or null when the path cannot be listed. */
@@ -179,16 +186,23 @@ class FileOperationEngine(
     }
 
     private fun checkpoint(value: IncompleteOperation) {
-        remember(OperationRecord(value.operationId, value.kind, "Interrupted transfer", OperationOutcome.FAILED,
-            clock(), value.error, value))
+        remember(
+            OperationRecord(
+                value.operationId, value.kind, "Interrupted transfer", OperationOutcome.FAILED,
+                clock(), value.error, value,
+            ),
+        )
     }
 
     private fun pending(id: String): IncompleteOperation? = records.lastOrNull { it.operationId == id }?.incomplete
 
+    @Synchronized
     fun recentOperations(): List<OperationRecord> = records.toList()
 
+    @Synchronized
     fun issueDeleteConfirmation(nodes: List<FileNode>): DeleteConfirmation {
         val token = idGenerator()
+        if (confirmations.size >= 32) confirmations.clear()
         confirmations[token] = nodes.toList()
         return DeleteConfirmation(token, nodes.map { it.path }.sorted())
     }
@@ -205,11 +219,18 @@ class FileOperationEngine(
             try {
                 dispatch(operationId, kind, request, cancellation, onEvent)
             } catch (e: OperationFailure) {
-                val outcome = if (e.error.code == FileErrorCode.CANCELLED) OperationOutcome.CANCELLED else OperationOutcome.FAILED
-                finish(operationId, kind, summaryOf(request), outcome, e.error, pending(operationId) ?: e.incomplete, onEvent)
+                val outcome =
+                    if (e.error.code == FileErrorCode.CANCELLED) OperationOutcome.CANCELLED else OperationOutcome.FAILED
+                finish(
+                    operationId, kind, summaryOf(request), outcome, e.error,
+                    pending(operationId) ?: e.incomplete, onEvent,
+                )
             } catch (e: Exception) {
                 val error = FileOperationError(FileErrorCode.PROVIDER_FAILURE, e.message ?: "Storage operation failed")
-                finish(operationId, kind, summaryOf(request), OperationOutcome.FAILED, error, pending(operationId), onEvent)
+                finish(
+                    operationId, kind, summaryOf(request), OperationOutcome.FAILED, error,
+                    pending(operationId), onEvent,
+                )
             }
         return record
     }
@@ -227,16 +248,25 @@ class FileOperationEngine(
             }
         }.getOrDefault(false)
         if (success) {
-            val summary = if (plan is RecoveryPlan.ResumeCommit) "Recovered one interrupted file" else "Cleared staging; retry manually"
-            remember(OperationRecord(incomplete.operationId, incomplete.kind, summary, OperationOutcome.SUCCEEDED, clock()))
+            val summary =
+                if (plan is RecoveryPlan.ResumeCommit) {
+                    "Recovered one interrupted file"
+                } else {
+                    "Cleared staging; retry manually"
+                }
+            remember(
+                OperationRecord(incomplete.operationId, incomplete.kind, summary, OperationOutcome.SUCCEEDED, clock()),
+            )
         }
         return success
     }
 
     fun planRecovery(incomplete: IncompleteOperation): RecoveryPlan {
         val staging = incomplete.stagingPath
-        val stagedValid = staging != null && verified(incomplete.destinationLocationId, staging, incomplete.expectedSha256)
-        val committedValid = verified(incomplete.destinationLocationId, incomplete.destinationPath, incomplete.expectedSha256)
+        val stagedValid =
+            staging != null && verified(incomplete.destinationLocationId, staging, incomplete.expectedSha256)
+        val committedValid =
+            verified(incomplete.destinationLocationId, incomplete.destinationPath, incomplete.expectedSha256)
         return if (stagedValid || committedValid) {
             RecoveryPlan.ResumeCommit(incomplete)
         } else if (store.stat(incomplete.sourceLocationId, incomplete.sourcePath) != null) {
@@ -420,8 +450,9 @@ class FileOperationEngine(
             }
         }
         val targetDir = FileNode(destinationDir.locationId, targetDirPath, source.name, true, 0L, 0L)
-        val children = store.list(source.locationId, source.path)
-            ?: fail(FileOperationError(FileErrorCode.SOURCE_NOT_READABLE, "Cannot list ${source.name}"))
+        val children =
+            store.list(source.locationId, source.path)
+                ?: fail(FileOperationError(FileErrorCode.SOURCE_NOT_READABLE, "Cannot list ${source.name}"))
         for (child in children) {
             if (cancellation.cancelled) {
                 throw OperationFailure(cancelledError(), null)
@@ -447,7 +478,7 @@ class FileOperationEngine(
 
     private fun totalSize(node: FileNode): Long {
         if (!node.isDirectory) return node.sizeBytes
-        return store.list(node.locationId, node.path)?.sumOf { totalSize(it) } ?: 0L
+        return requireNotNull(store.list(node.locationId, node.path)) { "Cannot list ${node.path}" }.sumOf { totalSize(it) }
     }
 
     private fun transferFile(
@@ -474,17 +505,18 @@ class FileOperationEngine(
                 ConflictPolicy.REPLACE -> Unit
             }
         }
-        if (source.locationId == locationId && source.path == targetPath) return TransferOutcome.SKIPPED
+        if (store.sameFile(source.locationId, source.path, locationId, targetPath)) return TransferOutcome.SKIPPED
         if (existing?.isDirectory == true && conflictPolicy == ConflictPolicy.REPLACE) {
             fail(FileOperationError(FileErrorCode.NAME_COLLISION, "Refusing to replace a directory with a file"))
         }
         val stagingPath = destinationDir.childPath("$targetName.fm-partial-$operationId")
         require(store.stat(locationId, stagingPath) == null)
-        val displaced = if (existing != null && conflictPolicy == ConflictPolicy.REPLACE) {
-            destinationDir.childPath("$targetName.fm-original-$operationId")
-        } else {
-            null
-        }
+        val displaced =
+            if (existing != null && conflictPolicy == ConflictPolicy.REPLACE) {
+                destinationDir.childPath("$targetName.fm-original-$operationId")
+            } else {
+                null
+            }
         val originalHash = displaced?.let {
             require(store.stat(locationId, it) == null)
             hash(locationId, targetPath)
@@ -511,7 +543,9 @@ class FileOperationEngine(
             )
         }
         // Each file is independently recoverable; never claim the rest of a batch was completed.
-        remember(OperationRecord(operationId, kind, "One file committed; batch may be incomplete", OperationOutcome.FAILED, clock()))
+        remember(
+            OperationRecord(operationId, kind, "Partial batch committed", OperationOutcome.FAILED, clock()),
+        )
         return TransferOutcome.COMMITTED
     }
 
@@ -839,7 +873,9 @@ class FileOperationEngine(
             if (store.stat(dest, target) != null) {
                 if (backup == null || store.stat(dest, backup) != null ||
                     !verified(dest, target, incomplete.displacedSha256)
-                ) return false
+                ) {
+                    return false
+                }
                 if (!store.rename(dest, target, backup)) return false
             }
             if (backup != null && !verified(dest, backup, incomplete.displacedSha256)) return false
