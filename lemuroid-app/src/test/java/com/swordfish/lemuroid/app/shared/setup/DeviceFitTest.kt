@@ -51,7 +51,10 @@ class DeviceFitTest {
                             readiness =
                                 listOf(
                                     EngineReadinessEvidence(
-                                        fit.eligibleEngineIds.single(), "fixture", emptyList(), "v1",
+                                        fit.eligibleEngineIds.single(),
+                                        "fixture",
+                                        emptyList(),
+                                        "v1",
                                         prerequisitesReady = fit.systemId != "lynx",
                                     ),
                                 ),
@@ -65,7 +68,9 @@ class DeviceFitTest {
         )
         assertNull(
             DeviceFit.suggestedSystems(
-                observed, SystemSelectionPreset.COMFORTABLE, now + DeviceFitReport.MAX_AGE_MILLIS,
+                observed,
+                SystemSelectionPreset.COMFORTABLE,
+                now + DeviceFitReport.MAX_AGE_MILLIS,
             ),
         )
         assertNull(DeviceFit.suggestedSystems(observed, SystemSelectionPreset.COMFORTABLE, now - 1))
