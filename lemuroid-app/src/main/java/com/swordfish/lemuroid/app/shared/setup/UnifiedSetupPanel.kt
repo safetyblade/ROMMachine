@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +33,8 @@ fun UnifiedSetupPanel(
     error: String?,
     onContinue: () -> Unit,
     onCancel: () -> Unit,
+    onRestart: () -> Unit = {},
+    busy: Boolean = false,
     stepContent: @Composable (SetupStep) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -40,7 +44,10 @@ fun UnifiedSetupPanel(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
                     "Set up CARTDECK",
                     style = MaterialTheme.typography.titleLarge,
@@ -68,11 +75,12 @@ fun UnifiedSetupPanel(
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onContinue, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text(if (draft.currentStep == SetupStep.REVIEW) "Finish setup" else "Continue")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onCancel) { Text("Cancel setup") }
+                    TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel setup") }
+                    TextButton(onClick = onRestart, enabled = !busy) { Text("Restart setup") }
                 }
             }
         }
