@@ -156,3 +156,86 @@ The first publication of this checkpoint was rejected as non-fast-forward. The l
 The live update adds `Wave3Hosts.kt` and changes SafeSave production routing. Its delta also removes substantial portions of `FileManagerScreen.kt`, `FileOperations.kt`, and tests in `FileManagerTest.kt`, `SafeSaveHostAdapterTest.kt`, `DeviceFitTest.kt` and `SystemManagementTest.kt`. It also changes the Maker contract and Studio codec. Before closure or build repairs, compare `git diff f838abc9e..ea938b83e` for these paths. Determine which behaviors and regression cases are still covered, and reconcile regressions into the existing implementation alongside the SafeSave wiring. Confirm earlier report findings against that revised tree.
 
 Runs observed active on `ea938b83eb37a9fb24999ba6df0d694e35db2ad5` were Room 47570253088, Wii 47570252958, GC 47570252991, PS3 47570253066, PS2 47570252994, Profile 47570252933, Kotlin 47570252934, Xbox 47570252952, PC 47570253121, exact native APK 47570253028, Citra CIA 47570252964 and APK 47570252962. No manual runs were dispatched. Master was refreshed after the concurrent update and was still `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+
+# CARTDECK — Stage 1 / Checkpoint 3
+
+Verdict: PARTIAL
+Work package: Reconcile concurrent candidate changes and recover regression coverage.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated`, draft PR #464.
+- Starting SHA: `21480264b787e44573bbab7372763336a8e80eb4`.
+- Current product SHA: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218`. This register is a documentation-only descendant.
+- Commits delivered: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218` and this checkpoint.
+- PRs closed: None during the implementation chunk. All 39 earlier source closures were reviewed for changes caused by the concurrent commit.
+- PRs remaining at checkpoint preparation: #427, #432, #444, #463 and draft #464.
+
+## Delivery
+
+- Original roadmap requirements addressed: FM-01, DF-01–05, B2-01/02/03/10/14/15, B3-03/10, PREP-07/09/10 and P1C-05C content integration.
+- Functionality completed: Compared all 36 paths from `f838abc9e..ea938b83e`. Recovered the pre-existing behavior across the affected paths and retained the new SafeSave navigation contract. Against the intake tree only three production files differ: `MainActivity.kt`, `MainNavigationRoutes.kt` and `SafeSaveScreen.kt`.
+- Functionality remaining: Source PR disposition publication and exact-head hosted verification. Stage 3 residuals below remain open independently of the recovery.
+- Files changed and disposition of the concurrent diff:
+
+| Paths | Disposition |
+| --- | --- |
+| `FileManagerScreen.kt`, `ContentRecognition.kt`, `FileManagerModels.kt`, `FileManagerScreenCore.kt`, `FileOperations.kt`, `SafFileStore.kt`, `FileManagerTest.kt` | Recovered the single mounted browser, recursive search, durable journal/history, staged transfer and restart recovery, stable SAF grant IDs, exact-target confirmation, private workspace confinement, indexed cartridge protection, typed recognition and contextual dispatch. The weak in-memory and whole-private-directory variant is superseded. Existing `FileOperationJournal.kt`, `RecursiveFileSearch.kt` and `SafFileStoreBoundaryTest.kt` now have their intended integrations again. |
+| `CartmodScreen.kt`, `SettingsScreen.kt`, `DeviceFit.kt`, `DeviceFitAssessment.kt`, `DeviceFitPanel.kt`, `SystemExclusionStore.kt`, `SystemManagement.kt`, `UnifiedSetupSteps.kt`, `DeviceFitTest.kt`, `SystemManagementTest.kt` | Recovered permanent device destinations, timestamped readiness and firmware evidence, staged choices, independent discovery policy, durable exclusions, restores and settings entry points. |
+| `MainActivity.kt`, `MainNavigationRoutes.kt`, `SafeSaveScreen.kt`, `Wave3Hosts.kt`, `SafeSaveScreens.kt`, `SafeSaveHostAdapter.kt`, `SafeSaveStore.kt`, `SafeSaveHostAdapterTest.kt`, `SafeSaveRoomExtensionTest.kt` | Kept the new `safesave/library` child route and backup action. Relocated its binding onto the existing canonical `SafeSaveRecordedLibrary` screen. Restored DeviceFit and File Manager navigation, credential gates, legacy owner and cartridge filtering, the save storage lease, PSP restore and live checksum verification, multi-format native imports, retained import history and rollback, and archive actions. Removed the competing unscoped library host that parked at native apply. The contextual File Manager entry reaches the same canonical screen through its existing inline navigation. |
+| `MakerEditorValidation.kt`, `MakerProjectContract.kt`, `MakerStudio.kt`, `MakerStudioStore.kt`, `MakerCreativeToolsTest.kt`, `MakerStudioTest.kt` | Recovered the single typed project and rule model with UUID, versioned full-field JSON, deterministic encoding and explicit handling of ambiguous legacy rules. The duplicate type declarations and reduced line codec are superseded. |
+| `GameDeleterTest.kt`, `SupportReportTest.kt` | Recovered automatic-admission identity regression and the existing capture-unavailability sentinel assertion. |
+| `WiiuVulkanRuntimeProbeActivity.kt`, `GameLoader.kt` | Recovered existing P1C content recovery guards and the checksum-bound foreground Wii U title identity association. Only previously present product integration behavior was recovered. |
+
+- Existing functionality preserved: `git diff f838abc9e 3e5e7b2ae -- '*.kt'` shows only the three additive SafeSave navigation changes above. No other audited behavior was relocated into a second implementation.
+
+## Source PR disposition
+
+| PR | Candidate evidence and disposition |
+| --- | --- |
+| #463 | Retained in the canonical File Manager. All six source files are present, the source test cases are retained, and five additional transfer, recovery, selection and search regressions are restored. All six contextual callers are present: CARTVAULT, cartridge, SafeSave, firmware/BIOS, Settings and PC. Stage 3B retains authenticated ownership and real SAF provider/device acceptance. |
+| #432 | Canonical functionality retained in `shared/setup`, `MainActivity` and the existing admission-aware library index. Do not import the alternative DeviceFit stores/screens. Stage 3A owns the residual exact assessment-context invalidation, diagnostic export, engine/renderer/controller recommendation review, setup revision-conflict and resume parity, optional firmware flows, and physical/device evidence. Any GEM preference work must respect the approved ranking and eligibility policy. |
+| #427 | Deterministic packer is blob-identical. The typed Maker contract supersedes reduced duplicate types and preserves ambiguous legacy rules for explicit migration. Stage 3D owns approved schema/native packer parity, legacy rule migration fixture and playable output. |
+| #444 | Lifecycle, browser, confirmation-gated deletion and packaging history are retained. Full project codec and round-trip fixture restored. Stage 3D owns production studio mount, upgrade/reopen of the legacy v1 persisted format without data loss, and verified cartridge packaging. |
+
+The 39 prior closures were reviewed by intersecting all GitHub changed-file lists with the 36 concurrently changed paths and checking the shared navigation/host changes. Direct overlaps were #429, #430, #445, #446, #447, #449, #451 and #462, covered in the delivery table. #421–426, #428, #431, #433–444 (excluding open #444), #448, #450, #452–461 had no direct overlap except the listed direct hits. Navigation consumers including CARTVAULT, GEM, profile, JUNIOR, PC, SmartVisual, Controller Mapping and cartridge management retain their pre-concurrent route code. No reopen is needed for this concurrent delta.
+
+## Verification
+
+- Tests executed: Git whitespace checks, changed-file and fixture comparison, production route trace. Started pinned whole-repo `ktlintFormat --continue` and focused Android unit tests for File Manager, SAF boundaries, DeviceFit, System Management, SafeSave Room and host, Maker studio and creative tools, cartridge deletion and Support.
+- Passed: Whitespace and source parity checks. All original #463 test methods were found and the candidate includes the additional five File Manager fixtures. Prior Room pass 47570381858 applies to the starting checkpoint SHA only.
+- Failed: Initial formatter reported a non-auto-correctable long line in the recovered Wii U probe. Prior candidate Kotlin 47570381894, Citra CIA 47570381930, Profile 47570381837 and Wii 47570381851 failed. These workflows are not evidence for the repaired head.
+- Pending: Focused unit test result, formatter completion and `ktlintCheck`, exact-head app compile, Room and native receipts. No repaired APK is verified.
+- Active workflow IDs and exact heads: Refresh after publishing this checkpoint. Starting checkpoint `21480264b787e44573bbab7372763336a8e80eb4` had native APK 47570382008, APK 47570381946 and PC 47570381988 on the last recorded check.
+- Latest APK ID and link: No verified consolidated APK. Protected rollback ID 92332963 remains as recorded above.
+
+## Product register
+
+- Products completed: None certified as product complete.
+- Products connected: File Manager, Unified Setup, DeviceFit, System Management and SafeSave library have production routes. SafeSave library uses the existing owner-scoped Room-backed path.
+- Products partial: Stage 3A device and presentation parity; 3B authenticated storage and profile ownership, remaining native save adapters and provider/device verification; 3C approved GEM records, JUNIOR enforcement, player activity attribution and cartridge identity acceptance; 3D Shandalar retained progress and Maker production studio, migration and playable output.
+- Products blocked: Consolidated engineering APK and downstream acceptance remain gated on Stage 2.
+- Physical acceptance outstanding: All named candidate scenarios.
+
+## Protection
+
+- Engine changes and justification: Restored only P1C-05C content integration already in the intake tree. No native source, pins, emulation settings or performance work changed.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83` and rollback APK 92332963.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393`.
+- No gate weakening: Test cases and existing assertions recovered. No workflow or signing changes.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: Publish source PR dispositions with this evidence and preserve the source branches. Finish the in-flight formatter and test runs. Once source closures are accounted for, enter Stage 2 and run the engine protection comparison, then repair Kotlin, CIA/SPIR-V, the parser environment and trusted native workflow in bounded commits.
+- Required files and implementation references: The delivery table, exact recovery commit above, `.github/workflows/cartdeck-kotlin-source-gate.yml`, `cartdeck-citra-maintenance.yml`, `cartdeck-prof-01-verification.yml`, `cartdeck-wii-regression.yml` and `cartdeck-consolidation-20261130.yml`.
+- Required acceptance criteria: All closures supported by a source disposition and Stage 3 assignment where needed. All stage exit checks must subsequently pass at the proposed exact head.
+- Outstanding blockers: Hosted and local results pending, source closures pending publication, and original rollback artifact download provenance unavailable.
+- Safe handover commit: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218` is the repair boundary. Use this register's commit for continuity.
+
+## Execution position
+
+- Current stage: 1, source recovery implemented and verification pending.
+- Next stage: 2, engine protection and build recovery.
+- Continuing or stopping: Continue with closure evidence and verification.
+- Reason for stopping, if applicable: Not applicable at publication.
