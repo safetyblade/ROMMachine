@@ -219,7 +219,7 @@ fun UnifiedSetupScreen(
             refresh()
             coordinator.completedRecord?.let { record ->
                 store.saveRecord(record)
-                exclusionStore.save(SystemExclusionState(record.excludedSystems))
+                exclusionStore.save(exclusionStore.load().copy(excluded = record.excludedSystems))
                 report.systems.forEach { fit ->
                     val choice = manualChoices[fit.systemId]
                     if (choice == null) {
