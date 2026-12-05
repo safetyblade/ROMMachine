@@ -147,8 +147,9 @@ class LemuroidLibrary(
                 val existing = refreshed.filter { it.game.id != 0 }
                 val added = refreshed.filter { it.game.id == 0 }
                 val explicitUris = games.filter { it.explicitAdmission }.map { it.game.fileUri }.toSet()
-                val knownIds = current.map { it.cartridgeId }.toSet() +
-                    retrogradedb.retiredCartridgeDao().selectAll().map { it.cartridgeId }
+                val knownIds =
+                    current.map { it.cartridgeId }.toSet() +
+                        retrogradedb.retiredCartridgeDao().selectAll().map { it.cartridgeId }
                 val declinedCandidates =
                     added.filter {
                         it.game.fileUri !in explicitUris && it.game.cartridgeId !in knownIds &&
