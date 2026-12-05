@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileKind
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileSelection
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen
+import com.swordfish.lemuroid.app.shared.filemanager.AtomicFileOperationJournal
 import com.swordfish.lemuroid.app.shared.filemanager.CancellationToken
 import com.swordfish.lemuroid.app.shared.filemanager.ConflictPolicy
 import com.swordfish.lemuroid.app.shared.filemanager.ContentKind
@@ -59,6 +60,7 @@ import com.swordfish.lemuroid.app.shared.filemanager.RecognitionCapabilities
 import com.swordfish.lemuroid.app.shared.filemanager.RecognitionInput
 import com.swordfish.lemuroid.app.shared.filemanager.RecognitionResult
 import com.swordfish.lemuroid.app.shared.filemanager.RecoveryPlan
+import com.swordfish.lemuroid.app.shared.filemanager.RecursiveFileSearch
 import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
 import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
 import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
@@ -149,7 +151,19 @@ fun FileManagerDestination(
             ids.mapNotNull { store.location(it) }
         }
     val recogniser = remember(biosManager) { ContentRecogniser(fileManagerCapabilities(biosManager)) }
-    val engine = remember(store, recogniser) { FileOperationEngine(store, recogniser) }
+    val engineResult =
+        remember(store, recogniser) {
+            runCatching {
+                val journal =
+                    AtomicFileOperationJournal(java.io.File(context.noBackupFilesDir, "file-manager/history.json"))
+                FileOperationEngine(store, recogniser, journal = journal)
+            }
+        }
+    val engine = engineResult.getOrNull()
+    if (engine == null) {
+        Text("File Manager history cannot be read. Operations are locked to protect recovery records.")
+        return
+    }
     val core = remember { FileManagerScreenCore() }
     var state by remember(entry) {
         mutableStateOf(
@@ -157,6 +171,7 @@ fun FileManagerDestination(
                 entry = entry,
                 locations = locations,
                 recentOperations = engine.recentOperations(),
+                recoverable = engine.recentOperations().mapNotNull { it.incomplete },
             ),
         )
     }
@@ -170,6 +185,11 @@ fun FileManagerDestination(
     var saveMessage by remember { mutableStateOf<String?>(null) }
     var openingSave by remember { mutableStateOf(false) }
     var forgetLocation by remember { mutableStateOf<StorageLocation?>(null) }
+    var recursiveSearchOpen by remember { mutableStateOf(false) }
+    var recursiveSearchToken by remember { mutableStateOf<CancellationToken?>(null) }
+    var searchResult by remember { mutableStateOf<RecursiveFileSearch.Result?>(null) }
+    var recoveryCandidate by remember { mutableStateOf<RecoveryPlan?>(null) }
+    var recoveryBusy by remember { mutableStateOf(false) }
 
     fun refreshLocations() {
         scope.launch {
@@ -255,7 +275,7 @@ fun FileManagerDestination(
     }
 
     fun reduce(intent: FileManagerIntent) {
-        if (cancellation != null || openingSave) return
+        if (cancellation != null || openingSave || recoveryBusy) return
         state = core.reduce(state, intent)
     }
 
@@ -269,7 +289,7 @@ fun FileManagerDestination(
     }
 
     fun runOperation(request: FileOperationRequest) {
-        if (cancellation != null) return
+        if (cancellation != null || recoveryBusy) return
         if (!LegacySafeSaveAccess.permitted(context)) {
             saveMessage = "Current Manager access is required."
             return
@@ -376,7 +396,9 @@ fun FileManagerDestination(
                 Text("Refresh storage permissions")
             }
             if (state.destinationPickerFor != null) {
-                TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) { Text("Cancel destination") }
+                TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) {
+                    Text("Cancel destination")
+                }
             }
             FileManagerHome(
                 locations = state.locations,
@@ -387,15 +409,7 @@ fun FileManagerDestination(
                 recoveryPlans = recoveryPlans,
                 onOpenLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
                 onRecover = { incomplete ->
-                    val plan = recoveryPlans[incomplete.operationId] ?: return@FileManagerHome
-                    scope.launch {
-                        withContext(Dispatchers.IO) { engine.executeRecovery(plan) }
-                        state =
-                            state.copy(
-                                recentOperations = engine.recentOperations(),
-                                recoverable = engine.recentOperations().mapNotNull { it.incomplete },
-                            )
-                    }
+                    if (!recoveryBusy && cancellation == null) recoveryCandidate = recoveryPlans[incomplete.operationId]
                 },
             )
         } else {
@@ -410,6 +424,10 @@ fun FileManagerDestination(
                 onSort = { reduce(FileManagerIntent.ChangeSort(it)) },
                 onSortDirection = { reduce(FileManagerIntent.ToggleSortDirection) },
                 onQuery = { reduce(FileManagerIntent.ChangeQuery(it)) },
+                onRecursiveSearch = {
+                    recursiveSearchOpen = true
+                    searchResult = null
+                },
                 onFilter = { reduce(FileManagerIntent.ChangeFilter(it)) },
                 onAncestor = { reduce(FileManagerIntent.OpenAncestor(it)) },
                 onRefresh = {
@@ -419,7 +437,7 @@ fun FileManagerDestination(
                 onSelectVisible = { reduce(FileManagerIntent.SelectVisible) },
                 onClearSelection = { reduce(FileManagerIntent.ClearSelection) },
                 onChooseLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
-                controlsEnabled = cancellation == null && !openingSave,
+                controlsEnabled = cancellation == null && !openingSave && !recoveryBusy,
                 onBeginTransfer = { reduce(FileManagerIntent.BeginTransfer(it)) },
                 onCancelDestinationPicker = { reduce(FileManagerIntent.CancelDestinationPicker) },
                 onDestinationChosen = {
@@ -469,11 +487,123 @@ fun FileManagerDestination(
         }
     }
 
+    recoveryCandidate?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { recoveryCandidate = null },
+            title = { Text("Recover interrupted transfer?") },
+            text = {
+                Text(
+                    "Only the recorded file will be recovered. Checksums and permissions are checked again. " +
+                        "Other items in the original batch may still need to be copied.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    recoveryCandidate = null
+                    recoveryBusy = true
+                    scope.launch {
+                        val result =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    check(LegacySafeSaveAccess.permitted(context))
+                                    engine.executeRecovery(plan)
+                                }.getOrDefault(false)
+                            }
+                        saveMessage = if (result) "Recovery completed." else "Recovery refused; retained files preserved."
+                        val records = engine.recentOperations()
+                        state = state.copy(recentOperations = records, recoverable = records.mapNotNull { it.incomplete })
+                        recoveryBusy = false
+                        refreshListings()
+                    }
+                }) { Text("Recover") }
+            },
+            dismissButton = { TextButton(onClick = { recoveryCandidate = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (recursiveSearchOpen) {
+        val origin = state.browse
+        var term by remember { mutableStateOf(origin?.query.orEmpty()) }
+        fun closeSearch() {
+            recursiveSearchToken?.cancel()
+            recursiveSearchOpen = false
+        }
+        AlertDialog(
+            onDismissRequest = ::closeSearch,
+            title = { Text("Search subfolders") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = term,
+                        onValueChange = { term = it.take(256) },
+                        enabled = recursiveSearchToken == null,
+                        label = { Text("Filename contains") },
+                        singleLine = true,
+                    )
+                    if (recursiveSearchToken != null) Text("Searching…")
+                    searchResult?.let { result ->
+                        Text("${result.matches.size} matches · ${result.visited} examined")
+                        if (result.incomplete) Text("Partial results: search limit, cancellation or unreadable folders.")
+                        LazyColumn(Modifier.weight(1f, fill = false)) {
+                            items(result.matches, key = { it.path }) { node ->
+                                TextButton(onClick = {
+                                    if (recursiveSearchToken == null) {
+                                        val parent = if (node.isDirectory) node.path else node.parentPath()
+                                        val stack = mutableListOf("")
+                                        if (parent.isNotEmpty()) {
+                                            parent.split('/').forEach { part ->
+                                                stack += if (stack.last().isEmpty()) part else "${stack.last()}/$part"
+                                            }
+                                        }
+                                        state = state.copy(
+                                            browse = com.swordfish.lemuroid.app.shared.filemanager.BrowseState(
+                                                locationId = node.locationId,
+                                                pathStack = stack,
+                                            ),
+                                            detail = null,
+                                            detailRecognition = null,
+                                        )
+                                        closeSearch()
+                                    }
+                                }) { Text(node.path) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = term.isNotBlank() && recursiveSearchToken == null && origin != null,
+                    onClick = {
+                        val current = origin ?: return@TextButton
+                        val query = term
+                        val token = CancellationToken()
+                        recursiveSearchToken = token
+                        searchResult = null
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    RecursiveFileSearch.search(
+                                        store, current.locationId, current.currentPath, query, current.filter,
+                                    ) { token.cancelled }
+                                }
+                            if (!token.cancelled) searchResult = result
+                            recursiveSearchToken = null
+                        }
+                    },
+                ) { Text("Search") }
+            },
+            dismissButton = { TextButton(onClick = ::closeSearch) { Text("Close") } },
+        )
+    }
+
     forgetLocation?.let { location ->
         AlertDialog(
             onDismissRequest = { forgetLocation = null },
             title = { Text("Remove storage location?") },
-            text = { Text("Hide this folder in File Manager. Files and existing library permissions are not removed.") },
+            text = {
+                Text("Hide this folder in File Manager. Files and existing library permissions are not removed.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     if (cancellation == null && LegacySafeSaveAccess.permitted(context) &&
@@ -631,11 +761,11 @@ private fun FileManagerHome(
                         Text(incomplete.error.message, style = MaterialTheme.typography.bodySmall)
                     }
                     val plan = recoveryPlans[incomplete.operationId]
-                    TextButton(onClick = { onRecover(incomplete) }) {
+                    TextButton(enabled = plan != null, onClick = { onRecover(incomplete) }) {
                         Text(
                             when (plan) {
                                 is RecoveryPlan.ResumeCommit -> "Resume"
-                                is RecoveryPlan.RestartTransfer -> "Retry"
+                                is RecoveryPlan.RestartTransfer -> "Discard partial; retry manually"
                                 is RecoveryPlan.Rollback -> "Discard staged copy"
                                 null -> "Recover"
                             },
@@ -668,6 +798,7 @@ private fun FileManagerBrowse(
     onSort: (FileSort) -> Unit,
     onSortDirection: () -> Unit,
     onQuery: (String) -> Unit,
+    onRecursiveSearch: () -> Unit,
     onFilter: (FileFilter) -> Unit,
     onAncestor: (Int) -> Unit,
     onRefresh: () -> Unit,
@@ -712,6 +843,9 @@ private fun FileManagerBrowse(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        TextButton(enabled = controlsEnabled && !pickingDestination, onClick = onRecursiveSearch) {
+            Text("Search this folder and subfolders")
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             FileFilter.entries.forEach { filter ->
                 FilterChip(
