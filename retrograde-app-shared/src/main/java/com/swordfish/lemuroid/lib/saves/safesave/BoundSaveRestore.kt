@@ -14,7 +14,7 @@ import java.io.IOException
 import java.util.UUID
 
 /** The caller resolves destinations through the existing cartridge bindings and holds the storage lease. */
-class BoundSaveRestore(context: Context) {
+class BoundSaveRestore(private val context: Context) {
     data class Replacement(val destination: File, val source: File, val artifact: CartSaveArchive.Artifact)
 
     @Serializable
@@ -201,7 +201,8 @@ class BoundSaveRestore(context: Context) {
         require(
             managed || Armsx2FileCards.isPrivateCardPath(filesDir, file) ||
                 ProfileSaveStorage.isPrivateArtifact(filesDir, file) ||
-                PlayFolderCards.isPrivateCardPath(stores.getSavesDirectory(), file),
+                PlayFolderCards.isPrivateCardPath(stores.getSavesDirectory(), file) ||
+                NativeStorageImports.isNativeSavePath(context, file),
         )
         require(file.parentFile?.isDirectory == true && (!file.exists() || file.isFile))
         return file
