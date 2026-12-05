@@ -40,6 +40,11 @@ class SafFileStore(
         protectedSources = sources.toSet()
     }
 
+    fun containsIndexedSource(node: FileNode): Boolean {
+        val file = resolve(node.locationId, node.path) ?: return true
+        return protectedTree(file)
+    }
+
     private fun protectedTree(file: DocumentFile): Boolean {
         if (protectedSources.isEmpty()) return false
         val queue = ArrayDeque<DocumentFile>()
