@@ -546,14 +546,14 @@ fun FileManagerDestination(
                     store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
                         !node.isDirectory && !openingSave && state.transfer == null,
                 onSave = { openSave(node, it) },
-                onConsoleImport = { packageFile ->
+                onConsoleImport = { packageFile, xeniaFile ->
                     if (!openingSave && cancellation == null && !recoveryBusy) {
                         openingSave = true
                         scope.launch {
                             val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
                             openingSave = false
                             if (uri != null && LegacySafeSaveAccess.permitted(context)) {
-                                consoleDocument = ConsoleDocument(uri, packageFile)
+                                consoleDocument = ConsoleDocument(uri, packageFile, xeniaFile)
                                 consoleOpen = true
                             } else {
                                 saveMessage = "Selected document is no longer accessible."
@@ -1138,7 +1138,7 @@ private fun FileManagerDetail(
     onRelocate: () -> Unit,
     allowSave: Boolean,
     onSave: (SafeSaveFileKind) -> Unit,
-    onConsoleImport: (Boolean) -> Unit,
+    onConsoleImport: (Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -1175,10 +1175,15 @@ private fun FileManagerDetail(
         }
         if (allowSave) {
             if (recognition?.kind == ContentKind.FIRMWARE_BIOS && node.extension != "pup") {
-                TextButton(onClick = { onConsoleImport(false) }) { Text("Validate / import catalogue BIOS") }
+                TextButton(onClick = { onConsoleImport(false, false) }) { Text("Validate / import catalogue BIOS") }
             }
             if (node.extension == "pkg" && recognition?.candidateSystemIds?.contains("ps3") == true) {
-                TextButton(onClick = { onConsoleImport(true) }) { Text("Review PS3 native installation") }
+                TextButton(onClick = { onConsoleImport(true, false) }) { Text("Review PS3 native installation") }
+            }
+            if (recognition?.kind == ContentKind.UPDATE_OR_DLC &&
+                recognition.candidateSystemIds.contains("xbox360")
+            ) {
+                TextButton(onClick = { onConsoleImport(false, true) }) { Text("Review Xenia native add-on install") }
             }
             when (recognition?.kind) {
                 ContentKind.CARTSAVE_ARCHIVE ->
