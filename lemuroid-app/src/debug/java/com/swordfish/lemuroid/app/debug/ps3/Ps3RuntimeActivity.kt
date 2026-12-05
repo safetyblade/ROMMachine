@@ -189,7 +189,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         game = intent.getSerializableExtra("cartdeck.game") as? Game
         engine = intent.getStringExtra("cartdeck.engine") ?: "armsx3"
-        storage = Ps3Storage(filesDir, engine)
+        storage = Ps3Storage(filesDir.canonicalFile, engine)
         surface = SurfaceView(this).also { it.holder.addCallback(this) }
         val root = FrameLayout(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1))
@@ -322,6 +322,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                     if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
                         Ps3PackageInstall.recover(storage)
+                        return@withContext
                     }
                     check(!Ps3PackageInstall.pending(storage)) {
                         "Recover the interrupted PS3 package installation from CARTVAULT first."
