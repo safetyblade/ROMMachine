@@ -16,7 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.saves.BackupLibrary
 import com.swordfish.lemuroid.app.shared.saves.BackupLibraryScreen
@@ -81,7 +80,7 @@ internal fun SafeSaveRecordedLibrary(
     }
 
     BackHandler { back() }
-    if (PlayerProfile.MULTI_PLAYER_ENABLED) {
+    if (!LegacySafeSaveAccess.permitted(context)) {
         Column(modifier) {
             Text("A verified profile session is required to access this library.")
             TextButton(onClick = onBack) { Text("Back") }
@@ -388,10 +387,7 @@ internal fun SafeSaveRecordedLibrary(
 
 /** Until authenticated multi-player routing is active, never open another owner's native store. */
 private fun checkLegacySafeSaveOwner(context: Context) {
-    check(!PlayerProfile.MULTI_PLAYER_ENABLED)
-    check(GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID) {
-        "The legacy save owner is not active"
-    }
+    LegacySafeSaveAccess.requireOwner(context)
 }
 
 private fun <T> withPspStore(
