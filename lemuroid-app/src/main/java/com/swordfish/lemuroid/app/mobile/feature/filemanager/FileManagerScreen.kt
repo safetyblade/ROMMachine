@@ -1,6 +1,10 @@
 package com.swordfish.lemuroid.app.mobile.feature.filemanager
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,6 +91,10 @@ import kotlinx.coroutines.withContext
 
 private const val APP_PRIVATE_ID = "app-private"
 
+/** Stable provider identity: changing grant order must not redirect a stored operation. */
+private fun treeLocationId(uri: Uri): String =
+    "saf-tree-" + java.util.UUID.nameUUIDFromBytes(uri.toString().encodeToByteArray())
+
 @Composable
 fun FileManagerDestination(
     entry: FileManagerEntry,
@@ -112,9 +120,9 @@ fun FileManagerDestination(
                 )
                 context.contentResolver.persistedUriPermissions
                     .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
-                    .forEachIndexed { index, permission ->
+                    .forEach { permission ->
                         registerTree(
-                            locationId = "saf-tree-$index",
+                            locationId = treeLocationId(permission.uri),
                             displayName =
                                 DocumentFile.fromTreeUri(context, permission.uri)?.name ?: "Shared folder",
                             treeUri = permission.uri,
@@ -129,7 +137,7 @@ fun FileManagerDestination(
                 listOf(APP_PRIVATE_ID) +
                     context.contentResolver.persistedUriPermissions
                         .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
-                        .mapIndexed { index, _ -> "saf-tree-$index" }
+                        .map { treeLocationId(it.uri) }
             ids.mapNotNull { store.location(it) }
         }
     val recogniser = remember(biosManager) { ContentRecogniser(fileManagerCapabilities(biosManager)) }
@@ -153,6 +161,44 @@ fun FileManagerDestination(
     var saveSelection by remember { mutableStateOf<SafeSaveFileSelection?>(null) }
     var saveMessage by remember { mutableStateOf<String?>(null) }
     var openingSave by remember { mutableStateOf(false) }
+
+    val addFolder =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null && LegacySafeSaveAccess.permitted(context)) {
+                scope.launch {
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                val resolver = context.contentResolver
+                                val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                try {
+                                    resolver.takePersistableUriPermission(uri, read or write)
+                                } catch (_: SecurityException) {
+                                    resolver.takePersistableUriPermission(uri, read)
+                                }
+                                val grant =
+                                    checkNotNull(resolver.persistedUriPermissions.firstOrNull { it.uri == uri })
+                                require(grant.isReadPermission)
+                                val id = treeLocationId(uri)
+                                store.registerTree(
+                                    locationId = id,
+                                    displayName = DocumentFile.fromTreeUri(context, uri)?.name ?: "Shared folder",
+                                    treeUri = uri,
+                                    writable = grant.isWritePermission,
+                                )
+                                checkNotNull(store.location(id)).also { check(it.readable) }
+                            }
+                        }
+                    result.onSuccess { location ->
+                        state = state.copy(locations = (state.locations.filterNot { it.id == location.id } + location))
+                        saveMessage = null
+                    }.onFailure {
+                        saveMessage = "Folder could not be added. A persisted read grant is required."
+                    }
+                }
+            }
+        }
 
     fun openSave(
         node: FileNode,
@@ -295,6 +341,10 @@ fun FileManagerDestination(
 
         val currentBrowse = state.browse
         if (currentBrowse == null) {
+            TextButton(
+                enabled = state.transfer == null && !openingSave,
+                onClick = { addFolder.launch(null) },
+            ) { Text("Add storage folder") }
             FileManagerHome(
                 locations = state.locations,
                 recentOperations = state.recentOperations,
