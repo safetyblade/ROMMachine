@@ -34,4 +34,25 @@ class SafFileStoreBoundaryTest {
         assertTrue(workspace.isDirectory)
         assertTrue(File(workspace, "saves").isDirectory)
     }
+
+    @Test
+    fun persistentJournalRoundTripsAcrossInstances() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val file = File(context.noBackupFilesDir, "fm-tests/history.json")
+        val error = FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Interrupted")
+        val incomplete =
+            IncompleteOperation(
+                "transfer-id", FileOperationKind.MOVE, TransferPhase.COMMITTING,
+                "source", "game.iso", "destination", "game.iso.fm-partial-transfer-id",
+                "game.iso", 10L, "hash", error, "game.iso.fm-original-transfer-id", "old-hash",
+            )
+        val record =
+            OperationRecord(
+                "transfer-id", FileOperationKind.MOVE, "Interrupted", OperationOutcome.FAILED, 1L, error, incomplete,
+            )
+        AtomicFileOperationJournal(file).save(listOf(record))
+        assertEquals(listOf(record), AtomicFileOperationJournal(file).load())
+        AtomicFileOperationJournal(file).save(emptyList())
+        assertTrue(AtomicFileOperationJournal(file).load().isEmpty())
+    }
 }
