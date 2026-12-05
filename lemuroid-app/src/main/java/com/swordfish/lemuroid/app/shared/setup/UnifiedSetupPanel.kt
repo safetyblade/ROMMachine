@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,52 +37,58 @@ fun UnifiedSetupPanel(
     onCancel: () -> Unit,
     onRestart: () -> Unit = {},
     busy: Boolean = false,
+    welcome: Boolean = false,
+    onRecommended: () -> Unit = {},
+    onCustom: () -> Unit = {},
+    recommendedAvailable: Boolean = false,
+    welcomeContent: @Composable () -> Unit = {},
     stepContent: @Composable (SetupStep) -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), contentAlignment = Alignment.Center) {
         Surface(
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxSize(),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
         ) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Set up CARTDECK",
-                    style = MaterialTheme.typography.titleLarge,
+                    if (welcome) "Your CARTDECK" else titleFor(draft.currentStep),
+                    style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    "Step ${draft.currentStep.ordinal + 1} of ${SetupStep.entries.size} · ${titleFor(
-                        draft.currentStep,
-                    )}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                stepContent(draft.currentStep)
-                if (draft.currentStep == SetupStep.REVIEW) {
-                    val missing = draft.missingSteps() - SetupStep.REVIEW
-                    if (missing.isEmpty()) {
-                        Text(
-                            "Everything is ready. Finish to save your setup.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (welcome) {
+                        welcomeContent()
                     } else {
                         Text(
-                            "Still to complete: ${missing.joinToString { titleFor(it) }}",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Step ${draft.currentStep.ordinal + 1} of ${SetupStep.entries.size}",
+                            style = MaterialTheme.typography.bodySmall,
                         )
+                        stepContent(draft.currentStep)
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+                if (welcome) {
+                    Button(
+                        onClick = onRecommended,
+                        enabled = !busy && recommendedAvailable,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Recommended setup") }
+                    TextButton(onClick = onCustom, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text("Custom setup")
+                    }
+                } else {
+                    Button(onClick = onContinue, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (draft.currentStep == SetupStep.REVIEW) "Apply setup" else "Continue")
                     }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = onContinue, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (draft.currentStep == SetupStep.REVIEW) "Finish setup" else "Continue")
-                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel setup") }
-                    TextButton(onClick = onRestart, enabled = !busy) { Text("Restart setup") }
+                    TextButton(onClick = onCancel, enabled = !busy) { Text("Skip to Shelf") }
+                    if (!welcome) TextButton(onClick = onRestart, enabled = !busy) { Text("Restart") }
                 }
             }
         }
