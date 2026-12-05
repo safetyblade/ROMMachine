@@ -181,6 +181,16 @@ class CartridgeSaveBinding(
         return sramFile(game, legacySharedSram(game), "shared").canonicalFile
     }
 
+    /** Existing shared libretro SRAM binding; callers must explicitly validate the console format. */
+    suspend fun nativeSharedBatteryFile(
+        game: Game,
+        allowedSystem: SystemID,
+    ): File {
+        require(game.systemId == allowedSystem.dbname)
+        requireInstalledCartridge(game)
+        return sramFile(game, legacySharedSram(game), "shared").canonicalFile
+    }
+
     /** Resolve only an explicitly selected PCSX card, using the same scope as SavesManager. */
     suspend fun nativePs1CardFile(
         game: Game,
