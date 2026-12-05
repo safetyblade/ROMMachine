@@ -33,7 +33,9 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    var report by remember(context) { mutableStateOf(DeviceFitAssessment.report(context)) }
+    var report by remember(context) {
+        mutableStateOf(DeviceFitReport(DeviceCapabilitySnapshot(0, emptySet(), 0, 0), emptyList()))
+    }
 
     suspend fun refresh() {
         report = report.copy(observedAtMillis = null)
@@ -132,7 +134,12 @@ internal fun SystemManagementDestination(
         if (notice.isNotBlank()) Text(notice)
         TextButton(onClick = reassess) { Text("Refresh DeviceFit estimates") }
         SystemSelectionPreset.entries.forEach { preset ->
-            val selected = DeviceFit.suggestedSystems(report, preset, System.currentTimeMillis())
+            val selected =
+                if (preset == SystemSelectionPreset.ALL) {
+                    systems.toSet()
+                } else {
+                    DeviceFit.suggestedSystems(report, preset, System.currentTimeMillis())
+                }
             val label =
                 when (preset) {
                     SystemSelectionPreset.ALL -> "All systems"
