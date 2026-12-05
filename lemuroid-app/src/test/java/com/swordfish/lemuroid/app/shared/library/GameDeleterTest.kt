@@ -69,7 +69,7 @@ class GameDeleterTest {
                 val corrections = GemLocalCorrections(context)
                 assertTrue(corrections.saveCustom(game, "My title", "RPG"))
 
-                val deleter = deleter(db) { uri -> provider.remove(uri) }
+                val deleter = deleter(db, sourceDeleter = { uri -> provider.remove(uri) })
                 deleter.delete(game, visibility)
 
                 assertTrue(
@@ -122,7 +122,7 @@ class GameDeleterTest {
                         .first()
                         .single()
 
-                val deleter = deleter(db) { false }
+                val deleter = deleter(db, sourceDeleter = { false })
                 assertThrows(IllegalStateException::class.java) {
                     runBlocking { deleter.delete(game) }
                 }
@@ -189,7 +189,7 @@ class GameDeleterTest {
                 val corrections = GemLocalCorrections(context)
                 assertTrue(corrections.saveCustom(game, "Keep this", "RPG"))
 
-                deleter(db) { provider.remove(it) }.delete(game, deleteProgress = false)
+                deleter(db, sourceDeleter = { provider.remove(it) }).delete(game, deleteProgress = false)
                 assertEquals(
                     game.cartridgeId,
                     db
@@ -236,10 +236,10 @@ class GameDeleterTest {
                 )
                 var attempted = false
                 val deleter =
-                    deleter(db) {
+                    deleter(db, sourceDeleter = {
                         attempted = true
                         false
-                    }
+                    })
                 assertThrows(IllegalStateException::class.java) {
                     runBlocking { deleter.delete(game) }
                 }
