@@ -440,6 +440,10 @@ class FileOperationEngine(
             return
         }
         val targetDirPath = destinationDir.childPath(source.name)
+        if (store.sameFile(source.locationId, source.path, destinationDir.locationId, targetDirPath)) {
+            progress.skipped++
+            return
+        }
         val existingDir = store.stat(destinationDir.locationId, targetDirPath)
         if (existingDir != null && !existingDir.isDirectory) {
             fail(FileOperationError(FileErrorCode.NAME_COLLISION, "A file occupies ${source.name}"))
@@ -478,7 +482,8 @@ class FileOperationEngine(
 
     private fun totalSize(node: FileNode): Long {
         if (!node.isDirectory) return node.sizeBytes
-        return requireNotNull(store.list(node.locationId, node.path)) { "Cannot list ${node.path}" }.sumOf { totalSize(it) }
+        val children = requireNotNull(store.list(node.locationId, node.path)) { "Cannot list ${node.path}" }
+        return children.sumOf { totalSize(it) }
     }
 
     private fun transferFile(
@@ -785,10 +790,14 @@ class FileOperationEngine(
             if (store.stat(source.locationId, source.path) != source) {
                 fail(FileOperationError(FileErrorCode.SOURCE_NOT_FOUND, "${source.name} no longer exists."))
             }
-            if (source.locationId == destinationDir.locationId &&
+            val inside =
                 source.isDirectory &&
-                (destinationDir.path == source.path || destinationDir.path.startsWith(source.path + "/"))
-            ) {
+                (listOf("") + destinationDir.path.split('/').runningFold("") { path, part ->
+                    if (path.isEmpty()) part else "$path/$part"
+                }).distinct().any { path ->
+                    store.sameFile(source.locationId, source.path, destinationDir.locationId, path)
+                }
+            if (inside) {
                 fail(
                     FileOperationError(
                         FileErrorCode.DESTINATION_INSIDE_SOURCE,
