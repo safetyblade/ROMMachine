@@ -25,10 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.cartvault.CemuAddonInstall
+import com.swordfish.lemuroid.app.shared.cartvault.DolphinWadActivity
 import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory
 import com.swordfish.lemuroid.app.shared.cartvault.NintendoInstallEvidence
 import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
+import com.swordfish.lemuroid.app.shared.cartvault.WiiChannelStore
 import com.swordfish.lemuroid.app.shared.cartvault.XeniaAddonInstall
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
@@ -73,6 +75,8 @@ internal fun ConsoleStorageScreen(
     var ps3Engine by remember { mutableStateOf("armsx3") }
     var addons by remember { mutableStateOf(emptyList<NativeAddonStore.Receipt>()) }
     var nintendoTitles by remember { mutableStateOf(emptyList<NintendoInstallEvidence.Observed>()) }
+    var wiiChannels by remember { mutableStateOf(emptyList<WiiChannelStore.Channel>()) }
+    var wiiRecovery by remember { mutableStateOf(false) }
     var nintendoFormat by remember { mutableStateOf(NintendoInstallEvidence.Format.CIA) }
     var nintendoSource by remember { mutableStateOf<Uri?>(null) }
     var xeniaSource by remember { mutableStateOf(initialDocument?.takeIf { it.xeniaFile }?.uri) }
@@ -116,7 +120,10 @@ internal fun ConsoleStorageScreen(
             if (it != null) selected = ConsoleDocument(it, true)
         }
     val nativeSetup =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { revision++ }
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            it.data?.getStringExtra("cartdeck.storage-result")?.let { result -> message = result }
+            revision++
+        }
     val xeniaPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { xeniaSource = it }
     val cemuPicker =
@@ -140,6 +147,9 @@ internal fun ConsoleStorageScreen(
                         }.toSet()
                     addons = NativeAddonStore(context).receipts()
                     nintendoTitles = NintendoInstallEvidence.observed(context)
+                    val wii = WiiChannelStore(context)
+                    wiiChannels = wii.channels()
+                    wiiRecovery = wii.needsRecovery()
                 }
             }
         result.onFailure { message = it.message ?: "Could not read console inventory" }
@@ -265,13 +275,17 @@ internal fun ConsoleStorageScreen(
     }
 
     if (cemuChooser) {
-        val compatible = games.filter { it.systemId == "wiiu" && it.fileName.endsWith(".rpx", true) }
+        val compatible =
+            games.filter {
+                it.systemId == "wiiu" && it.fileName.substringAfterLast('.').lowercase() in
+                    CemuAddonInstall.extractedBaseFormats
+            }
         AlertDialog(
             onDismissRequest = { cemuChooser = false },
             title = { Text("Choose extracted Wii U base cartridge") },
             text = {
                 LazyColumn {
-                    if (compatible.isEmpty()) item { Text("No extracted RPX base cartridge with metadata available.") }
+                    if (compatible.isEmpty()) item { Text("No extracted RPX / ELF / TMD base cartridge with metadata available.") }
                     items(compatible, key = { it.cartridgeId }) { game ->
                         TextButton(onClick = {
                             cemuGame = game
@@ -335,11 +349,37 @@ internal fun ConsoleStorageScreen(
                         checked -> Text("Unrecognised, malformed, or protected system title.")
                         else -> Text("Inspecting…")
                     }
-                    Text("Metadata evidence only. Native installation is not enabled for this engine.")
+                    if (nintendoFormat == NintendoInstallEvidence.Format.WAD) {
+                        Text("Install into an initialised Wii NAND using Dolphin. Existing saves are checked and retained.")
+                    } else {
+                        Text("Metadata evidence only. The CIA installer candidate is not included in this build.")
+                    }
                     Text("No changes have been made to console storage.")
                 }
             },
-            confirmButton = { TextButton(onClick = { nintendoSource = null }) { Text("Close") } },
+            confirmButton = {
+                if (nintendoFormat == NintendoInstallEvidence.Format.WAD) {
+                    TextButton(
+                        enabled = evidence != null && !busy && !wiiRecovery,
+                        onClick = {
+                            val title = evidence ?: return@TextButton
+                            nintendoSource = null
+                            runCatching {
+                                LegacySafeSaveAccess.requireOwner(context)
+                                nativeSetup.launch(
+                                    Intent(context, DolphinWadActivity::class.java)
+                                        .setData(source)
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        .putExtra("cartdeck.wad-title", title.id),
+                                )
+                            }.onFailure { message = it.message ?: "Dolphin maintenance unavailable" }
+                        },
+                    ) { Text("Verify and install") }
+                } else {
+                    TextButton(onClick = { nintendoSource = null }) { Text("Close") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { nintendoSource = null }) { Text("Cancel") } },
         )
     }
 
@@ -410,7 +450,14 @@ internal fun ConsoleStorageScreen(
                     nintendoPicker.launch(arrayOf("*/*"))
                 }) { Text("Inspect ${format.name} package") }
             }
-            Text("CIA and WAD installation is not enabled. Raw NAND writes are disabled.")
+            if (wiiRecovery) {
+                TextButton(enabled = !busy, onClick = {
+                    nativeSetup.launch(
+                        Intent(context, DolphinWadActivity::class.java).putExtra("cartdeck.wad-recover", true),
+                    )
+                }) { Text("Recover interrupted Wii channel operation") }
+            }
+            Text("Raw NAND writes are disabled. CIA installation requires the separately verified installer.")
             Text("Firmware and BIOS")
         }
         items(bios) { entry ->
@@ -461,7 +508,32 @@ internal fun ConsoleStorageScreen(
                 }
             }) { Text("Archive installed title") }
         }
-        item { Text("Citra / Dolphin observed titles · read-only") }
+        item { Text("Managed Wii channels · original WAD retained") }
+        items(wiiChannels, key = { it.title }) { channel ->
+            Text("${channel.title} · version ${channel.version} · ${if (channel.installed) "installed" else "archived"}")
+            val label = if (channel.installed) "Archive channel" else "Restore channel"
+            var confirm by remember(channel.title) { mutableStateOf(false) }
+            TextButton(enabled = !busy && !wiiRecovery, onClick = { confirm = true }) { Text(label) }
+            if (confirm) {
+                AlertDialog(
+                    onDismissRequest = { confirm = false },
+                    title = { Text("$label ${channel.title}?") },
+                    text = { Text("Dolphin checks the selected title against a staged NAND; player saves are preserved.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirm = false
+                            nativeSetup.launch(
+                                Intent(context, DolphinWadActivity::class.java)
+                                    .putExtra("cartdeck.wad-title", channel.title)
+                                    .putExtra("cartdeck.wad-restore", !channel.installed),
+                            )
+                        }) { Text(label) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                )
+            }
+        }
+        item { Text("Citra / Dolphin observed titles · read-only unless managed above") }
         items(nintendoTitles) { observed ->
             Text("${observed.storage} · ${observed.title.id} · version ${observed.title.version}")
             Text("${observed.contentFiles} local content files; integrity and guest recognition unverified.")
