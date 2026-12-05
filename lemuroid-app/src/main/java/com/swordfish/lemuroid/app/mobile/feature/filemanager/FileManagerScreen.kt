@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.filemanager
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,8 +29,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileKind
+import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileSelection
+import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen
 import com.swordfish.lemuroid.app.shared.filemanager.CancellationToken
 import com.swordfish.lemuroid.app.shared.filemanager.ConflictPolicy
+import com.swordfish.lemuroid.app.shared.filemanager.ContentKind
 import com.swordfish.lemuroid.app.shared.filemanager.ContentRecogniser
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerIntent
@@ -56,6 +61,8 @@ import com.swordfish.lemuroid.app.shared.screen.StatusKind
 import com.swordfish.lemuroid.app.shared.screen.StatusLine
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,6 +90,8 @@ private const val APP_PRIVATE_ID = "app-private"
 fun FileManagerDestination(
     entry: FileManagerEntry,
     biosManager: BiosManager,
+    games: List<Game>,
+    binding: CartridgeSaveBinding,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -90,7 +99,12 @@ fun FileManagerDestination(
     val store =
         remember(context) {
             SafFileStore(context).apply {
-                registerAppPrivate(APP_PRIVATE_ID, "App storage", context.filesDir)
+                // Engine-owned and account storage must only be opened by its dedicated adapter.
+                registerAppPrivate(
+                    APP_PRIVATE_ID,
+                    "Managed file workspace",
+                    java.io.File(context.filesDir, "file-manager").apply { mkdirs() },
+                )
                 context.contentResolver.persistedUriPermissions
                     .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
                     .forEachIndexed { index, permission ->
@@ -130,6 +144,42 @@ fun FileManagerDestination(
     var renameTarget by remember { mutableStateOf<FileNode?>(null) }
     var createFolderOpen by remember { mutableStateOf(false) }
     var recoveryPlans by remember { mutableStateOf<Map<String, RecoveryPlan>>(emptyMap()) }
+    var saveScreen by remember { mutableStateOf(false) }
+    var saveSelection by remember { mutableStateOf<SafeSaveFileSelection?>(null) }
+    var saveMessage by remember { mutableStateOf<String?>(null) }
+    var openingSave by remember { mutableStateOf(false) }
+
+    fun openSave(
+        node: FileNode,
+        kind: SafeSaveFileKind,
+    ) {
+        if (openingSave || state.transfer != null) return
+        openingSave = true
+        scope.launch {
+            val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
+            openingSave = false
+            if (uri == null) {
+                saveMessage = "The selected file changed or is no longer readable. Refresh and select again."
+            } else {
+                saveSelection = SafeSaveFileSelection(uri, kind, node.name)
+                saveScreen = true
+            }
+        }
+    }
+
+    if (saveScreen) {
+        fun closeSave() {
+            saveScreen = false
+            saveSelection = null
+        }
+        BackHandler { closeSave() }
+        Column(modifier.fillMaxSize()) {
+            TextButton(onClick = ::closeSave) { Text("Back to File Manager") }
+            saveSelection?.let { Text("Selected file: ${it.name}") }
+            SafeSaveScreen(games = games, binding = binding, fileSelection = saveSelection)
+        }
+        return
+    }
 
     fun reduce(intent: FileManagerIntent) {
         state = core.reduce(state, intent)
@@ -219,6 +269,10 @@ fun FileManagerDestination(
 
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
+        TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
+            Text("SafeSave backups, export and recovery")
+        }
+        saveMessage?.let { StatusLine(it, StatusKind.ERROR) }
         state.lastReceipt?.let { StatusLine(it, StatusKind.SUCCESS) }
         state.lastError?.let { StatusLine(it.message, StatusKind.ERROR) }
         state.transfer?.let { transfer ->
@@ -291,6 +345,9 @@ fun FileManagerDestination(
             FileManagerDetail(
                 node = node,
                 recognition = state.detailRecognition,
+                allowSave = store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
+                    !node.isDirectory && !openingSave && state.transfer == null,
+                onSave = { openSave(node, it) },
                 onDismiss = { reduce(FileManagerIntent.DismissDetail) },
                 onRename = { renameTarget = node },
                 onDelete = {
@@ -561,6 +618,8 @@ private fun FileManagerBrowse(
 private fun FileManagerDetail(
     node: FileNode,
     recognition: RecognitionResult?,
+    allowSave: Boolean,
+    onSave: (SafeSaveFileKind) -> Unit,
     onDismiss: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -587,6 +646,22 @@ private fun FileManagerDetail(
                     "Systems: ${recognition.candidateSystemIds.joinToString(", ")}",
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+        }
+        if (allowSave) {
+            when (recognition?.kind) {
+                ContentKind.CARTSAVE_ARCHIVE ->
+                    TextButton(onClick = { onSave(SafeSaveFileKind.ARCHIVE) }) { Text("Review / restore in SafeSave") }
+                ContentKind.NATIVE_SAVE, ContentKind.IMPORTED_SAVE, ContentKind.MEMORY_CARD_IMAGE -> {
+                    TextButton(onClick = { onSave(SafeSaveFileKind.RAW) }) { Text("Choose cartridge save import") }
+                    TextButton(onClick = { onSave(SafeSaveFileKind.NATIVE_STORAGE) }) { Text("Choose native storage") }
+                }
+                else -> {
+                    if (node.extension == "zip") {
+                        TextButton(onClick = { onSave(SafeSaveFileKind.NATIVE_STORAGE) }) { Text("Import native save ZIP") }
+                        TextButton(onClick = { onSave(SafeSaveFileKind.PLAY) }) { Text("Import Play! save group") }
+                    }
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
