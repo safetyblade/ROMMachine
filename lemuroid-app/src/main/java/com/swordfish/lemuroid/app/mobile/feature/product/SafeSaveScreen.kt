@@ -22,12 +22,16 @@ import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.saves.PlayStationMemoryCard
 import com.swordfish.lemuroid.lib.saves.safesave.Armsx2FileCards
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
+import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveDatabase
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveImportRecord
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -163,7 +167,13 @@ internal fun SafeSaveScreen(
                             }
                         message =
                             result.fold(
-                                { "Native save imported. Start the game without an old save state." },
+                                { recorded ->
+                                    if (recorded) {
+                                        "Native save imported and recorded. Start without an old save state."
+                                    } else {
+                                        "Native save imported, but import history could not be recorded."
+                                    }
+                                },
                                 { "Native save refused: ${it.message ?: "invalid or busy storage"}" },
                             )
                         revision++
@@ -827,7 +837,8 @@ private suspend fun importNativeGba(
     game: Game,
     uri: Uri,
     approvedOwner: String?,
-) {
+): Boolean {
+    require(!PlayerProfile.MULTI_PLAYER_ENABLED) { "Authenticated profile save routing is not active" }
     require(game.systemId == SystemID.GBA.dbname)
     val stage = File.createTempFile("native-gba-", ".sav", context.cacheDir.canonicalFile)
     try {
@@ -838,7 +849,7 @@ private suspend fun importNativeGba(
             "Unsupported raw GBA battery size"
         }
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
-        lease.use {
+        return lease.use {
             val owner = GemRatingLocalStore.open(context).session.profileId
             require(
                 owner == approvedOwner &&
@@ -850,6 +861,25 @@ private suspend fun importNativeGba(
             val destination = binding.nativeGbaBatteryFile(game)
             val artifact = CartSaveArchive.artifact(CartSaveArchive.Kind.GAME_SAVE, stage, "sram", null)
             BoundSaveRestore(context).restore(listOf(BoundSaveRestore.Replacement(destination, stage, artifact)))
+            // The existing transaction verifies the live replacement and retains originals.
+            // Record the import only after that commit; no PSP snapshot ID is invented.
+            runCatching {
+                SafeSaveDatabase.create(context.applicationContext).use { database ->
+                    RoomSafeSaveIndex(database.safeSaveDao()).registerImport(
+                        SafeSaveImportRecord(
+                            importId = UUID.randomUUID().toString(),
+                            cartridgeUuid = game.cartridgeId,
+                            fileName = "GBA battery save",
+                            formatId = "gba-raw-battery",
+                            outcome = "COMMITTED",
+                            completedAt = System.currentTimeMillis(),
+                            safetySnapshotId = null,
+                            candidateSha256 = artifact.sha256,
+                            targetProfileId = owner,
+                        ),
+                    )
+                }
+            }.isSuccess
         }
     } finally {
         stage.delete()
