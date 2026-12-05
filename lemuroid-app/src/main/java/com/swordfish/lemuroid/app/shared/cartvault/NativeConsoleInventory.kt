@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.cartvault
 import android.content.Context
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
@@ -74,7 +75,9 @@ internal object NativeConsoleInventory {
             addVolume("Citra SD storage", "Shared engine", VolumeKind.VIRTUAL_NAND, File(saves, "Citra"))
             addVolume("Original Xbox HDD", "Shared engine", VolumeKind.VIRTUAL_HDD, File(files, "native/xbox/hdd"))
             addVolume(
-                "Xenia content storage", "Shared console", VolumeKind.VIRTUAL_HDD,
+                "Xenia content storage",
+                "Shared console",
+                VolumeKind.VIRTUAL_HDD,
                 File(files, "native/xbox360/content"),
             )
             for (engine in listOf("armsx3", "rpcs3-libretro")) {
@@ -121,6 +124,65 @@ internal object NativeConsoleInventory {
             root.listFiles().orEmpty().take(2048).mapNotNull { ps3Title(storage, it, engine) }
         }
 
+    data class ArchivedTitle(val engine: String, val name: String, val title: Ps3Title)
+
+    fun archivedPs3Titles(files: File): List<ArchivedTitle> =
+        listOf("armsx3", "rpcs3-libretro").flatMap { engine ->
+            val storage = Ps3Storage(files.canonicalFile, engine)
+            val root = File(storage.backups, "installed-titles")
+            if (root != root.canonicalFile) return@flatMap emptyList()
+            root.listFiles().orEmpty().take(2048).mapNotNull { directory ->
+                if (!directory.name.matches(Regex("[A-Z]{4}[0-9]{5}-[0-9a-f-]{36}"))) return@mapNotNull null
+                val id = directory.name.substringBefore('-')
+                val sfo = File(directory, "PARAM.SFO")
+                if (directory != directory.canonicalFile || sfo != sfo.canonicalFile ||
+                    sfo.length() !in 20L..1048576L
+                ) {
+                    return@mapNotNull null
+                }
+                val title = Ps3Metadata.sfo(sfo.readBytes()) ?: return@mapNotNull null
+                if (title.id != id) return@mapNotNull null
+                val eboot = File(directory, "USRDIR/EBOOT.BIN")
+                val entry = Ps3Title(engine, id, title.name, title.version, eboot.isFile, usage(directory))
+                ArchivedTitle(engine, directory.name, entry)
+            }
+        }
+
+    private fun treeHashes(root: File): Map<String, String> {
+        require(root.isDirectory && root == root.canonicalFile)
+        val entries = linkedMapOf<String, String>()
+        var visited = 0
+        root.walkTopDown().onEnter {
+            require(it == it.canonicalFile)
+            require(it.relativeTo(root).invariantSeparatorsPath.split('/').size <= 32)
+            true
+        }.forEach {
+            require(++visited <= 50000 && it == it.canonicalFile)
+            require(it.isFile || it.isDirectory)
+            if (it != root) {
+                val path = it.relativeTo(root).invariantSeparatorsPath
+                entries[if (it.isDirectory) "$path/" else path] = if (it.isFile) ModFiles.sha256(it) else "directory"
+            }
+        }
+        return entries
+    }
+
+    fun restorePs3Title(
+        files: File,
+        expected: ArchivedTitle,
+    ) {
+        val storage = Ps3Storage(files.canonicalFile, expected.engine)
+        require(!storage.hasPendingFirmwareReplacement() && !Ps3PackageInstall.pending(storage))
+        require(expected in archivedPs3Titles(files))
+        val source = File(storage.backups, "installed-titles/${expected.name}")
+        val target = File(storage.guest, "dev_hdd0/game/${expected.title.id}")
+        require(target == target.canonicalFile && !target.exists())
+        val hashes = treeHashes(source)
+        check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs())
+        check(source.renameTo(target))
+        check(treeHashes(target) == hashes && !source.exists())
+    }
+
     /** Archive a whole identified installed title, not individual unknown DLC files.
      * Never touch dev_hdd0/home, dev_flash, system directories or other engines.
      */
@@ -132,14 +194,15 @@ internal object NativeConsoleInventory {
         val source = File(storage.guest, "dev_hdd0/game/${expected.id}")
         require(expected.id.matches(Regex("[A-Z]{4}[0-9]{5}")))
         require(ps3Title(storage, source, expected.engine) == expected && expected.bytes != null)
-        require(!storage.hasPendingFirmwareReplacement())
+        require(!storage.hasPendingFirmwareReplacement() && !Ps3PackageInstall.pending(storage))
         val archive = File(storage.backups, "installed-titles")
         require(archive == archive.canonicalFile)
         check(archive.isDirectory || archive.mkdirs())
         val destination = File(archive, "${expected.id}-${UUID.randomUUID()}")
         require(!destination.exists())
+        val hashes = treeHashes(source)
         check(source.renameTo(destination)) { "Could not archive installed title; original retained" }
-        check(destination.isDirectory && !source.exists() && usage(destination) == expected.bytes) {
+        check(destination.isDirectory && !source.exists() && treeHashes(destination) == hashes) {
             "Archive retained but verification incomplete"
         }
         return destination.name
