@@ -27,10 +27,11 @@ class NativeStorageImportsTest {
         root: File,
         relative: String,
         data: String,
-    ): File = File(root, relative).apply {
-        parentFile?.mkdirs()
-        writeText(data)
-    }
+    ): File =
+        File(root, relative).apply {
+            parentFile?.mkdirs()
+            writeText(data)
+        }
 
     private fun zip(vararg entries: Pair<String, String>): File =
         File.createTempFile("native-group-", ".zip", context.cacheDir.canonicalFile).apply {
@@ -46,7 +47,11 @@ class NativeStorageImportsTest {
     @Test
     fun discoversOnlyValidFlycastVmuAndRetainsSystemNvram() {
         val vmu = File(saves, "native/dc/MK123.A1.bin").apply { parentFile?.mkdirs() }
-        fun writeVmu(destination: File, progress: Int) {
+
+        fun writeVmu(
+            destination: File,
+            progress: Int,
+        ) {
             RandomAccessFile(destination, "rw").use {
                 it.setLength(131072L)
                 it.write(progress)
@@ -73,7 +78,11 @@ class NativeStorageImportsTest {
     @Test
     fun gameCubeGciRejectsDifferentGameCode() {
         val card = File(saves, "native/gc/User/GC/USA/Card A/progress.gci").apply { parentFile?.mkdirs() }
-        fun writeGci(destination: File, code: String) {
+
+        fun writeGci(
+            destination: File,
+            code: String,
+        ) {
             RandomAccessFile(destination, "rw").use {
                 it.setLength(64L + 8192)
                 it.writeBytes(code)
