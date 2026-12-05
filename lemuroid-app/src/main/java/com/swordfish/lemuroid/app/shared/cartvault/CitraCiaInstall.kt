@@ -90,9 +90,10 @@ internal object CitraCiaInstall {
             requireNotNull(context.contentResolver.openInputStream(source)).use {
                 ModFiles.copyBounded(it, input, LIMIT)
             }
-            val actual = input.inputStream().use {
-                NintendoInstallEvidence.inspect(it.channel, NintendoInstallEvidence.Format.CIA)
-            }
+            val actual =
+                input.inputStream().use {
+                    NintendoInstallEvidence.inspect(it.channel, NintendoInstallEvidence.Format.CIA)
+                }
             require(actual == expected)
             // Use only owner-supplied key material from the existing private Citra user dir.
             // Never include it in content receipts or archives.

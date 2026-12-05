@@ -31,6 +31,7 @@ internal class WiiChannelStore(context: Context) {
         val result = sortedMapOf<String, String>()
         var visited = 0
         var bytes = 0L
+
         fun walk(
             node: File,
             depth: Int,
@@ -158,6 +159,7 @@ internal class WiiChannelStore(context: Context) {
             val after = hashes(clone)
             val titlePrefix = "title/00010001/${id.takeLast(8)}/content/"
             val ticket = "ticket/00010001/${id.takeLast(8)}.tik"
+
             fun allowed(path: String): Boolean =
                 path.startsWith(titlePrefix) || path == ticket ||
                     path.startsWith("shared1/") || path == "sys/uid.sys" || path == "sys/space.sys"
@@ -226,9 +228,10 @@ internal class WiiChannelStore(context: Context) {
             requireNotNull(context.contentResolver.openInputStream(source)).use {
                 ModFiles.copyBounded(it, wad, 2L * 1024 * 1024 * 1024)
             }
-            val actual = wad.inputStream().use {
-                NintendoInstallEvidence.inspect(it.channel, NintendoInstallEvidence.Format.WAD)
-            }
+            val actual =
+                wad.inputStream().use {
+                    NintendoInstallEvidence.inspect(it.channel, NintendoInstallEvidence.Format.WAD)
+                }
             require(actual == expected)
             File(directory, "sha256").writeText(ModFiles.sha256(wad))
             change(expected.id, expected.version, wad, false, native)

@@ -24,7 +24,9 @@ internal object CitraCiaNative {
 class CitraCiaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(android.widget.TextView(this).apply { text = "Installing verified CIA content. Do not close CARTDECK." })
+        setContentView(
+            android.widget.TextView(this).apply { text = "Installing verified CIA content. Do not close CARTDECK." },
+        )
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -37,9 +39,10 @@ class CitraCiaActivity : ComponentActivity() {
                     runCatching {
                         GameProcessLock.acquireExclusive(applicationContext)
                         LegacySafeSaveAccess.requireOwner(applicationContext)
-                        val library = checkNotNull(CitraCiaInstall.verifiedLibrary(applicationContext)) {
-                            "Verified Citra maintenance installer is unavailable in this APK"
-                        }
+                        val library =
+                            checkNotNull(CitraCiaInstall.verifiedLibrary(applicationContext)) {
+                                "Verified Citra maintenance installer is unavailable in this APK"
+                            }
                         val source = requireNotNull(intent.data)
                         val expected = requireNotNull(intent.getStringExtra("cartdeck.cia-title"))
                         val evidence =
@@ -61,7 +64,10 @@ class CitraCiaActivity : ComponentActivity() {
                 }
             setResult(
                 if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
-                Intent().putExtra("cartdeck.storage-result", result.getOrElse { it.message ?: "CIA installation refused" }),
+                Intent().putExtra(
+                    "cartdeck.storage-result",
+                    result.getOrElse { it.message ?: "CIA installation refused" },
+                ),
             )
             finish()
         }

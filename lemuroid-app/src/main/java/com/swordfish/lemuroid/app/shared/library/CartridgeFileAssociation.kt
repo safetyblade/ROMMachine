@@ -126,8 +126,10 @@ internal class CartridgeFileAssociation(
                         require(current.fileUri == old.fileUri && current.id == old.id)
                         require(db.dataFileDao().selectDataFilesForGame(current.id).isEmpty())
                         val destinationOwner = dao.selectByFileUri(destination.toString())?.cartridgeId
-                    require(destinationOwner in setOf(null, cartridgeId))
-                        dao.update(rebindVerifiedRom(current, destination.toString(), target.name, proof, candidateProof))
+                        require(destinationOwner in setOf(null, cartridgeId))
+                        dao.update(
+                            rebindVerifiedRom(current, destination.toString(), target.name, proof, candidateProof),
+                        )
                     }
                     journal.reconcile(dao.selectShelfGames().first(), shelf, db.retiredCartridgeDao().selectAll())
                     // A crash or provider refusal here leaves a safe extra copy, never a lost cartridge.

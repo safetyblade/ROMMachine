@@ -83,9 +83,10 @@ internal object CemuAddonInstall {
                     DocumentsContract.buildDocumentUriUsingTree(uri, "$root/$name")
                 }
             }
-        val titles = metadata.map { document ->
-            requireNotNull(context.contentResolver.openInputStream(document)).use(::identity)
-        }
+        val titles =
+            metadata.map { document ->
+                requireNotNull(context.contentResolver.openInputStream(document)).use(::identity)
+            }
         require(titles[0].id == titles[1].id && titles[0].id.startsWith("00050000"))
         return titles[0].id
     }

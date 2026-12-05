@@ -290,7 +290,11 @@ internal fun ConsoleStorageScreen(
             title = { Text("Choose Wii U base cartridge") },
             text = {
                 LazyColumn {
-                    if (compatible.isEmpty()) item { Text("No compatible Wii U base cartridge. Packaged media must have native title evidence.") }
+                    if (compatible.isEmpty()) {
+                        item {
+                            Text("No compatible Wii U base cartridge. Packaged media must have native title evidence.")
+                        }
+                    }
                     items(compatible, key = { it.cartridgeId }) { game ->
                         TextButton(onClick = {
                             cemuGame = game
@@ -348,18 +352,26 @@ internal fun ConsoleStorageScreen(
                 Column {
                     val result = evidence
                     when {
-                        result != null -> Text(
-                            "Title ${result.id} · version ${result.version} · ${result.contents} metadata entries",
-                        )
+                        result != null ->
+                            Text(
+                                "Title ${result.id} · version ${result.version} · " +
+                                    "${result.contents} metadata entries",
+                            )
                         checked -> Text("Unrecognised, malformed, or protected system title.")
                         else -> Text("Inspecting…")
                     }
                     if (nintendoFormat == NintendoInstallEvidence.Format.WAD) {
-                        Text("Install into an initialised Wii NAND using Dolphin. Existing saves are checked and retained.")
+                        Text(
+                            "Install into an initialised Wii NAND using Dolphin. " +
+                                "Existing saves are checked and retained.",
+                        )
                     } else {
                         Text(
-                            if (ciaAvailable) "Native CIA installation verifies every title content checksum." else
-                                "Metadata evidence only. The verified CIA installer is not included in this build.",
+                            if (ciaAvailable) {
+                                "Native CIA installation verifies every title content checksum."
+                            } else {
+                                "Metadata evidence only. The verified CIA installer is not included in this build."
+                            },
                         )
                     }
                     Text("No changes have been made to console storage.")
@@ -489,10 +501,11 @@ internal fun ConsoleStorageScreen(
             if (entry.verified) {
                 TextButton(enabled = !busy, onClick = {
                     confirmation =
-                        "Archive ${entry.bios.description}?" to suspend {
-                        val archive = biosManager.archiveVerified(entry.bios.libretroFileName, entry.bios.md5)
-                        "BIOS archived: $archive. A future library scan may rediscover the original source."
-                    }
+                        "Archive ${entry.bios.description}?" to
+                        suspend {
+                            val archive = biosManager.archiveVerified(entry.bios.libretroFileName, entry.bios.md5)
+                            "BIOS archived: $archive. A future library scan may rediscover the original source."
+                        }
                 }) { Text("Archive BIOS") }
             }
         }
@@ -501,10 +514,11 @@ internal fun ConsoleStorageScreen(
             Text(archive.bios.description)
             TextButton(enabled = !busy, onClick = {
                 confirmation =
-                    "Restore ${archive.bios.description}?" to suspend {
-                    val restored = biosManager.restoreArchived(archive)
-                    "Verified and restored ${restored.description}"
-                }
+                    "Restore ${archive.bios.description}?" to
+                    suspend {
+                        val restored = biosManager.restoreArchived(archive)
+                        "Verified and restored ${restored.description}"
+                    }
             }) { Text("Restore BIOS") }
         }
         item { Text("Virtual storage") }
@@ -526,10 +540,11 @@ internal fun ConsoleStorageScreen(
             Text("Version $version · executable $executable")
             TextButton(enabled = !busy && title.bytes != null, onClick = {
                 confirmation =
-                    "Archive entire installed title ${title.title}?" to suspend {
-                    val name = NativeConsoleInventory.archivePs3Title(context.filesDir, title)
-                    "Installed title archived: $name. Saves and user data retained."
-                }
+                    "Archive entire installed title ${title.title}?" to
+                    suspend {
+                        val name = NativeConsoleInventory.archivePs3Title(context.filesDir, title)
+                        "Installed title archived: $name. Saves and user data retained."
+                    }
             }) { Text("Archive installed title") }
         }
         item { Text("Managed Wii channels · original WAD retained") }
@@ -576,7 +591,8 @@ internal fun ConsoleStorageScreen(
                 }
             TextButton(enabled = !busy, onClick = {
                 confirmation =
-                    "$label ${receipt.title}?" to suspend {
+                    "$label ${receipt.title}?" to
+                    suspend {
                         val store = NativeAddonStore(context, citra = receipt.engine == "citra")
                         val result =
                             when (receipt.phase) {
@@ -593,10 +609,11 @@ internal fun ConsoleStorageScreen(
             Text("${archive.title.title} · ${archive.engine}")
             TextButton(enabled = !busy, onClick = {
                 confirmation =
-                    "Restore ${archive.title.title}?" to suspend {
-                    NativeConsoleInventory.restorePs3Title(context.filesDir, archive)
-                    "Installed title restored; guest recognition is unverified."
-                }
+                    "Restore ${archive.title.title}?" to
+                    suspend {
+                        NativeConsoleInventory.restorePs3Title(context.filesDir, archive)
+                        "Installed title restored; guest recognition is unverified."
+                    }
             }) { Text("Restore without overwriting") }
         }
     }

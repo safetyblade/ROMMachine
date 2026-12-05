@@ -83,7 +83,10 @@ class DolphinWadActivity : ComponentActivity() {
                 }
             setResult(
                 if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
-                Intent().putExtra("cartdeck.storage-result", result.getOrElse { it.message ?: "Wii operation refused" }),
+                Intent().putExtra(
+                    "cartdeck.storage-result",
+                    result.getOrElse { it.message ?: "Wii operation refused" },
+                ),
             )
             finish()
         }

@@ -77,6 +77,7 @@ internal object NintendoInstallEvidence {
         runCatching {
             val order = if (format == Format.CIA) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
             val h = ByteBuffer.wrap(read(channel, 0, 32)).order(order)
+
             fun u32(offset: Int) = h.getInt(offset).toLong() and 0xffffffffL
 
             val header = u32(0)
@@ -131,9 +132,10 @@ internal object NintendoInstallEvidence {
                     metadata.takeIf { it == it.canonicalFile && it.length() in 1L..1048576L }
                         ?.readBytes()?.let { tmd(it, Format.WAD) }
                 if (title != null && title.id == "00010001${folder.name.lowercase()}") {
-                    val count = content.listFiles().orEmpty().count {
-                        it.isFile && it == it.canonicalFile && it.extension == "app"
-                    }
+                    val count =
+                        content.listFiles().orEmpty().count {
+                            it.isFile && it == it.canonicalFile && it.extension == "app"
+                        }
                     add(Observed(title, count, "Dolphin Wii NAND"))
                 }
             }
@@ -152,9 +154,10 @@ internal object NintendoInstallEvidence {
                                 for (file in metadata) {
                                     val title = tmd(file.readBytes(), Format.CIA) ?: continue
                                     if (title.id != "$type${folder.name.lowercase()}") continue
-                                    val count = content.listFiles().orEmpty().count {
-                                        it.isFile && it == it.canonicalFile && it.extension == "app"
-                                    }
+                                    val count =
+                                        content.listFiles().orEmpty().count {
+                                            it.isFile && it == it.canonicalFile && it.extension == "app"
+                                        }
                                     add(Observed(title, count, "Citra SD title storage"))
                                 }
                             }

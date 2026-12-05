@@ -60,9 +60,10 @@ internal class NativeAddonStore(
                 "native/wiiu/cartridges/[0-9a-f-]{36}/saves/Cemu/mlc01/usr/title/" +
                     "(?:0005000e|0005000c)/[0-9a-f]{8}",
             )
-        val ctr = Regex(
-            "Citra/sdmc/Nintendo 3DS/0{32}/0{32}/title/(?:00040000|0004000e|0004008c)/[0-9a-f]{8}/content",
-        )
+        val ctr =
+            Regex(
+                "Citra/sdmc/Nintendo 3DS/0{32}/0{32}/title/(?:00040000|0004000e|0004008c)/[0-9a-f]{8}/content",
+            )
         require(
             when (engine) {
                 "xenia" -> !citra && xenia.matches(path)
