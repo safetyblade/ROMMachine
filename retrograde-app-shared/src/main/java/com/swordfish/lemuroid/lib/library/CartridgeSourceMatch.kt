@@ -20,6 +20,16 @@ object CartridgeSourceMatch {
         val currentUri: String,
     )
 
+    /** Compare exact source URIs or the same opaque SAF document through another grant. */
+    fun sameDocument(
+        first: String,
+        second: String,
+    ): Boolean {
+        if (first == second) return true
+        val identity = documentIdentity(first) ?: return false
+        return identity == documentIdentity(second)
+    }
+
     private fun documentIdentity(source: String): Pair<String, String>? {
         // URI identity is pure Java so this comparison behaves the same in
         // production Android and JVM tests (android.net.Uri is mocked in
