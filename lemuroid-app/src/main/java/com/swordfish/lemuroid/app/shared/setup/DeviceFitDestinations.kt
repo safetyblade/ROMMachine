@@ -60,7 +60,7 @@ internal fun SystemManagementDestination(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-        Text("System choices are stored here. Library filtering must be enabled by the host.")
+        Text("Hide systems from Shelf and GEM discovery without removing games, saves or identity.")
         SystemManagementPanel(
             allSystems = systems,
             state = state,

@@ -320,6 +320,10 @@ class MainActivity :
         val profileHost = remember { Wave3ProfileHost(applicationContext) }
         val onOpenSupport: () -> Unit = { startActivity(SupportActivity.intent(applicationContext)) }
         val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
+        val systemExclusions =
+            remember {
+                com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore.open(applicationContext).observe()
+            }.collectAsState(com.swordfish.lemuroid.app.shared.setup.SystemExclusionState()).value
         val removeCandidate = remember { mutableStateOf<Game?>(null) }
         val deleteCandidate = remember { mutableStateOf<Game?>(null) }
         val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
@@ -446,6 +450,10 @@ class MainActivity :
                     .selectShelfGames()
                     .collectAsState(emptyList())
                     .value
+            val visibleGemRoster = gemRoster.filterNot { it.systemId in systemExclusions.excluded }
+            val hiddenFromShelf =
+                hiddenCartridges +
+                    gemRoster.filter { it.systemId in systemExclusions.excluded }.map { it.cartridgeId }
             val achievementRoster = gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
             val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
             val openAchievements = rememberSaveable { mutableStateOf(false) }
@@ -594,7 +602,7 @@ class MainActivity :
                             onGameClick = onGameClick,
                             onGameLongClick = onGameLongClick,
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
-                            hiddenCartridges = hiddenCartridges,
+                            hiddenCartridges = hiddenFromShelf,
                             arrange = arrangingShelf.value,
                             onSectionEdit = { editingSection.value = it },
                             shelfActions = {
@@ -613,7 +621,7 @@ class MainActivity :
                     }
                     composable(MainRoute.GEM) {
                         com.swordfish.lemuroid.app.mobile.feature.product.GemLibraryScreen(
-                            games = gemRoster,
+                            games = visibleGemRoster,
                             achievementGames = achievementRoster,
                             modifier = Modifier.padding(padding),
                             initialAchievements = openAchievements.value,

@@ -17,7 +17,10 @@ object MakerStudioCodec {
         project.copy(
             grid =
                 project.grid.copy(
-                    blocked = project.grid.blocked.sortedWith(compareBy({ it.y }, { it.x })).toCollection(linkedSetOf()),
+                    blocked =
+                        project.grid.blocked
+                            .sortedWith(compareBy({ it.y }, { it.x }))
+                            .toCollection(linkedSetOf()),
                     interactive =
                         project.grid.interactive.entries
                             .sortedWith(compareBy({ it.key.y }, { it.key.x }))
@@ -26,8 +29,7 @@ object MakerStudioCodec {
             variables = project.variables.toSortedMap(),
         )
 
-    fun encodeProject(project: MakerProject): ByteArray =
-        json.encodeToString(canonical(project)).encodeToByteArray()
+    fun encodeProject(project: MakerProject): ByteArray = json.encodeToString(canonical(project)).encodeToByteArray()
 
     fun encodeRules(rules: List<MakerRule>): ByteArray = json.encodeToString(rules).encodeToByteArray()
 
