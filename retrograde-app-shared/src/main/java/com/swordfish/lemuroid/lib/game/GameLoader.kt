@@ -234,6 +234,11 @@ class GameLoader(
                     } else {
                         directoriesManager.getSystemDirectory()
                     }
+                if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN && system.id.dbname == "wii") {
+                    check(!File(directoriesManager.getSavesDirectory(), "native/wii/User/.cartdeck-wad/pending").exists()) {
+                        "Recover the interrupted Wii channel operation in CARTVAULT before launching."
+                    }
+                }
                 if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
                     systemDirectory = DolphinAssetsProvisioner.install(appContext, systemDirectory, File(coreLibrary))
                 }
