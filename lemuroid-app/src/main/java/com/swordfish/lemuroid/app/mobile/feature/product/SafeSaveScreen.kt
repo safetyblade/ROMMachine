@@ -153,7 +153,7 @@ internal fun SafeSaveScreen(
             text = {
                 Text(
                     "Replace ${nativeTarget.label} for ${nativeGame?.title}? Existing progress will be backed up. " +
-                        "Save states are not replaced; start the game without resuming an old state.",
+                        "Use a save from the same emulator core. Save states are not replaced; start without an old state.",
                 )
             },
             confirmButton = {
@@ -972,6 +972,7 @@ internal enum class NativeSaveTarget(
     PC_ENGINE(SystemID.PC_ENGINE.dbname, "pce-existing-sram", "PC Engine raw save RAM", 32L * 1024 * 1024),
     SEGACD(SystemID.SEGACD.dbname, "scd-existing-sram", "Sega CD raw save RAM", 32L * 1024 * 1024),
     N64(SystemID.N64.dbname, "n64-existing-sram", "Nintendo 64 raw save RAM", 32L * 1024 * 1024),
+    NDS(SystemID.NDS.dbname, "nds-existing-sram", "Nintendo DS melonDS raw save", 32L * 1024 * 1024),
     PS1_STANDARD(SystemID.PSX.dbname, "ps1-raw-pcsx", "PS1 PCSX card", 128L * 1024),
     PS1_MODERN(SystemID.PSX.dbname, "ps1-raw-modern", "PS1 PCSX Modern card", 128L * 1024),
     PS2_SLOT1(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot1", "PS2 ARMSX2 card 1", 64L * 1024 * 528 * 2),
