@@ -980,6 +980,8 @@ class MainActivity :
                         FileManagerDestination(
                             entry = fileEntry,
                             biosManager = biosManager,
+                            games = gemRoster,
+                            binding = cartridgeSaveBinding,
                             modifier = Modifier.padding(padding),
                         )
                     }
