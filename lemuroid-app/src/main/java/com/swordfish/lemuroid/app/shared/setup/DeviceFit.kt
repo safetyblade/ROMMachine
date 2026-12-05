@@ -14,6 +14,10 @@ data class DeviceCapabilitySnapshot(
     val architectures: Set<String>,
     val glesVersion: Int,
     val vulkanVersion: Int,
+    val processorCount: Int? = null,
+    val totalMemoryBytes: Long? = null,
+    val availableMemoryBytes: Long? = null,
+    val availableStorageBytes: Long? = null,
 )
 
 /** One engine's minimum requirements, as declared by the engine registry. */
@@ -83,6 +87,8 @@ object DeviceFit {
             appendLine("Android API: ${report.snapshot.androidApi}")
             appendLine("Architectures: ${report.snapshot.architectures.sorted().joinToString()}")
             appendLine("OpenGL ES: ${report.snapshot.glesVersion}; Vulkan: ${report.snapshot.vulkanVersion}")
+            appendLine("Processor count: ${report.snapshot.processorCount ?: "unknown"}")
+            appendLine("Total RAM bytes: ${report.snapshot.totalMemoryBytes ?: "unknown"}")
             appendLine("Assessment timestamp: ${report.observedAtMillis ?: "unavailable"}")
             report.systems.sortedBy { it.systemId }.forEach { fit ->
                 appendLine("${fit.systemId}: ${fit.level}; eligible: ${fit.eligibleEngineIds.joinToString()}")
@@ -92,7 +98,7 @@ object DeviceFit {
             }
         }.trimEnd()
 
-    enum class Estimate { COMFORTABLE, VARIABLE, DEMANDING, NOT_VERIFIED }
+    enum class Estimate { COMFORTABLE, VARIABLE, DEMANDING, INELIGIBLE, NOT_VERIFIED }
 
     fun estimate(
         report: DeviceFitReport,
@@ -100,6 +106,7 @@ object DeviceFit {
         nowMillis: Long,
     ): Estimate {
         if (!report.isFresh(nowMillis)) return Estimate.NOT_VERIFIED
+        if (fit.level == FitLevel.NOT_RECOMMENDED) return Estimate.INELIGIBLE
         if (fit.readiness.none { it.engineId in fit.eligibleEngineIds && it.prerequisitesReady == true }) {
             return Estimate.NOT_VERIFIED
         }
