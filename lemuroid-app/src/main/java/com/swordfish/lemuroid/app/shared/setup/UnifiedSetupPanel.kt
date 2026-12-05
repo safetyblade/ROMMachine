@@ -38,6 +38,7 @@ fun UnifiedSetupPanel(
     onRestart: () -> Unit = {},
     busy: Boolean = false,
     welcome: Boolean = false,
+    guided: Boolean = false,
     onRecommended: () -> Unit = {},
     onCustom: () -> Unit = {},
     recommendedAvailable: Boolean = false,
@@ -53,7 +54,11 @@ fun UnifiedSetupPanel(
         ) {
             Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    if (welcome) "Your CARTDECK" else titleFor(draft.currentStep),
+                    when {
+                        welcome -> "Your CARTDECK"
+                        guided -> "Get ready to play"
+                        else -> titleFor(draft.currentStep)
+                    },
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -61,7 +66,7 @@ fun UnifiedSetupPanel(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (welcome) {
+                    if (welcome || guided) {
                         welcomeContent()
                     } else {
                         Text(
@@ -83,12 +88,16 @@ fun UnifiedSetupPanel(
                     }
                 } else {
                     Button(onClick = onContinue, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (draft.currentStep == SetupStep.REVIEW) "Apply setup" else "Continue")
+                        Text(if (guided || draft.currentStep == SetupStep.REVIEW) "Finish setup" else "Continue")
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onCancel, enabled = !busy) { Text("Skip to Shelf") }
-                    if (!welcome) TextButton(onClick = onRestart, enabled = !busy) { Text("Restart") }
+                    if (guided) {
+                        TextButton(onClick = onCustom, enabled = !busy) { Text("Custom setup") }
+                    } else if (!welcome) {
+                        TextButton(onClick = onRestart, enabled = !busy) { Text("Restart") }
+                    }
                 }
             }
         }
