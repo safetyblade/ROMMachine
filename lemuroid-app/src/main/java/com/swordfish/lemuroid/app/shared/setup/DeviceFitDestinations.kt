@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.setup
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.swordfish.lemuroid.lib.library.GameSystem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -37,10 +39,22 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
         mutableStateOf(DeviceFitReport(DeviceCapabilitySnapshot(0, emptySet(), 0, 0), emptyList()))
     }
 
+    val refreshGeneration = remember(context) { java.util.concurrent.atomic.AtomicLong() }
+
     suspend fun refresh() {
+        val generation = refreshGeneration.incrementAndGet()
         report = report.copy(observedAtMillis = null)
-        val fresh = withContext(Dispatchers.IO) { runCatching { DeviceFitAssessment.report(context) }.getOrNull() }
-        if (fresh != null) report = fresh
+        val fresh =
+            withContext(Dispatchers.IO) {
+                try {
+                    DeviceFitAssessment.report(context)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        if (generation == refreshGeneration.get() && fresh != null) report = fresh
     }
 
     LaunchedEffect(context, lifecycle) {
@@ -57,7 +71,10 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
 
 /** DF-03 uses the same B2-02 report and store as Unified Setup; no second wizard or policy store. */
 @Composable
-internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
+internal fun DeviceFitDestination(
+    modifier: Modifier = Modifier,
+    onOpenFirmware: () -> Unit = {},
+) {
     val context = LocalContext.current
     val (report, reassess) = rememberLiveDeviceFitReport()
     val store = remember(context) { DeviceFitChoiceStore.open(context) }
@@ -74,6 +91,19 @@ internal fun DeviceFitDestination(modifier: Modifier = Modifier) {
     ) {
         Text("Hardware eligibility is not measured gameplay performance.")
         TextButton(onClick = reassess) { Text("Reassess device") }
+        TextButton(onClick = onOpenFirmware) { Text("Manage BIOS / firmware") }
+        TextButton(
+            enabled = report.isFresh(System.currentTimeMillis()),
+            onClick = {
+                val export =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "CARTDECK DeviceFit assessment")
+                        putExtra(Intent.EXTRA_TEXT, DeviceFit.diagnosticSummary(report))
+                    }
+                context.startActivity(Intent.createChooser(export, "Share DeviceFit assessment"))
+            },
+        ) { Text("Share assessment") }
         Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
         DeviceFitStepContent(report, choices) { systemId, engineId ->
             if (engineId == null) {
