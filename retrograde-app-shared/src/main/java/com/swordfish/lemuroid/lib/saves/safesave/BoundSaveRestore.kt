@@ -18,6 +18,18 @@ class BoundSaveRestore(private val context: Context) {
     data class Replacement(val destination: File, val source: File, val artifact: CartSaveArchive.Artifact)
 
     @Serializable
+    data class NativeReceipt(
+        val ownerId: String,
+        val family: String,
+        val relativePath: String,
+        val cartridgeId: String? = null,
+        val systemRoot: Boolean = false,
+        val completedAt: Long = System.currentTimeMillis(),
+    )
+
+    data class NativeHistory(val transactionId: String, val receipt: NativeReceipt, val rollbackAvailable: Boolean)
+
+    @Serializable
     private data class Entry(
         val destination: String,
         val priorHash: String?,
@@ -36,6 +48,7 @@ class BoundSaveRestore(private val context: Context) {
     fun restore(
         replacements: List<Replacement>,
         transactionId: String = UUID.randomUUID().toString(),
+        nativeReceipt: NativeReceipt? = null,
     ) {
         val committed = committedDirectory(transactionId)
         check(!committed.exists()) { "Restore transaction already exists" }
@@ -85,6 +98,15 @@ class BoundSaveRestore(private val context: Context) {
                 throw failure
             }
             check(readJournal() == entries)
+            if (nativeReceipt != null) {
+                val receipt = File(pending, "native-receipt.json")
+                val encoded = json.encodeToString(NativeReceipt.serializer(), nativeReceipt).encodeToByteArray()
+                require(encoded.size <= 16384)
+                receipt.outputStream().use { output ->
+                    output.write(encoded)
+                    output.fd.sync()
+                }
+            }
             replacements.zip(entries).forEach { (replacement, entry) ->
                 activate(
                     replacement.source,
@@ -150,6 +172,65 @@ class BoundSaveRestore(private val context: Context) {
         committedEntry(transactionId, destination, importedHash)
         check(committedDirectory(transactionId).renameTo(pending)) { "Could not stage rollback" }
         // Reuse the crash-recoverable journal and original-byte verification.
+        recover()
+    }
+
+    private fun readReceipt(committed: File): NativeReceipt {
+        val file = File(committed, "native-receipt.json")
+        require(file == file.canonicalFile && file.isFile && file.length() in 1L..16384L)
+        return json.decodeFromString(NativeReceipt.serializer(), file.readText())
+    }
+
+    private fun verifyNativeTransaction(
+        committed: File,
+        receipt: NativeReceipt,
+        ownerId: String,
+    ) {
+        check(!pending.exists()) { "Recover the interrupted restore first" }
+        require(receipt.ownerId == ownerId)
+        val entries = readJournal(AtomicFile(File(committed, "journal.json")))
+        require(entries.isNotEmpty() && entries.size <= 512)
+        val live = entries.map { target(it.destination) }
+        require(live.distinct().size == live.size)
+        require(NativeStorageImports.matchesReceipt(context, receipt, live)) {
+            "Native save destination or owner changed"
+        }
+        entries.forEachIndexed { index, entry ->
+            val file = live[index]
+            check(file.isFile && ModFiles.sha256(file) == entry.replacementHash) {
+                "Save has changed since import; newer progress is protected"
+            }
+            entry.priorHash?.let { hash ->
+                val original = File(committed, "original-$index")
+                require(original == original.canonicalFile && original.isFile)
+                require(original.length() == entry.priorSize && ModFiles.sha256(original) == hash)
+            }
+        }
+    }
+
+    /** Only receipts recorded atomically with committed imports; never infer ownership from old journals. */
+    fun nativeHistory(ownerId: String): List<NativeHistory> =
+        directory.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith("previous-") && it == it.canonicalFile }
+            .sortedByDescending { it.lastModified() }.take(512).mapNotNull { committed ->
+                runCatching {
+                    val id = committed.name.removePrefix("previous-")
+                    require(committedDirectory(id) == committed)
+                    val receipt = readReceipt(committed)
+                    if (receipt.ownerId != ownerId) return@mapNotNull null
+                    val available = runCatching { verifyNativeTransaction(committed, receipt, ownerId) }.isSuccess
+                    NativeHistory(id, receipt, available)
+                }.getOrNull()
+            }
+
+    fun rollbackNative(
+        transactionId: String,
+        ownerId: String,
+    ) {
+        val committed = committedDirectory(transactionId)
+        val receipt = readReceipt(committed)
+        verifyNativeTransaction(committed, receipt, ownerId)
+        check(committed.renameTo(pending)) { "Could not stage native rollback" }
         recover()
     }
 
