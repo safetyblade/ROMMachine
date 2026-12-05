@@ -1,8 +1,11 @@
 package com.swordfish.lemuroid.lib.saves.safesave
 
 import android.content.Context
+import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.mods.ModArchive
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
+import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -26,6 +29,15 @@ object NativeStorageImports {
         WII("Wii title savedata ZIP", true),
         WII_U("Wii U user savedata ZIP", true),
         THREE_DS("Nintendo 3DS title savedata ZIP", true),
+        XBOX("Xbox UDATA save group ZIP", true),
+        XBOX_360("Xbox 360 profile saved game package", false),
+        PS3("PS3 selected user savedata ZIP", true),
+        PC("PC / DOS dedicated progress ZIP", true),
+        ;
+
+        val requiresCartridge: Boolean get() = this == WII_U || this == PC
+
+        val privateRoot: Boolean get() = this in setOf(WII_U, XBOX, XBOX_360, PS3, PC)
     }
 
     data class Target internal constructor(
@@ -56,7 +68,7 @@ object NativeStorageImports {
         target: Target,
     ): File =
         when {
-            target.family == Family.WII_U -> context.filesDir
+            target.family.privateRoot -> context.filesDir
             target.systemRoot -> DirectoriesManager(context).getSystemDirectory()
             else -> DirectoriesManager(context).getSavesDirectory()
         }
@@ -76,9 +88,13 @@ object NativeStorageImports {
             Family.GAMECUBE ->
                 !target.systemRoot && target.cartridgeId == null &&
                     p.take(4) == listOf("native", "gc", "User", "GC") &&
-                    ((p.size == 5 && rawCard.matches(p.last())) ||
-                        (p.size == 7 && p[4] in setOf("USA", "EUR", "JAP") &&
-                            p[5] in setOf("Card A", "Card B") && p.last().endsWith(".gci", true)))
+                    (
+                        (p.size == 5 && rawCard.matches(p.last())) ||
+                            (
+                                p.size == 7 && p[4] in setOf("USA", "EUR", "JAP") &&
+                                    p[5] in setOf("Card A", "Card B") && p.last().endsWith(".gci", true)
+                            )
+                    )
             Family.WII ->
                 !target.systemRoot && target.cartridgeId == null && p.size == 8 &&
                     p.take(5) == listOf("native", "wii", "User", "Wii", "title") &&
@@ -89,6 +105,31 @@ object NativeStorageImports {
                     p[3] == target.cartridgeId && runCatching { requireCartridgeUuid(p[3]) }.isSuccess &&
                     p.subList(4, 10) == listOf("saves", "Cemu", "mlc01", "usr", "save", "00050000") &&
                     hex8.matches(p[10]) && p[11] == "user" && p[12].matches(Regex("8[0-9a-fA-F]{7}"))
+            Family.XBOX ->
+                !target.systemRoot && target.cartridgeId == null && p.size == 7 &&
+                    p.take(5) == listOf("native", "xbox", "hdd", "Partition1", "UDATA") &&
+                    hex8.matches(p[5]) && validComponent(p[6])
+            Family.XBOX_360 ->
+                !target.systemRoot && target.cartridgeId == null && p.size == 7 &&
+                    p.take(3) == listOf("native", "xbox360", "content") &&
+                    p[3].matches(Regex("[0-9A-F]{16}")) && p[3] != "0000000000000000" &&
+                    hex8.matches(p[4]) && p[4] != "FFFE07D1" && p[5] == "00000001"
+            Family.PS3 -> {
+                val home =
+                    when (p.getOrNull(2)) {
+                        "armsx3" -> listOf("native", "ps3", "armsx3", "guest", "dev_hdd0", "home")
+                        "rpcs3-libretro" -> listOf("native", "ps3", "rpcs3-libretro", "system", "rpcs3", "dev_hdd0", "home")
+                        else -> return false
+                    }
+                !target.systemRoot && target.cartridgeId == null && p.size == home.size + 3 &&
+                    p.take(home.size) == home && p[home.size].matches(Regex("[0-9]{8}")) &&
+                    p[home.size] != "00000000" && p[home.size + 1] == "savedata"
+            }
+            Family.PC ->
+                !target.systemRoot && target.cartridgeId != null && p.size == 4 &&
+                    p[0] == "pc" && p[1] == "00000000-0000-4000-8000-000000000001" &&
+                    p[2] == target.cartridgeId && runCatching { requireCartridgeUuid(p[2]) }.isSuccess &&
+                    p[3] == "progress"
             Family.THREE_DS -> {
                 val start = if (p.take(2) == listOf("Citra", "Citra")) 2 else 1
                 !target.systemRoot && target.cartridgeId == null && p.firstOrNull() == "Citra" &&
@@ -116,6 +157,24 @@ object NativeStorageImports {
                     listOf("native/wiiu/cartridges/$id/saves/Cemu/mlc01/usr/save/00050000" to false)
                 }
                 Family.THREE_DS -> listOf("Citra/sdmc/Nintendo 3DS" to false, "Citra/Citra/sdmc/Nintendo 3DS" to false)
+                Family.XBOX -> listOf("native/xbox/hdd/Partition1/UDATA" to false)
+                Family.XBOX_360 -> {
+                    val xuid = currentXuid(context) ?: return emptyList()
+                    listOf("native/xbox360/content/$xuid" to false)
+                }
+                Family.PS3 ->
+                    listOf("armsx3", "rpcs3-libretro").mapNotNull { engine ->
+                        val storage = Ps3Storage(context.filesDir, engine)
+                        val user = storage.profiles().singleOrNull { it.selected } ?: return@mapNotNull null
+                        val directory = File(storage.guest, "dev_hdd0/home/${user.id}/savedata")
+                        directory.relativeTo(context.filesDir).invariantSeparatorsPath to false
+                    }
+                Family.PC -> {
+                    val id = requireCartridgeUuid(requireNotNull(cartridgeId))
+                    val store = PcCartridgeStore(context.filesDir)
+                    val entry = store.entries().singleOrNull { it.id.toString() == id } ?: return emptyList()
+                    listOf(store.workspace(entry).progress.relativeTo(context.filesDir).invariantSeparatorsPath to false)
+                }
             }
         val result = mutableListOf<Target>()
         for ((prefix, system) in roots) {
@@ -128,8 +187,13 @@ object NativeStorageImports {
                     Family.DREAMCAST -> 1
                     Family.GAMECUBE, Family.WII, Family.WII_U -> 3
                     Family.THREE_DS -> 7
+                    Family.XBOX -> 2
+                    Family.XBOX_360 -> 3
+                    Family.PS3 -> 1
+                    Family.PC -> 0
                 }
             var visited = 0
+
             fun visit(
                 file: File,
                 remaining: Int,
@@ -158,6 +222,17 @@ object NativeStorageImports {
             if (!file.isFile || file.canonicalFile != file) return false
             RandomAccessFile(file, "r").use { input ->
                 when {
+                    target.family == Family.XBOX_360 -> {
+                        if (input.length() !in 0x3ADL..LIMIT) return false
+                        val magic = ByteArray(4).also(input::readFully).toString(Charsets.US_ASCII)
+                        if (magic != "CON ") return false
+                        input.seek(0x344)
+                        if (input.readInt() != 1) return false
+                        input.seek(0x360)
+                        val title = "%08X".format(input.readInt())
+                        input.seek(0x3A9)
+                        title.equals(target.relativePath.split('/')[4], true) && input.readInt() == 0
+                    }
                     target.family == Family.DREAMCAST -> {
                         if (input.length() != 131072L) return false
                         input.seek(255L * 512)
@@ -214,21 +289,60 @@ object NativeStorageImports {
             val path = file.relativeTo(base).invariantSeparatorsPath
             val parts = path.split('/')
             for (family in Family.entries) {
-                if ((family == Family.WII_U) != (base == context.filesDir.canonicalFile)) continue
-                val id = if (family == Family.WII_U) parts.getOrNull(3) else null
+                if (family.privateRoot != (base == context.filesDir.canonicalFile)) continue
+                val id =
+                    when (family) {
+                        Family.WII_U -> parts.getOrNull(3)
+                        Family.PC -> parts.getOrNull(2)
+                        else -> null
+                    }
                 if (!family.directory && matches(Target(family, path, id, system))) return true
                 if (family.directory) {
                     for (end in 1 until parts.size) {
                         val group = parts.take(end).joinToString("/")
                         if (matches(Target(family, group, id, system)) &&
                             safeRelative(parts.drop(end).joinToString("/"))
-                        ) return true
+                        ) {
+                            return true
+                        }
                     }
                 }
             }
         }
         return false
     }
+
+    /** The provisioned offline XUID must already exist; never create or switch an account during import. */
+    private fun currentXuid(context: Context): String? =
+        runCatching {
+            val root = context.filesDir.canonicalFile
+            val marker = safeFile(root, "native/xbox360/profile/player-one.xuid")
+            if (!marker.isFile || marker.length() !in 16L..18L) return null
+            val xuid = marker.readText().trim()
+            if (!xuid.matches(Regex("[0-9A-F]{16}")) || xuid in setOf("0000000000000000", "FFFFFFFFFFFFFFFF")) {
+                return null
+            }
+            val account = safeFile(root, "native/xbox360/content/$xuid/FFFE07D1/00010000/$xuid/Account")
+            xuid.takeIf { account.isFile && account.length() >= 0x194 }
+        }.getOrNull()
+
+    private fun packageProfile(file: File): List<Byte> =
+        RandomAccessFile(file, "r").use {
+            it.seek(0x371)
+            ByteArray(8).also(it::readFully).toList()
+        }
+
+    private fun ps3SaveIdentity(directory: File): Map<String, String> {
+        val sfo = safeFile(directory, "PARAM.SFO")
+        val pfd = safeFile(directory, "PARAM.PFD")
+        require(sfo.isFile && sfo.length() in 20L..1048576L && pfd.isFile && pfd.length() > 0)
+        val fields = checkNotNull(Ps3Metadata.fields(sfo.readBytes())) { "Invalid PS3 save metadata" }
+        require(fields["CATEGORY"] == "SD" && !fields["SAVEDATA_DIRECTORY"].isNullOrBlank())
+        return fields.filterKeys { it in setOf("CATEGORY", "SAVEDATA_DIRECTORY", "ACCOUNT_ID", "TITLE_ID") }
+    }
+
+    private fun pcProgressFile(path: String): Boolean =
+        safeRelative(path) && path.substringAfterLast('.', "").lowercase() in setOf("sav", "srm", "save", "sgm")
 
     /** Exact existing save-group shape only; never delete unrecognised files or create foreign title roots. */
     fun importExisting(
@@ -238,16 +352,27 @@ object NativeStorageImports {
     ): Int {
         check(!BoundSaveRestore.recoveryPending(context))
         require(matches(target))
+        if (target.family.privateRoot) {
+            require(target in discover(context, target.family, target.cartridgeId)) {
+                "Native owner or storage destination changed"
+            }
+        }
         val destination = safeFile(root(context, target), target.relativePath)
         if (!target.family.directory) {
             require(cardValid(target, destination) && cardValid(target, source)) { "Invalid native card format" }
-            require(destination.length() == source.length()) { "Card size differs from the existing card" }
+            if (target.family == Family.XBOX_360) {
+                require(packageProfile(destination) == packageProfile(source)) { "Saved game profile differs" }
+            } else {
+                require(destination.length() == source.length()) { "Card size differs from the existing card" }
+            }
             if (target.relativePath.endsWith(".gci", true)) {
                 fun code(file: File): List<Byte> =
                     RandomAccessFile(file, "r").use { input -> ByteArray(6).also(input::readFully).toList() }
                 require(code(destination) == code(source)) { "GCI game identity differs" }
             }
-            val artifact = CartSaveArchive.artifact(CartSaveArchive.Kind.MEMORY_CARD, source)
+            val kind =
+                if (target.family == Family.XBOX_360) CartSaveArchive.Kind.GAME_SAVE else CartSaveArchive.Kind.MEMORY_CARD
+            val artifact = CartSaveArchive.artifact(kind, source)
             BoundSaveRestore(context).restore(listOf(BoundSaveRestore.Replacement(destination, source, artifact)))
             return 1
         }
@@ -275,6 +400,13 @@ object NativeStorageImports {
         }
         val stage = inspector.extract(source, context.cacheDir.canonicalFile, ::safeRelative)
         try {
+            if (target.family == Family.PS3) {
+                val old = ps3SaveIdentity(destination)
+                require(old == ps3SaveIdentity(stage)) { "PS3 save metadata identity differs" }
+            }
+            if (target.family == Family.PC) {
+                require(entries.all { pcProgressFile(it.path) }) { "Only explicitly classified PC progress files are allowed" }
+            }
             val replacements =
                 entries.map { entry ->
                     val file = safeFile(stage, entry.path)
