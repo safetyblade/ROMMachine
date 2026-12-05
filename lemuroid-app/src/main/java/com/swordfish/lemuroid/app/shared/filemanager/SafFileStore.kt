@@ -35,6 +35,7 @@ class SafFileStore(
         val info: StorageLocation,
         val root: DocumentFile,
         val backingFile: File?,
+        val treeUri: Uri? = null,
     )
 
     /** Registers a user-selected tree. The caller must already hold a persisted read (and, for writes, write) grant. */
@@ -53,6 +54,7 @@ class SafFileStore(
                 StorageLocation(locationId, displayName, StorageKind.USER_SELECTED, readable, canWrite),
                 root,
                 null,
+                treeUri,
             )
     }
 
@@ -62,6 +64,7 @@ class SafFileStore(
         displayName: String,
         directory: File,
     ) {
+        require(directory == directory.canonicalFile && directory.isDirectory)
         val root = DocumentFile.fromFile(directory)
         roots[locationId] =
             RootLocation(
@@ -74,7 +77,14 @@ class SafFileStore(
     override fun location(locationId: String): StorageLocation? {
         val entry = roots[locationId] ?: return null
         val available = entry.backingFile?.usableSpace?.takeIf { it > 0 }
-        return entry.info.copy(availableBytes = available)
+        val tree = entry.treeUri ?: return entry.info.copy(availableBytes = available)
+        val grant = app.contentResolver.persistedUriPermissions.firstOrNull { it.uri == tree }
+        val readable = grant?.isReadPermission == true && entry.root.canRead()
+        return entry.info.copy(
+            readable = readable,
+            writable = readable && grant?.isWritePermission == true && entry.info.writable && entry.root.canWrite(),
+            availableBytes = available,
+        )
     }
 
     override fun list(
@@ -83,7 +93,10 @@ class SafFileStore(
     ): List<FileNode>? {
         val dir = resolve(locationId, path) ?: return null
         if (!dir.isDirectory) return null
-        return dir.listFiles().map { child ->
+        return dir.listFiles().filter { child ->
+            val name = child.name ?: return@filter false
+            validSegment(name) && resolve(locationId, join(path, name)) != null
+        }.map { child ->
             FileNode(
                 locationId = locationId,
                 path = join(path, child.name ?: ""),
@@ -113,7 +126,8 @@ class SafFileStore(
 
     /** The selected source remains provider-owned; SafeSave reads and stages it itself. */
     fun selectedDocumentUri(node: FileNode): Uri? {
-        if (location(node.locationId)?.kind != StorageKind.USER_SELECTED) return null
+        val info = location(node.locationId) ?: return null
+        if (info.kind != StorageKind.USER_SELECTED || !info.readable) return null
         val current = stat(node.locationId, node.path) ?: return null
         if (current != node || current.isDirectory) return null
         return resolve(node.locationId, node.path)?.takeIf { it.canRead() }?.uri
@@ -132,10 +146,12 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): OutputStream? {
+        if (location(locationId)?.destinationAllowed != true || !validPath(path) || path.isEmpty()) return null
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parent = resolve(locationId, parentPath) ?: return null
         val existing = parent.findFile(name)
+        if (existing != null && resolve(locationId, path) == null) return null
         val target =
             existing ?: parent.createFile("application/octet-stream", name) ?: return null
         return app.contentResolver.openOutputStream(target.uri, "wt")
@@ -156,6 +172,7 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): Boolean {
+        if (location(locationId)?.destinationAllowed != true || path.isEmpty()) return false
         val file = resolve(locationId, path) ?: return false
         return file.delete()
     }
@@ -165,7 +182,10 @@ class SafFileStore(
         fromPath: String,
         toPath: String,
     ): Boolean {
+        if (location(locationId)?.destinationAllowed != true || fromPath.isEmpty() || toPath.isEmpty()) return false
+        if (!validPath(fromPath) || !validPath(toPath)) return false
         if (fromPath.substringBeforeLast('/', "") != toPath.substringBeforeLast('/', "")) return false
+        if (stat(locationId, toPath) != null) return false
         val file = resolve(locationId, fromPath) ?: return false
         return file.renameTo(toPath.substringAfterLast('/'))
     }
@@ -174,14 +194,28 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): DocumentFile? {
-        var current = roots[locationId]?.root ?: return null
+        val entry = roots[locationId] ?: return null
+        if (location(locationId)?.readable != true || !validPath(path)) return null
+        var current = entry.root
         if (path.isEmpty()) return current
+        var local = entry.backingFile
         for (segment in path.split('/')) {
-            if (segment.isEmpty()) continue
+            if (local != null) {
+                val child = File(local, segment)
+                if (child != child.canonicalFile) return null
+                local = child
+            }
             current = current.findFile(segment) ?: return null
         }
         return current
     }
+
+    private fun validPath(path: String): Boolean =
+        path.isEmpty() || (path.length <= 4096 && path.split('/').all { validSegment(it) })
+
+    private fun validSegment(segment: String): Boolean =
+        segment.isNotEmpty() && segment != "." && segment != ".." &&
+            '/' !in segment && '\\' !in segment && '\u0000' !in segment
 
     private fun join(
         parent: String,
