@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.lib.saves.safesave
 
 import android.content.Context
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.mods.ModArchive
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import java.io.File
@@ -44,6 +45,24 @@ object PlayFolderCards {
                 }
             card == cardRoot(saves, slot) && group == group.canonicalFile &&
                 file == file.canonicalFile && validName(group.name) && validName(file.name)
+        }.getOrDefault(false)
+
+    internal fun matchesReceipt(
+        context: Context,
+        receipt: BoundSaveRestore.NativeReceipt,
+        files: List<File>,
+    ): Boolean =
+        runCatching {
+            if (receipt.cartridgeId != null || receipt.systemRoot || files.isEmpty()) return@runCatching false
+            val parts = receipt.relativePath.split('/')
+            if (parts.size != 2 || !validName(parts[1])) return@runCatching false
+            val slot = parts[0].toIntOrNull() ?: return@runCatching false
+            val card = cardRoot(DirectoriesManager(context).getSavesDirectory(), slot)
+            val group = File(card, parts[1])
+            require(group == group.canonicalFile && group.isDirectory)
+            val current = checkNotNull(group.listFiles())
+            require(current.all { it.isFile && it == it.canonicalFile && validName(it.name) })
+            current.toSet() == files.toSet()
         }.getOrDefault(false)
 
     /** ZIP contains the contents of one native Play! save group, not mc0/mc1 or a raw card dump. */
@@ -100,7 +119,15 @@ object PlayFolderCards {
                         CartSaveArchive.artifact(CartSaveArchive.Kind.MEMORY_CARD, source, entry.path, null),
                     )
                 }
-            BoundSaveRestore(context).restore(replacements)
+            BoundSaveRestore(context).restore(
+                replacements,
+                nativeReceipt =
+                    BoundSaveRestore.NativeReceipt(
+                        ownerId = PlayerProfile.LEGACY_OWNER_ID,
+                        family = "PLAY",
+                        relativePath = "$slot/$groupName",
+                    ),
+            )
             return replacements.size
         } finally {
             staged.deleteRecursively()
