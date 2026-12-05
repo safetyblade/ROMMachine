@@ -59,7 +59,9 @@ internal object CemuAddonInstall {
         game: Game,
     ): String {
         val extension = game.fileName.substringAfterLast('.').lowercase()
-        require(game.systemId == "wiiu" && extension in extractedBaseFormats)
+        require(game.systemId == "wiiu")
+        if (extension in CemuBaseEvidence.formats) return CemuBaseEvidence.resolve(context, game)
+        require(extension in extractedBaseFormats)
         val uri = Uri.parse(game.fileUri)
         val metadata =
             if (uri.scheme == "file") {
