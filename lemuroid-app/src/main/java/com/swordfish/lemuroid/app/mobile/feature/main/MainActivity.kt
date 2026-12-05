@@ -290,6 +290,12 @@ class MainActivity :
                         UnifiedSetupScreen(
                             onFinished = { unifiedSetupPending.value = false },
                             onCancelled = { unifiedSetupPending.value = false },
+                            authoriseFinish = {
+                                authoriseDevicePolicyChange(
+                                    Wave3ProfileHost(applicationContext),
+                                    allowFirstSetup = !unifiedSetupStore.isCompleted,
+                                )
+                            },
                         )
                     }
                 }
@@ -302,6 +308,20 @@ class MainActivity :
                 }
             }
         }
+    }
+
+    private suspend fun authoriseDevicePolicyChange(
+        profileHost: Wave3ProfileHost,
+        allowFirstSetup: Boolean = false,
+    ): Boolean {
+        profileHost.reload()
+        val before = profileHost.activeProfile
+        val legacy = before == null && profileHost.state.profiles.isEmpty()
+        if (legacy && allowFirstSetup) return true
+        val manager = before?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
+        if ((!legacy && !manager) || !parentCredentialVerifier.verify()) return false
+        profileHost.reload()
+        return profileHost.activeProfile == before && (!legacy || profileHost.state.profiles.isEmpty())
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -697,26 +717,14 @@ class MainActivity :
                             UnifiedSetupScreen(
                                 onFinished = { navController.returnToShelf() },
                                 onCancelled = { navController.returnToShelf() },
+                                authoriseFinish = { authoriseDevicePolicyChange(profileHost) },
                             )
                         }
                     }
                     composable(MainRoute.SYSTEM_MANAGEMENT) {
                         com.swordfish.lemuroid.app.shared.setup.SystemManagementDestination(
                             modifier = Modifier.padding(padding),
-                            authoriseChange = {
-                                profileHost.reload()
-                                val before = profileHost.activeProfile
-                                val legacy = before == null && profileHost.state.profiles.isEmpty()
-                                val manager =
-                                    before?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
-                                if ((!legacy && !manager) || !parentCredentialVerifier.verify()) {
-                                    false
-                                } else {
-                                    profileHost.reload()
-                                    profileHost.activeProfile == before &&
-                                        (!legacy || profileHost.state.profiles.isEmpty())
-                                }
-                            },
+                            authoriseChange = { authoriseDevicePolicyChange(profileHost) },
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
