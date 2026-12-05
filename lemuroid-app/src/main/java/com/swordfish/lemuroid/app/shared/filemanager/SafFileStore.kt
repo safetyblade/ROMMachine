@@ -161,6 +161,7 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): Boolean {
+        if (location(locationId)?.destinationAllowed != true || !validPath(path) || path.isEmpty()) return false
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parent = resolve(locationId, parentPath) ?: return false
