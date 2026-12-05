@@ -4,6 +4,7 @@ import android.content.Context
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.mods.ModArchive
+import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
@@ -11,6 +12,8 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * P1B-05B: existing native save targets only. No arbitrary filesystem picker,
@@ -414,6 +417,73 @@ object NativeStorageImports {
                 actual == files.toSet()
             }
         }.getOrDefault(false)
+
+    /** Export the same native target that import accepts, never an entire console environment. */
+    fun exportExisting(
+        context: Context,
+        target: Target,
+        destination: File,
+    ) {
+        check(!BoundSaveRestore.recoveryPending(context))
+        require(target in discover(context, target.family, target.cartridgeId)) {
+            "Native save destination has changed"
+        }
+        require(destination == destination.canonicalFile && destination.isFile)
+        val source = safeFile(root(context, target), target.relativePath)
+        if (!target.family.directory) {
+            require(cardValid(target, source))
+            val hash = ModFiles.sha256(source)
+            source.inputStream().use { require(ModFiles.copyBounded(it, destination, LIMIT) == source.length()) }
+            check(ModFiles.sha256(destination) == hash)
+            return
+        }
+        require(source.isDirectory)
+        if (target.family == Family.PS3) ps3SaveIdentity(source)
+        var visited = 0
+        var bytes = 0L
+        val files =
+            source.walkTopDown().onEnter {
+                require(it == it.canonicalFile)
+                require(it.relativeTo(source).invariantSeparatorsPath.split('/').size < 16)
+                true
+            }.filter {
+                require(++visited <= 1024 && it == it.canonicalFile)
+                require(it.isFile || it.isDirectory)
+                it.isFile
+            }.map { file ->
+                val path = file.relativeTo(source).invariantSeparatorsPath
+                require(safeRelative(path) && (target.family != Family.PC || pcProgressFile(path)))
+                require(file.length() <= LIMIT - bytes)
+                bytes += file.length()
+                path to file
+            }.toList()
+        require(files.isNotEmpty() && files.size <= 512)
+        require(bytes <= LIMIT - 1024 * 1024)
+        val hashes = files.associate { (name, file) -> name to ModFiles.sha256(file) }
+        ZipOutputStream(destination.outputStream()).use { zip ->
+            // No high-compression ratio surprises when this backup is re-imported.
+            zip.setLevel(0)
+            files.forEach { (name, file) ->
+                zip.putNextEntry(ZipEntry(name))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        val inspector =
+            ModArchive(
+                ModArchive.Limits(entries = 512, compressedBytes = LIMIT, expandedBytes = LIMIT, ratio = 2000),
+            )
+        val extracted = inspector.extract(destination, context.cacheDir.canonicalFile, ::safeRelative)
+        try {
+            val readback =
+                extracted.walkTopDown().filter { it.isFile }.associate {
+                    it.relativeTo(extracted).invariantSeparatorsPath to ModFiles.sha256(it)
+                }
+            check(readback == hashes) { "Native backup verification failed" }
+        } finally {
+            extracted.deleteRecursively()
+        }
+    }
 
     /** Exact existing save-group shape only; never delete unrecognised files or create foreign title roots. */
     fun importExisting(
