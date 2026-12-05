@@ -18,6 +18,9 @@ on:
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/filemanager/**'
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/library/**'
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/library/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/cartvault/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/cartvault/**'
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/bios/**'
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/*MigrationTest.kt'
       - '.github/workflows/cartdeck-prof-01-verification.yml'
   workflow_dispatch:
@@ -101,6 +104,7 @@ jobs:
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
             --tests '*CartridgeFileAssociationTest' \
+            --tests '*NativeConsoleInventoryTest' \
             --tests '*CartridgeRecoveryManagerTest' \
             --tests '*CartridgeSourceMatchTest' \
             --tests '*SearchMigrationTest' \
