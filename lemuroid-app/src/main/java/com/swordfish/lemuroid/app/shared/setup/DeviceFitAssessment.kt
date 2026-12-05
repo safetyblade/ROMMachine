@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import java.io.File
 
 /**
  * Android adapter for B2-02 DeviceFit: builds the capability snapshot and the
@@ -20,10 +22,10 @@ object DeviceFitAssessment {
                 glesVersion = hardware.gles,
                 vulkanVersion = hardware.vulkan,
             )
+        val enginesBySystem = GameSystem.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }
         val requirements =
-            GameSystem.all().associate { system ->
-                system.id.dbname to
-                    NativeEngineRegistry.engines(system).map { engine ->
+            enginesBySystem.mapValues { (_, engines) ->
+                engines.map { engine ->
                         EngineRequirement(
                             engineId = engine.id,
                             engineName = engine.name,
@@ -34,7 +36,48 @@ object DeviceFitAssessment {
                         )
                     }
             }
-        return DeviceFit.assess(snapshot, requirements)
+        val directory = DirectoriesManager(context).getSystemDirectory()
+        val fit = DeviceFit.assess(snapshot, requirements)
+        return fit.copy(
+            systems =
+                fit.systems.map { system ->
+                    system.copy(
+                        readiness = enginesBySystem[system.systemId].orEmpty().map { readiness(context, directory, it) },
+                    )
+                },
+            observedAtMillis = System.currentTimeMillis(),
+        )
+    }
+
+    private fun readiness(
+        context: Context,
+        directory: File,
+        engine: NativeEngineRegistry.Engine,
+    ): EngineReadinessEvidence {
+        val availability = runCatching { NativeEngineRegistry.eligibility(context, engine) }.getOrNull()
+        val runtime =
+            when {
+                availability == null -> "Runtime readiness not verified"
+                !availability.eligible -> availability.reason ?: "Runtime unavailable"
+                engine.manifest == null -> "Hardware eligible; provisioned core not verified"
+                else -> "Packaged runtime eligible; gameplay not verified"
+            }
+        val firmware =
+            if (engine.config != null) {
+                val config = engine.config
+                fun status(name: String): String =
+                    if (File(directory, name).let { it.isFile && it.length() > 0L }) "present" else "not found"
+                config.requiredBIOSFiles.map { "$it: ${status(it)} (required)" } +
+                    config.regionalBIOSFiles.values.distinct().map { "$it: ${status(it)} (region dependent)" }
+            } else {
+                engine.firmware.map { "$it: readiness must be checked by the engine" }
+            }
+        return EngineReadinessEvidence(
+            engineId = engine.id,
+            runtime = runtime,
+            firmware = firmware,
+            version = NativeEngineRegistry.version(context, engine),
+        )
     }
 }
 
