@@ -752,7 +752,8 @@ class FileOperationEngine(
 
     private fun deleteRecursively(node: FileNode) {
         if (node.isDirectory) {
-            store.list(node.locationId, node.path)?.forEach { deleteRecursively(it) }
+            val children = requireNotNull(store.list(node.locationId, node.path)) { "Cannot list folder for deletion" }
+            children.forEach { deleteRecursively(it) }
         }
         if (!store.delete(node.locationId, node.path)) {
             fail(FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Could not delete ${node.path}."))
