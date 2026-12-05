@@ -68,10 +68,14 @@ fun setupLaunchDecision(
 fun setupInitialDraft(
     record: SetupRecord?,
     excludedSystems: Set<String>,
+    baseRevision: String? = null,
+    manualChoices: Map<String, String> = emptyMap(),
 ): SetupDraft =
     SetupDraft(
         consoles = record?.consoles.orEmpty(),
         excludedSystems = excludedSystems,
+        baseRevision = baseRevision,
+        manualChoices = manualChoices,
     )
 
 class UnifiedSetupScreenState(
@@ -79,9 +83,19 @@ class UnifiedSetupScreenState(
     private val saveDraftText: (String) -> Unit,
     private val clearDraftText: () -> Unit,
     private val initialDraft: SetupDraft = SetupDraft(),
+    private val currentInitialDraft: () -> SetupDraft = { initialDraft },
 ) {
     private val restored = restoredDraft()
-    private var session: UnifiedSetupSession = UnifiedSetupSession(restored ?: initialDraft)
+    private var session: UnifiedSetupSession =
+        UnifiedSetupSession(
+            restored?.let {
+                if (it.baseRevision == null) {
+                    it.copy(baseRevision = initialDraft.baseRevision, manualChoices = initialDraft.manualChoices)
+                } else {
+                    it
+                }
+            } ?: initialDraft,
+        )
 
     /** True when this state was built from a persisted draft (a resume, not a fresh start). */
     val resumedFromDraft: Boolean = restored != null
@@ -114,6 +128,21 @@ class UnifiedSetupScreenState(
     val excludedSystems: Set<String>
         get() = excluded.toSet()
 
+    fun setManualChoice(systemId: String, engineId: String?) {
+        val choices = draft.manualChoices
+        val updated = if (engineId == null) choices - systemId else choices + (systemId to engineId)
+        session.updateWorkingDraft(draft.copy(manualChoices = updated))
+        persistWorkingState()
+    }
+
+    private fun persistWorkingState() {
+        if (cancelled) return
+        session.updateWorkingDraft(
+            draft.copy(consoles = selected.toList(), excludedSystems = excluded.toSet()),
+        )
+        saveDraftText(UnifiedSetupCodec.encodeDraft(draft))
+    }
+
     fun isSelected(consoleId: String): Boolean = selected.any { it.console.consoleId == consoleId }
 
     /** Toggles one console in the working selection; volume kinds survive re-selection within the step. */
@@ -132,6 +161,7 @@ class UnifiedSetupScreenState(
                     volumeKinds = emptyList(),
                 )
         }
+        persistWorkingState()
     }
 
     fun toggleConsole(option: ConsoleOption) = toggleConsole(option.consoleId, option.displayName, option.persistentId)
@@ -144,22 +174,29 @@ class UnifiedSetupScreenState(
         val index = selected.indexOfFirst { it.console.consoleId == consoleId }
         if (index < 0) return
         selected[index] = selected[index].copy(volumeKinds = kinds.distinct())
+        persistWorkingState()
     }
 
     fun excludeSystem(systemId: String) {
-        if (systemId.isNotBlank()) excluded += systemId
+        if (systemId.isNotBlank()) {
+            excluded += systemId
+            persistWorkingState()
+        }
     }
 
     fun restoreSystem(systemId: String) {
         excluded -= systemId
+        persistWorkingState()
     }
 
     fun restoreAllSystems() {
         excluded.clear()
+        persistWorkingState()
     }
 
     fun setExcludedSystems(systems: Set<String>) {
         excluded = systems.filter { it.isNotBlank() }.toMutableSet()
+        persistWorkingState()
     }
 
     fun acknowledgeDeviceFit() {
@@ -174,6 +211,11 @@ class UnifiedSetupScreenState(
      */
     fun continueStep(nowEpochMs: Long = System.currentTimeMillis()): SetupOutcome {
         if (cancelled) return rejectCancelled()
+        if (currentStep == SetupStep.REVIEW && draft.baseRevision != currentInitialDraft().baseRevision) {
+            val outcome = SetupOutcome.Rejected("Setup preferences changed. Restart setup to review current choices.")
+            error = outcome.reason
+            return outcome
+        }
         val outcome =
             when (currentStep) {
                 SetupStep.CONSOLES -> session.completeConsoles(selected.toList())
@@ -195,7 +237,7 @@ class UnifiedSetupScreenState(
     /** Restart discards uncommitted choices and returns to the current configuration. */
     fun restart() {
         clearDraftText()
-        session = UnifiedSetupSession(initialDraft)
+        session = UnifiedSetupSession(currentInitialDraft())
         syncWorkingState()
         completedRecord = null
         cancelled = false
