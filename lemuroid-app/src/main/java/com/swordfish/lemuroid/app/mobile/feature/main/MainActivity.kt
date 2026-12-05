@@ -14,15 +14,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -262,46 +258,24 @@ class MainActivity :
                 }
             }
 
-            // Wave 3 integration (B3-01 NAV HOOK): Unified Setup is presented at
-            // startup whenever no completed setup record exists. The screen
-            // persists the record itself before invoking onFinished; cancelling
-            // returns to the normal graph for this session (setup is
-            // reconfiguration, never a mandatory wizard) and it is offered again
-            // on the next cold start until a record exists.
+            // Setup uses the same themed destination on first launch and from CARTVAULT.
             val unifiedSetupStore = remember { UnifiedSetupStore.open(applicationContext) }
-            val unifiedSetupPending = remember { mutableStateOf(unifiedSetupStore.shouldOfferSetup) }
+            val unifiedSetupPending =
+                rememberSaveable { mutableStateOf(savedInstanceState == null && unifiedSetupStore.shouldOfferSetup) }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 MainScreen(navController, showingLaunchBrand.value)
-                if (unifiedSetupPending.value && !showingLaunchBrand.value) {
-                    // Full-screen modal scrim: the setup panel is a centred card,
-                    // so the host supplies the opaque backdrop and consumes
-                    // touches outside the card while setup is presented.
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
-                                .clickable(
-                                    indication = null,
-                                    interactionSource = remember { MutableInteractionSource() },
-                                ) {},
-                    ) {
-                        UnifiedSetupScreen(
-                            onFinished = { unifiedSetupPending.value = false },
-                            onCancelled = { unifiedSetupPending.value = false },
-                            onOpenFirmware = {
-                                unifiedSetupPending.value = false
-                                navController.navigate(MainRoute.DEVICE_SETUP)
-                                navController.navigate(MainRoute.SETTINGS_BIOS)
-                            },
-                            authoriseFinish = {
-                                authoriseDevicePolicyChange(
-                                    Wave3ProfileHost(applicationContext),
-                                    allowFirstSetup = !unifiedSetupStore.isCompleted,
-                                )
-                            },
-                        )
+                LaunchedEffect(showingLaunchBrand.value, unifiedSetupPending.value) {
+                    if (unifiedSetupPending.value && !showingLaunchBrand.value) {
+                        unifiedSetupPending.value = false
+                        val setupHost = Wave3ProfileHost(applicationContext)
+                        setupHost.reload()
+                        if (setupHost.activeProfile?.kind !=
+                            com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
+                            navController.currentDestination?.route == MainRoute.HOME.route
+                        ) {
+                            navController.navigate(MainRoute.DEVICE_SETUP.route)
+                        }
                     }
                 }
                 if (showingLaunchBrand.value) {
@@ -733,7 +707,7 @@ class MainActivity :
                         com.swordfish.lemuroid.app.shared.setup.DeviceFitDestination(
                             modifier = Modifier.padding(padding),
                             authoriseFirmware = { authoriseDevicePolicyChange(profileHost) },
-                            onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS) },
+                            onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
                         )
                     }
                     composable(MainRoute.DEVICE_SETUP) {
@@ -747,7 +721,7 @@ class MainActivity :
                                         allowFirstSetup = !UnifiedSetupStore.open(applicationContext).isCompleted,
                                     )
                                 },
-                                onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS) },
+                                onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
                             )
                         }
                     }
