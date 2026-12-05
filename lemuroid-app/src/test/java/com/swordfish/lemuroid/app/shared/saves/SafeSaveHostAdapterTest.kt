@@ -151,6 +151,29 @@ class SafeSaveHostAdapterTest {
     }
 
     @Test
+    fun legacyLibraryRestrictsCartridgesAndImportOwner() {
+        val index = HostInMemoryIndex()
+        index.registerCapture(
+            legacySnapshot("allowed"),
+            SafeSaveJournalRecord("op-a", "CAPTURE", "allowed", "COMPLETE", "VERIFIED", 20L),
+        )
+        index.registerCapture(
+            legacySnapshot("other").copy(cartridgeUuid = "other-cartridge"),
+            SafeSaveJournalRecord("op-b", "CAPTURE", "other", "COMPLETE", "VERIFIED", 20L),
+        )
+        index.registerImport(
+            SafeSaveImportRecord("a", cartridge, "a.bin", null, "COMMITTED", 1L, null, "c".repeat(64), profileA),
+        )
+        index.registerImport(
+            SafeSaveImportRecord("b", cartridge, "b.bin", null, "COMMITTED", 1L, null, "d".repeat(64), profileB),
+        )
+        val library = SafeSaveHostAdapter(index).loadLegacy(setOf(cartridge), profileA)
+        assertEquals(listOf("allowed"), library.backupsFor(cartridge).map { it.backupId })
+        assertNull(library.backup("other"))
+        assertEquals(listOf("a"), library.imports.map { it.importId })
+    }
+
+    @Test
     fun adapterSkipsImportRecordsWithUndecodableOutcome() {
         val index = HostInMemoryIndex()
         index.registerImport(

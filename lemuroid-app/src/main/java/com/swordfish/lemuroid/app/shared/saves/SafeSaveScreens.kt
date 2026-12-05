@@ -115,7 +115,9 @@ fun RestorePlannerScreen(
                 if (commitAvailable) {
                     Button(onClick = onConfirmPlan, modifier = Modifier.fillMaxWidth()) { Text("Confirm restore plan") }
                 } else {
-                    Text("Restore execution is unavailable until the console save adapter and ownership checks are connected.")
+                    Text(
+                        "Restore execution is unavailable until the console save adapter and ownership checks are connected.",
+                    )
                     TextButton(onClick = onSupportRequested) { Text("Get support") }
                 }
             }
