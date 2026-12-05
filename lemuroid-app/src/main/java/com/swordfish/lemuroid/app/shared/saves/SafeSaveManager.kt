@@ -17,6 +17,14 @@ enum class BackupOrigin {
     IMPORT_SAFETY,
     MANUAL_CAPTURE,
     PRE_RESTORE,
+
+    /**
+     * The store record predates origin recording (B3-10): its origin was
+     * never recorded and is not guessed. Such backups stay listed, but with
+     * no recorded aggregate hash the recorded-evidence validator refuses
+     * restore planning for them until a re-verification pass records one.
+     */
+    UNRECORDED,
 }
 
 /**
