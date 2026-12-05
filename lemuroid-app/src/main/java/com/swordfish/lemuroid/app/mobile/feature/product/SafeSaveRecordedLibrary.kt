@@ -1,7 +1,10 @@
 package com.swordfish.lemuroid.app.mobile.feature.product
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -9,9 +12,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
+import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.saves.BackupLibrary
 import com.swordfish.lemuroid.app.shared.saves.BackupLibraryScreen
 import com.swordfish.lemuroid.app.shared.saves.ImportHistoryScreen
@@ -22,12 +28,22 @@ import com.swordfish.lemuroid.app.shared.saves.RestorePlanner
 import com.swordfish.lemuroid.app.shared.saves.RestorePlannerScreen
 import com.swordfish.lemuroid.app.shared.saves.SafeSaveHostAdapter
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
+import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
+import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
+import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
 import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveCaptureOrigin
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveDatabase
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveStore
+import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
+import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** B3-10 real recorded inventory; never replace the existing archive import/export route. */
 @Composable
@@ -42,8 +58,16 @@ internal fun SafeSaveRecordedLibrary(
     var failed by remember(ids) { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf<RestoreFlowState?>(null) }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var revision by remember { mutableStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var captureGame by remember { mutableStateOf<Game?>(null) }
+    var groupName by remember { mutableStateOf("") }
+    var chooseGame by remember { mutableStateOf(false) }
 
     fun back() {
+        if (busy) return
         when {
             plan != null -> plan = null
             history -> history = false
@@ -60,10 +84,12 @@ internal fun SafeSaveRecordedLibrary(
         return
     }
 
-    LaunchedEffect(ids) {
+    LaunchedEffect(ids, revision) {
+        failed = false
         val result =
             withContext(Dispatchers.IO) {
                 runCatching {
+                    checkLegacySafeSaveOwner(context)
                     val database = SafeSaveDatabase.create(context.applicationContext)
                     try {
                         SafeSaveHostAdapter(RoomSafeSaveIndex(database.safeSaveDao()))
@@ -76,7 +102,73 @@ internal fun SafeSaveRecordedLibrary(
         result.onSuccess { library = it }.onFailure { failed = true }
     }
 
+    if (chooseGame) {
+        AlertDialog(
+            onDismissRequest = { chooseGame = false },
+            title = { Text("Choose PSP cartridge") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    val candidates = games.filter { it.systemId == SystemID.PSP.dbname }
+                    items(candidates.size) { i ->
+                        val game = candidates[i]
+                        TextButton(onClick = {
+                            captureGame = game
+                            groupName = ""
+                            chooseGame = false
+                        }) { Text(game.title) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { chooseGame = false }) { Text("Cancel") } },
+        )
+    }
+    captureGame?.let { game ->
+        AlertDialog(
+            onDismissRequest = { captureGame = null },
+            title = { Text("Capture PSP savedata") },
+            text = {
+                Column {
+                    Text("Cartridge: ${game.title}")
+                    Text("Enter the exact PSP/SAVEDATA directory name belonging to this cartridge. Do not guess.")
+                    OutlinedTextField(
+                        value = groupName,
+                        onValueChange = { groupName = it.take(64) },
+                        label = { Text("Savedata group") },
+                        singleLine = true,
+                    )
+                    Text("This explicitly associates the group with this cartridge. Existing live saves are untouched.")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = groupName.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")),
+                    onClick = {
+                        val group = groupName
+                        captureGame = null
+                        busy = true
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { capturePspSnapshot(context, game, group) }
+                                }
+                            message =
+                                result.fold(
+                                    { "PSP snapshot captured and checksum verified." },
+                                    { "Capture refused: ${it.message ?: "storage unavailable"}" },
+                                )
+                            revision++
+                            busy = false
+                        }
+                    },
+                ) { Text("Confirm association and capture") }
+            },
+            dismissButton = { TextButton(onClick = { captureGame = null }) { Text("Cancel") } },
+        )
+    }
+
     Column(modifier) {
+        message?.let { Text(it) }
+        if (busy) Text("SafeSave operation in progress")
         val current = library
         val currentPlan = plan
         when {
@@ -91,10 +183,35 @@ internal fun SafeSaveRecordedLibrary(
             currentPlan != null ->
                 RestorePlannerScreen(
                     flowState = currentPlan,
-                    onConfirmPlan = {},
-                    onCancel = { plan = null },
+                    onConfirmPlan = {
+                        val chosen = currentPlan as? RestoreFlowState.BackupChosen
+                        val game = games.firstOrNull { it.cartridgeId == chosen?.plan?.backup?.cartridgeId }
+                        if (!busy && chosen != null && game?.systemId == SystemID.PSP.dbname) {
+                            busy = true
+                            scope.launch {
+                                val result =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching { restorePspSnapshot(context, game, chosen.plan.backup.backupId) }
+                                    }
+                                message =
+                                    result.fold(
+                                        { "PSP files restored and verified. Open the game to confirm guest progress." },
+                                        { "Restore refused: ${it.message ?: "storage unavailable"}" },
+                                    )
+                                plan = null
+                                revision++
+                                busy = false
+                            }
+                        }
+                    },
+                    onCancel = { if (!busy) plan = null },
                     onSupportRequested = { context.startActivity(SupportActivity.intent(context)) },
-                    commitAvailable = false,
+                    commitAvailable =
+                        !busy && currentPlan is RestoreFlowState.BackupChosen &&
+                            games.any {
+                                it.cartridgeId == currentPlan.plan.backup.cartridgeId &&
+                                    it.systemId == SystemID.PSP.dbname
+                            },
                 )
             history ->
                 ImportHistoryScreen(
@@ -105,7 +222,10 @@ internal fun SafeSaveRecordedLibrary(
                 )
             else -> {
                 Text("Recorded console snapshots. Portable .cartsave archives remain in the main SafeSave screen.")
-                TextButton(onClick = { history = true }) { Text("Import history") }
+                TextButton(enabled = !busy, onClick = { history = true }) { Text("Import history") }
+                if (games.any { it.systemId == SystemID.PSP.dbname }) {
+                    TextButton(enabled = !busy, onClick = { chooseGame = true }) { Text("Capture PSP savedata") }
+                }
                 BackupLibraryScreen(
                     library = current,
                     onSelectBackup = { backup ->
@@ -119,4 +239,78 @@ internal fun SafeSaveRecordedLibrary(
             }
         }
     }
+}
+
+/** Until authenticated multi-player routing is active, never open another owner's native store. */
+private fun checkLegacySafeSaveOwner(context: Context) {
+    check(!PlayerProfile.MULTI_PLAYER_ENABLED)
+    check(GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID) {
+        "The legacy save owner is not active"
+    }
+}
+
+private fun <T> withPspStore(
+    context: Context,
+    game: Game,
+    action: (RoomSafeSaveIndex, SafeSaveStore, File, String) -> T,
+): T {
+    require(game.systemId == SystemID.PSP.dbname)
+    val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
+    return lease.use {
+        checkLegacySafeSaveOwner(context)
+        check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
+        val engine =
+            NativeEngineRegistry.engines(GameSystem.findById(SystemID.PSP))
+                .single { it.id == PspSavedataAdapter.ENGINE_ID }
+        val version = checkNotNull(NativeEngineRegistry.version(context, engine)) {
+            "PPSSPP Modern engine provenance is unavailable"
+        }
+        val root = File(DirectoriesManager(context).getSavesDirectory(), "engines/${engine.id}").canonicalFile
+        val snapshots = File(context.noBackupFilesDir, "safesave/psp-snapshots").canonicalFile
+        check(snapshots.isDirectory || snapshots.mkdirs()) { "Cannot create SafeSave snapshot storage" }
+        val database = SafeSaveDatabase.create(context.applicationContext)
+        try {
+            val index = RoomSafeSaveIndex(database.safeSaveDao())
+            action(index, SafeSaveStore(index, snapshots), root, version)
+        } finally {
+            database.close()
+        }
+    }
+}
+
+private fun capturePspSnapshot(
+    context: Context,
+    game: Game,
+    group: String,
+) = withPspStore(context, game) { _, store, root, version ->
+    store.capture(root, group, game.cartridgeId, version, engineQuiesced = true)
+}
+
+private fun restorePspSnapshot(
+    context: Context,
+    game: Game,
+    backupId: String,
+) = withPspStore(context, game) { index, store, root, version ->
+    val snapshot = checkNotNull(index.snapshot(backupId)) { "Backup no longer exists" }
+    val library = SafeSaveHostAdapter(index).loadLegacy(setOf(game.cartridgeId), PlayerProfile.LEGACY_OWNER_ID)
+    check(RestorePlanner().plan(library, backupId) is com.swordfish.lemuroid.app.shared.saves.RestorePlanResult.Planned)
+    check(snapshot.cartridgeUuid == game.cartridgeId && snapshot.engineId == PspSavedataAdapter.ENGINE_ID)
+    check(snapshot.engineVersion == version) { "Backup engine version differs from current engine" }
+    check(store.verify(backupId)) { "Backup checksum verification failed" }
+    val group = File(PspSavedataAdapter.savedataRoot(root), snapshot.groupName)
+    if (group.exists()) {
+        store.capture(
+            root,
+            snapshot.groupName,
+            game.cartridgeId,
+            version,
+            engineQuiesced = true,
+            origin = SafeSaveCaptureOrigin.PRE_RESTORE,
+        )
+    }
+    store.restore(backupId, root, engineQuiesced = true)
+    val restored = PspSavedataAdapter.discover(root, snapshot.groupName)
+    val actual =
+        restored.files.associate { PspSavedataAdapter.relativePath(restored.directory, it) to SafeSaveStore.sha256(it) }
+    check(actual == snapshot.files.associate { it.relativePath to it.sha256 }) { "Live save verification failed" }
 }
