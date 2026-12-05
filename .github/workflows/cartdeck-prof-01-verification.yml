@@ -105,6 +105,7 @@ jobs:
             --tests '*CartridgeMigrationTest' \
             --tests '*CartridgeFileAssociationTest' \
             --tests '*NativeConsoleInventoryTest' \
+            --tests '*NativeAddonStoreTest' \
             --tests '*CartridgeRecoveryManagerTest' \
             --tests '*CartridgeSourceMatchTest' \
             --tests '*SearchMigrationTest' \
