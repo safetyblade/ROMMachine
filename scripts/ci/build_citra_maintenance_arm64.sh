@@ -70,13 +70,15 @@ Java_com_swordfish_lemuroid_app_shared_cartvault_CitraCiaNative_apply(
 }
 #endif
 CPP
+# This isolated JNI installer never starts graphics. glslang does not need
+# an external SPIR-V optimizer for the CIA maintenance build.
 cmake -S "$src" -B "$workspace/build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 \
   -DENABLE_LIBRETRO=ON -DENABLE_QT=OFF -DENABLE_SDL2=OFF -DENABLE_TESTS=OFF \
   -DENABLE_WEB_SERVICE=OFF -DENABLE_SCRIPTING=OFF -DENABLE_OPENAL=OFF \
-  -DENABLE_CUBEB=OFF -DENABLE_LIBUSB=OFF -DCITRA_WARNINGS_AS_ERRORS=OFF
+  -DENABLE_CUBEB=OFF -DENABLE_LIBUSB=OFF -DENABLE_OPT=OFF -DCITRA_WARNINGS_AS_ERRORS=OFF
 cmake --build "$workspace/build" --target citra_libretro --parallel "${NATIVE_BUILD_JOBS:-2}"
 mapfile -t cores < <(find "$workspace/build" -type f -name '*citra_libretro_android.so')
 test "${#cores[@]}" = 1
