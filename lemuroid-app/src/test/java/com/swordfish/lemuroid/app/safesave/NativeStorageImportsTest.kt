@@ -2,7 +2,9 @@ package com.swordfish.lemuroid.app.safesave
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
+import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.NativeStorageImports
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
@@ -277,5 +279,33 @@ class NativeStorageImportsTest {
             NativeStorageImports.importExisting(context, target, unsafe)
         }
         assertEquals("new", save.readText())
+    }
+
+    @Test
+    fun nativeGroupHistoryRequiresOwnerAndUnchangedCompleteFileSet() {
+        val prefix = "native/wii/User/Wii/title/00010000/41424344/data"
+        val firstFile = file(saves, "$prefix/first.bin", "original one")
+        val secondFile = file(saves, "$prefix/second.bin", "original two")
+        val target = NativeStorageImports.discover(context, NativeStorageImports.Family.WII).single()
+        val source = zip("first.bin" to "import one", "second.bin" to "import two")
+        NativeStorageImports.importExisting(context, target, source)
+        val restore = BoundSaveRestore(context)
+        val owner = PlayerProfile.LEGACY_OWNER_ID
+        val transaction = restore.nativeHistory(owner).single()
+        assertTrue(transaction.rollbackAvailable)
+        assertTrue(restore.nativeHistory(first).isEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            restore.rollbackNative(transaction.transactionId, first)
+        }
+        val extra = file(saves, "$prefix/extra.bin", "new progress")
+        assertFalse(restore.nativeHistory(owner).single().rollbackAvailable)
+        extra.delete()
+        firstFile.writeText("changed")
+        assertFalse(restore.nativeHistory(owner).single().rollbackAvailable)
+        firstFile.writeText("import one")
+        restore.rollbackNative(transaction.transactionId, owner)
+        assertEquals("original one", firstFile.readText())
+        assertEquals("original two", secondFile.readText())
+        assertTrue(restore.nativeHistory(owner).isEmpty())
     }
 }
