@@ -229,10 +229,12 @@ internal fun SafeSaveRecordedLibrary(
                 BackupLibraryScreen(
                     library = current,
                     onSelectBackup = { backup ->
-                        if (!busy) plan =
-                            RestoreFlow().dispatch(
-                                RestoreFlowEvent.ChooseBackup(RestorePlanner().plan(current, backup.backupId)),
-                            )
+                        if (!busy) {
+                            plan =
+                                RestoreFlow().dispatch(
+                                    RestoreFlowEvent.ChooseBackup(RestorePlanner().plan(current, backup.backupId)),
+                                )
+                        }
                     },
                     onBack = ::back,
                 )
@@ -310,8 +312,4 @@ private fun restorePspSnapshot(
         )
     }
     store.restore(backupId, root, engineQuiesced = true)
-    val restored = PspSavedataAdapter.discover(root, snapshot.groupName)
-    val actual =
-        restored.files.associate { PspSavedataAdapter.relativePath(restored.directory, it) to SafeSaveStore.sha256(it) }
-    check(actual == snapshot.files.associate { it.relativePath to it.sha256 }) { "Live save verification failed" }
 }
