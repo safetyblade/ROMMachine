@@ -201,6 +201,7 @@ fun UnifiedSetupScreen(
                 clearDraftText = { store.clearDraft() },
                 initialDraft = currentDraft(),
                 currentInitialDraft = ::currentDraft,
+                clearOnCompletion = false,
             )
         }
     var draft by remember { mutableStateOf(coordinator.draft) }
@@ -237,7 +238,6 @@ fun UnifiedSetupScreen(
                             coordinator.continueStep()
                             refresh()
                             coordinator.completedRecord?.let { record ->
-                                store.saveRecord(record)
                                 exclusionStore.save(exclusionStore.load().copy(excluded = record.excludedSystems))
                                 val manualChoices = coordinator.draft.manualChoices
                                 GameSystem.all().forEach { system ->
@@ -251,6 +251,7 @@ fun UnifiedSetupScreen(
                                         }
                                     }
                                 }
+                                store.saveRecord(record)
                                 onFinished(record)
                             }
                         } else {
@@ -299,10 +300,12 @@ fun UnifiedSetupScreen(
                         Text("Reassess device")
                     }
                     Text("BIOS and firmware are optional for setup. Individual games may require them.")
-                    androidx.compose.material3.TextButton(onClick = {
-                        coordinator.persistForNavigation()
-                        onOpenFirmware()
-                    }) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            coordinator.persistForNavigation()
+                            onOpenFirmware()
+                        },
+                    ) {
                         Text("Manage BIOS / firmware")
                     }
                     DeviceFitStepContent(
