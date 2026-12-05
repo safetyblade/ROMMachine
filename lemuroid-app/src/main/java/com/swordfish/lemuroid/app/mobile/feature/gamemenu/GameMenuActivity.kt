@@ -225,6 +225,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
         val currentTiltConfiguration: TiltConfiguration,
         val allTiltConfigurations: List<TiltConfiguration>,
         val engineReportSession: LibretroReportSession? = null,
+        val gameplayAudio: Boolean = false,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -256,6 +257,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                         ?: throw InvalidParameterException("Missing EXTRA_SYSTEM_CORE_CONFIG"),
                 currentControllerName =
                     extras?.getString(GameMenuContract.EXTRA_CURRENT_CONTROLLER_NAME),
+                gameplayAudio = intent.getBooleanExtra(GameMenuContract.EXTRA_GAMEPLAY_AUDIO, false),
                 audioEnabled =
                     extras?.getBoolean(GameMenuContract.EXTRA_AUDIO_ENABLED, false) ?: false,
                 fastForwardSupported =
@@ -301,6 +303,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     GameMenuRoute.HOME -> "Game menu"
                     GameMenuRoute.CONTROLS -> "Controls"
                     GameMenuRoute.DISPLAY -> "Display"
+                    GameMenuRoute.AUDIO -> "Audio"
                     GameMenuRoute.STATES -> "Save & Load"
                     GameMenuRoute.OPTIONS -> "Game Settings"
                     GameMenuRoute.ADVANCED -> "Advanced"
@@ -339,6 +342,9 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                             libretroHost = true,
                             coreConfig = gameMenuRequest.coreConfig,
                         )
+                    }
+                    if (gameMenuRequest.gameplayAudio) {
+                        composable(GameMenuRoute.AUDIO) { LibretroGameplayAudioSettings(gameMenuRequest.game) }
                     }
                     composable(GameMenuRoute.STATES) { GameMenuStatesHome(navController, gameMenuRequest) }
                     composable(GameMenuRoute.ADVANCED) {

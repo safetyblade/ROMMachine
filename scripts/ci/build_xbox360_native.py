@@ -92,7 +92,9 @@ def main():
     prepare(source, ROOT / 'scripts/ci/xbox360')
     sdk = pathlib.Path(os.environ['ANDROID_HOME'])
     (source / 'local.properties').write_text(f'sdk.dir={sdk}\ncmake.dir={sdk}/cmake/3.30.3\n')
-    run('bash', source / 'gradlew', ':emulator-core:externalNativeBuildRelease',
+    run('bash', ROOT / 'scripts/ci/retry_gradle_transport.sh', 'bash', source / 'gradlew',
+        ':emulator-core:externalNativeBuildRelease',
+        '--init-script', ROOT / 'scripts/ci/xbox360/alternate_central.init.gradle',
         '--no-daemon', '--max-workers=2', cwd=source)
     candidates = list((source / 'emulator-core/build').rglob(CORE))
     if not candidates:

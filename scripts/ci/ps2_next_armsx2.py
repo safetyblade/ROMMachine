@@ -44,6 +44,7 @@ REQUIRED_JNI = (
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceChanged",
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceDestroyed",
     "Java_kr_co_iefriends_pcsx2_NativeApp_setPadButton",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_setAudioVolume",
     "Java_kr_co_iefriends_pcsx2_NativeApp_shutdown",
 )
 DENIED_DEPENDENCIES = ("libc.so.6", "libstdc++.so.6", "ld-linux", "discord_partner")

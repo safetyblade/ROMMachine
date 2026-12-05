@@ -81,7 +81,8 @@ allprojects {
 GRADLE
 (
     cd "$SOURCE"
-    ./gradlew :libretrodroid:publishReleasePublicationToMavenLocal \
+    bash "$ROOT/scripts/ci/retry_gradle_transport.sh" ./gradlew :libretrodroid:publishReleasePublicationToMavenLocal \
+        --init-script "$ROOT/scripts/ci/xbox360/alternate_central.init.gradle" \
         --init-script "$WORK/local-publication.gradle" \
         -Dmaven.repo.local="$MAVEN_REPO" \
         --no-daemon --max-workers="${BUILD_JOBS:-4}"

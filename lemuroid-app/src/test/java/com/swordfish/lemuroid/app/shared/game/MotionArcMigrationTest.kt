@@ -18,6 +18,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class MotionArcMigrationTest {
+    @Test
+    fun quickSetupPressurePresetAppliesOnlyToUnconfiguredTouchTriggers() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val host = TriggerPressureSettings.Host.ARMSX2
+        val store = TriggerPressureSettings(context, "quick-setup", host)
+        assertTrue(store.applyTouchPreset(50))
+        for (trigger in listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)) {
+            assertEquals(50, store.limit(trigger).touch)
+            assertEquals(100, store.limit(trigger).physical)
+        }
+        assertFalse(store.applyTouchPreset(75))
+        val other = TriggerPressureSettings(context, "other", host)
+        val inherited = TriggerPressureSettings.Limit(72, TriggerPressureSettings.Scope.PHYSICAL)
+        other.save(KeyEvent.KEYCODE_BUTTON_R2, inherited, TriggerPressureSettings.Defaults.CONSOLE)
+        assertFalse(other.canOfferTouchPreset())
+        assertEquals(inherited, other.limit(KeyEvent.KEYCODE_BUTTON_R2))
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val preferences = context.getSharedPreferences("cartdeck_motionarc_v1", Context.MODE_PRIVATE)
 
@@ -138,5 +156,41 @@ class MotionArcMigrationTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun pressureDefaultsAndLegacyCartridgesRetainPlayerIsolation() {
+        val button = KeyEvent.KEYCODE_BUTTON_R2
+        val host = TriggerPressureSettings.Host.XENIA
+        val owner = TriggerPressureSettings(context, "first", host)
+        val player = TriggerPressureSettings(context, "first", host, player = "second-player")
+        owner.save(button, TriggerPressureSettings.Limit(70), TriggerPressureSettings.Defaults.PLAYER)
+        owner.save(button, TriggerPressureSettings.Limit(55), TriggerPressureSettings.Defaults.CONSOLE)
+        assertEquals(55, owner.limit(button).percent)
+        assertEquals(100, player.limit(button).percent)
+        val haku = TriggerPressureSettings(context, "first", TriggerPressureSettings.Host.HAKUX)
+        assertEquals(70, haku.limit(button).percent)
+        context.getSharedPreferences("cartdeck_touch_pressure", Context.MODE_PRIVATE)
+            .edit().putInt("xenia.rt.first", 40).commit()
+        assertEquals(40, owner.limit(button).percent)
+        owner.save(button, TriggerPressureSettings.Limit(30, modifier = KeyEvent.KEYCODE_BUTTON_R1))
+        assertEquals(30, owner.limit(button).percent)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R1, owner.limit(button).modifier)
+    }
+
+    @Test
+    fun gameplayAudioDefaultsResolveInOrderAndDoNotCrossPlayers() {
+        val system = SystemID.XBOX360
+        val store = GameplayAudioSettings(context)
+        store.saveDefault(null, GameplayAudio(80))
+        store.saveDefault(system, GameplayAudio(60))
+        store.save("first", GameplayAudio(40, muted = true))
+        assertEquals(GameplayAudio(40, muted = true), store.read(system, "first"))
+        assertEquals(0, store.read(system, "first").effectivePercent)
+        assertEquals(GameplayAudio(60), store.read(system, "second"))
+        assertEquals(GameplayAudio(80), store.read(SystemID.XBOX, "second"))
+        assertEquals(GameplayAudio(), GameplayAudioSettings(context, "another").read(system, "first"))
+        store.save("first", null)
+        assertEquals(GameplayAudio(60), store.read(system, "first"))
     }
 }

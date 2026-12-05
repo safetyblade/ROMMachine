@@ -533,7 +533,9 @@ class GameViewModelInput(
                 }
                 val pressedKeys = pressedByDevice.getOrPut(device.id) { mutableSetOf() }
                 val port = ports(device)
-                val bindKeyCode = motionTarget(port, keyCode, bindings(device)[InputKey(keyCode)]?.keyCode ?: keyCode)
+                val configuredKey = bindings(device)[InputKey(keyCode)]?.keyCode
+                val standardKey = physicalKeyForCore(systemCoreConfig.coreID, keyCode, configuredKey)
+                val bindKeyCode = motionTarget(port, keyCode, standardKey)
 
                 // Host keys are owned on every port, including unassigned devices.
                 if (bindKeyCode == KeyEvent.KEYCODE_BUTTON_MODE ||
@@ -731,5 +733,22 @@ class GameViewModelInput(
         } catch (e: Exception) {
             Timber.e(e)
         }
+    }
+}
+
+/** Play! uses RetroPad positions, while unmapped Android input uses the physical ABXY layout. */
+internal fun physicalKeyForCore(
+    core: CoreID,
+    source: Int,
+    configuredKey: Int?,
+): Int {
+    if (configuredKey != null) return configuredKey
+    if (core != CoreID.PLAY_MODERN) return source
+    return when (source) {
+        KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B // Cross
+        KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A // Circle
+        KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y // Square
+        KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X // Triangle
+        else -> source
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import com.swordfish.lemuroid.app.gemrating.GemDiscovery
 import com.swordfish.lemuroid.app.gemrating.GemDiscoveryPreferences
 import com.swordfish.lemuroid.app.gemrating.GemFeatureContributions
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
+import com.swordfish.lemuroid.app.gemrating.GemQualityOverlay
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.GemRatingRecommender
 import com.swordfish.lemuroid.app.gemrating.GemShelfPresentation
@@ -58,6 +60,7 @@ internal fun GemFinderScreen(
     games: List<Game>,
     modifier: Modifier = Modifier,
     onOpenCartridge: (Game) -> Unit = {},
+    onPlayPick: ((Game, Boolean) -> Unit)? = null,
     onInspectRelease: (String) -> Unit = {},
     onIdentifyCartridge: (Game) -> Unit = {},
 ) {
@@ -69,6 +72,7 @@ internal fun GemFinderScreen(
     var preferences by remember { mutableStateOf<GemDiscoveryPreferences?>(null) }
     var failed by remember(catalogue, games) { mutableStateOf(false) }
     var scope by remember { mutableStateOf(GemDiscovery.Scope.FOR_YOU) }
+    var deckFitOnly by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(30) }
     var feed by remember { mutableStateOf<List<GemRatingRecommender.Recommendation>?>(null) }
     var surprising by remember { mutableStateOf(false) }
@@ -111,6 +115,7 @@ internal fun GemFinderScreen(
                             links,
                             shelf,
                             contributions.accepted,
+                            GemQualityOverlay.load(context, catalogue),
                         )
                     val installed =
                         games.mapNotNull { game ->
@@ -131,7 +136,7 @@ internal fun GemFinderScreen(
         }.onFailure { failed = true }
     }
 
-    LaunchedEffect(input, scope, share) {
+    LaunchedEffect(input, scope, share, deckFitOnly) {
         val data = input ?: return@LaunchedEffect
         feed = null
         surprise = null
@@ -139,13 +144,41 @@ internal fun GemFinderScreen(
         val result =
             withContext(Dispatchers.Default) {
                 runCatching {
-                    GemRatingRecommender.recommend(
-                        data.catalogue,
-                        data.ratings,
-                        limit = 20,
-                        wildcardShare = share / 100.0,
-                        candidateIds = data.candidates(scope),
-                    )
+                    val candidates = data.candidates(scope)
+                    val eligible =
+                        data.catalogue.filter {
+                            it.releaseId in candidates && it.eligibility == GemRatingRecommender.Eligibility.GAME
+                        }
+                    if (deckFitOnly) {
+                        eligible.asSequence().mapNotNull { game ->
+                            val fit =
+                                GemDeckFit.estimate(
+                                    game.releaseId,
+                                    game.platform,
+                                    game.primaryGenre,
+                                    game.title,
+                                    GemDeckFit.evidenceTraits(game.playstyle, game.mechanics),
+                                )
+                            val score = fit.halfSteps ?: return@mapNotNull null
+                            if (score < 8) return@mapNotNull null
+                            GemRatingRecommender.Recommendation(game, score.toDouble(), fit.evidenceText, false)
+                        }.sortedWith(
+                            compareByDescending<GemRatingRecommender.Recommendation> { it.score }
+                                .thenBy { it.game.title },
+                        ).groupBy { it.game.platform }.values.let { groups ->
+                            (0 until 20).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }.take(20)
+                        }
+                    } else if (data.ratings.isEmpty()) {
+                        GemRatingRecommender.starter(data.catalogue, candidates, limit = 20)
+                    } else {
+                        GemRatingRecommender.recommend(
+                            data.catalogue,
+                            data.ratings,
+                            limit = 20,
+                            wildcardShare = share / 100.0,
+                            candidateIds = candidates,
+                        )
+                    }
                 }
             }
         result.onSuccess { feed = it }.onFailure { failed = true }
@@ -175,19 +208,32 @@ internal fun GemFinderScreen(
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                     val scopes =
                         listOf(
-                            GemDiscovery.Scope.FOR_YOU to "For you",
-                            GemDiscovery.Scope.MY_SHELF to "My shelf",
-                            GemDiscovery.Scope.DISCOVER to "Discover",
+                            GemDiscovery.Scope.FOR_YOU to "GEM Picks",
+                            GemDiscovery.Scope.MY_SHELF to "Shelf Finds",
+                            GemDiscovery.Scope.DISCOVER to "Hidden Gems",
                         )
                     for ((value, label) in scopes) {
                         FilterChip(
-                            selected = scope == value,
-                            onClick = { scope = value },
+                            selected = scope == value && !deckFitOnly,
+                            onClick = {
+                                scope = value
+                                deckFitOnly = false
+                            },
                             enabled = !surprising,
                             modifier = Modifier.gemFocusTarget(),
                             label = { Text(label) },
                         )
                     }
+                    FilterChip(
+                        selected = deckFitOnly,
+                        onClick = {
+                            scope = GemDiscovery.Scope.FOR_YOU
+                            deckFitOnly = true
+                        },
+                        enabled = !surprising,
+                        modifier = Modifier.gemFocusTarget(),
+                        label = { Text("DeckFit Picks") },
+                    )
                 }
                 if (failed) {
                     Text(
@@ -197,21 +243,27 @@ internal fun GemFinderScreen(
                 } else if (data == null) {
                     Text("Loading personal preferences…")
                 } else {
-                    if (data.ratings.isEmpty()) {
-                        Text("Build your taste profile", style = MaterialTheme.typography.titleMedium)
-                        Text("Pick a cartridge, rate it and identify the game to unlock personal picks.")
-                    } else if (data.ratings.size < 3) {
-                        Text("Early picks for you", style = MaterialTheme.typography.bodySmall)
-                    }
+                    Text(
+                        when {
+                            deckFitOnly -> "Touchscreen suitability · research estimates"
+                            scope == GemDiscovery.Scope.MY_SHELF -> "Rediscover games linked to your shelf"
+                            scope == GemDiscovery.Scope.DISCOVER -> "Explore games beyond your linked collection"
+                            data.ratings.isEmpty() -> "Rate games to personalise this selection."
+                            data.ratings.size < 3 -> "Early picks based on your ratings"
+                            else -> "Selected for your taste"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     if (data.ratings.isNotEmpty()) {
-                        TextButton(onClick = { showPreferences = !showPreferences }) {
-                            Text("Wildcards · $share%")
-                        }
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
+                            TextButton(onClick = { showPreferences = !showPreferences }) {
+                                Text("Discovery preferences")
+                            }
                             if (showPreferences) {
+                                Text("Wildcards · $share%", modifier = Modifier.align(Alignment.CenterVertically))
                                 TextButton(
                                     onClick = { changeShare(share - 5) },
                                     enabled = share > 20 && !surprising && !changingShare,
@@ -277,24 +329,40 @@ internal fun GemFinderScreen(
                             installedByRelease[pick.game.releaseId],
                             onOpenCartridge,
                             onInspectRelease,
+                            onPlayPick,
                         )
                     }
                 }
             }
-            if (data.ratings.isEmpty()) {
-                items(games.take(12), key = { it.cartridgeId }) { game ->
+            if (scope == GemDiscovery.Scope.MY_SHELF && !deckFitOnly) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        "${games.size} on shelf · ${games.count { it.lastPlayedAt == null }} not played · " +
+                            "${games.count { it.isFavorite }} favourites",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                items(
+                    games.sortedWith(compareBy<Game> { it.lastPlayedAt != null }.thenBy { it.displayName() }),
+                    key = { it.cartridgeId },
+                ) { game ->
                     Card(Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CartridgeFront(
                                 game,
-                                modifier = Modifier.width(120.dp),
+                                modifier = Modifier.width(88.dp),
                                 offline = true,
                                 showWordmark = false,
                             )
                             Column(Modifier.weight(1f)) {
                                 Text(game.displayName(), style = MaterialTheme.typography.titleMedium, maxLines = 2)
                                 GemRatingRow(game, compact = true)
-                                TextButton(onClick = { onIdentifyCartridge(game) }) { Text("Identify game") }
+                                Text(
+                                    if (game.lastPlayedAt == null) "Not played" else "Previously played",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                TextButton(onClick = { onOpenCartridge(game) }) { Text("Open cartridge") }
+                                TextButton(onClick = { onIdentifyCartridge(game) }) { Text("Game Intelligence") }
                             }
                         }
                     }
@@ -314,6 +382,7 @@ internal fun GemFinderScreen(
                         installedByRelease[recommendation.game.releaseId],
                         onOpenCartridge,
                         onInspectRelease,
+                        onPlayPick,
                     )
                 }
             }
@@ -328,6 +397,7 @@ private fun GemRecommendationCard(
     installedGame: Game?,
     onOpenCartridge: (Game) -> Unit,
     onInspectRelease: (String) -> Unit,
+    onPlayPick: ((Game, Boolean) -> Unit)?,
 ) {
     val game = recommendation.game
     val deckFit =
@@ -340,16 +410,20 @@ private fun GemRecommendationCard(
                 GemDeckFit.evidenceTraits(game.playstyle, game.mechanics),
             )
         }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
         Row(
             Modifier.padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
             if (installedGame != null) {
-                CartridgeFront(installedGame, modifier = Modifier.width(120.dp), offline = true, showWordmark = false)
+                CartridgeFront(installedGame, modifier = Modifier.width(88.dp), offline = true, showWordmark = false)
             } else {
-                CatalogueCartridgeFront(game.title, game.platform, Modifier.width(120.dp))
+                CatalogueCartridgeFront(game.title, game.platform, Modifier.width(88.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(game.title, style = MaterialTheme.typography.titleMedium)
@@ -368,6 +442,12 @@ private fun GemRecommendationCard(
                         onClick = { onOpenCartridge(installedGame) },
                         modifier = Modifier.gemFocusTarget(),
                     ) { Text("Open cartridge") }
+                    if (onPlayPick != null) {
+                        TextButton(
+                            onClick = { onPlayPick(installedGame, recommendation.wildcard) },
+                            modifier = Modifier.gemFocusTarget(),
+                        ) { Text("Play pick") }
+                    }
                 }
                 TextButton(
                     onClick = { onInspectRelease(game.releaseId) },

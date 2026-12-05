@@ -1,8 +1,10 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartmod
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,6 +39,7 @@ internal fun VaultRecoveryPanel(
     var revision by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var purgeCandidate by remember { mutableStateOf<PcCartridgeStore.RemovedMedia?>(null) }
     LaunchedEffect(revision, games) {
         try {
             removed = withContext(Dispatchers.IO) { PcCartridgeStore(context.filesDir).removedMedia() }
@@ -64,7 +67,14 @@ internal fun VaultRecoveryPanel(
             ) { Text("Show on Shelf · " + game.displayName()) }
         }
         if (removed.isEmpty()) Text("No recently deleted managed PC media.")
-        removed.forEach { item ->
+        removed.filter { !it.verified }.forEach { item ->
+            Text(
+                "Unverified recovery record · " + item.title +
+                    " — it could not be verified as managed media, so it cannot be restored or permanently" +
+                    " deleted. It is shown here rather than hidden, and no files have been changed.",
+            )
+        }
+        removed.filter { it.verified }.forEach { item ->
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled && !busy,
@@ -100,10 +110,65 @@ internal fun VaultRecoveryPanel(
                     }
                 },
             ) { Text("Restore · " + item.title) }
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled && !busy,
+                onClick = { purgeCandidate = item },
+            ) { Text("Delete permanently · " + item.title) }
         }
         Text(
-            "Recently deleted retains the original media and does not reclaim space. Permanent purge is not available.",
+            "Recently deleted retains the original media and does not reclaim space until it is restored or " +
+                "permanently deleted. Permanent deletion frees the media storage and cannot be undone. " +
+                "It deletes only the quarantined media: the installed environment and saves are not touched.",
         )
         if (message.isNotBlank()) Text(message)
+    }
+    purgeCandidate?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) purgeCandidate = null },
+            title = { Text("Permanently delete this media?") },
+            text = {
+                Text(
+                    candidate.title + " and its quarantined media files will be permanently deleted. " +
+                        "This frees the media storage and cannot be undone. " +
+                        "The game's installed environment and saves will not be deleted.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    LibraryIndexWork.refreshLock.withLock {
+                                        check(
+                                            GameProcessLock.withIdleAccess(context.applicationContext) {
+                                                PcCartridgeStore(context.filesDir).purgeMedia(candidate.id)
+                                            },
+                                        )
+                                    }
+                                }
+                                purgeCandidate = null
+                                onRefresh()
+                                revision++
+                                message = "Media permanently deleted. Storage freed."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                purgeCandidate = null
+                                message = "Permanent delete failed. Recovery media retained if not already deleted."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text("Delete permanently") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { purgeCandidate = null }) { Text("Cancel") }
+            },
+        )
     }
 }

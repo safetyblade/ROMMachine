@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.CartdeckMenuRow
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -103,7 +104,14 @@ internal fun GemRatingRow(
                             platformId = platformId?.take(64)?.ifBlank { null },
                             deckFitOnly = deckFit,
                             catalogueReleaseId = catalogueReleaseId,
-                        )
+                        ).also {
+                            if (!deckFit && catalogueReleaseId == null) {
+                                runCatching {
+                                    GemAchievementLedger(context, local.session.profileId)
+                                        .personalRating(cartridgeId, value)
+                                }
+                            }
+                        }
                     }
                 }
             if (result.isSuccess) {

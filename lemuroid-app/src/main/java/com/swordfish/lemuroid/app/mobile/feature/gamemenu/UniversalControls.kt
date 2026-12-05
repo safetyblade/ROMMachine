@@ -78,6 +78,7 @@ import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
@@ -156,6 +157,7 @@ internal fun UniversalControls(
     var previewLandscape by remember { mutableStateOf(false) }
     var openPhysical by remember { mutableStateOf(false) }
     var openAdvanced by remember { mutableStateOf(false) }
+    var openPressure by remember { mutableStateOf(false) }
     var openProgrammer by remember { mutableStateOf(false) }
     var examplesOpen by remember { mutableStateOf(false) }
     var feedback by remember(game?.cartridgeId) { mutableStateOf<String?>(null) }
@@ -471,6 +473,17 @@ internal fun UniversalControls(
             if (openProgrammer) {
                 GripArcEditorScreen(game, embedded = true, controller = controller, assignmentMode = assignmentMode)
             }
+        }
+        val pressureHost =
+            when (motionHost) {
+                MotionArcCapabilityRegistry.Host.XENIA -> TriggerPressureSettings.Host.XENIA
+                MotionArcCapabilityRegistry.Host.HAKUX -> TriggerPressureSettings.Host.HAKUX
+                MotionArcCapabilityRegistry.Host.ARMSX2 -> TriggerPressureSettings.Host.ARMSX2
+                else -> null
+            }
+        if (game != null && pressureHost != null) {
+            GameMenuLink("Pressure & Triggers") { openPressure = !openPressure }
+            if (openPressure) TriggerPressurePanel(game.cartridgeId, pressureHost)
         }
         GameMenuLink("Physical controller · Map and test") { openPhysical = !openPhysical }
         if (openPhysical) physical()

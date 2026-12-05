@@ -18,6 +18,10 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
     private var rightTrigger = 0
     private var motionArcLeftTrigger = 0
     private var motionArcRightTrigger = 0
+    private var leftModifier = 0
+    private var rightModifier = 0
+    private var leftTriggerLimit = 255
+    private var rightTriggerLimit = 255
     var lx = 0
         private set
     var ly = 0
@@ -32,9 +36,11 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
         get() {
             var result = 0L
             keys.forEach { key -> face[key]?.let { result = result or (255L shl (8 * it)) } }
-            val lt = if (KeyEvent.KEYCODE_BUTTON_L2 in keys) 255 else maxOf(leftTrigger, motionArcLeftTrigger)
-            val rt = if (KeyEvent.KEYCODE_BUTTON_R2 in keys) 255 else maxOf(rightTrigger, motionArcRightTrigger)
-            return result or (lt.toLong() shl 48) or (rt.toLong() shl 56)
+            val leftDigital = digitalTrigger(KeyEvent.KEYCODE_BUTTON_L2, leftTriggerLimit, leftModifier)
+            val rightDigital = digitalTrigger(KeyEvent.KEYCODE_BUTTON_R2, rightTriggerLimit, rightModifier)
+            val leftByte = maxOf(leftDigital, leftTrigger, motionArcLeftTrigger).toLong() shl 48
+            val rightByte = maxOf(rightDigital, rightTrigger, motionArcRightTrigger).toLong() shl 56
+            return result or leftByte or rightByte
         }
 
     fun key(
@@ -117,6 +123,32 @@ class XboxPadState(private val stickDeadzone: Float = .15f) {
                 ry = stick(y)
             }
         }
+    }
+
+    private fun digitalTrigger(
+        code: Int,
+        limit: Int,
+        modifier: Int,
+    ): Int =
+        if (code !in keys) {
+            0
+        } else if (modifier == 0 || modifier in keys) {
+            limit
+        } else {
+            255
+        }
+
+    internal fun setTriggerLimits(
+        leftPercent: Int,
+        rightPercent: Int,
+        leftModifier: Int = 0,
+        rightModifier: Int = 0,
+    ) {
+        require(leftPercent in 0..100 && rightPercent in 0..100)
+        this.leftModifier = leftModifier
+        this.rightModifier = rightModifier
+        leftTriggerLimit = leftPercent * 255 / 100
+        rightTriggerLimit = rightPercent * 255 / 100
     }
 
     internal fun motionArcTrigger(

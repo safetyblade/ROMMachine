@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -58,7 +59,11 @@ internal fun GemLibraryScreen(
     games: List<Game>,
     modifier: Modifier = Modifier,
     onOpenCartridge: (Game) -> Unit = {},
+    onPlayPick: ((Game, Boolean) -> Unit)? = null,
     initialCartridgeId: String? = null,
+    initialAchievements: Boolean = false,
+    onAchievementsConsumed: () -> Unit = {},
+    achievementGames: List<Game> = games,
     onCartridgeIdConsumed: () -> Unit = {},
     onBackToShelf: () -> Unit = {},
 ) {
@@ -73,6 +78,9 @@ internal fun GemLibraryScreen(
     var platformFilter by rememberSaveable { mutableStateOf("") }
     var genreFilter by rememberSaveable { mutableStateOf("") }
     var pageLimit by rememberSaveable { mutableStateOf(48) }
+    var catalogueSort by rememberSaveable { mutableStateOf("Title") }
+    var libraryFilter by rememberSaveable { mutableStateOf("All") }
+    var catalogueList by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var linkingReleaseId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,6 +98,13 @@ internal fun GemLibraryScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             restoreUri = uri
         }
+
+    LaunchedEffect(initialAchievements) {
+        if (initialAchievements) {
+            page = "Stats"
+            onAchievementsConsumed()
+        }
+    }
 
     LaunchedEffect(initialCartridgeId) {
         if (initialCartridgeId != null) {
@@ -207,7 +222,9 @@ internal fun GemLibraryScreen(
     var searching by remember(current, query, selected, candidateIds, savedId) { mutableStateOf(true) }
     LaunchedEffect(
         current, query, selected, candidateIds, savedId, platformFilter, genreFilter, pageLimit, contributions,
+        catalogueSort, libraryFilter, installedByRelease,
     ) {
+        searching = true
         val term = query.trim()
         if (term.isNotEmpty()) delay(120)
         results =
@@ -225,21 +242,56 @@ internal fun GemLibraryScreen(
                                 it.title,
                             ).primary.orEmpty().contains(genreFilter.trim(), ignoreCase = true)
                     }
+                    .filter { release ->
+                        selected != null ||
+                            when (libraryFilter) {
+                                "Linked" -> installedByRelease[release.releaseId].orEmpty().isNotEmpty()
+                                "Unplayed" ->
+                                    installedByRelease[release.releaseId].orEmpty().any {
+                                        it.lastPlayedAt == null
+                                    }
+                                else -> true
+                            }
+                    }
                     .filter {
                         if (term.isEmpty()) {
                             selected == null || it.releaseId in candidateIds || it.releaseId == savedId
                         } else {
+                            val feature = contributions[it.releaseId]
+                            val fallback = GemGameplayFeatures.find(it.releaseId, it.title)
                             val tags =
-                                contributions[it.releaseId]?.mechanics
-                                    ?: GemGameplayFeatures.find(it.releaseId, it.title)?.mechanics.orEmpty()
+                                (feature?.mechanics ?: fallback?.mechanics.orEmpty()) +
+                                    listOfNotNull(
+                                        feature?.playstyle ?: fallback?.playstyle,
+                                        feature?.crossoverGenre ?: fallback?.crossover,
+                                    )
                             it.title.contains(term, ignoreCase = true) ||
                                 (
                                     selected == null &&
                                         (
                                             it.releaseId.equals(term, ignoreCase = true) ||
+                                                it.verifiedSerials.any {
+                                                        serial ->
+                                                    serial.contains(term, ignoreCase = true)
+                                                } ||
                                                 tags.any { mechanic -> mechanic.contains(term, ignoreCase = true) }
                                         )
                                 )
+                        }
+                    }
+                    .let { releases ->
+                        if (selected != null) {
+                            releases
+                        } else if (catalogueSort == "Console") {
+                            releases.sortedWith(
+                                compareBy<GemCataloguePackage.Release> { cartridgeSystemLabel(it.systemId) }
+                                    .thenBy { it.title.lowercase(java.util.Locale.ROOT) }.thenBy { it.releaseId },
+                            )
+                        } else {
+                            releases.sortedWith(
+                                compareBy<GemCataloguePackage.Release> { it.title.lowercase(java.util.Locale.ROOT) }
+                                    .thenBy { it.systemId }.thenBy { it.releaseId },
+                            )
                         }
                     }
                     .take(pageLimit + 1)
@@ -247,19 +299,23 @@ internal fun GemLibraryScreen(
             }
         searching = false
     }
-    BackHandler(enabled = page != "Menu") {
+
+    fun returnToGem() {
         linkingReleaseId = null
-        page = "Menu"
+        page =
+            when (page) {
+                "Disc editions", "Search" -> "Browse"
+                "My Ratings", "Stats" -> "My Gems"
+                else -> "Menu"
+            }
     }
+    BackHandler(enabled = page != "Menu") { returnToGem() }
     Column(modifier = modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (page != "Menu") {
             TextButton(
-                onClick = {
-                    linkingReleaseId = null
-                    page = "Menu"
-                },
+                onClick = { returnToGem() },
                 modifier = Modifier.gemFocusTarget(),
-            ) { Text("‹ GEM menu") }
+            ) { Text("‹ GEM") }
         }
         when (page) {
             "Menu" -> {
@@ -270,14 +326,15 @@ internal fun GemLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(
-                        listOf("For You", "Browse", "My Ratings", "Search", "Game Intelligence", "Manage"),
+                        listOf("For You", "Browse", "Game Intelligence", "My Ratings", "My Gems", "Manage"),
                     ) { destination ->
                         val title =
                             when (destination) {
                                 "For You" -> "GemFinder"
-                                "Browse" -> "Browse Games"
+                                "Browse" -> "Catalogue"
                                 "Search" -> "Search & Homebrew"
-                                "Manage" -> "GEM settings"
+                                "Manage" -> "Manage GEM"
+                                "Stats" -> "GEM Stats & Achievements"
                                 else -> destination
                             }
                         CartdeckMenuRow(
@@ -302,6 +359,7 @@ internal fun GemLibraryScreen(
             "Manage" ->
                 GemManagementScreen(
                     onCatalogueChanged = { reloading++ },
+                    achievementGames = achievementGames,
                     onRestoreBaseline = {
                         if (restoreUri == null && !writing) {
                             importPicker.launch(arrayOf("application/json", "application/octet-stream"))
@@ -309,8 +367,14 @@ internal fun GemLibraryScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
+            "My Gems" -> {
+                CartdeckMenuRow(title = { Text("My Ratings") }, onClick = { page = "My Ratings" })
+                CartdeckMenuRow(title = { Text("Stats & Achievements") }, onClick = { page = "Stats" })
+            }
             "My Ratings" -> GemMyRatingsScreen(games = games, modifier = Modifier.weight(1f))
+            "Stats" -> GemStatsScreen(games = achievementGames, modifier = Modifier.weight(1f))
             "Search" -> GemWebsiteSearchScreen(modifier = Modifier.weight(1f))
+            "Disc editions" -> GemDiscCatalogueScreen(modifier = Modifier.weight(1f))
             "For You" -> {
                 if (error) {
                     Text("Catalogue verification failed. Your ratings and saves remain unchanged.")
@@ -322,6 +386,7 @@ internal fun GemLibraryScreen(
                         games = games,
                         modifier = Modifier.weight(1f),
                         onOpenCartridge = onOpenCartridge,
+                        onPlayPick = onPlayPick,
                         onIdentifyCartridge = { game ->
                             selectedId = game.cartridgeId
                             query = ""
@@ -339,7 +404,7 @@ internal fun GemLibraryScreen(
             }
             else -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(320.dp),
+                    columns = if (catalogueList) GridCells.Fixed(1) else GridCells.Adaptive(320.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -347,7 +412,7 @@ internal fun GemLibraryScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                if (selected == null) "Browse Games" else "Game Intelligence",
+                                if (selected == null) "Catalogue" else "Game Intelligence",
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             if (message.isNotBlank()) Text(message)
@@ -365,7 +430,7 @@ internal fun GemLibraryScreen(
                                     },
                                     label = {
                                         Text(
-                                            if (selected == null) "Title, release ID or mechanic" else "Find a game",
+                                            if (selected == null) "Title, style, mechanic or serial" else "Find a game",
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
@@ -379,7 +444,14 @@ internal fun GemLibraryScreen(
                                         browseCatalogue = !browseCatalogue
                                     },
                                 ) { Text(if (browseCatalogue) "Identify my cartridges" else "Browse catalogue") }
+                                TextButton(onClick = { page = "Search" }, modifier = Modifier.gemFocusTarget()) {
+                                    Text("Web search & homebrew")
+                                }
                                 if (browseCatalogue) {
+                                    TextButton(
+                                        onClick = { page = "Disc editions" },
+                                        modifier = Modifier.gemFocusTarget(),
+                                    ) { Text("Disc editions & serials") }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = platformFilter,
@@ -402,9 +474,56 @@ internal fun GemLibraryScreen(
                                             singleLine = true,
                                         )
                                     }
+                                    Row(
+                                        Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        listOf("All", "Linked", "Unplayed").forEach { option ->
+                                            FilterChip(
+                                                selected = libraryFilter == option,
+                                                onClick = {
+                                                    libraryFilter = option
+                                                    pageLimit = 48
+                                                },
+                                                label = { Text(option) },
+                                                modifier = Modifier.gemFocusTarget(),
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        listOf("Title", "Console").forEach { option ->
+                                            FilterChip(
+                                                selected = catalogueSort == option,
+                                                onClick = {
+                                                    catalogueSort = option
+                                                    pageLimit = 48
+                                                },
+                                                label = { Text(if (option == "Title") "A–Z" else option) },
+                                                modifier = Modifier.gemFocusTarget(),
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = { catalogueList = !catalogueList },
+                                            modifier = Modifier.gemFocusTarget(),
+                                        ) { Text(if (catalogueList) "Grid view" else "List view") }
+                                        TextButton(
+                                            onClick = {
+                                                query = ""
+                                                platformFilter = ""
+                                                genreFilter = ""
+                                                libraryFilter = "All"
+                                                pageLimit = 48
+                                            },
+                                            modifier = Modifier.gemFocusTarget(),
+                                        ) { Text("Clear filters") }
+                                    }
                                 }
                             }
                             if (selected != null) {
+                                DiscIdentityLookup(selected)
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -419,6 +538,9 @@ internal fun GemLibraryScreen(
                                         Text(selected.displayName(), style = MaterialTheme.typography.titleMedium)
                                         Text(cartridgeSystemLabel(selected.systemId))
                                     }
+                                }
+                                if (achievementGames.any { it.cartridgeId == selected.cartridgeId }) {
+                                    GemCartridgeActivity(selected)
                                 }
                                 val status =
                                     when {
@@ -501,6 +623,9 @@ internal fun GemLibraryScreen(
                                     deckFit = true,
                                 )
                                 installed.forEach { game ->
+                                    if (achievementGames.any { it.cartridgeId == game.cartridgeId }) {
+                                        GemCartridgeActivity(game)
+                                    }
                                     CartdeckMenuRow(
                                         title = { Text("Open ${game.displayName()}", maxLines = 2) },
                                         leading =

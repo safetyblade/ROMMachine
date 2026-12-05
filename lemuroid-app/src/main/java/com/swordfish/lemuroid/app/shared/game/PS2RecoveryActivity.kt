@@ -40,7 +40,15 @@ class PS2RecoveryActivity : ComponentActivity() {
                 return
             }
             val game = target.getSerializableExtra(BaseGameActivity.EXTRA_GAME) as? Game
-            journalStarted = runCatching { journal.begin(game) }.getOrNull()
+            val checkpoint = GameSessionCheckpoint(applicationContext)
+            val session =
+                game?.let {
+                    runCatching {
+                        checkpoint.begin(it, target, "Play!")
+                        checkpoint.read()?.getProperty("session")
+                    }.getOrNull()
+                }
+            journalStarted = runCatching { journal.begin(game, session) }.getOrNull()
             if (runCatching { startActivityForResult(target, REQUEST_ENGINE) }.isFailure) {
                 showFailure("ACTIVITY_START_FAILED")
                 return
@@ -96,6 +104,21 @@ class PS2RecoveryActivity : ComponentActivity() {
             completed = true
             setResult(resultCode, data)
             finish()
+        } else if (resultCode == Activity.RESULT_CANCELED &&
+            PlayFailureEvidence.disposition(applicationContext, currentRecord()) !=
+            SessionExitEvidence.Disposition.FAILURE
+        ) {
+            completed = true
+            if (PlayFailureEvidence.disposition(applicationContext, currentRecord()) ==
+                SessionExitEvidence.Disposition.INTERRUPTION
+            ) {
+                journalStarted?.let { started ->
+                    getSharedPreferences(GameCrashActivity.RECOVERY_PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(GameCrashActivity.RECOVERED_START, started).apply()
+                }
+            }
+            setResult(Activity.RESULT_CANCELED, data)
+            finish()
         } else {
             showFailure(if (resultCode == Activity.RESULT_CANCELED) "ENGINE_PROCESS_ENDED" else "CONTAINED_LOAD_ERROR")
         }
@@ -139,12 +162,17 @@ class PS2RecoveryActivity : ComponentActivity() {
                     val recovered =
                         context.getSharedPreferences(GameCrashActivity.RECOVERY_PREFS, Context.MODE_PRIVATE)
                             .getString(GameCrashActivity.RECOVERED_START, null)
-                    if (recovered == start || last.getProperty("stage") == PS2LaunchJournal.Stage.CLEAN_EXIT.name ||
-                        PlayFailureEvidence.exitReason(context, last) == null
-                    ) {
-                        null
-                    } else {
-                        last
+                    if (recovered == start || last.getProperty("stage") == PS2LaunchJournal.Stage.CLEAN_EXIT.name) {
+                        return@withContext null
+                    }
+                    when (PlayFailureEvidence.disposition(context, last)) {
+                        SessionExitEvidence.Disposition.FAILURE -> last
+                        SessionExitEvidence.Disposition.INTERRUPTION -> {
+                            context.getSharedPreferences(GameCrashActivity.RECOVERY_PREFS, Context.MODE_PRIVATE)
+                                .edit().putString(GameCrashActivity.RECOVERED_START, start).apply()
+                            null
+                        }
+                        SessionExitEvidence.Disposition.UNRESOLVED -> null
                     }
                 } ?: return false
             if (activity.isFinishing || activity.isDestroyed) return false

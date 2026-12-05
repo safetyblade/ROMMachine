@@ -31,6 +31,7 @@ internal object GemDiscovery {
         links: Map<String, String>,
         shelf: List<ShelfEntry>,
         contributions: Map<String, GemFeatureContributions.Record> = emptyMap(),
+        quality: Map<String, GemRatingRecommender.QualityPrior> = emptyMap(),
     ): Input {
         val catalogue =
             releases.map { release ->
@@ -44,6 +45,7 @@ internal object GemDiscovery {
                     releaseId = release.releaseId,
                     title = release.title,
                     platform = release.systemId,
+                    qualityPrior = quality[release.releaseId],
                     primaryGenre = genre,
                     verifiedWorkId = contribution?.verifiedWorkId,
                     crossoverGenre = contribution?.crossoverGenre ?: features?.crossover ?: classification.crossover,

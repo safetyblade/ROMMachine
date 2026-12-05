@@ -95,4 +95,29 @@ int main() {
     fail_open = false;
     assert(audio.start(44100, &error));
     assert(WiiuMetrics::audio_rate.load() == 44100 && audio.submittedFrames() == 0);
+    wiiuGameplayAudioPercent.store(25);
+    device->error(device, device->user, AAUDIO_ERROR_DISCONNECTED);
+    audio.service();
+    assert(device);
+    std::array<int16_t, 512> tone;
+    std::array<int16_t, 512> gained;
+    for (size_t i = 0; i < tone.size(); i += 2) {
+        tone[i] = 12000;
+        tone[i + 1] = -16000;
+    }
+    assert(audio.write(tone.data(), 256, &error) == 256);
+    render(gained.data(), 256);
+    assert(gained[0] == 3000 && gained[1] == -4000);
+    wiiuGameplayAudioPercent.store(0);
+    assert(audio.write(tone.data(), 256, &error) == 256);
+    render(gained.data(), 256);
+    assert(gained[0] > 0 && gained[0] < 3000);
+    assert(gained[510] == 0 && gained[511] == 0);
+
+    wiiuGameplayAudioPercent.store(100);
+    assert(audio.write(tone.data(), 256, &error) == 256);
+    render(gained.data(), 256);
+    assert(gained[0] > 0 && gained[0] < 12000);
+    assert(gained[510] == 12000 && gained[511] == -16000);
+
 }

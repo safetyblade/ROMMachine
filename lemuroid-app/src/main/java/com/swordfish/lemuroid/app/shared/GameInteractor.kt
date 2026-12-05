@@ -29,14 +29,31 @@ class GameInteractor(
     private val gameLauncher: GameLauncher,
     private val customCoverManager: CustomCoverManager,
 ) {
-    fun onGamePlay(game: Game) {
+    private val quickSetup = com.swordfish.lemuroid.app.shared.main.CartridgeQuickSetup()
+
+    fun onGamePlay(game: Game) = play(game, null)
+
+    fun onGemPickPlay(
+        game: Game,
+        wildcard: Boolean,
+    ) = play(game, if (wildcard) "wildcard" else "pick")
+
+    private fun play(
+        game: Game,
+        recommendation: String?,
+    ) {
         if (!ensureNotBusy()) {
             return
         }
         if (!ensureNotificationsPermissionAvailable()) {
             return
         }
-        gameLauncher.launchGameAsync(activity.activity(), game, true, useLeanback)
+        val host = activity.activity()
+        val launch = {
+            gameLauncher.launchGameAsync(host, game, true, useLeanback, recommendation)
+            Unit
+        }
+        if (!quickSetup.offer(host, game, launch)) launch()
     }
 
     fun onGameRestart(game: Game) {

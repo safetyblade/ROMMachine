@@ -91,6 +91,8 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
     private lateinit var baseGameScreenViewModel: BaseGameScreenViewModel
 
+    private var gameplayAudio: LibretroGameplayAudio? = null
+
     private val startGameTime = System.currentTimeMillis()
     private var finishTriggered = false
 
@@ -113,10 +115,17 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         game = intent.getSerializableExtra(EXTRA_GAME) as Game
         systemCoreConfig = intent.getSerializableExtra(EXTRA_SYSTEM_CORE_CONFIG) as SystemCoreConfig
         system = GameSystem.findById(game.systemId)
+        gameplayAudio = LibretroGameplayAudio(this, system.id, game.cartridgeId)
         runCatching {
             GameSessionCheckpoint(
                 applicationContext,
-            ).observe("ACTIVITY_STARTED", mapOf("host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION))
+            ).observe(
+                "ACTIVITY_STARTED",
+                mapOf(
+                    "host" to "LibretroDroid",
+                    "hostBuild" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
+                ),
+            )
         }
         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
             PS2LaunchJournal(applicationContext).stage(PS2LaunchJournal.Stage.ACTIVITY_STARTED)
@@ -250,8 +259,10 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 this.putExtra(GameMenuContract.EXTRA_SYSTEM_CORE_CONFIG, systemCoreConfig)
                 this.putExtra(
                     GameMenuContract.EXTRA_AUDIO_ENABLED,
-                    baseGameScreenViewModel.retroGameView.retroGameView?.audioEnabled,
+                    gameplayAudio?.takeIf { it.available }?.let { !it.muted }
+                        ?: baseGameScreenViewModel.retroGameView.retroGameView?.audioEnabled,
                 )
+                this.putExtra(GameMenuContract.EXTRA_GAMEPLAY_AUDIO, gameplayAudio?.available == true)
                 this.putExtra(GameMenuContract.EXTRA_FAST_FORWARD_SUPPORTED, system.fastForwardSupport)
                 this.putExtra(
                     GameMenuContract.EXTRA_FAST_FORWARD,
@@ -441,6 +452,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 putExtra(PLAY_GAME_RESULT_ERROR, exception.message)
             }
 
+        GameSessionCheckpoint(applicationContext).shutdown("FAILURE_EXIT")
         setResult(RESULT_UNEXPECTED_ERROR, resultIntent)
         finishAndExitProcess()
     }
@@ -461,6 +473,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 putExtra(PLAY_GAME_RESULT_ERROR, message)
             }
 
+        GameSessionCheckpoint(applicationContext).shutdown("FAILURE_EXIT")
         setResult(RESULT_ERROR, resultIntent)
         finishAndExitProcess()
     }
@@ -480,7 +493,13 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         finishTriggered = true
     }
 
+    override fun onResume() {
+        super.onResume()
+        gameplayAudio?.foreground()
+    }
+
     override fun onPause() {
+        gameplayAudio?.background()
         clearPcInput()
         super.onPause()
     }
@@ -493,6 +512,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     override fun onDestroy() {
+        gameplayAudio?.close()
         if (!isChangingConfigurations) {
             GameService.requestTermination()
         }
@@ -534,12 +554,12 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 baseGameScreenViewModel.retroGameView.retroGameView?.changeDisk(index)
             }
             if (data?.hasExtra(GameMenuContract.RESULT_ENABLE_AUDIO) == true) {
-                baseGameScreenViewModel.retroGameView.retroGameView?.apply {
-                    this.audioEnabled =
-                        data.getBooleanExtra(
-                            GameMenuContract.RESULT_ENABLE_AUDIO,
-                            true,
-                        )
+                val enabled = data.getBooleanExtra(GameMenuContract.RESULT_ENABLE_AUDIO, true)
+                val audio = gameplayAudio?.takeIf { it.available }
+                if (audio != null) {
+                    audio.setMuted(!enabled)
+                } else {
+                    baseGameScreenViewModel.retroGameView.retroGameView?.audioEnabled = enabled
                 }
             }
             if (data?.hasExtra(GameMenuContract.RESULT_ENABLE_FAST_FORWARD) == true) {
@@ -585,6 +605,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             game: Game,
             loadSave: Boolean,
             useLeanback: Boolean,
+            recommendation: String? = null,
         ) {
             val gameActivity =
                 if (useLeanback) {
@@ -598,6 +619,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                     putExtra(EXTRA_LOAD_SAVE, loadSave)
                     putExtra(EXTRA_LEANBACK, useLeanback)
                     putExtra(EXTRA_SYSTEM_CORE_CONFIG, systemCoreConfig)
+                    putExtra("cartdeck.gemOrigin", recommendation)
                 }
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                 activity.startActivityForResult(

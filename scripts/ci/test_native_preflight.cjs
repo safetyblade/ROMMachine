@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {trusted,ENGINES} = require('./native_preflight.cjs');
+const {trusted,ENGINES,listWithRateLimitRetry} = require('./native_preflight.cjs');
 const sha = 'a'.repeat(40), base = 'b'.repeat(40), head = 'c'.repeat(40);
 const context = {repo:{owner:'owner',repo:'repo'}};
 const github = {rest:{git:{getCommit:async()=>({data:{parents:[{sha:base},{sha:head}]}})}}};
@@ -14,6 +14,19 @@ function check(r=run,a=artifact,n=job,g=github) {
     jobs:async()=>[{name:n,conclusion:'success'}]});
 }
 test('ten independent components, no restricted PS3 payload',()=>assert.equal(new Set(ENGINES).size,10));
+test('exhausted artifact quota retries once without changing candidate validation',async()=>{
+  let attempts=0;
+  const quota = {status:403,response:{headers:{'x-ratelimit-remaining':'0',
+    'x-ratelimit-reset':String(Math.floor(Date.now()/1000)+60)}}};
+  const retained = await listWithRateLimitRetry(async()=>{
+    if (++attempts === 1) throw quota;
+    return [artifact];
+  },()=>{},async delay=>assert.ok(delay>0));
+  assert.deepEqual(retained,[artifact]);
+  assert.equal(attempts,2);
+  const denied = {status:403,response:{headers:{'x-ratelimit-remaining':'8'}}};
+  await assert.rejects(listWithRateLimitRetry(async()=>{throw denied;},()=>{}), error=>error===denied);
+});
 test('exact dispatched producer accepted',async()=>assert.equal(await check(),true));
 test('wrong repository, run, SHA or producer rejected',async()=>{
   assert.equal(await check({...run,head_repository:{full_name:'fork/repo'}}),false);
@@ -55,4 +68,20 @@ test('advancing master requires the actual merge first parent to be its ancestor
   assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('ahead',base)),true);
   assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('diverged',base)),false);
   assert.equal(await check(prRun,artifact,'Refresh native (cemu) / '+job,api('ahead',head)),false);
+});
+
+test('stacked product receipts require the same approved PR and both exact parents',async()=>{
+  const pinned = '4188ed5c59876e683b8291739507530f3af0b9e0';
+  const product = {number:417,head:{ref:'engineering/gem-id-02-quick-setup', repo:{id:2}},
+    base:{ref:'engineering/pcomp-00a',sha:pinned,repo:{id:2}}};
+  const prRun = {...run,path:'.github/workflows/cartdeck-standalone-debug.yml',event:'pull_request',
+    head_sha:head,pull_requests:[product]};
+  const verify = (current, firstParent, secondParent) => trusted({
+    github:{rest:{git:{getCommit:async()=>({data:{parents:[{sha:firstParent},{sha:secondParent}]}})}}},
+    context:{...context,payload:{pull_request:current}},engine:'cemu',artifact,run:prRun,
+    jobs:async()=>[{name:'Refresh native (cemu) / '+job,conclusion:'success'}]});
+  assert.equal(await verify(product,pinned,head),true);
+  assert.equal(await verify({...product,number:418},pinned,head),false);
+  assert.equal(await verify(product,base,head),false);
+  assert.equal(await verify(product,pinned,base),false);
 });

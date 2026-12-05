@@ -11,8 +11,10 @@ import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxStorage
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,12 +70,16 @@ class XboxRelaunchActivity : androidx.activity.ComponentActivity() {
                                     failure.message,
                                 ).setPositiveButton("Return to shelf") { _, _ -> finish() }.show()
                         } else {
-                            startActivity(
+                            val target =
                                 Intent(this@XboxRelaunchActivity, NativeCoreActivity::class.java)
                                     .putExtras(intent)
                                     .putExtra("cartdeck.relaunch", intent.getBooleanExtra("cartdeck.relaunch", true))
-                                    .addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT),
-                            )
+                                    .addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
+                            val game = target.getSerializableExtra("cartdeck.game") as? Game
+                            if (game != null) {
+                                runCatching { GameSessionCheckpoint(applicationContext).begin(game, target, "hakux") }
+                            }
+                            startActivity(target)
                             finish()
                         }
                     }

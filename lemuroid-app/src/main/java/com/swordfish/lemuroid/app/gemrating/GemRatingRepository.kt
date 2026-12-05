@@ -11,7 +11,10 @@ class GemRatingRepository(
 ) {
     enum class Role { MANAGER, STANDARD, JUNIOR }
 
-    data class Session(val profileId: String, val role: Role)
+    data class Session(
+        val profileId: String,
+        val role: Role,
+    )
 
     @Serializable
     data class Rating(
@@ -114,6 +117,26 @@ class GemRatingRepository(
             next
         }
 
+    /**
+     * Permanent-delete support: drops the cartridge's rating record entirely.
+     * Unlike [set] with a null score — an explicit clear that keeps a
+     * tombstone record — a permanently deleted cartridge leaves no record.
+     */
+    fun remove(
+        expected: Session,
+        cartridgeId: String,
+    ): Snapshot =
+        synchronized(lock) {
+            verifyAccess(expected)
+            requireUuid(cartridgeId)
+            val existing = readValidated(expected.profileId)
+            if (existing.records.none { it.cartridgeId == cartridgeId }) return@synchronized existing
+            val next = existing.copy(records = existing.records.filterNot { it.cartridgeId == cartridgeId })
+            verifyAccess(expected)
+            storage.write(next)
+            next
+        }
+
     fun updatePreferences(
         expected: Session,
         transform: (Preferences) -> Preferences,
@@ -189,7 +212,12 @@ class GemRatingRepository(
         internal fun validateSnapshot(snapshot: Snapshot) {
             requireUuid(snapshot.profileId)
             require(snapshot.schemaVersion == 1 && snapshot.records.size <= 100_000)
-            require(snapshot.records.map { it.cartridgeId }.distinct().size == snapshot.records.size)
+            require(
+                snapshot.records
+                    .map { it.cartridgeId }
+                    .distinct()
+                    .size == snapshot.records.size,
+            )
             snapshot.preferences?.let(::validatePreferences)
             snapshot.records.forEach {
                 requireUuid(it.cartridgeId)

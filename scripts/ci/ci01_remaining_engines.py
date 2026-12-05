@@ -64,12 +64,12 @@ PATCHES = {
         "hakux-libslirp-4.7-ssize.patch", "hakux-vulkan-loader-version.patch",
         "hakux-confirmed-presentation.patch", "hakux-gpu-report.patch",
         "hakux-presentation-diagnostics.patch", "hakux-pixel-stage-probe.patch",
-        "hakux-guest-publication-recovery.patch", "hakux-guest-submission-progress.patch"
+        "hakux-guest-publication-recovery.patch", "hakux-guest-submission-progress.patch", "hakux-gameplay-audio.patch", "hakux-gem-guest-progress.patch"
     ],
     "libretrodroid": [
         "libretrodroid-gles-context-validation.patch", "libretrodroid-frontend-gl-state.patch",
         "libretrodroid-graphics-error.patch", "libretrodroid-core-frame-signal.patch",
-        "libretrodroid-play-vm-bridge.patch"
+        "libretrodroid-play-vm-bridge.patch", "libretrodroid-gameplay-audio.patch",
     ],
 }
 

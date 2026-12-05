@@ -34,6 +34,9 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
             }
 
         AppInitializer.getInstance(this).initializeComponent(initializeComponent)
+        if (!isMainProcess()) {
+            registerActivityLifecycleCallbacks(com.swordfish.lemuroid.app.shared.game.GameSessionLifecycle())
+        }
 
         if (isMainProcess()) {
             com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler.recoverPendingRefresh(this)

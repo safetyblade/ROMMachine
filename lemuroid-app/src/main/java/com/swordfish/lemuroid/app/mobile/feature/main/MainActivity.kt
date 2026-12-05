@@ -46,6 +46,8 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.fredporciuncula.flow.preferences.FlowSharedPreferences
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
+import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
 import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
@@ -53,6 +55,7 @@ import com.swordfish.lemuroid.app.mobile.feature.games.GamesScreen
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
+import com.swordfish.lemuroid.app.mobile.feature.product.GemAchievementReveal
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchScreen
 import com.swordfish.lemuroid.app.mobile.feature.search.SearchViewModel
 import com.swordfish.lemuroid.app.mobile.feature.settings.advanced.AdvancedSettingsScreen
@@ -87,6 +90,7 @@ import com.swordfish.lemuroid.app.shared.game.GameLauncher
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.library.GameDeleter
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.main.BusyActivity
@@ -114,6 +118,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -123,7 +128,9 @@ import java.io.File
 import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
-class MainActivity : RetrogradeComponentActivity(), BusyActivity {
+class MainActivity :
+    RetrogradeComponentActivity(),
+    BusyActivity {
     @Inject
     lateinit var gameLaunchTaskHandler: GameLaunchTaskHandler
 
@@ -155,10 +162,13 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
     lateinit var gameLauncher: GameLauncher
 
     private var skipStartup: (() -> Unit)? = null
+    private val achievementReturn = MutableStateFlow(0)
+    private val achievementWindowFocused = MutableStateFlow(false)
     private val cartridgeNavigation = CartridgeNavigationMotion()
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        achievementWindowFocused.value = hasFocus
         if (!hasFocus) cartridgeNavigation.clear()
     }
 
@@ -176,8 +186,16 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) return true
             return super.dispatchKeyEvent(
                 KeyEvent(
-                    event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_DPAD_CENTER,
-                    event.repeatCount, event.metaState, event.deviceId, event.scanCode, event.flags, event.source,
+                    event.downTime,
+                    event.eventTime,
+                    event.action,
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    event.repeatCount,
+                    event.metaState,
+                    event.deviceId,
+                    event.scanCode,
+                    event.flags,
+                    event.source,
                 ),
             )
         }
@@ -224,7 +242,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                MainScreen(navController)
+                MainScreen(navController, showingLaunchBrand.value)
                 if (showingLaunchBrand.value) {
                     CartdeckLaunchSignature(
                         onFinished = { showingLaunchBrand.value = false },
@@ -238,7 +256,10 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    private fun MainScreen(navController: NavHostController) {
+    private fun MainScreen(
+        navController: NavHostController,
+        startupVisible: Boolean,
+    ) {
         val shelfViewModel: ShelfViewModel = viewModel(factory = ShelfViewModel.Factory(applicationContext))
         val shelfState = shelfViewModel.state.collectAsState().value
         val refreshMessages = remember { SnackbarHostState() }
@@ -246,12 +267,14 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
         val vaultVisibility = remember { VaultVisibility(applicationContext) }
         val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
         val removeCandidate = remember { mutableStateOf<Game?>(null) }
+        val deleteCandidate = remember { mutableStateOf<Game?>(null) }
         val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val navBackStackEntry = navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry.value?.destination
             val currentRoute =
-                currentDestination?.route
+                currentDestination
+                    ?.route
                     ?.let { MainRoute.findByRoute(it) }
                     ?: MainRoute.HOME
 
@@ -278,8 +301,11 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
             }
             BackHandler(
                 enabled =
-                    currentRoute == MainRoute.HOME && arrangingShelf.value &&
-                        editingSection.value == null && !creatingSection.value && !shelfEditTools.value &&
+                    currentRoute == MainRoute.HOME &&
+                        arrangingShelf.value &&
+                        editingSection.value == null &&
+                        !creatingSection.value &&
+                        !shelfEditTools.value &&
                         !editingAppearance.value,
             ) {
                 arrangingShelf.value = false
@@ -331,12 +357,73 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     .collectAsState(MainViewModel.UiState())
                     .value
 
+            val returnRevision = achievementReturn.collectAsState().value
+            val gemRevision =
+                com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision
+                    .collectAsState()
+                    .value
+            val foreground =
+                lifecycle.currentStateFlow
+                    .collectAsState()
+                    .value
+                    .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            val windowFocused = achievementWindowFocused.collectAsState().value
+            val safeReveal =
+                currentRoute in setOf(MainRoute.HOME, MainRoute.GEM) &&
+                    foreground &&
+                    windowFocused &&
+                    !startupVisible &&
+                    shelfReady &&
+                    !arrangingShelf.value &&
+                    !creatingSection.value &&
+                    editingSection.value == null &&
+                    !shelfEditTools.value &&
+                    !editingAppearance.value &&
+                    !recoveryOpen.value &&
+                    !infoDialogDisplayed.value &&
+                    coverGameId.value == null &&
+                    selectedGameState.value == null &&
+                    removeCandidate.value == null &&
+                    deleteCandidate.value == null &&
+                    !mainUIState.operationInProgress
+            val gemRoster =
+                retrogradeDb
+                    .gameDao()
+                    .selectShelfGames()
+                    .collectAsState(emptyList())
+                    .value
+            val achievementRoster = gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
+            val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
+            val openAchievements = rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(safeReveal, returnRevision, gemRevision, achievementRoster) {
+                reveal.value = null
+                if (!safeReveal || achievementRoster.isEmpty()) return@LaunchedEffect
+                delay(1200)
+                val result =
+                    withContext(Dispatchers.IO) {
+                        runCatching { GemAchievementReview.review(applicationContext, achievementRoster) }.getOrNull()
+                    } ?: return@LaunchedEffect
+                if (result.pending.isEmpty()) return@LaunchedEffect
+                reveal.value = result
+                delay(4000)
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        GemAchievementLedger(
+                            applicationContext,
+                            result.player,
+                        ).markNotified(result.pending.map { it.id }.toSet())
+                    }
+                }
+                reveal.value = null
+            }
+
             val onRefreshLibrary: () -> Unit = {
                 val requestId = LibraryIndexScheduler.scheduleLibrarySync(applicationContext)
                 refreshScope.launch {
                     try {
                         val outcome =
-                            WorkManager.getInstance(applicationContext)
+                            WorkManager
+                                .getInstance(applicationContext)
                                 .getWorkInfoByIdFlow(requestId)
                                 .filterNotNull()
                                 .first { it.state.isFinished }
@@ -384,7 +471,30 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     } else {
                         Modifier
                     },
-                snackbarHost = { SnackbarHost(refreshMessages) },
+                snackbarHost = {
+                    androidx.compose.foundation.layout.Column {
+                        SnackbarHost(refreshMessages)
+                        GemAchievementReveal(
+                            pending = if (safeReveal) reveal.value?.pending.orEmpty() else emptyList(),
+                            reducedMotion =
+                                shelfAppearance.reducedMotion || reveal.value?.snapshot?.reducedMotion == true,
+                            onView = {
+                                val result = reveal.value
+                                reveal.value = null
+                                if (result != null) {
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        runCatching {
+                                            GemAchievementLedger(applicationContext, result.player)
+                                                .markNotified(result.pending.map { it.id }.toSet())
+                                        }
+                                    }
+                                }
+                                openAchievements.value = true
+                                if (currentRoute != MainRoute.GEM) navController.navigateToRoute(MainRoute.GEM)
+                            },
+                        )
+                    }
+                },
                 topBar = {
                     MainTopBar(
                         currentRoute = currentRoute,
@@ -449,9 +559,13 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.GEM) {
                         com.swordfish.lemuroid.app.mobile.feature.product.GemLibraryScreen(
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games = gemRoster,
+                            achievementGames = achievementRoster,
                             modifier = Modifier.padding(padding),
+                            initialAchievements = openAchievements.value,
+                            onAchievementsConsumed = { openAchievements.value = false },
                             onOpenCartridge = onGameClick,
+                            onPlayPick = gameInteractor::onGemPickPlay,
                             initialCartridgeId = gemCartridgeId.value,
                             onCartridgeIdConsumed = { gemCartridgeId.value = null },
                             onBackToShelf = navController::returnToShelf,
@@ -459,13 +573,24 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                     composable(MainRoute.SAFESAVE) {
                         com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games =
+                                retrogradeDb
+                                    .gameDao()
+                                    .selectShelfGames()
+                                    .collectAsState(emptyList())
+                                    .value,
                             binding = cartridgeSaveBinding,
                             modifier = Modifier.padding(padding),
                         )
                     }
                     composable(MainRoute.CARTMOD) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
+                            games =
+                                retrogradeDb
+                                    .gameDao()
+                                    .selectShelfGames()
+                                    .collectAsState(emptyList())
+                                    .value,
                             modifier = Modifier.padding(padding),
                         )
                     }
@@ -476,14 +601,24 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                             onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
                             onRefreshSources = onRefreshLibrary,
                             visibility = vaultVisibility,
-                            games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value,
+                            games =
+                                retrogradeDb
+                                    .gameDao()
+                                    .selectShelfGames()
+                                    .collectAsState(emptyList())
+                                    .value,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
                         val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
-                        val games = retrogradeDb.gameDao().selectShelfGames().collectAsState(emptyList()).value
+                        val games =
+                            retrogradeDb
+                                .gameDao()
+                                .selectShelfGames()
+                                .collectAsState(emptyList())
+                                .value
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
@@ -683,8 +818,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 ShelfAppearanceEditor(
                     appearance = shelfState.layout.appearance,
                     onDismiss = { editingAppearance.value = false },
-                    onSave = {
-                            newAppearance ->
+                    onSave = { newAppearance ->
                         shelfViewModel.edit(recordUndo = false) { it.copy(appearance = newAppearance) }
                     },
                 )
@@ -744,6 +878,12 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     } else {
                         { game -> removeCandidate.value = game }
                     },
+                onDeleteGame =
+                    if (mainUIState.operationInProgress) {
+                        null
+                    } else {
+                        { game -> deleteCandidate.value = game }
+                    },
                 onManagePcInstallation = { game ->
                     navController.navigate("cartmod/install/${game.cartridgeId}")
                 },
@@ -800,11 +940,71 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                 )
             }
 
+            deleteCandidate.value?.let { game ->
+                val deleteProgress = remember(game.cartridgeId) { mutableStateOf(false) }
+                AlertDialog(
+                    onDismissRequest = { deleteCandidate.value = null },
+                    title = { Text("Delete game media permanently?") },
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            Text(game.displayName() + " will be removed from its storage provider.")
+                            Text("Keep saves and cartridge records unless you select the option below.")
+                            androidx.compose.foundation.layout.Row {
+                                androidx.compose.material3.Checkbox(
+                                    checked = deleteProgress.value,
+                                    onCheckedChange = { deleteProgress.value = it },
+                                )
+                                Text("Also permanently delete this cartridge’s saves and records")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val removeProgress = deleteProgress.value
+                            deleteCandidate.value = null
+                            refreshScope.launch {
+                                val result =
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            LibraryIndexWork.refreshLock.withLock {
+                                                check(
+                                                    GameProcessLock.withIdleAccess(applicationContext) {
+                                                        GameDeleter(
+                                                            applicationContext,
+                                                            retrogradeDb,
+                                                            cartridgeSaveBinding,
+                                                            CustomCoverManager(applicationContext),
+                                                        ).delete(game, vaultVisibility, deleteProgress = removeProgress)
+                                                    },
+                                                ) { "Close the running game first" }
+                                            }
+                                        }
+                                    }
+                                if (result.isSuccess) {
+                                    onRefreshLibrary()
+                                    refreshMessages.showSnackbar("Game deleted")
+                                } else {
+                                    refreshMessages.showSnackbar(
+                                        "Could not delete the game. Check it before trying again.",
+                                    )
+                                }
+                            }
+                        }) { Text("Delete permanently") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deleteCandidate.value = null }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
+
             if (infoDialogDisplayed.value) {
                 val message =
                     remember {
                         val systemFolders =
-                            com.swordfish.lemuroid.lib.library.GameSystem.all()
+                            com.swordfish.lemuroid.lib.library.GameSystem
+                                .all()
                                 .joinToString(", ") { "<i>${it.id.dbname}</i>" }
 
                         getString(R.string.lemuroid_help_content)
@@ -841,6 +1041,9 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                         resultCode,
                         data,
                     )
+                    if (resultCode == Activity.RESULT_OK) {
+                        withContext(Dispatchers.Main) { achievementReturn.value++ }
+                    }
                 }
             }
         }

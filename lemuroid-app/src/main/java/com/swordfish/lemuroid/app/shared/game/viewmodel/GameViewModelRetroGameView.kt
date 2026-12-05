@@ -10,6 +10,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.gemrating.GemActivityStats
+import com.swordfish.lemuroid.app.gemrating.GemPlayInterval
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
@@ -357,8 +359,9 @@ class GameViewModelRetroGameView(
                     } else {
                         ""
                     }
+                val code = if (it is GameLoaderException) it.error.javaClass.simpleName else it.javaClass.simpleName
+                GameSessionCheckpoint(applicationContext).observe(fields = mapOf("nativeState" to "LOAD_FAILURE_$code"))
                 if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
-                    val code = if (it is GameLoaderException) it.error.javaClass.simpleName else it.javaClass.simpleName
                     PS2LaunchJournal(applicationContext).failure(code)
                 }
                 sideEffects.requestFailureFinish(message)
@@ -438,7 +441,11 @@ class GameViewModelRetroGameView(
         timingLongestGap = 0L
         resetTiming = true
         val checkpoint = GameSessionCheckpoint(appContext)
-        val checkpointSession = checkpoint.current()?.getProperty("session")
+        val checkpointRecord = checkpoint.current()
+        val checkpointSession = checkpointRecord?.getProperty("session")
+        val statsPlayer = checkpointRecord?.getProperty("statsPlayer")
+        val statsCartridge = checkpointRecord?.getProperty("cartridgeId")
+        val statsOrigin = checkpointRecord?.getProperty("gemOrigin")
         val playJournal =
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) PS2LaunchJournal(appContext) else null
         val playSession = playJournal?.read()?.getProperty("session")
@@ -467,9 +474,30 @@ class GameViewModelRetroGameView(
                         is RomFiles.Virtual -> "virtual file descriptors"
                     },
                 "selectedEngineVersion" to (selectedVersion ?: "NOT_CAPTURED"),
-                "host" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
+                "host" to "LibretroDroid",
+                "hostBuild" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
             ),
+            checkpointSession,
         )
+        // Hash the selected core once on I/O, never on the render thread or per frame.
+        if (checkpointSession != null) {
+            val selectedCore = java.io.File(currentState.gameData.coreLibrary)
+            scope.launch(Dispatchers.IO) {
+                val digest =
+                    selectedCore.takeIf {
+                        LibretroEngineReport.isSelectedCorePath(
+                            it,
+                            appContext.filesDir,
+                            systemCoreConfig.coreID.coreName,
+                            systemCoreConfig.coreID.libretroFileName,
+                        )
+                    }?.let(LibretroEngineReport::sha256)
+                checkpoint.observe(
+                    fields = mapOf("selectedEngineSHA256" to (digest ?: "NOT_CAPTURED")),
+                    expectedSession = checkpointSession,
+                )
+            }
+        }
         if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
             PS2LaunchJournal(appContext).selectedCore(currentState.gameData.coreLibrary)
         }
@@ -558,6 +586,14 @@ class GameViewModelRetroGameView(
         // Observe progress separately from the core callback so a stalled core
         // does not prevent the diagnostic sampler from reporting callback absence.
         val progress = FrameProgressMonitor()
+        val playInterval = GemPlayInterval()
+        lifecycle.lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onPause(owner: LifecycleOwner) {
+                    playInterval.reset()
+                }
+            },
+        )
         val supportsCoreSignal =
             runCatching {
                 Class.forName(
@@ -573,22 +609,58 @@ class GameViewModelRetroGameView(
         }
         scope.launch(Dispatchers.Main.immediate) {
             while (lifecycle.lifecycle.currentState != androidx.lifecycle.Lifecycle.State.DESTROYED) {
-                val sample =
-                    progress.sample(
-                        android.os.SystemClock.elapsedRealtime(),
-                        lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED),
-                        supportsCoreSignal,
-                    )
+                val now = android.os.SystemClock.elapsedRealtime()
+                val resumed = lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                val sample = progress.sample(now, resumed, supportsCoreSignal)
+                val interval = playInterval.sample(now, sample.count, resumed && supportsCoreSignal)
+                val audio = if (observesPerformance) audioPerformanceSnapshot() else null
+                val settings =
+                    if (resumed && reportCoreFrameObserved) {
+                        runCatching {
+                            val allowed =
+                                (systemCoreConfig.exposedSettings + systemCoreConfig.exposedAdvancedSettings)
+                                    .map { it.key }.toSet()
+                            val pairs =
+                                result.getVariables().mapNotNull { variable ->
+                                    variable.key?.let { key ->
+                                        variable.value?.let { value -> key to value }
+                                    }
+                                }.filter { (key, value) ->
+                                    key in allowed && value.matches(Regex("[A-Za-z0-9_. +%-]{1,64}"))
+                                }
+                            LibretroEngineReport.safeOptions(pairs).joinToString(" | ").take(160)
+                                .takeIf { it.isNotBlank() }?.let { "frontend_reported=$it" }
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
                 withContext(Dispatchers.IO) {
+                    if (interval != null && checkpointSession != null && statsPlayer != null &&
+                        statsCartridge != null && checkpoint.current()?.getProperty("session") == checkpointSession
+                    ) {
+                        runCatching {
+                            GemActivityStats(appContext).record(
+                                statsPlayer,
+                                statsCartridge,
+                                system.id.dbname,
+                                checkpointSession,
+                                interval,
+                                statsOrigin,
+                            )
+                        }
+                    }
                     val fields =
                         mapOf(
                             "coreFrameCount" to if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED",
                             "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
                             "frameProgress" to sample.status,
                         )
-                    checkpointSession?.let { checkpoint.observe(fields = fields, expectedSession = it) }
+                    val tail = listOfNotNull(settings, audio).joinToString(" | ").take(400)
+                    val runtimeFields =
+                        fields + if (tail.isNotBlank()) mapOf("diagnosticTail" to tail) else emptyMap()
+                    checkpointSession?.let { checkpoint.observe(fields = runtimeFields, expectedSession = it) }
                     if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
-                        PS2LaunchJournal(appContext).progress(fields)
+                        PS2LaunchJournal(appContext).progress(runtimeFields)
                     }
                 }
                 delay(10_000)
@@ -856,6 +928,11 @@ class GameViewModelRetroGameView(
 
     private fun handleRetroViewError(errorCode: Int) {
         Timber.e("Error in GLRetroView $errorCode")
+        val nativeError = "LIBRETRO_HOST_ERROR_$errorCode"
+        GameSessionCheckpoint(appContext).observe(fields = mapOf("nativeError" to nativeError))
+        if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
+            PS2LaunchJournal(appContext).failure(nativeError)
+        }
         val gameLoaderError =
             when (errorCode) {
                 GLRetroView.ERROR_GL_NOT_COMPATIBLE -> GameLoaderError.GLIncompatible

@@ -36,6 +36,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPauseGate
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -52,7 +53,11 @@ import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
+import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Content
@@ -120,6 +125,12 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var report = "ARMSX2_PREPARING; gameplay=UNVERIFIED"
     private var presentationRecorded = false
     private val reportCheckpoint = NativeReportCheckpoint()
+    private val gemStats by lazy {
+        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+    }
+    private val gameplayAudio by lazy {
+        NativeGameplayAudio(this, SystemID.PLAYSTATION_2, game?.cartridgeId, NativeApp::setAudioVolume)
+    }
     private val hardware = XboxPadState()
     private val touch = XboxPadState()
     private val pivotGate =
@@ -325,6 +336,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     GameMenuLink("Use Play! fallback and reopen") { usePlay() }
                                 },
                                 console = "PlayStation 2",
+                                audio =
+                                    if (gameplayAudio.available && game != null && !failed && !leaving) {
+                                        {
+                                            GameplayAudioPanel(
+                                                gameplayAudio.selection,
+                                                system = SystemID.PLAYSTATION_2,
+                                                onChange = { gameplayAudio.update(it) },
+                                                onReset = { gameplayAudio.update(null) },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 storageHelp = message.ifEmpty { "Independent ARMSX2 memory cards and in-game saves." },
                             ) {
                                 GameMenuLink("Use Play! on next Open (separate memory cards)") {
@@ -425,6 +449,13 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     val selected = Armsx2Engine.install(this@Armsx2RuntimeProbeActivity)
                     engine = selected
                     if (!biosSetupMode) {
+                        SessionDiagnostics.selectedEngine(
+                            applicationContext,
+                            "ARMSX2 Android",
+                            selected.id,
+                            selected.properties.getProperty("core.sha256"),
+                            selected.properties.getProperty("native.build_id"),
+                        )
                         Armsx2Engine.resources(
                             this@Armsx2RuntimeProbeActivity,
                             data,
@@ -498,7 +529,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 while (!leaving) {
                     if (ready && started && !failed) {
                         val frames = NativeApp.getPresentedFrameCount()
-                        report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + NativeApp.getCustomDriverStatus() +
+                        gemStats.sample(frames.toLong(), hostForeground && !menu && !failed && !leaving)
+                        val driverStatus = NativeApp.getCustomDriverStatus()
+                        report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + driverStatus +
                             "\npresented_frames=$frames\n" + NativeApp.getPerfSnapshot() +
                             "\ngameplay=UNVERIFIED"
                         val stage = if (frames > 0) "PRESENTED" else "STARTING"
@@ -512,8 +545,12 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         "actualEngine" to "ARMSX2",
                                         "selectedEngineVersion" to (engine?.id ?: "UNKNOWN"),
                                         "presentedFrameCount" to frames.toString(),
+                                        "nativePresentation" to "native presented-frame counter",
                                         "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                                    ),
+                                    ) +
+                                        NativeRuntimeEvidence.armsx2Driver(driverStatus) +
+                                        NativeRuntimeEvidence.nativeAudio(snapshot)
+                                            ?.let { mapOf("diagnosticTail" to it) }.orEmpty(),
                                 )
                             }
                         }
@@ -541,6 +578,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 val bootError = if (loaded) runCatching { NativeApp.getLastBootError() }.getOrDefault("") else ""
                 report = "$message\n$bootError"
+                SessionDiagnostics.hostFailure(applicationContext, "ARMSX2_STARTUP_${error.javaClass.simpleName}")
+                GameSessionCheckpoint(applicationContext).observe(
+                    fields = NativeRuntimeEvidence.nativeFailure(bootError),
+                )
                 openMenu()
             }
         }
@@ -588,14 +629,24 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         NativeApp.onNativeSurfaceCreated()
         NativeApp.onNativeSurfaceChanged(surface.holder.surface, surface.width, surface.height)
         surface.display?.refreshRate?.let { NativeApp.setDisplayRefreshRate(it) }
+        gameplayAudio.start()
         started = true
         vm =
             Thread({
                 val outcome = runCatching { NativeApp.runVMThread(disc.absolutePath) }
                 runOnUiThread {
+                    gameplayAudio.close()
                     if (!leaving) {
                         failed = true
-                        report = "ARMSX2_VM_RETURNED=${outcome.getOrDefault(false)}\n" + NativeApp.getLastBootError()
+                        val bootError = runCatching { NativeApp.getLastBootError() }.getOrNull()
+                        report = "ARMSX2_VM_RETURNED=${outcome.getOrDefault(false)}\n" + bootError.orEmpty()
+                        GameSessionCheckpoint(applicationContext).observe(
+                            fields =
+                                mapOf(
+                                    "nativeState" to "ARMSX2_VM_RETURNED_${outcome.getOrDefault(false)}",
+                                    "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                ) + NativeRuntimeEvidence.nativeFailure(bootError),
+                        )
                         message = "ARMSX2 session ended. Copy the report or return to Shelf."
                         openMenu()
                     }
@@ -642,9 +693,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 pad[index] != 0,
             )?.let { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
         }
+        val left = Armsx2PadMapping.mergeTrigger(pad[14], coupledLeftTrigger, false)
+        val right = Armsx2PadMapping.mergeTrigger(pad[15], coupledRightTrigger, true)
         val values =
-            Armsx2PadMapping.mergeTrigger(pad[14], coupledLeftTrigger, false).let { listOf(it) } +
-                Armsx2PadMapping.mergeTrigger(pad[15], coupledRightTrigger, true) +
+            listOf(left, right) +
                 Armsx2PadMapping.stick((pad[16] + pad[18]) / 32767f, -(pad[17] + pad[19]) / 32767f, false) +
                 Armsx2PadMapping.stick((pad[20] + pad[22]) / 32767f, -(pad[21] + pad[23]) / 32767f, true)
         values.forEach { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
@@ -662,6 +714,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun syncPause() {
+        if (!hostForeground || menu || failed || leaving) gemStats.reset()
         if (!ready || !started) return
         pauseGate.transition(hostForeground, menu, failed, leaving)?.let { shouldPause ->
             val outcome =
@@ -693,9 +746,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         syncPause()
     }
 
+    private fun loadTriggerPressure() {
+        val pressure = TriggerPressureSettings(this, game?.cartridgeId, TriggerPressureSettings.Host.ARMSX2)
+        val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
+        val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
+        touch.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
+        grip.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
+        hardware.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier)
+    }
+
     private fun closeMenu() {
         physicalMapping.discard()
         if (!menu || failed || leaving) return
+        loadTriggerPressure()
         menu = false
         syncPause()
         startIfReady()
@@ -794,8 +857,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        loadTriggerPressure()
         physicalMapping.start()
         hostForeground = true
+        if (started) gameplayAudio.foreground()
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
@@ -810,6 +875,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         physicalMapping.stop()
         menuEdge.clear()
         hostForeground = false
+        if (started) gameplayAudio.background()
         presence.stop()
         releaseInput()
         syncPause()
@@ -832,6 +898,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun leave() {
         if (leaving) return
         leaving = true
+        if (started) gameplayAudio.close()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
         releaseInput()
@@ -871,6 +938,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        if (started) gameplayAudio.close()
         presence.stop()
         super.onDestroy()
         Thread(

@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.StandaloneGripArcLayout
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPauseGate
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -49,8 +50,13 @@ import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.GameplayAudio
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuContent
@@ -95,6 +101,14 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private var failed = false
     private var vmThread: Thread? = null
     private var menuOpen by mutableStateOf(false)
+    private val gemStats by lazy {
+        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+    }
+    private val audioSettings by lazy { GameplayAudioSettings(this) }
+    private val audioFocus by lazy { GameplayAudioFocus(this, ::applyFocusedAudio) }
+    private val audioSession = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1)
+    private var gameplayAudio by mutableStateOf(GameplayAudio())
+    private var audioControlAvailable by mutableStateOf(false)
     private val pauseGate = GameMenuPauseGate()
     private val menuHost by lazy {
         GameplayMenuHostAdapter(
@@ -167,6 +181,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private external fun nativeSurface(surface: Surface?)
 
     private external fun nativePrepare()
+
+    private external fun nativeGameplayAudio(
+        session: Long,
+        percent: Int,
+        begin: Boolean,
+    ): Boolean
 
     private external fun nativeStop()
 
@@ -374,6 +394,19 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 onProbe = {},
                                 onPreviousEngine = { if (WiiuEngine.store(filesDir).rollback()) leave() },
                                 console = "Wii U",
+                                audio =
+                                    if (audioControlAvailable && game != null && !failed && !leaving) {
+                                        {
+                                            GameplayAudioPanel(
+                                                gameplayAudio,
+                                                system = SystemID.WII_U,
+                                                onChange = ::updateGameplayAudio,
+                                                onReset = { updateGameplayAudio(null) },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 storageHelp =
                                     message.ifEmpty {
                                         "Saves persist in this cartridge's NAND. " +
@@ -463,6 +496,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         check(loadedCoreSha256 == engine.properties.getProperty("core.sha256")) {
                             "Selected Cemu engine checksum mismatch; saves retained"
                         }
+                        SessionDiagnostics.selectedEngine(
+                            applicationContext,
+                            "Cemu Vulkan",
+                            engine.id,
+                            loadedCoreSha256,
+                            engine.properties.getProperty("native.build_id"),
+                        )
                         check(data.isDirectory || data.mkdirs())
                         val image =
                             WiiuContent.stage(
@@ -519,6 +559,11 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
                         val status = WiiuLaunchStatus.parse(report)
                         showLoadingScreen = status.showLoadingScreen
+                        gemStats.sample(
+                            frames,
+                            hostForeground && !menuOpen && !leaving && !failed &&
+                                !showLoadingScreen && status.error.isEmpty() && screens != 0,
+                        )
                         if (status.error.isNotEmpty() && !failed) {
                             failed = true
                             message = "Wii U graphics/startup failed: ${status.error}. Saves were retained."
@@ -548,14 +593,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             withContext(Dispatchers.IO) {
                                 File(dataRoot, "last-report.txt").writeText(snapshot)
                                 GameSessionCheckpoint(applicationContext).observe(
-                                    if (frames > 0) "PRESENTED" else "NATIVE_HOST_START",
-                                    mapOf(
-                                        "actualEngine" to "Cemu",
-                                        "selectedEngineVersion" to (selection?.id ?: "UNKNOWN"),
-                                        "presentedFrameCount" to frames.toString(),
-                                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                                        "nativeError" to status.error.ifBlank { "NONE_REPORTED" },
-                                    ),
+                                    if (frames > 0) "IMAGE_CALLBACK" else "NATIVE_HOST_START",
+                                    NativeRuntimeEvidence.cemu(snapshot) +
+                                        mapOf(
+                                            "actualEngine" to "Cemu",
+                                            "selectedEngineVersion" to (selection?.id ?: "UNKNOWN"),
+                                            "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                        ),
                                 )
                             }
                         }
@@ -578,6 +622,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                 message = "Wii U could not start (${error.javaClass.simpleName}). " +
                     "Check media, resources and storage. Saves were retained."
                 report = "$message\n${error.stackTraceToString()}"
+                SessionDiagnostics.hostFailure(applicationContext, "CEMU_STARTUP_${error.javaClass.simpleName}")
                 openMenu()
             }
         }
@@ -600,9 +645,17 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         ) {
             return
         }
+        gameplayAudio = audioSettings.read(SystemID.WII_U, game?.cartridgeId)
         nativePrepare()
+        audioControlAvailable =
+            try {
+                nativeGameplayAudio(audioSession, 0, begin = true)
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            }
         nativeController(proController)
         started = true
+        if (audioControlAvailable) audioFocus.acquire()
         // Publish state after native preparation, before the VM can sample it.
         sendInput()
         vmThread =
@@ -615,14 +668,48 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         )
                     }.getOrElse { "WIIU_NATIVE_FAILED:${it.javaClass.simpleName}" }
                 runOnUiThread {
-                    report = engineReport(nativeReport()) + "\nnative_run_result=$result"
+                    if (audioControlAvailable) audioFocus.release()
+                    val terminal = runCatching { engineReport(nativeReport()) }.getOrDefault("")
+                    report = terminal + "\nnative_run_result=$result"
                     if (!leaving) {
+                        val error = WiiuLaunchStatus.parse(terminal).error
+                        GameSessionCheckpoint(applicationContext).observe(
+                            fields =
+                                NativeRuntimeEvidence.cemu(terminal) +
+                                    NativeRuntimeEvidence.nativeFailure(error) +
+                                    mapOf(
+                                        "nativeState" to "CEMU_VM_RETURNED",
+                                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                                    ),
+                        )
                         failed = true
                         message = "Wii U session ended. Copy the engine report or return to the shelf."
                         openMenu()
                     }
                 }
             }, "cartdeck-wiiu-vm").also { it.start() }
+    }
+
+    private fun applyFocusedAudio() {
+        if (audioControlAvailable) {
+            val gain = audioFocus.effectivePercent(gameplayAudio)
+            val acknowledged = nativeGameplayAudio(audioSession, gain, begin = false)
+            SessionDiagnostics.audio(applicationContext, gain, acknowledged)
+        }
+    }
+
+    private fun updateGameplayAudio(settingsOverride: GameplayAudio?) {
+        val cartridge = game?.cartridgeId ?: return
+        if (!audioControlAvailable || failed || leaving) return
+        val next = settingsOverride ?: audioSettings.inherited(SystemID.WII_U)
+        if (next == gameplayAudio && settingsOverride != null) return
+        val gain = audioFocus.effectivePercent(next)
+        val acknowledged = nativeGameplayAudio(audioSession, gain, begin = false)
+        SessionDiagnostics.audio(applicationContext, gain, acknowledged)
+        if (acknowledged) {
+            gameplayAudio = next
+            audioSettings.save(cartridge, settingsOverride)
+        }
     }
 
     private fun touchInput(events: List<InputEvent>) {
@@ -693,6 +780,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
 
     private fun syncPause() {
         if (!loaded) return
+        if (!hostForeground || menuOpen || failed || leaving || !renderSurface.holder.surface.isValid) gemStats.reset()
         pauseGate.transition(
             hostForeground && renderSurface.holder.surface.isValid,
             menuOpen,
@@ -834,6 +922,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         super.onResume()
         physicalMapping.start()
         hostForeground = true
+        if (audioControlAvailable) audioFocus.acquire()
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
@@ -848,6 +937,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         physicalMapping.stop()
         menuEdge.clear()
         hostForeground = false
+        if (audioControlAvailable) audioFocus.release()
         presence.stop()
         releaseInput()
         syncPause()
@@ -871,6 +961,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private fun leave() {
         if (leaving) return
         leaving = true
+        if (audioControlAvailable) audioFocus.release()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
         releaseInput()
@@ -914,6 +1005,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     }
 
     override fun onDestroy() {
+        if (audioControlAvailable) audioFocus.release()
         if (loaded) nativeStop()
         presence.stop()
         super.onDestroy()

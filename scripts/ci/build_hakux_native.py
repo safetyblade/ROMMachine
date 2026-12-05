@@ -16,7 +16,7 @@ from hakux_edge_probe import apply as apply_edge_probe
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 REVISION = 'a7cdb5a975e31730d488c47f6f10440b16c1e6f4'
-PATCHES = ('hakux-libslirp-4.7-ssize.patch', 'hakux-vulkan-loader-version.patch', 'hakux-confirmed-presentation.patch', 'hakux-gpu-report.patch', 'hakux-presentation-diagnostics.patch', 'hakux-pixel-stage-probe.patch', 'hakux-guest-publication-recovery.patch', 'hakux-guest-submission-progress.patch')
+PATCHES = ('hakux-libslirp-4.7-ssize.patch', 'hakux-vulkan-loader-version.patch', 'hakux-confirmed-presentation.patch', 'hakux-gpu-report.patch', 'hakux-presentation-diagnostics.patch', 'hakux-pixel-stage-probe.patch', 'hakux-guest-publication-recovery.patch', 'hakux-guest-submission-progress.patch', 'hakux-gameplay-audio.patch', 'hakux-gem-guest-progress.patch')
 DEPS = {
     'SDL3': ('libsdl-org/SDL', '829a65d769d935c4852f8159e964312c0957260a'),
     'glslang': ('KhronosGroup/glslang', 'b5782e52ee2f7b3e40bb9c80d15b47016e008bc9'),

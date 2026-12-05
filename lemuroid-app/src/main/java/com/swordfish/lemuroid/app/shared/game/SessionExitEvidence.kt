@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 
 /** Exit data is usable only after both the process and the session time boundary are known. */
 internal object SessionExitEvidence {
@@ -14,12 +15,16 @@ internal object SessionExitEvidence {
         process: String,
         pid: Int,
         started: Long,
+        session: String? = null,
     ): ApplicationExitInfo? {
         if (pid <= 0 || started <= 0) return null
         return runCatching {
             context.getSystemService(ActivityManager::class.java)
                 .getHistoricalProcessExitReasons(context.packageName, pid, 16)
-                .filter { matches(it.processName, it.pid, it.timestamp, process, pid, started) }
+                .filter {
+                    matches(it.processName, it.pid, it.timestamp, process, pid, started) &&
+                        sessionMatches(it.processStateSummary, session)
+                }
                 .maxByOrNull { it.timestamp }
         }.getOrNull()
     }
@@ -34,6 +39,75 @@ internal object SessionExitEvidence {
     ): Boolean =
         expectedPid > 0 && started > 0 && actualProcess == expectedProcess &&
             actualPid == expectedPid && exitTime >= started
+
+    private const val SUMMARY_PREFIX = "cartdeck-session:"
+
+    fun summary(session: String): ByteArray = "$SUMMARY_PREFIX$session".toByteArray(Charsets.UTF_8)
+
+    fun sessionMatches(
+        summary: ByteArray?,
+        expectedSession: String?,
+    ): Boolean {
+        if (expectedSession == null || summary == null) return true
+        val observed = summary.decodeToString()
+        return !observed.startsWith(SUMMARY_PREFIX) || observed == "$SUMMARY_PREFIX$expectedSession"
+    }
+
+    enum class Disposition {
+        FAILURE,
+        INTERRUPTION,
+        UNRESOLVED,
+    }
+
+    /**
+     * A process exit is not by itself an emulator failure. Explicit failure results and
+     * actual crash/ANR reasons win over teardown intent. No reason is inferred from PID alone.
+     */
+    fun disposition(
+        reason: Int?,
+        explicitFailure: Boolean,
+        shutdownIntent: String?,
+        background: Boolean,
+    ): Disposition =
+        when {
+            explicitFailure || shutdownIntent == "FAILURE_EXIT" -> Disposition.FAILURE
+            reason in
+                setOf(
+                    ApplicationExitInfo.REASON_CRASH,
+                    ApplicationExitInfo.REASON_CRASH_NATIVE,
+                    ApplicationExitInfo.REASON_ANR,
+                    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+                ) -> Disposition.FAILURE
+            reason in
+                setOf(
+                    ApplicationExitInfo.REASON_USER_REQUESTED,
+                    ApplicationExitInfo.REASON_USER_STOPPED,
+                    ApplicationExitInfo.REASON_LOW_MEMORY,
+                    ApplicationExitInfo.REASON_DEPENDENCY_DIED,
+                    ApplicationExitInfo.REASON_PACKAGE_UPDATED,
+                    ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE,
+                ) -> Disposition.INTERRUPTION
+            shutdownIntent in setOf("USER_EXIT", "TASK_REMOVED", "RELAUNCH") -> Disposition.INTERRUPTION
+            reason == null -> Disposition.UNRESOLVED
+            reason == ApplicationExitInfo.REASON_EXIT_SELF && !background -> Disposition.FAILURE
+            reason == ApplicationExitInfo.REASON_SIGNALED && !background -> Disposition.FAILURE
+            else -> Disposition.UNRESOLVED
+        }
+
+    /** Only called with an exit matched to the checkpoint PID/process/time. */
+    @RequiresApi(30)
+    fun snapshot(
+        exit: ApplicationExitInfo,
+        shutdownIntent: String? = null,
+    ): SupportReport.AndroidExitStatus =
+        SupportReport.AndroidExitStatus(
+            reason = exit.reason.toString(),
+            status = exit.status.toString(),
+            pid = exit.pid.toString(),
+            timestamp = exit.timestamp.toString(),
+            // Android's reason code does not establish CARTDECK shutdown intent.
+            shutdownIntent = shutdownIntent ?: SupportReport.NOT_CAPTURED,
+        )
 
     @RequiresApi(30)
     fun render(exit: ApplicationExitInfo): String =

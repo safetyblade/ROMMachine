@@ -12,7 +12,9 @@ import java.util.zip.ZipOutputStream
  * Explicit local PC imports only. An immutable DOSZ holds optical media; the core
  * receives it through the normal DOS launcher. Guest and save paths are separate.
  */
-class PcCartridgeStore(private val filesRoot: File) {
+class PcCartridgeStore(
+    private val filesRoot: File,
+) {
     private val root = File(filesRoot, "pc-cartridges-v1")
 
     data class Entry(
@@ -41,7 +43,17 @@ class PcCartridgeStore(private val filesRoot: File) {
         return entry
     }
 
-    data class RemovedMedia(val id: UUID, val title: String)
+    /**
+     * A quarantined entry. [verified] is true only when the entry passes the same
+     * canonical-path, symlink and content checks that restore and purge require;
+     * unverified records are listed so they are visible, never silently dropped,
+     * but they cannot be restored or purged until they verify.
+     */
+    data class RemovedMedia(
+        val id: UUID,
+        val title: String,
+        val verified: Boolean = true,
+    )
 
     // Same-filesystem quarantine; the scanner ignores this non-UUID directory.
     // The entire owned source family moves atomically; no workspace is touched.
@@ -49,7 +61,10 @@ class PcCartridgeStore(private val filesRoot: File) {
         check(root.isDirectory || root.mkdirs())
         val recovery = File(root, ".recently-deleted")
         check(recovery.isDirectory || recovery.mkdir())
-        check(!java.nio.file.Files.isSymbolicLink(recovery.toPath()))
+        check(
+            !java.nio.file.Files
+                .isSymbolicLink(recovery.toPath()),
+        )
         check(recovery.canonicalFile == File(root.canonicalFile, recovery.name))
         return recovery
     }
@@ -58,22 +73,72 @@ class PcCartridgeStore(private val filesRoot: File) {
     fun removeMedia(entry: Entry) {
         check(resolve(entry.content) == entry)
         val directory = entry.content.parentFile
-        check(!java.nio.file.Files.isSymbolicLink(directory.toPath()))
+        check(
+            !java.nio.file.Files
+                .isSymbolicLink(directory.toPath()),
+        )
         val destination = File(recoveryRoot(), entry.id.toString())
-        check(!destination.exists() && !java.nio.file.Files.isSymbolicLink(destination.toPath()))
-        java.nio.file.Files.move(directory.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        check(
+            !destination.exists() &&
+                !java.nio.file.Files
+                    .isSymbolicLink(destination.toPath()),
+        )
+        java.nio.file.Files
+            .move(directory.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     }
 
     fun removedMedia(): List<RemovedMedia> {
         val recovery = File(root, ".recently-deleted")
         if (!recovery.exists()) return emptyList()
-        return checkNotNull(recoveryRoot().listFiles()).mapNotNull { directory ->
-            val id = runCatching { UUID.fromString(directory.name) }.getOrNull() ?: return@mapNotNull null
-            val title = File(directory, "title.txt")
-            check(directory.canonicalFile == File(recovery.canonicalFile, id.toString()))
-            check(title.canonicalFile == File(directory.canonicalFile, "title.txt") && title.length() in 1..512)
-            RemovedMedia(id, title.readText(Charsets.UTF_8))
-        }.sortedBy { it.title }
+        return checkNotNull(recoveryRoot().listFiles())
+            .mapNotNull { directory ->
+                val id = runCatching { UUID.fromString(directory.name) }.getOrNull() ?: return@mapNotNull null
+                // One corrupt record must not hide the rest: a directory that fails
+                // verification is reported as unverified instead of aborting the list.
+                runCatching { verifiedRemovedMedia(directory, id) }.getOrElse {
+                    RemovedMedia(id, unverifiedTitle(directory, id), verified = false)
+                }
+            }.sortedBy { it.title }
+    }
+
+    // A quarantined entry is owned by this store only when it is a real directory
+    // directly under the recovery root (canonical path, no symlink), named by its
+    // UUID, holding a canonical title file and its canonical DOSZ archive.
+    private fun verifiedRemovedMedia(
+        directory: File,
+        id: UUID,
+    ): RemovedMedia {
+        val recovery = File(root.canonicalFile, ".recently-deleted")
+        check(
+            directory.isDirectory &&
+                !java.nio.file.Files
+                    .isSymbolicLink(directory.toPath()),
+        )
+        check(directory.canonicalFile == File(recovery.canonicalFile, id.toString()))
+        val title = File(directory, "title.txt")
+        check(title.isFile && title.canonicalFile == File(directory.canonicalFile, title.name))
+        check(title.length() in 1..512)
+        val archive = File(directory, "$id.dosz")
+        check(archive.isFile && archive.canonicalFile == File(directory.canonicalFile, archive.name))
+        val text = title.readText(Charsets.UTF_8)
+        check(text.isNotBlank() && text.length <= 120 && text.none { it.isISOControl() })
+        return RemovedMedia(id, text, verified = true)
+    }
+
+    // Best-effort label for an unverified record; nothing is read through a path
+    // that fails the canonical checks, so an unverified record stays a label only.
+    private fun unverifiedTitle(
+        directory: File,
+        id: UUID,
+    ): String {
+        val recovery = File(root.canonicalFile, ".recently-deleted")
+        if (directory.canonicalFile != File(recovery.canonicalFile, id.toString())) return "Untitled"
+        val title = File(directory, "title.txt")
+        if (!title.isFile || title.canonicalFile != File(directory.canonicalFile, title.name)) return "Untitled"
+        if (title.length() !in 1..512) return "Untitled"
+        val text = runCatching { title.readText(Charsets.UTF_8) }.getOrNull() ?: return "Untitled"
+        return text.takeIf { it.isNotBlank() && it.length <= 120 && it.none { char -> char.isISOControl() } }
+            ?: "Untitled"
     }
 
     @Synchronized
@@ -82,11 +147,47 @@ class PcCartridgeStore(private val filesRoot: File) {
         val directory = File(recovery, id.toString())
         val destination = File(root, id.toString())
         check(directory.isDirectory && directory.canonicalFile == File(recovery.canonicalFile, id.toString()))
-        check(!destination.exists() && !java.nio.file.Files.isSymbolicLink(destination.toPath()))
+        check(
+            !destination.exists() &&
+                !java.nio.file.Files
+                    .isSymbolicLink(destination.toPath()),
+        )
         val archive = File(directory, "$id.dosz")
         check(archive.isFile && archive.canonicalFile == File(directory.canonicalFile, archive.name))
-        check(removedMedia().any { it.id == id })
-        java.nio.file.Files.move(directory.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        check(removedMedia().any { it.id == id && it.verified })
+        java.nio.file.Files
+            .move(directory.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    /**
+     * Permanently deletes one verified quarantined entry, media archive included.
+     * This follows the remove/restore boundary: only the quarantined cartridge
+     * directory under .recently-deleted is deleted. The entry's PcWorkspace —
+     * installed environment, guest disks and saves, which live outside the
+     * cartridge store — is deliberately not touched.
+     */
+    @Synchronized
+    fun purgeMedia(id: UUID) {
+        val recovery = recoveryRoot()
+        val directory = File(recovery, id.toString())
+        check(
+            directory.isDirectory &&
+                !java.nio.file.Files
+                    .isSymbolicLink(directory.toPath()),
+        )
+        check(directory.canonicalFile == File(recovery.canonicalFile, id.toString()))
+        // Ownership: the id must resolve to a verified quarantined entry, exactly
+        // as restore requires, and nothing inside it may be a symlink, so the
+        // recursive delete can only ever reach files this store quarantined.
+        check(removedMedia().any { it.id == id && it.verified })
+        check(
+            directory.walkTopDown().none {
+                java.nio.file.Files
+                    .isSymbolicLink(it.toPath())
+            },
+        )
+        check(directory.deleteRecursively())
+        check(!directory.exists())
     }
 
     fun workspace(entry: Entry): PcWorkspace = PcWorkspace(filesRoot, LOCAL_PLAYER, entry.id)

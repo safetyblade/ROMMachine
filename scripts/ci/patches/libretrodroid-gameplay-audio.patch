@@ -1,0 +1,136 @@
+diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/audio.cpp
+index 931d7c5..cf7a0b8 100644
+--- a/libretrodroid/src/main/cpp/audio.cpp
++++ b/libretrodroid/src/main/cpp/audio.cpp
+@@ -25,6 +25,14 @@
+
+ namespace libretrodroid {
+
++namespace {
++CartdeckGameplayAudioSession gameplayAudio;
++}
++
++bool setCartdeckGameplayGain(int64_t session, int percent, bool begin) {
++    return gameplayAudio.command(session, percent, begin);
++}
++
+ Audio::Audio(int32_t sampleRate, double refreshRate, bool preferLowLatencyAudio) {
+     LOGI("Audio initialization has been called with input sample rate %d", sampleRate);
+
+@@ -39,6 +47,7 @@ bool Audio::initializeStream() {
+
+     int32_t audioBufferSize = computeAudioBufferSize();
+
++    gameplayGain.reset(gameplayAudio.percent());
+     oboe::AudioStreamBuilder builder;
+     builder.setChannelCount(2);
+     builder.setDirection(oboe::Direction::Output);
+@@ -177,6 +186,7 @@ oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void
+     }
+     resampler.resample(temporaryAudioBuffer.get(), currentFramesToSubmit, outputArray, numFrames);
+
++    gameplayGain.apply(outputArray, numFrames, gameplayAudio.percent());
+     if (latencyTuner) latencyTuner->tune();
+
+     return oboe::DataCallbackResult::Continue;
+diff --git a/libretrodroid/src/main/cpp/audio.h b/libretrodroid/src/main/cpp/audio.h
+index 57a2f5e..b3cc24e 100644
+--- a/libretrodroid/src/main/cpp/audio.h
++++ b/libretrodroid/src/main/cpp/audio.h
+@@ -26,9 +26,13 @@
+ #include <oboe/FifoBuffer.h>
+
+ #include "resamplers/linearresampler.h"
++#include "cartdeck_gameplay_gain.h"
+
+ namespace libretrodroid {
+
++// UI-thread session commands. The callback consumes only the atomic gain target.
++bool setCartdeckGameplayGain(int64_t session, int percent, bool begin);
++
+ class Audio: public oboe::AudioStreamDataCallback, oboe::AudioStreamErrorCallback {
+ private:
+     struct AudioLatencySettings {
+@@ -77,6 +81,7 @@ private:
+     const double maxi = 0.02;
+
+     LinearResampler resampler;
++    GameplayPcmGain gameplayGain;
+     std::unique_ptr<oboe::FifoBuffer> fifoBuffer = nullptr;
+     std::unique_ptr<int16_t[]> temporaryAudioBuffer = nullptr;
+
+diff --git a/libretrodroid/src/main/cpp/cartdeck_gameplay_gain.h b/libretrodroid/src/main/cpp/cartdeck_gameplay_gain.h
+new file mode 100644
+index 0000000..adce453
+--- /dev/null
++++ b/libretrodroid/src/main/cpp/cartdeck_gameplay_gain.h
+@@ -0,0 +1,54 @@
++#pragma once
++#include <algorithm>
++#include <atomic>
++#include <mutex>
++#include <cstddef>
++#include <cstdint>
++
++class GameplayPcmGain {
++public:
++    void reset(int percent) { gain_ = std::clamp(percent, 0, 100) * stepsPerPercent; }
++
++    void apply(int16_t* stereo, size_t frames, int percent) {
++        const int target = std::clamp(percent, 0, 100) * stepsPerPercent;
++        if (gain_ == unity && target == unity) return;
++        for (size_t frame = 0; frame < frames; ++frame) {
++            gain_ += std::clamp(target - gain_, -100, 100);
++            *stereo = static_cast<int16_t>(static_cast<int>(*stereo) * gain_ / unity);
++            ++stereo;
++            *stereo = static_cast<int16_t>(static_cast<int>(*stereo) * gain_ / unity);
++            ++stereo;
++        }
++    }
++
++private:
++    // A full-range transition takes at most 256 stereo frames.
++    static constexpr int stepsPerPercent = 256;
++    static constexpr int unity = stepsPerPercent * 100;
++    int gain_ = unity;
++};
++
++// Commands are serialized outside the callback. Only the current target is read in realtime.
++class CartdeckGameplayAudioSession {
++public:
++    bool command(int64_t session, int percent, bool begin) {
++        if (session <= 0 || percent < -1 || percent > 100) return false;
++        const std::lock_guard<std::mutex> lock(commands_);
++        if (begin) {
++            if (active_ || session <= newest_ || percent < 0) return false;
++            active_ = newest_ = session;
++        }
++        if (active_ != session) return false;
++        if (percent == -1) active_ = 0;
++        target_.store(std::max(0, percent), std::memory_order_relaxed);
++        return true;
++    }
++
++    int percent() const { return target_.load(std::memory_order_relaxed); }
++
++private:
++    std::mutex commands_;
++    std::atomic<int> target_{100};
++    int64_t active_ = 0;
++    int64_t newest_ = 0;
++};
+diff --git a/libretrodroid/src/main/cpp/libretrodroidjni.cpp b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+index 65f11d4..55aa616 100644
+--- a/libretrodroid/src/main/cpp/libretrodroidjni.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+@@ -655,3 +655,10 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_swordfish_libretrodroid_Libretr
+     if (result) env->SetLongArrayRegion(result, 0, 4, values);
+     return result;
+ }
++
++
++extern "C" JNIEXPORT jboolean JNICALL
++Java_com_swordfish_lemuroid_app_shared_game_LibretroGameplayAudio_nativeGain(
++    JNIEnv*, jobject, jlong session, jint percent, jboolean begin) {
++    return libretrodroid::setCartdeckGameplayGain(session, percent, begin) ? JNI_TRUE : JNI_FALSE;
++}

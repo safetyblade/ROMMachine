@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import coil.load
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.gemrating.GemDiscIdentity
 import com.swordfish.lemuroid.app.shared.support.SupportDesign.action
 import com.swordfish.lemuroid.app.shared.support.SupportDesign.card
 import com.swordfish.lemuroid.app.shared.support.SupportDesign.dp
@@ -277,6 +278,23 @@ class SupportActivity : ComponentActivity() {
             quick.label("Last verified stage: $stage")
             quick.label("Save status: ${report.diagnosticValue("saveWrite")}")
             quick.label("Unknown or missing evidence is retained as such.", color = SupportDesign.muted)
+            var expanded = false
+            val details =
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    visibility = android.view.View.GONE
+                }
+            lateinit var toggle: android.widget.Button
+            toggle =
+                quick.action("Show diagnostic evidence") {
+                    expanded = !expanded
+                    details.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+                    toggle.text = if (expanded) "Hide diagnostic evidence" else "Show diagnostic evidence"
+                }
+            SupportDiagnosticReview.rows(report).forEach { (label, value) ->
+                details.label("$label: $value").setTextIsSelectable(true)
+            }
+            quick.addView(details)
         }
     }
 
@@ -286,6 +304,35 @@ class SupportActivity : ComponentActivity() {
         val column = screen("Report a problem", "Review your report before you share it.")
         cartridge(column, report)
         evidenceSummary(column, report)
+
+        var sourceDisc = report
+        val identity = GemDiscIdentity(this)
+
+        @Suppress("DEPRECATION")
+        val sourceGame = intent.getSerializableExtra(EXTRA_SOURCE_GAME) as? Game
+        if (intent.getStringExtra(EXTRA_SOURCE_REPORT) == report.id && sourceGame != null &&
+            sourceGame.systemId in identity.routedSystems() && identity.isInstalled()
+        ) {
+            val source = column.card()
+            val status =
+                source.label(
+                    report["sourceDiscConfidence"].takeUnless { it == SupportReport.NOT_CAPTURED }
+                        ?: "Source disc evidence is optional.",
+                )
+            var checking = false
+            source.action("Check source disc") {
+                if (checking) return@action
+                checking = true
+                status.text = "Checking source disc…"
+                lifecycleScope.launch {
+                    val match = runCatching { identity.resolveRaw(sourceGame) }.getOrNull()
+                    if (!column.isAttachedToWindow) return@launch
+                    checking = false
+                    sourceDisc = report.withSourceDisc(match)
+                    status.text = sourceDisc["sourceDiscConfidence"]
+                }
+            }
+        }
 
         val details = column.card()
         details.label("What went wrong?", 19, bold = true)
@@ -331,7 +378,7 @@ class SupportActivity : ComponentActivity() {
                 null
             }
         val snapshot = {
-            val draft = report.withPlayerDetails(description.text.toString(), category(), frequency())
+            val draft = sourceDisc.withPlayerDetails(description.text.toString(), category(), frequency())
             if (reply == null) {
                 draft
             } else {
@@ -791,6 +838,8 @@ class SupportActivity : ComponentActivity() {
         private const val EXTRA_REPORT = "support.report"
         private const val EXTRA_ARTWORK = "support.artwork"
         private const val EXTRA_ARTWORK_REPORT = "support.artworkReport"
+        private const val EXTRA_SOURCE_GAME = "support.sourceGame"
+        private const val EXTRA_SOURCE_REPORT = "support.sourceReport"
 
         fun intent(
             context: Context,
@@ -799,6 +848,10 @@ class SupportActivity : ComponentActivity() {
         ): Intent =
             Intent(context, SupportActivity::class.java).apply {
                 report?.let { putExtra(EXTRA_REPORT, it.json) }
+                if (report != null && game != null) {
+                    putExtra(EXTRA_SOURCE_GAME, game)
+                    putExtra(EXTRA_SOURCE_REPORT, report.id)
+                }
                 game?.displayCoverUrl()?.let {
                     putExtra(EXTRA_ARTWORK, it)
                     putExtra(EXTRA_ARTWORK_REPORT, report?.id)

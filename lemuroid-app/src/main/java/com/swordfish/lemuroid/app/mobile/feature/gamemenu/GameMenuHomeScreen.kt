@@ -46,12 +46,14 @@ fun GameMenuHomeScreen(
                 },
             advanced = true,
             reporting = true,
+            audio = gameMenuRequest.gameplayAudio,
         )
     SharedGameMenuHome(capabilities) { action ->
         when (action) {
             GameMenuAction.RESUME -> onResult { }
             GameMenuAction.CONTROLS -> navController.navigateToRoute(GameMenuRoute.CONTROLS)
             GameMenuAction.DISPLAY -> navController.navigateToRoute(GameMenuRoute.DISPLAY)
+            GameMenuAction.AUDIO -> navController.navigateToRoute(GameMenuRoute.AUDIO)
             GameMenuAction.STATES -> navController.navigateToRoute(GameMenuRoute.STATES)
             GameMenuAction.SETTINGS -> navController.navigateToRoute(GameMenuRoute.OPTIONS)
             GameMenuAction.REPORT_PROBLEM ->
@@ -133,19 +135,21 @@ fun GameMenuAdvancedScreen(
             },
         )
 
-        LemuroidSettingsSwitch(
-            title = { Text(text = stringResource(id = R.string.game_menu_mute_audio)) },
-            icon = {
-                Icon(
-                    painterResource(R.drawable.ic_menu_mute),
-                    contentDescription = stringResource(id = R.string.game_menu_mute_audio),
-                )
-            },
-            state = rememberMemoryBooleanSettingState(!gameMenuRequest.audioEnabled),
-            onCheckedChange = {
-                onResult { putExtra(GameMenuContract.RESULT_ENABLE_AUDIO, !it) }
-            },
-        )
+        if (!gameMenuRequest.gameplayAudio) {
+            LemuroidSettingsSwitch(
+                title = { Text(text = stringResource(id = R.string.game_menu_mute_audio)) },
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.ic_menu_mute),
+                        contentDescription = stringResource(id = R.string.game_menu_mute_audio),
+                    )
+                },
+                state = rememberMemoryBooleanSettingState(!gameMenuRequest.audioEnabled),
+                onCheckedChange = {
+                    onResult { putExtra(GameMenuContract.RESULT_ENABLE_AUDIO, !it) }
+                },
+            )
+        }
 
         if (gameMenuRequest.fastForwardSupported) {
             LemuroidSettingsSwitch(

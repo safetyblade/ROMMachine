@@ -90,7 +90,12 @@ class GameCrashActivity : ComponentActivity() {
                             },
                         gameTitle = game,
                         system = if (record != null) "PS2" else cartridge?.systemId,
-                        engine = if (record != null) "Play!" else intent.getStringExtra(EXTRA_ENGINE),
+                        engine =
+                            if (record != null) {
+                                if (record.getProperty("stage") == "CORE_FRAME") "Play!" else SupportReport.UNKNOWN
+                            } else {
+                                intent.getStringExtra(EXTRA_ENGINE)
+                            },
                         session =
                             record?.getProperty("session")
                                 ?: SupportReport.NOT_APPLICABLE.takeIf { launchStage != null },
@@ -105,9 +110,23 @@ class GameCrashActivity : ComponentActivity() {
                             },
                         launchStage = launchStage,
                         cartridgeId = cartridge?.cartridgeId ?: record?.getProperty("cartridgeId"),
+                        androidExitStatus = record?.let { PlayFailureEvidence.exitSnapshot(context, it) },
+                        exitMatchStatus =
+                            when {
+                                record == null -> SupportReport.NOT_CAPTURED
+                                android.os.Build.VERSION.SDK_INT < 30 -> SupportReport.NOT_SUPPORTED
+                                exitReason != null -> "MATCHED"
+                                else -> SupportReport.NOT_CAPTURED
+                            },
                     )
-                runCatching { SupportReportStore(context).save(value) }
-                if (record != null) {
+                val durable = value.withRecoveryIdentity(record?.getProperty("session"))
+                val store = SupportReportStore(context)
+                val existing = runCatching { store.list().firstOrNull { it.id == durable.id } }.getOrNull()
+                val persisted = existing != null || runCatching { store.save(durable) }.isSuccess
+                if (record != null && persisted) {
+                    record.getProperty("session")?.let {
+                        com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint(context).clear(it)
+                    }
                     record.getProperty("started")?.let { started ->
                         context.getSharedPreferences(
                             RECOVERY_PREFS,
@@ -115,7 +134,7 @@ class GameCrashActivity : ComponentActivity() {
                         ).edit().putString(RECOVERED_START, started).apply()
                     }
                 }
-                value to exitReason
+                (existing ?: durable) to exitReason
             }
         lifecycleScope.launch {
             val (value, exitReason) = report.await()

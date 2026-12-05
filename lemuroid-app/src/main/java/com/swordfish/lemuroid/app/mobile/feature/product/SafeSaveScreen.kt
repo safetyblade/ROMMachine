@@ -315,6 +315,7 @@ internal fun SafeSaveScreen(
             text = {
                 Column {
                     Text(rows.firstOrNull { it.id == game.cartridgeId }?.summary.orEmpty())
+                    DiscIdentityLookup(game, allowAlternateMedia = false)
                     if (hasCard) {
                         Text("A full memory card can include progress from other games.")
                         TextButton(onClick = { requestExport(listOf(game), CartSaveArchive.Scope.CARD_BANK) }) {

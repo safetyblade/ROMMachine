@@ -74,7 +74,8 @@ class CartridgeSaveBinding(
             locks.getOrPut("$cartridge:sram:$scope") { Mutex() }.withLock {
                 check(
                     installedGames().any {
-                        it.cartridgeId == game.cartridgeId && it.fileUri == game.fileUri &&
+                        it.cartridgeId == game.cartridgeId &&
+                            it.fileUri == game.fileUri &&
                             it.systemId == game.systemId
                     },
                 ) { "The selected cartridge changed during save recovery" }
@@ -130,8 +131,12 @@ class CartridgeSaveBinding(
     private fun legacySharedSram(game: Game): File {
         val base = game.saveFileName().substringBeforeLast('.')
         require(
-            base.isNotBlank() && base != "." && base != ".." &&
-                '/' !in base && '\\' !in base && '\u0000' !in base,
+            base.isNotBlank() &&
+                base != "." &&
+                base != ".." &&
+                '/' !in base &&
+                '\\' !in base &&
+                '\u0000' !in base,
         ) { "Unsafe historical filename" }
         return File(directories.getSavesDirectory(), "$base.srm")
     }
@@ -222,6 +227,37 @@ class CartridgeSaveBinding(
         )
     }
 
+    /**
+     * Permanent-delete support: removes every cartridge-scoped save tree —
+     * bound saves, save states, state previews and the binding markers that
+     * activate them. Legacy shared saves are not cartridge-owned (their
+     * ownership is historically ambiguous) and are never touched here.
+     * The cartridge id is a validated canonical UUID, so the trees below are
+     * always the cartridge's own directories under their roots.
+     */
+    fun deleteCartridgeData(cartridgeId: String) {
+        val cartridge = UUID.fromString(cartridgeId).toString()
+        val trees =
+            listOf(
+                File(directories.getSavesDirectory(), "cartridges/$cartridge"),
+                File(directories.getStatesDirectory(), "cartridges/$cartridge"),
+                File(directories.getStatesPreviewDirectory(), "cartridges/$cartridge"),
+                File(directories.getSaveBindingsDirectory(), cartridge),
+            )
+        trees.forEach { tree ->
+            if (!tree.exists()) return@forEach
+            check(
+                !java.nio.file.Files
+                    .isSymbolicLink(tree.toPath()),
+            ) {
+                "Refusing to delete symlinked cartridge save tree"
+            }
+            check(tree.deleteRecursively() && !tree.exists()) {
+                "Could not delete cartridge save data"
+            }
+        }
+    }
+
     data class BoundSaveFile(
         val file: File,
         val kind: CartSaveArchive.Kind,
@@ -249,7 +285,11 @@ class CartridgeSaveBinding(
         for (scope in scopes) {
             val directory =
                 boundDirectory(
-                    cartridge, "sram", scope, directories.getSavesDirectory(), "sram/${key(scope)}",
+                    cartridge,
+                    "sram",
+                    scope,
+                    directories.getSavesDirectory(),
+                    "sram/${key(scope)}",
                 ) ?: continue
             val raw = boundFile(directory, "${name.substringBeforeLast('.')}.srm", includeMissing) ?: continue
             val isPs1 = game.systemId == SystemID.PSX.dbname
@@ -264,7 +304,11 @@ class CartridgeSaveBinding(
             val namespace = config.stateNamespace
             val stateDir =
                 boundDirectory(
-                    cartridge, "states", namespace, directories.getStatesDirectory(), key(namespace),
+                    cartridge,
+                    "states",
+                    namespace,
+                    directories.getStatesDirectory(),
+                    key(namespace),
                 ) ?: continue
             val previewDir =
                 boundDirectory(
@@ -319,8 +363,10 @@ class CartridgeSaveBinding(
     ): File? {
         val candidate = File(directory, name)
         return candidate.takeIf {
-            it.canonicalFile == it && (it.isFile && it.length() > 0 || includeMissing && !it.exists()) &&
-                !File(it.path + ".bak").exists() && !File(it.path + ".new").exists()
+            it.canonicalFile == it &&
+                (it.isFile && it.length() > 0 || includeMissing && !it.exists()) &&
+                !File(it.path + ".bak").exists() &&
+                !File(it.path + ".new").exists()
         }
     }
 

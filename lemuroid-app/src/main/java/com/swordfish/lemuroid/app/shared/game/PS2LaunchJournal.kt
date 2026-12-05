@@ -24,12 +24,15 @@ class PS2LaunchJournal(context: Context) {
 
     private val file = AtomicFile(File(context.filesDir, "native/ps2/launch.properties"))
 
-    fun begin(game: Game? = null): String {
+    fun begin(
+        game: Game? = null,
+        session: String? = null,
+    ): String {
         val started = System.currentTimeMillis().toString()
         write(
             Properties().apply {
                 setProperty("started", started)
-                setProperty("session", UUID.randomUUID().toString())
+                setProperty("session", session ?: UUID.randomUUID().toString())
                 setProperty("stage", Stage.REQUESTED.name)
                 setProperty("pid", "0")
                 game?.let {
@@ -114,8 +117,11 @@ class PS2LaunchJournal(context: Context) {
             }
             writeUpdate(
                 record.apply {
-                    fields.filterKeys { it in setOf("coreFrameCount", "lastCoreFrameAt", "frameProgress") }
-                        .forEach { (key, value) -> setProperty(key, value) }
+                    fields.filterKeys {
+                        it in setOf("coreFrameCount", "lastCoreFrameAt", "frameProgress", "diagnosticTail")
+                    }.forEach { (key, value) ->
+                        setProperty(key, SupportReport.sanitise(value).take(512).replace('\n', ' ').replace(';', '|'))
+                    }
                 },
             )
         }

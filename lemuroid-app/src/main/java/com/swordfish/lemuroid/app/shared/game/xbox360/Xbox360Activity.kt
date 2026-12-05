@@ -32,6 +32,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.NativeRendererAudit
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPauseGate
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -48,7 +49,11 @@ import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
+import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
@@ -58,6 +63,7 @@ import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.app.shared.support.SupportReport
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.storage.scanner.Xbox360ContentIdentity
@@ -87,6 +93,19 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
     private var menuPauseFeedback by mutableStateOf("Menu open. Engine pause is not confirmed.")
     private val viewportAudit = NativeRendererAudit.Tracker(NativeViewportPolicy.Host.XBOX360)
+    private val gameplayAudio by lazy {
+        NativeGameplayAudio(
+            this,
+            SystemID.XBOX360,
+            (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId,
+            ::nativeSetGameplayVolume,
+        )
+    }
+
+    private external fun nativeSetGameplayVolume(percent: Int)
+
+    private external fun nativeGameplayAudioSupported(): Boolean
+
     private val touch = XboxPadState()
     private val pivotGate =
         PivotArcHeldInputGate { action, code ->
@@ -129,6 +148,9 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private val preparation = com.swordfish.lemuroid.app.shared.game.LaunchPreparation()
     private var leaving = false
     private var menuOpen by mutableStateOf(false)
+    private val gemStats by lazy {
+        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+    }
 
     // Explicit Advanced > Diagnostics opt-in only; no gameplay overlay or automatic capture.
     private var xgfxDiagnosticsEnabled by mutableStateOf(false)
@@ -238,7 +260,13 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                             it != 0L
                         } == true
                     ) {
-                        fail("Xbox 360 native startup failed. Copy the report from Advanced.")
+                        if (!failed) {
+                            // Persist the failing native sample before fail() suppresses routine polling.
+                            captureNativeEvidence(native)
+                            fail("Xbox 360 native startup failed. Copy the report from Advanced.")
+                        }
+                        if (!leaving) main.postDelayed(this, 1000)
+                        return
                     }
                     val flags = Regex("stages=0x([0-9a-fA-F]+)").find(native)?.groupValues?.get(1)?.toIntOrNull(16) ?: 0
                     if (flags and 2 != 0 && !subsystemsReady) {
@@ -248,20 +276,21 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         if (foreground && !menuOpen && !leaving && !failed) sendInputs()
                     }
                     if (flags and 8 != 0) message = ""
+                    val swaps = Regex("guest_swaps=(\\d+)").find(native)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                    val presents = Regex("host_presents=(\\d+)").find(native)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                    gemStats.sample(
+                        swaps,
+                        flags and 8 != 0 && foreground && surfaceReady && !menuOpen && !failed && !leaving,
+                        presents,
+                    )
                     if (!failed && reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), flags.toString())) {
                         saveReport(native)
-                        val stage = Regex("last_verified_stage=([A-Z_]+)").find(native)?.groupValues?.get(1)
-                        GameSessionCheckpoint(applicationContext).observe(
-                            stage,
-                            mapOf(
-                                "actualEngine" to "Xenia",
-                                "selectedEngineVersion" to engine.id,
-                                "nativeError" to (errorCode?.toString() ?: "UNKNOWN"),
-                                "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                            ),
-                        )
+                        captureNativeEvidence(native)
                     }
-                }.onFailure { fail("Xbox 360 diagnostic interface failed. Return to the shelf before retrying.") }
+                }.onFailure {
+                    SessionDiagnostics.hostFailure(applicationContext, "XENIA_REPORT_INTERFACE_FAILED")
+                    fail("Xbox 360 diagnostic interface failed. Return to the shelf before retrying.")
+                }
                 if (!leaving) main.postDelayed(this, 1000)
             }
         }
@@ -421,6 +450,21 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 onPreviousEngine = { if (Xbox360Engine.store(filesDir).rollback()) leave() },
                                 appearance = null,
                                 console = "Xbox 360",
+                                audio =
+                                    if (gameplayAudio.available && !failed && !leaving &&
+                                        intent.hasExtra("cartdeck.game") && nativeGameplayAudioSupported()
+                                    ) {
+                                        {
+                                            GameplayAudioPanel(
+                                                gameplayAudio.selection,
+                                                system = SystemID.XBOX360,
+                                                onChange = { gameplayAudio.update(it) },
+                                                onReset = { gameplayAudio.update(null) },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 storageHelp =
                                     message.ifEmpty {
                                         "Xbox 360 saves in-game to persistent console storage. " +
@@ -476,6 +520,13 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         GameProcessLock.acquireExclusive(applicationContext)
                         engine = Xbox360Engine.store(filesDir).selected()
                             ?: error("Verified Xbox 360 engine is unavailable")
+                        SessionDiagnostics.selectedEngine(
+                            applicationContext,
+                            "Xenia Android",
+                            engine.id,
+                            engine.properties.getProperty("core.sha256"),
+                            engine.properties.getProperty("native.build_id"),
+                        )
                         saveReport("stage=ENGINE_SELECTED; native_engine_loaded=false")
                         profile = Xbox360Profiles.prepare(this@Xbox360Activity, Xbox360Engine.data(filesDir))
                         val jobContext = coroutineContext
@@ -610,6 +661,13 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                     licenseOption,
                                 ),
                         )
+                        GameSessionCheckpoint(applicationContext).observe(
+                            fields =
+                                NativeRuntimeEvidence.xeniaLaunch(
+                                    pipelineABActive.name,
+                                    pipelineABActive.launchOption,
+                                ),
+                        )
                         setup_game_path(staged.file.absolutePath)
                     }
                 contentReady = true
@@ -633,6 +691,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private fun bootIfReady() {
         if (!contentReady || !surfaceReady || booted || leaving) return
         emulator!!.setup_surface(surface.holder.surface)
+        gameplayAudio.start(inForeground = foreground)
         booted = true
         emulator!!.boot()
         saveReport("stage=ENGINE_LOADED; native_boot_requested=true; gameplay=UNVERIFIED")
@@ -664,8 +723,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        loadTriggerPressure()
         physicalMapping.start()
         foreground = true
+        if (booted) gameplayAudio.foreground()
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
@@ -684,6 +745,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         physicalMapping.stop()
         menuEdge.clear()
         foreground = false
+        if (booted) gameplayAudio.background()
         presence.stop()
         syncPause()
         super.onPause()
@@ -698,6 +760,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun syncPause() {
+        if (!foreground || !surfaceReady || menuOpen || failed || leaving) gemStats.reset()
         if (!subsystemsReady) return
         pauseGate.transition(foreground && surfaceReady, menuOpen, failed, leaving)?.let { shouldPause ->
             if (shouldPause) releaseInputs()
@@ -730,14 +793,25 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         syncPause()
     }
 
+    private fun loadTriggerPressure() {
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val pressure = TriggerPressureSettings(this, game?.cartridgeId, TriggerPressureSettings.Host.XENIA)
+        val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
+        val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
+        touch.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
+        hardware.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier)
+    }
+
     private fun closeMenu() {
         physicalMapping.discard()
         if (!menuOpen || failed || leaving) return
+        loadTriggerPressure()
         menuOpen = false
         syncPause()
     }
 
     private fun fail(reason: String) {
+        if (booted) gameplayAudio.close()
         failed = true
         message = reason
         openMenu()
@@ -905,36 +979,60 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         return report
     }
 
+    private fun captureNativeEvidence(native: String) {
+        val checkpoint = GameSessionCheckpoint(applicationContext)
+        val session = checkpoint.current()?.getProperty("session") ?: return
+        val evidence = NativeRuntimeEvidence.xenia(native)
+        checkpoint.observe(
+            stage = evidence.stage,
+            fields =
+                evidence.fields +
+                    mapOf(
+                        "actualEngine" to "Xenia",
+                        "selectedEngineVersion" to engine.id,
+                        "lastNativeSampleAt" to System.currentTimeMillis().toString(),
+                    ),
+            expectedSession = session,
+        )
+    }
+
     private fun supportDiagnosticSnapshot(): String {
         val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
         return if (native != null) {
+            captureNativeEvidence(native)
             val evidence =
                 arcadeEvidence?.let {
                     "\n${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition"
                 }.orEmpty()
             "snapshot=LIVE_REQUEST\n" + saveReport(native) + evidence
         } else {
-            "snapshot=NATIVE_UNAVAILABLE; previous report may be stale\n" + Xbox360Reports.read(filesDir)
+            "snapshot=NATIVE_UNAVAILABLE; prior uncorrelated report excluded"
         }
     }
 
     private fun supportSnapshot(): SupportReport {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
         val diagnostic = supportDiagnosticSnapshot()
-        val session =
-            GameSessionCheckpoint(this).read()?.takeIf {
-                it.getProperty("process") == android.app.Application.getProcessName() &&
-                    game != null && it.getProperty("cartridgeId") == game.cartridgeId &&
-                    it.getProperty("pid")?.toIntOrNull()?.let { pid -> pid == Process.myPid() } != false
-            }?.getProperty("session")
+        val checkpoint = GameSessionCheckpoint(this)
+        val record = checkpoint.current()?.takeIf { game != null && it.getProperty("cartridgeId") == game.cartridgeId }
         return SupportReport.create(
             source = "gameplay",
             category = "Game problem",
-            diagnostic = diagnostic,
+            diagnostic =
+                buildString {
+                    if (record != null) append(checkpoint.describe(record))
+                    append(diagnostic)
+                },
             gameTitle = game?.displayName(),
             system = "Xbox 360",
-            engine = if (::engine.isInitialized) engine.id else null,
-            session = session,
+            engine = record?.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+            session = record?.getProperty("session"),
+            processName = record?.getProperty("process"),
+            selectedEngineSHA256 = record?.getProperty("selectedEngineSHA256"),
+            host = record?.getProperty("host"),
+            hostBuild = record?.getProperty("hostBuild"),
+            saveScope = record?.getProperty("saveScope"),
+            saveWriteAt = record?.getProperty("saveWriteAt"),
             cartridgeId = game?.cartridgeId,
             mediaFormat = launchMediaFormat,
             launchStage =
@@ -978,6 +1076,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         runCatching { emulator?.cartdeck_set_xgfx_diagnostics(false) }
         xgfxDiagnosticsEnabled = false
         leaving = true
+        if (booted) gameplayAudio.close()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
         releaseInputs()
@@ -1010,6 +1109,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        if (booted) gameplayAudio.close()
         presence.stop()
         main.removeCallbacksAndMessages(null)
         if (booted) {

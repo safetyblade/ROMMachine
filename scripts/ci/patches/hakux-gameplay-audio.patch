@@ -1,0 +1,60 @@
+diff --git a/native/dev/apu/out.c b/native/dev/apu/out.c
+index a7c29f4..e5ad339 100644
+--- a/native/dev/apu/out.c
++++ b/native/dev/apu/out.c
+@@ -13,11 +13,26 @@
+ #include "native/dev/apu/apu_int.h"
+
+ #include <aaudio/AAudio.h>
++#include <jni.h>
++#include <stdatomic.h>
+
+ #define OUT_RATE 48000
+ #define OUT_FRAME_BYTES 4   /* a stereo sample: two 16-bit channels */
+ #define REOPEN_NS 1000000000LL  /* a failed open is tried again after this */
+
++static _Atomic int gameplay_audio_percent = 100;
++static int gameplay_gain = 25600; /* Callback-owned, 256 steps per percent. */
++
++__attribute__((visibility("default"))) JNIEXPORT void JNICALL
++Java_com_rfandango_haku_1x_NativeCoreActivity_nativeSetGameplayVolume(
++    JNIEnv* env, jobject activity, jint percent)
++{
++    (void)env;
++    (void)activity;
++    if (percent >= 0 && percent <= 100)
++        atomic_store_explicit(&gameplay_audio_percent, percent, memory_order_relaxed);
++}
++
+ static struct {
+     uint8_t *buf;
+     uint32_t cap;
+@@ -82,6 +97,20 @@ static void fill(uint8_t *stream, int bytes)
+         apu_inc(&g_out.short_callbacks);
+         memset(stream + n, 0, (size_t)(bytes - n));
+     }
++    const int target = atomic_load_explicit(&gameplay_audio_percent, memory_order_relaxed) * 256;
++    if (gameplay_gain != 25600 || target != 25600) {
++        for (int offset = 0; offset < n; offset += OUT_FRAME_BYTES) {
++            const int change = target - gameplay_gain;
++            gameplay_gain += change > 100 ? 100 : change < -100 ? -100 : change;
++            int16_t sample;
++            for (int channel = 0; channel < 2; ++channel) {
++                uint8_t* location = stream + offset + channel * sizeof(sample);
++                memcpy(&sample, location, sizeof(sample));
++                sample = (int16_t)((int)sample * gameplay_gain / 25600);
++                memcpy(location, &sample, sizeof(sample));
++            }
++        }
++    }
+     pthread_cond_broadcast(g_out.wake);
+ }
+
+@@ -96,6 +125,7 @@ static void on_error(AAudioStream *s, void *user, aaudio_result_t error);
+ /* A stream on the default device, not started; NULL (*r: why) if none opens */
+ static AAudioStream *open_stream(aaudio_result_t *r)
+ {
++    gameplay_gain = atomic_load_explicit(&gameplay_audio_percent, memory_order_relaxed) * 256;
+     AAudioStreamBuilder *b = NULL;
+     AAudioStream *s = NULL;
+     *r = AAudio_createStreamBuilder(&b);

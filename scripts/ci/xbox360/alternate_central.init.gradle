@@ -1,0 +1,18 @@
+// Route only Maven Central to its mirror on a classified transport retry.
+if (System.getenv('CARTDECK_MAVEN_CENTRAL_ROUTE') == 'google') {
+    def routeCentral = { repositories ->
+        repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
+            if (repository.url?.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+                repository.url = java.net.URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+        }
+    }
+    gradle.beforeSettings { settings ->
+        routeCentral(settings.pluginManagement.repositories)
+        routeCentral(settings.dependencyResolutionManagement.repositories)
+    }
+    gradle.beforeProject { project ->
+        routeCentral(project.buildscript.repositories)
+        routeCentral(project.repositories)
+    }
+}

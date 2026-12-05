@@ -75,6 +75,7 @@ fun MainGameContextActions(
     onOpenVault: (() -> Unit)? = null,
     onHideFromShelf: ((Game) -> Unit)? = null,
     onRemoveManagedMedia: ((Game) -> Unit)? = null,
+    onDeleteGame: ((Game) -> Unit)? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
     val modalSheetState = rememberModalBottomSheetState(true)
@@ -109,6 +110,7 @@ fun MainGameContextActions(
                 onOpenVault = onOpenVault,
                 onHideFromShelf = onHideFromShelf,
                 onRemoveManagedMedia = onRemoveManagedMedia,
+                onDeleteGame = onDeleteGame,
                 onUseOnlineCover = onUseOnlineCover,
             )
         }
@@ -132,6 +134,7 @@ private fun ContextActionContent(
     onOpenVault: (() -> Unit)?,
     onHideFromShelf: ((Game) -> Unit)?,
     onRemoveManagedMedia: ((Game) -> Unit)?,
+    onDeleteGame: ((Game) -> Unit)?,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
 ) {
     val context = LocalContext.current
@@ -233,6 +236,16 @@ private fun ContextActionContent(
                 onClick = {
                     selectedGameState.value = null
                     onRemoveManagedMedia(selectedGame)
+                },
+            )
+        }
+        if (!managedPc && onDeleteGame != null) {
+            ContextActionEntry(
+                label = "Delete game",
+                icon = R.drawable.cartdeck_action_close,
+                onClick = {
+                    selectedGameState.value = null
+                    onDeleteGame(selectedGame)
                 },
             )
         }
