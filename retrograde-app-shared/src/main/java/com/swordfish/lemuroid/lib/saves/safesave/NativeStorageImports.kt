@@ -271,7 +271,6 @@ object NativeStorageImports {
                             inverse = (inverse + (word xor 65535)) and 65535
                         }
 
-
                         fun stored(i: Int) = ((header[i].toInt() and 255) shl 8) or (header[i + 1].toInt() and 255)
                         header.any { it != 0.toByte() } && header.any { it != (-1).toByte() } &&
                             stored(0x1fc) == (if (sum == 65535) 0 else sum) &&
