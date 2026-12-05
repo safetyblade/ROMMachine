@@ -96,6 +96,7 @@ fun RestorePlannerScreen(
     onConfirmPlan: () -> Unit,
     onCancel: () -> Unit,
     onSupportRequested: () -> Unit = {},
+    commitAvailable: Boolean = true,
 ) {
     // The panel's Back button (onCancel) is present in EVERY state: no state of
     // this flow is a dead end.
@@ -111,7 +112,12 @@ fun RestorePlannerScreen(
             is RestoreFlowState.BackupChosen -> {
                 RestorePlanSummary(flowState.plan)
                 RestoreStepChecklist(flowState.plan, completedSteps = emptySet(), adapterPending = false)
-                Button(onClick = onConfirmPlan, modifier = Modifier.fillMaxWidth()) { Text("Confirm restore plan") }
+                if (commitAvailable) {
+                    Button(onClick = onConfirmPlan, modifier = Modifier.fillMaxWidth()) { Text("Confirm restore plan") }
+                } else {
+                    Text("Restore execution is unavailable until the console save adapter and ownership checks are connected.")
+                    TextButton(onClick = onSupportRequested) { Text("Get support") }
+                }
             }
             is RestoreFlowState.AwaitingAdapter -> {
                 RestorePlanSummary(flowState.plan)
@@ -174,6 +180,7 @@ fun ImportHistoryScreen(
     history: List<ImportHistoryEntry>,
     onRollbackRequested: (ImportHistoryEntry) -> Unit,
     onBack: () -> Unit = {},
+    commitAvailable: Boolean = true,
 ) {
     val rows = SafeSavePresentation.importHistoryRows(history)
     SafeSavePanel(title = "Import history", onBack = onBack) {
@@ -197,7 +204,11 @@ fun ImportHistoryScreen(
                 }
                 // Rollback is offered only when the live index says it is available.
                 if (row.showRollbackBadge) {
-                    TextButton(onClick = { onRollbackRequested(row.entry) }) { Text("Rollback available") }
+                    if (commitAvailable) {
+                        TextButton(onClick = { onRollbackRequested(row.entry) }) { Text("Rollback available") }
+                    } else {
+                        Text("Safety backup recorded; restore execution unavailable.")
+                    }
                 }
             }
         }

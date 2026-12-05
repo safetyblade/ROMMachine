@@ -65,6 +65,16 @@ internal fun SafeSaveScreen(
     var revision by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<ExportRequest?>(null) }
+    var recordedLibraryOpen by remember { mutableStateOf(false) }
+
+    if (recordedLibraryOpen) {
+        SafeSaveRecordedLibrary(
+            games = games,
+            modifier = modifier,
+            onBack = { recordedLibraryOpen = false },
+        )
+        return
+    }
 
     LaunchedEffect(games, binding, revision) {
         val result =
@@ -281,6 +291,13 @@ internal fun SafeSaveScreen(
                         message = SAFESAVE_BACKUP_COVERAGE
                     },
                 )
+                if (!com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.MULTI_PLAYER_ENABLED) {
+                    add(
+                        ProductAction("Backup library", "Review recorded SafeSave snapshots and import history") {
+                            if (!busy) recordedLibraryOpen = true
+                        },
+                    )
+                }
                 if (onBrowseSaveFiles != null) {
                     add(
                         ProductAction("Browse save files", "Open the File Manager at the save files entry") {

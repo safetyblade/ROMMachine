@@ -52,6 +52,22 @@ class SafeSaveHostAdapter(
         return SafeSaveLibrary.build(backups, imports)
     }
 
+    /** Only use the legacy installation's records until authenticated storage isolation is active. */
+    fun loadLegacy(
+        allowedCartridgeIds: Set<String>,
+        legacyProfileId: String,
+    ): BackupLibrary {
+        val backups =
+            index.allSnapshots()
+                .filter { it.cartridgeUuid in allowedCartridgeIds }
+                .map { it.toBackupRecord() }
+        val imports =
+            index.imports()
+                .filter { it.cartridgeUuid in allowedCartridgeIds && it.targetProfileId == legacyProfileId }
+                .mapNotNull { it.toHistoryRecord() }
+        return SafeSaveLibrary.build(backups, imports)
+    }
+
     private fun SafeSaveSnapshotRecord.toBackupRecord(): BackupRecord =
         BackupRecord(
             backupId = snapshotId,
