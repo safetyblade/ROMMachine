@@ -41,6 +41,7 @@ internal fun NativeStorageImportScreen(
     games: List<Game>,
     binding: CartridgeSaveBinding,
     modifier: Modifier = Modifier,
+    initialDocument: Uri? = null,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -190,7 +191,11 @@ internal fun NativeStorageImportScreen(
                             items(available) { item ->
                                 TextButton(onClick = {
                                     selected = item
-                                    open.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                                    if (initialDocument != null) {
+                                        uri = initialDocument
+                                    } else {
+                                        open.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                                    }
                                 }) {
                                     val prefix = if (item.systemRoot) "Shared system VMU: " else ""
                                     Text(prefix + item.relativePath)
