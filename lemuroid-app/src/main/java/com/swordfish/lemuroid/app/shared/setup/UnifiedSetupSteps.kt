@@ -302,8 +302,21 @@ fun UnifiedSetupScreen(
                     Text("BIOS and firmware are optional for setup. Individual games may require them.")
                     androidx.compose.material3.TextButton(
                         onClick = {
-                            coordinator.persistForNavigation()
-                            onOpenFirmware()
+                            if (!finishing) {
+                                finishing = true
+                                scope.launch {
+                                    try {
+                                        if (authoriseFinish()) {
+                                            coordinator.persistForNavigation()
+                                            onOpenFirmware()
+                                        } else {
+                                            error = "Manager authorisation required to manage firmware."
+                                        }
+                                    } finally {
+                                        finishing = false
+                                    }
+                                }
+                            }
                         },
                     ) {
                         Text("Manage BIOS / firmware")
