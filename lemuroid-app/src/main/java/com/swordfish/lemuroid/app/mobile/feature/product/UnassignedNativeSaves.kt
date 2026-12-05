@@ -1,7 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.product
 
 import android.content.Context
-import android.net.Uri
 import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.saves.safesave.NativeStorageImports
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
@@ -10,6 +9,7 @@ import java.io.File
 /** Unassigned bytes are deliberately outside all live save roots. No cartridge association is inferred. */
 internal object UnassignedNativeSaves {
     private val fileName = Regex("[0-9a-f]{64}\\.(raw|zip)")
+
     private fun root(context: Context) = File(context.noBackupFilesDir.canonicalFile, "safesave/unassigned-native")
 
     fun list(context: Context): List<File> {
