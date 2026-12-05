@@ -11,8 +11,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.lib.library.GameSystem
 import java.text.DateFormat
 import java.util.Date
 
@@ -29,25 +34,14 @@ fun DeviceFitWelcomeContent(
 ) {
     val now = System.currentTimeMillis()
     val fresh = report.isFresh(now)
+    val names = remember { GameSystem.all().associate { it.id.dbname to it.libretroFullName } }
+    var showDetails by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("What your device can play", style = MaterialTheme.typography.titleLarge)
-        Text("Estimated suitability from current device capabilities and runtime readiness. Not measured game speed.")
+        Text("These are playability estimates, not a game benchmark. Actual results vary by game.")
         if (!fresh) {
             Text("Checking your device, or assessment unavailable. You can still customise or skip.")
         } else {
-            val snapshot = report.snapshot
-            Text("Android API ${snapshot.androidApi} · ${snapshot.architectures.sorted().joinToString()}")
-            snapshot.processorCount?.let { Text("$it logical CPU cores") }
-            snapshot.totalMemoryBytes?.let { Text("${it / (1024L * 1024L)} MB total RAM") }
-            snapshot.availableStorageBytes?.let { Text("${it / (1024L * 1024L * 1024L)} GB free app storage") }
-            Text("OpenGL ES ${snapshot.glesVersion ushr 16}.${snapshot.glesVersion and 0xffff}")
-            Text(
-                if (snapshot.vulkanVersion == 0) {
-                    "Vulkan not reported"
-                } else {
-                    "Vulkan ${snapshot.vulkanVersion ushr 22}.${(snapshot.vulkanVersion ushr 12) and 0x3ff}"
-                },
-            )
             DeviceFit.Estimate.entries.forEach { estimate ->
                 val systems = report.systems.filter { DeviceFit.estimate(report, it, now) == estimate }
                 val label =
@@ -60,10 +54,28 @@ fun DeviceFitWelcomeContent(
                     }
                 Text("$label · ${systems.size}", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    systems.joinToString { it.systemId.uppercase(java.util.Locale.ROOT) }.ifBlank { "None" },
+                    systems.joinToString { names[it.systemId] ?: it.systemId }.ifBlank { "None" },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+        }
+        TextButton(onClick = { showDetails = !showDetails }) {
+            Text(if (showDetails) "Hide device details" else "View device details")
+        }
+        if (showDetails && fresh) {
+                val snapshot = report.snapshot
+                Text("Android API ${snapshot.androidApi} · ${snapshot.architectures.sorted().joinToString()}")
+                snapshot.processorCount?.let { Text("$it logical CPU cores") }
+                snapshot.totalMemoryBytes?.let { Text("${it / (1024L * 1024L)} MB total RAM") }
+                snapshot.availableStorageBytes?.let { Text("${it / (1024L * 1024L * 1024L)} GB free app storage") }
+                Text("OpenGL ES ${snapshot.glesVersion ushr 16}.${snapshot.glesVersion and 0xffff}")
+                Text(
+                    if (snapshot.vulkanVersion == 0) {
+                        "Vulkan not reported"
+                    } else {
+                        "Vulkan ${snapshot.vulkanVersion ushr 22}.${(snapshot.vulkanVersion ushr 12) and 0x3ff}"
+                    },
+                )
         }
         TextButton(onClick = onReassess) { Text("Reassess device") }
         Text("Your choices, games and saves are preserved. BIOS and firmware can be added later.")
