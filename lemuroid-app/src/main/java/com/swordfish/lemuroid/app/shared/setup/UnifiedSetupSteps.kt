@@ -8,7 +8,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -168,9 +167,27 @@ fun UnifiedSetupScreen(
     val store = remember(context) { UnifiedSetupStore.open(context) }
     val exclusionStore = remember(context) { SystemExclusionStore.open(context) }
     val choiceStore = remember(context) { DeviceFitChoiceStore.open(context) }
-    val (report, _) = rememberLiveDeviceFitReport()
+    val (report, reassess) = rememberLiveDeviceFitReport()
     val scope = rememberCoroutineScope()
     var finishing by remember { mutableStateOf(false) }
+    fun currentDraft(): SetupDraft {
+        val record = store.loadRecord()
+        val exclusions = exclusionStore.load()
+        val manual =
+            GameSystem.all().mapNotNull { system ->
+                val id = system.id.dbname
+                choiceStore.manualChoice(id)?.let { id to it }
+            }.toMap()
+        val seed = setupInitialDraft(record, exclusions.excluded, manualChoices = manual)
+        val revision =
+            listOf(
+                record?.let(UnifiedSetupCodec::encodeRecord).orEmpty(),
+                SystemExclusionCodec.encode(exclusions),
+                UnifiedSetupCodec.encodeDraft(seed),
+            ).joinToString(separator = "") { "${it.length}:$it" }
+        return seed.copy(baseRevision = revision)
+    }
+
     val coordinator =
         remember(context) {
             UnifiedSetupScreenState(
@@ -181,22 +198,14 @@ fun UnifiedSetupScreen(
                     UnifiedSetupCodec.decodeDraft(text)?.let { draft -> store.saveDraft(draft) }
                 },
                 clearDraftText = { store.clearDraft() },
-                initialDraft = setupInitialDraft(store.loadRecord(), exclusionStore.load().excluded),
+                initialDraft = currentDraft(),
+                currentInitialDraft = ::currentDraft,
             )
         }
     var draft by remember { mutableStateOf(coordinator.draft) }
     var error by remember { mutableStateOf(coordinator.error) }
     var selected by remember { mutableStateOf(coordinator.selectedConsoles) }
     var excluded by remember { mutableStateOf(coordinator.excludedSystems) }
-    var manualChoices by remember {
-        mutableStateOf(
-            GameSystem.all()
-                .mapNotNull { system ->
-                    val id = system.id.dbname
-                    choiceStore.manualChoice(id)?.let { id to it }
-                }.toMap(),
-        )
-    }
     val consoleOptions =
         remember {
             GameSystem.all().map { system ->
@@ -212,12 +221,6 @@ fun UnifiedSetupScreen(
         excluded = coordinator.excludedSystems
     }
 
-    LaunchedEffect(draft.currentStep) {
-        // Viewing the DeviceFit step is the acknowledgement: the player has seen the
-        // recommendations before pressing Continue. Nothing is applied automatically.
-        if (draft.currentStep == SetupStep.DEVICE_FIT) coordinator.acknowledgeDeviceFit()
-    }
-
     UnifiedSetupPanel(
         draft = draft,
         error = error,
@@ -227,17 +230,24 @@ fun UnifiedSetupScreen(
                 scope.launch {
                     try {
                         if (draft.currentStep != SetupStep.REVIEW || authoriseFinish()) {
+                            if (draft.currentStep == SetupStep.DEVICE_FIT) {
+                                coordinator.deviceFitAcknowledged = report.isFresh(System.currentTimeMillis())
+                            }
                             coordinator.continueStep()
                             refresh()
                             coordinator.completedRecord?.let { record ->
                                 store.saveRecord(record)
                                 exclusionStore.save(exclusionStore.load().copy(excluded = record.excludedSystems))
-                                report.systems.forEach { fit ->
-                                    val choice = manualChoices[fit.systemId]
-                                    if (choice == null) {
-                                        choiceStore.clearManualChoice(fit.systemId)
-                                    } else {
-                                        choiceStore.saveManualChoice(fit.systemId, choice)
+                                val manualChoices = coordinator.draft.manualChoices
+                                GameSystem.all().forEach { system ->
+                                    val id = system.id.dbname
+                                    val choice = manualChoices[id]
+                                    if (choice != choiceStore.manualChoice(id)) {
+                                        if (choice == null) {
+                                            choiceStore.clearManualChoice(id)
+                                        } else {
+                                            choiceStore.saveManualChoice(id, choice)
+                                        }
                                     }
                                 }
                                 onFinished(record)
@@ -252,9 +262,18 @@ fun UnifiedSetupScreen(
             }
         },
         onCancel = {
-            coordinator.cancel()
-            onCancelled()
+            if (!finishing) {
+                coordinator.cancel()
+                onCancelled()
+            }
         },
+        onRestart = {
+            if (!finishing) {
+                coordinator.restart()
+                refresh()
+            }
+        },
+        busy = finishing,
         stepContent = { step ->
             when (step) {
                 SetupStep.CONSOLES ->
@@ -263,7 +282,7 @@ fun UnifiedSetupScreen(
                         selectedIds = selected.map { it.console.consoleId }.toSet(),
                         onToggle = { option ->
                             coordinator.toggleConsole(option)
-                            selected = coordinator.selectedConsoles
+                            refresh()
                         },
                     )
                 SetupStep.STORAGE ->
@@ -271,37 +290,37 @@ fun UnifiedSetupScreen(
                         choices = selected,
                         onVolumeKinds = { consoleId, kinds ->
                             coordinator.setVolumeKinds(consoleId, kinds)
-                            selected = coordinator.selectedConsoles
+                            refresh()
                         },
                     )
-                SetupStep.DEVICE_FIT ->
+                SetupStep.DEVICE_FIT -> {
+                    androidx.compose.material3.TextButton(onClick = reassess) {
+                        Text("Reassess device")
+                    }
                     DeviceFitStepContent(
                         report = report,
-                        manualChoices = manualChoices,
+                        manualChoices = draft.manualChoices,
                         onManualChoice = { systemId, engineId ->
-                            manualChoices =
-                                if (engineId == null) {
-                                    manualChoices - systemId
-                                } else {
-                                    manualChoices + (systemId to engineId)
-                                }
+                            coordinator.setManualChoice(systemId, engineId)
+                            refresh()
                         },
                     )
+                }
                 SetupStep.SYSTEMS ->
                     SystemsStepContent(
                         allSystems = allSystems,
                         excludedSystems = excluded,
                         onExclude = { systemId ->
                             coordinator.excludeSystem(systemId)
-                            excluded = coordinator.excludedSystems
+                            refresh()
                         },
                         onRestore = { systemId ->
                             coordinator.restoreSystem(systemId)
-                            excluded = coordinator.excludedSystems
+                            refresh()
                         },
                         onRestoreAll = {
                             coordinator.restoreAllSystems()
-                            excluded = coordinator.excludedSystems
+                            refresh()
                         },
                     )
                 SetupStep.REVIEW -> ReviewStepContent(draft)
