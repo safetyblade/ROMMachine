@@ -1,9 +1,11 @@
 package com.swordfish.lemuroid.app.shared.setup
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +34,7 @@ fun DeviceFitStepContent(
         )
         val fresh = report.isFresh(System.currentTimeMillis())
         if (!fresh) Text("Assessment expired or refreshing; previous recommendations are not current.")
+        if (report.systems.isEmpty()) Text("No assessment available yet. Reassess to try again.")
         report.observedAtMillis?.let { observedAt ->
             Text(
                 "Last checked: ${DateFormat.getDateTimeInstance().format(Date(observedAt))}",
@@ -52,18 +55,28 @@ fun DeviceFitStepContent(
                     }
                     evidence.firmware.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
-                if (fresh && fit.totalEngines > 1) {
-                    val manual = manualChoices[fit.systemId]
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                val manual = manualChoices[fit.systemId]
+                if (manual != null && (!fresh || manual !in fit.eligibleEngineIds)) {
+                    Text("Saved choice: $manual — current eligibility not confirmed.", style = MaterialTheme.typography.bodySmall)
+                }
+                if (fresh && (fit.totalEngines > 1 || manual != null)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    ) {
                         FilterChip(
                             selected = manual == null,
-                            onClick = { onManualChoice(fit.systemId, null) },
+                            onClick = {
+                                if (report.isFresh(System.currentTimeMillis())) onManualChoice(fit.systemId, null)
+                            },
                             label = { Text("Recommended") },
                         )
                         fit.eligibleEngineIds.forEach { engineId ->
                             FilterChip(
                                 selected = manual == engineId,
-                                onClick = { onManualChoice(fit.systemId, engineId) },
+                                onClick = {
+                                    if (report.isFresh(System.currentTimeMillis())) onManualChoice(fit.systemId, engineId)
+                                },
                                 label = { Text(engineId) },
                             )
                         }
