@@ -39,8 +39,15 @@ internal object XeniaAddonInstall {
         check(!store.pending("xenia"))
         val workspace = store.workspace()
         try {
-            val name = "addon-" + workspace.name.replace("-", "")
-            val staged = File(workspace, name)
+            val inputRoot = File(workspace, "input")
+            check(inputRoot.mkdir())
+            val name =
+                androidx.documentfile.provider.DocumentFile.fromSingleUri(context, source)?.name
+                    ?: error("Package filename is unavailable")
+            require(name.matches(Regex("[A-Za-z0-9_-]{1,80}"))) {
+                "Select an original extensionless Xbox 360 package with its safe original name"
+            }
+            val staged = File(inputRoot, name)
             requireNotNull(context.contentResolver.openInputStream(source)).use {
                 ModFiles.copyBounded(it, staged, 16L * 1024 * 1024 * 1024)
             }
@@ -56,7 +63,7 @@ internal object XeniaAddonInstall {
             val header = File(nativeRoot, headerPath)
             require(data.isDirectory && data == data.canonicalFile)
             require(header.isFile && header == header.canonicalFile && header.length() > 0)
-            require(data.walkTopDown().any { it.isFile })
+            require(data.listFiles()?.isNotEmpty() == true)
             check(data.renameTo(File(workspace, "payload-0")))
             check(header.renameTo(File(workspace, "payload-1")))
             return store.install(
@@ -68,7 +75,7 @@ internal object XeniaAddonInstall {
             )
         } finally {
             File(workspace, "native-output").deleteRecursively()
-            workspace.listFiles().orEmpty().filter { it.name.startsWith("addon-") }.forEach { it.delete() }
+            File(workspace, "input").deleteRecursively()
             store.discardUnrecorded(workspace)
         }
     }
