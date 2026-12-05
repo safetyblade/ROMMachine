@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import com.swordfish.lemuroid.lib.saves.PlayStationMemoryCard
 import com.swordfish.lemuroid.lib.saves.safesave.Armsx2FileCards
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
+import com.swordfish.lemuroid.lib.saves.safesave.PlayFolderCards
 import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveDatabase
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveImportRecord
@@ -212,13 +214,106 @@ internal fun SafeSaveScreen(
                                 nativeOwner = GemRatingLocalStore.open(context).session.profileId
                                 nativeOpen.launch(arrayOf("*/*"))
                             }) {
-                                Text(if (target.requiresExistingSize) "${target.label} (matching existing size)" else target.label)
+                                val label =
+                                    if (target.requiresExistingSize) {
+                                        "${target.label} (matching existing size)"
+                                    } else {
+                                        target.label
+                                    }
+                                Text(label)
                             }
                         }
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { chooseNative = false }) { Text("Cancel") } },
+        )
+    }
+
+    var playSlot by remember { mutableStateOf<Int?>(null) }
+    var playGroup by remember { mutableStateOf("") }
+    var playUri by remember { mutableStateOf<Uri?>(null) }
+    var choosePlaySlot by remember { mutableStateOf(false) }
+    val playOpen =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) playSlot = null else playUri = uri
+        }
+    if (choosePlaySlot) {
+        AlertDialog(
+            onDismissRequest = { choosePlaySlot = false },
+            title = { Text("Choose shared Play! memory card") },
+            text = {
+                Column {
+                    Text("Play! cards are shared across PS2 titles, not bound to one cartridge.")
+                    (0..1).forEach { slot ->
+                        TextButton(onClick = {
+                            choosePlaySlot = false
+                            playSlot = slot
+                            playGroup = ""
+                            playOpen.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        }) { Text("Card ${slot + 1} (mc$slot)") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosePlaySlot = false }) { Text("Cancel") } },
+        )
+    }
+    if (playSlot != null && playUri != null) {
+        AlertDialog(
+            onDismissRequest = {
+                playUri = null
+                playSlot = null
+            },
+            title = { Text("Import Play! save directory") },
+            text = {
+                Column {
+                    Text(
+                        "Card ${checkNotNull(playSlot) + 1}. ZIP the files inside one native save directory, " +
+                            "including icon.sys.",
+                    )
+                    OutlinedTextField(
+                        value = playGroup,
+                        onValueChange = { playGroup = it.take(32) },
+                        label = { Text("Exact original save directory name") },
+                        singleLine = true,
+                    )
+                    Text("Existing files in this group will be backed up. Other save groups are not replaced.")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = playGroup.isNotBlank() && !busy,
+                    onClick = {
+                        val slot = checkNotNull(playSlot)
+                        val uri = checkNotNull(playUri)
+                        val group = playGroup
+                        playUri = null
+                        playSlot = null
+                        busy = true
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { importPlayGroup(context, uri, slot, group) }
+                                }
+                            message =
+                                result.fold(
+                                    { count ->
+                                        "Play! save group imported ($count files verified). Check progress in the game."
+                                    },
+                                    { "Play! import refused: ${it.message ?: "invalid or busy storage"}" },
+                                )
+                            revision++
+                            busy = false
+                        }
+                    },
+                ) { Text("Import into shared card after backup") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    playUri = null
+                    playSlot = null
+                }) { Text("Cancel") }
+            },
         )
     }
 
@@ -281,6 +376,16 @@ internal fun SafeSaveScreen(
                     add(
                         ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {
                             chooseNative = true
+                        },
+                    )
+                }
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
+                    games.any { it.systemId == SystemID.PLAYSTATION_2.dbname } &&
+                    GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID
+                ) {
+                    add(
+                        ProductAction("Import Play! save group", "Native folder ZIP into shared memory card") {
+                            choosePlaySlot = true
                         },
                     )
                 }
@@ -968,6 +1073,28 @@ private suspend fun importNativeSave(
                     database.close()
                 }
             }.isSuccess
+        }
+    } finally {
+        stage.delete()
+    }
+}
+
+private fun importPlayGroup(
+    context: Context,
+    uri: Uri,
+    slot: Int,
+    group: String,
+): Int {
+    require(!PlayerProfile.MULTI_PLAYER_ENABLED)
+    val stage = File.createTempFile("play-card-", ".zip", context.cacheDir.canonicalFile)
+    try {
+        requireNotNull(context.contentResolver.openInputStream(uri)).use {
+            ModFiles.copyBounded(it, stage, PlayFolderCards.MAX_ARCHIVE_BYTES)
+        }
+        val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
+        return lease.use {
+            require(GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID)
+            PlayFolderCards.importGroup(context, stage, slot, group)
         }
     } finally {
         stage.delete()
