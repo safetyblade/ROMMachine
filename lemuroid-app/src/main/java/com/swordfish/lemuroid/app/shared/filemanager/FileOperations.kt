@@ -165,14 +165,35 @@ class FileOperationEngine(
             .randomUUID()
             .toString()
     },
+    private val journal: FileOperationJournal? = null,
 ) {
-    private val records = mutableListOf<OperationRecord>()
+    private val records = journal?.load()?.toMutableList() ?: mutableListOf()
+    private val confirmations = mutableMapOf<String, List<FileNode>>()
+
+    private fun remember(record: OperationRecord) {
+        val next = records.filterNot { it.operationId == record.operationId } + record
+        val retained = next.filter { it.incomplete != null } + next.filter { it.incomplete == null }.takeLast(200)
+        journal?.save(retained)
+        records.clear()
+        records.addAll(retained)
+    }
+
+    private fun checkpoint(value: IncompleteOperation) {
+        remember(OperationRecord(value.operationId, value.kind, "Interrupted transfer", OperationOutcome.FAILED,
+            clock(), value.error, value))
+    }
+
+    private fun pending(id: String): IncompleteOperation? = records.lastOrNull { it.operationId == id }?.incomplete
 
     fun recentOperations(): List<OperationRecord> = records.toList()
 
-    fun issueDeleteConfirmation(nodes: List<FileNode>): DeleteConfirmation =
-        DeleteConfirmation(token = idGenerator(), targetPaths = nodes.map { it.path }.sorted())
+    fun issueDeleteConfirmation(nodes: List<FileNode>): DeleteConfirmation {
+        val token = idGenerator()
+        confirmations[token] = nodes.toList()
+        return DeleteConfirmation(token, nodes.map { it.path }.sorted())
+    }
 
+    @Synchronized
     fun execute(
         request: FileOperationRequest,
         cancellation: CancellationToken = CancellationToken(),
@@ -184,26 +205,39 @@ class FileOperationEngine(
             try {
                 dispatch(operationId, kind, request, cancellation, onEvent)
             } catch (e: OperationFailure) {
-                finish(operationId, kind, summaryOf(request), OperationOutcome.FAILED, e.error, e.incomplete, onEvent)
+                val outcome = if (e.error.code == FileErrorCode.CANCELLED) OperationOutcome.CANCELLED else OperationOutcome.FAILED
+                finish(operationId, kind, summaryOf(request), outcome, e.error, pending(operationId) ?: e.incomplete, onEvent)
+            } catch (e: Exception) {
+                val error = FileOperationError(FileErrorCode.PROVIDER_FAILURE, e.message ?: "Storage operation failed")
+                finish(operationId, kind, summaryOf(request), OperationOutcome.FAILED, error, pending(operationId), onEvent)
             }
-        records += record
         return record
     }
 
     /** Recovery for a recorded incomplete operation; see [planRecovery]. */
+    @Synchronized
     fun executeRecovery(plan: RecoveryPlan): Boolean {
         val incomplete = incompleteOf(plan)
-        return when (plan) {
-            is RecoveryPlan.Rollback -> rollback(incomplete)
-            is RecoveryPlan.ResumeCommit -> resumeCommit(incomplete)
-            is RecoveryPlan.RestartTransfer -> restartTransfer(incomplete)
+        if (pending(incomplete.operationId) != incomplete) return false
+        val success = runCatching {
+            when (plan) {
+                is RecoveryPlan.Rollback -> rollback(incomplete)
+                is RecoveryPlan.ResumeCommit -> resumeCommit(incomplete)
+                is RecoveryPlan.RestartTransfer -> restartTransfer(incomplete)
+            }
+        }.getOrDefault(false)
+        if (success) {
+            val summary = if (plan is RecoveryPlan.ResumeCommit) "Recovered one interrupted file" else "Cleared staging; retry manually"
+            remember(OperationRecord(incomplete.operationId, incomplete.kind, summary, OperationOutcome.SUCCEEDED, clock()))
         }
+        return success
     }
 
     fun planRecovery(incomplete: IncompleteOperation): RecoveryPlan {
         val staging = incomplete.stagingPath
-        val stagedNode = staging?.let { store.stat(incomplete.destinationLocationId, it) }
-        return if (stagedNode != null && stagedNode.sizeBytes == incomplete.expectedSizeBytes) {
+        val stagedValid = staging != null && verified(incomplete.destinationLocationId, staging, incomplete.expectedSha256)
+        val committedValid = verified(incomplete.destinationLocationId, incomplete.destinationPath, incomplete.expectedSha256)
+        return if (stagedValid || committedValid) {
             RecoveryPlan.ResumeCommit(incomplete)
         } else if (store.stat(incomplete.sourceLocationId, incomplete.sourcePath) != null) {
             RecoveryPlan.RestartTransfer(incomplete)
@@ -297,6 +331,7 @@ class FileOperationEngine(
         onEvent: (FileOperationEvent) -> Unit,
     ): OperationRecord {
         validateTransferSources(sources, destinationDir)
+        if (isMove) sources.forEach(::requireDestructiveSource)
         val totalBytes = sources.sumOf { totalSize(it) }
         checkSpace(destinationDir, totalBytes)
         onEvent(FileOperationEvent.Started(operationId, kind, totalBytes))
@@ -375,13 +410,18 @@ class FileOperationEngine(
             return
         }
         val targetDirPath = destinationDir.childPath(source.name)
-        if (store.stat(destinationDir.locationId, targetDirPath) == null) {
+        val existingDir = store.stat(destinationDir.locationId, targetDirPath)
+        if (existingDir != null && !existingDir.isDirectory) {
+            fail(FileOperationError(FileErrorCode.NAME_COLLISION, "A file occupies ${source.name}"))
+        }
+        if (existingDir == null) {
             if (!store.createDirectory(destinationDir.locationId, targetDirPath)) {
                 fail(FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Could not create folder ${source.name}."))
             }
         }
         val targetDir = FileNode(destinationDir.locationId, targetDirPath, source.name, true, 0L, 0L)
-        val children = store.list(source.locationId, source.path).orEmpty()
+        val children = store.list(source.locationId, source.path)
+            ?: fail(FileOperationError(FileErrorCode.SOURCE_NOT_READABLE, "Cannot list ${source.name}"))
         for (child in children) {
             if (cancellation.cancelled) {
                 throw OperationFailure(cancelledError(), null)
@@ -399,7 +439,9 @@ class FileOperationEngine(
             )
         }
         if (isMove && store.list(source.locationId, source.path)?.isEmpty() == true) {
-            store.delete(source.locationId, source.path)
+            if (!store.delete(source.locationId, source.path)) {
+                fail(FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Could not remove empty source folder"))
+            }
         }
     }
 
@@ -432,51 +474,44 @@ class FileOperationEngine(
                 ConflictPolicy.REPLACE -> Unit
             }
         }
+        if (source.locationId == locationId && source.path == targetPath) return TransferOutcome.SKIPPED
+        if (existing?.isDirectory == true && conflictPolicy == ConflictPolicy.REPLACE) {
+            fail(FileOperationError(FileErrorCode.NAME_COLLISION, "Refusing to replace a directory with a file"))
+        }
         val stagingPath = destinationDir.childPath("$targetName.fm-partial-$operationId")
+        require(store.stat(locationId, stagingPath) == null)
+        val displaced = if (existing != null && conflictPolicy == ConflictPolicy.REPLACE) {
+            destinationDir.childPath("$targetName.fm-original-$operationId")
+        } else {
+            null
+        }
+        val originalHash = displaced?.let {
+            require(store.stat(locationId, it) == null)
+            hash(locationId, targetPath)
+        }
+        var transaction =
+            incomplete(operationId, kind, TransferPhase.STAGING, source, locationId, stagingPath, targetPath, null)
+                .copy(displacedPath = displaced, displacedSha256 = originalHash)
+        checkpoint(transaction)
         val sha = copyAndHash(source, locationId, stagingPath, cancellation, onProgress, operationId, kind, targetPath)
-        val staged = store.stat(locationId, stagingPath)
-        if (staged == null || staged.sizeBytes != source.sizeBytes) {
+        transaction = transaction.copy(phase = TransferPhase.VERIFYING, expectedSha256 = sha)
+        checkpoint(transaction)
+        if (store.stat(locationId, stagingPath)?.sizeBytes != source.sizeBytes ||
+            !verified(locationId, stagingPath, sha) || !verified(source.locationId, source.path, sha)
+        ) {
+            fail(FileOperationError(FileErrorCode.VERIFICATION_FAILED, "Staged copy or source checksum mismatch"))
+        }
+        if (cancellation.cancelled) throw OperationFailure(cancelledError(), transaction)
+        transaction = transaction.copy(phase = TransferPhase.COMMITTING)
+        checkpoint(transaction)
+        if (!resumeCommit(transaction)) {
             throw OperationFailure(
-                FileOperationError(FileErrorCode.VERIFICATION_FAILED, "Staged copy size mismatch for ${source.name}."),
-                incomplete(
-                    operationId,
-                    kind,
-                    TransferPhase.VERIFYING,
-                    source,
-                    locationId,
-                    stagingPath,
-                    targetPath,
-                    sha,
-                ),
+                FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Could not safely commit ${source.name}"),
+                transaction,
             )
         }
-        if (existing != null && conflictPolicy == ConflictPolicy.REPLACE) {
-            store.delete(locationId, targetPath)
-        }
-        if (!store.rename(locationId, stagingPath, targetPath)) {
-            throw OperationFailure(
-                FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Could not commit staged copy for ${source.name}."),
-                incomplete(
-                    operationId,
-                    kind,
-                    TransferPhase.COMMITTING,
-                    source,
-                    locationId,
-                    stagingPath,
-                    targetPath,
-                    sha,
-                ),
-            )
-        }
-        if (isMove && !store.delete(source.locationId, source.path)) {
-            throw OperationFailure(
-                FileOperationError(
-                    FileErrorCode.PROVIDER_FAILURE,
-                    "Committed ${source.name} but could not remove the source.",
-                ),
-                incomplete(operationId, kind, TransferPhase.REMOVING_SOURCE, source, locationId, null, targetPath, sha),
-            )
-        }
+        // Each file is independently recoverable; never claim the rest of a batch was completed.
+        remember(OperationRecord(operationId, kind, "One file committed; batch may be incomplete", OperationOutcome.FAILED, clock()))
         return TransferOutcome.COMMITTED
     }
 
@@ -545,7 +580,8 @@ class FileOperationEngine(
             store.location(node.locationId)
                 ?: fail(FileOperationError(FileErrorCode.SOURCE_NOT_FOUND, "Unknown location ${node.locationId}."))
         if (!location.destinationAllowed) destinationError(location)
-        if (request.newName.isBlank() || '/' in request.newName) {
+        requireDestructiveSource(node)
+        if (!validName(request.newName)) {
             fail(FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Invalid new name: ${request.newName}"))
         }
         val targetPath = node.parentPath().let { if (it.isEmpty()) request.newName else "$it/${request.newName}" }
@@ -579,7 +615,7 @@ class FileOperationEngine(
             store.location(parent.locationId)
                 ?: fail(FileOperationError(FileErrorCode.SOURCE_NOT_FOUND, "Unknown location ${parent.locationId}."))
         if (!location.destinationAllowed) destinationError(location)
-        if (request.name.isBlank() || '/' in request.name) {
+        if (!validName(request.name)) {
             fail(FileOperationError(FileErrorCode.PROVIDER_FAILURE, "Invalid folder name: ${request.name}"))
         }
         val targetPath = parent.childPath(request.name)
@@ -617,7 +653,9 @@ class FileOperationEngine(
                         "Delete requires an explicit confirmation.",
                     ),
                 )
-        if (confirmation.targetPaths != request.sources.map { it.path }.sorted()) {
+        if (confirmation.targetPaths != request.sources.map { it.path }.sorted() ||
+            confirmations.remove(confirmation.token) != request.sources
+        ) {
             fail(
                 FileOperationError(
                     FileErrorCode.CONFIRMATION_MISMATCH,
@@ -631,7 +669,7 @@ class FileOperationEngine(
                     ?: fail(
                         FileOperationError(FileErrorCode.SOURCE_NOT_FOUND, "Unknown location ${source.locationId}."),
                     )
-            if (!location.destructiveSourceAllowed) {
+            if (!location.destructiveSourceAllowed || !location.writable) {
                 fail(
                     FileOperationError(
                         FileErrorCode.DESTINATION_PROTECTED,
@@ -656,6 +694,7 @@ class FileOperationEngine(
                     onEvent,
                 )
             }
+            requireDestructiveSource(source)
             deleteRecursively(source)
             deleted++
         }
@@ -697,6 +736,9 @@ class FileOperationEngine(
                     ),
                 )
         if (!destination.destinationAllowed) destinationError(destination)
+        require(store.stat(destinationDir.locationId, destinationDir.path)?.isDirectory == true)
+        require(sources.distinctBy { it.locationId to it.path }.size == sources.size)
+        require(sources.none { it.path.isEmpty() })
         for (source in sources) {
             val sourceLocation =
                 store.location(source.locationId)
@@ -706,7 +748,7 @@ class FileOperationEngine(
             if (!sourceLocation.readable) {
                 fail(FileOperationError(FileErrorCode.SOURCE_NOT_READABLE, "${source.name} is not readable."))
             }
-            if (store.stat(source.locationId, source.path) == null) {
+            if (store.stat(source.locationId, source.path) != source) {
                 fail(FileOperationError(FileErrorCode.SOURCE_NOT_FOUND, "${source.name} no longer exists."))
             }
             if (source.locationId == destinationDir.locationId &&
@@ -722,6 +764,15 @@ class FileOperationEngine(
             }
         }
     }
+
+    private fun requireDestructiveSource(node: FileNode) {
+        val location = requireNotNull(store.location(node.locationId))
+        require(location.destructiveSourceAllowed && location.writable && node.path.isNotEmpty())
+        require(store.stat(node.locationId, node.path) == node) { "Selected source changed" }
+    }
+
+    private fun validName(name: String): Boolean =
+        name.isNotBlank() && name !in setOf(".", "..") && '/' !in name && '\\' !in name && '\u0000' !in name
 
     private fun checkSpace(
         destinationDir: FileNode,
@@ -753,35 +804,82 @@ class FileOperationEngine(
         }
     }
 
-    private fun resumeCommit(incomplete: IncompleteOperation): Boolean {
-        val destLocationId = incomplete.destinationLocationId
-        val staging = incomplete.stagingPath
-        if (incomplete.phase == TransferPhase.REMOVING_SOURCE || staging == null) {
-            // The destination was already committed; only the source removal remains.
-            return store.delete(incomplete.sourceLocationId, incomplete.sourcePath)
+    private fun hash(
+        location: String,
+        path: String,
+    ): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        requireNotNull(store.openInput(location, path)).use { input ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
         }
-        val staged = store.stat(destLocationId, staging) ?: return false
-        if (staged.sizeBytes != incomplete.expectedSizeBytes) return false
-        val existing = store.stat(destLocationId, incomplete.destinationPath)
-        if (existing != null && !store.delete(destLocationId, incomplete.destinationPath)) return false
-        if (!store.rename(destLocationId, staging, incomplete.destinationPath)) return false
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun verified(
+        location: String,
+        path: String,
+        expected: String?,
+    ): Boolean = expected != null && runCatching { hash(location, path) == expected }.getOrDefault(false)
+
+    private fun resumeCommit(incomplete: IncompleteOperation): Boolean {
+        val dest = incomplete.destinationLocationId
+        val target = incomplete.destinationPath
+        val stage = incomplete.stagingPath
+        val backup = incomplete.displacedPath
+        val expected = incomplete.expectedSha256 ?: return false
+        if (store.location(dest)?.destinationAllowed != true) return false
+        if (!verified(dest, target, expected)) {
+            if (stage == null || !verified(dest, stage, expected)) return false
+            if (!verified(incomplete.sourceLocationId, incomplete.sourcePath, expected)) return false
+            if (store.stat(dest, target) != null) {
+                if (backup == null || store.stat(dest, backup) != null ||
+                    !verified(dest, target, incomplete.displacedSha256)
+                ) return false
+                if (!store.rename(dest, target, backup)) return false
+            }
+            if (backup != null && !verified(dest, backup, incomplete.displacedSha256)) return false
+            if (!store.rename(dest, stage, target)) return false
+        }
+        if (!verified(dest, target, expected)) return false
         if (incomplete.kind == FileOperationKind.MOVE) {
-            return store.delete(incomplete.sourceLocationId, incomplete.sourcePath)
+            checkpoint(incomplete.copy(phase = TransferPhase.REMOVING_SOURCE))
+            val source = store.stat(incomplete.sourceLocationId, incomplete.sourcePath)
+            if (source != null) {
+                requireDestructiveSource(source)
+                if (!verified(source.locationId, source.path, expected)) return false
+                if (!store.delete(source.locationId, source.path)) return false
+            }
+        }
+        if (stage != null && store.stat(dest, stage) != null) {
+            if (!verified(dest, stage, expected) || !store.delete(dest, stage)) return false
+        }
+        if (backup != null && store.stat(dest, backup) != null) {
+            if (!verified(dest, backup, incomplete.displacedSha256) || !store.delete(dest, backup)) return false
         }
         return true
     }
 
-    private fun restartTransfer(incomplete: IncompleteOperation): Boolean {
-        // Clears the staged partial; the preserved source is untouched and the
-        // caller re-issues the original request to run the transfer again.
-        return rollback(incomplete)
-    }
+    private fun restartTransfer(incomplete: IncompleteOperation): Boolean = rollback(incomplete)
 
     private fun rollback(incomplete: IncompleteOperation): Boolean {
+        val dest = incomplete.destinationLocationId
+        if (store.location(dest)?.destinationAllowed != true) return false
+        val backup = incomplete.displacedPath
+        val target = incomplete.destinationPath
+        // Never delete a committed file during a discard. Resume verifies any remaining source removal.
+        if (verified(dest, target, incomplete.expectedSha256)) return false
+        if (backup != null && store.stat(dest, backup) != null) {
+            if (store.stat(dest, target) != null || !verified(dest, backup, incomplete.displacedSha256)) return false
+            if (!store.rename(dest, backup, target)) return false
+        }
         val staging = incomplete.stagingPath ?: return true
-        val destLocationId = incomplete.destinationLocationId
-        if (store.stat(destLocationId, staging) == null) return true
-        return store.delete(destLocationId, staging)
+        if (store.stat(dest, staging) == null) return true
+        return store.delete(dest, staging)
     }
 
     private fun incomplete(
@@ -818,6 +916,8 @@ class FileOperationEngine(
         onEvent: (FileOperationEvent) -> Unit,
         receipt: String? = null,
     ): OperationRecord {
+        val record = OperationRecord(operationId, kind, summary, outcome, clock(), error, incomplete)
+        remember(record)
         when (outcome) {
             OperationOutcome.SUCCEEDED -> onEvent(FileOperationEvent.Succeeded(operationId, receipt ?: summary))
             OperationOutcome.FAILED ->
@@ -826,7 +926,7 @@ class FileOperationEngine(
                 )
             OperationOutcome.CANCELLED -> onEvent(FileOperationEvent.Cancelled(operationId, incomplete))
         }
-        return OperationRecord(operationId, kind, summary, outcome, clock(), error, incomplete)
+        return record
     }
 
     private fun kindOf(request: FileOperationRequest): FileOperationKind =
