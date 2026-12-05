@@ -85,6 +85,8 @@ python3 "$(dirname "$0")/verify_gamecube_core.py" "$core" "$toolbin/llvm-readelf
 cp "$core" "$out/libdolphin_modern_libretro_android.so"
 "$toolbin/llvm-strip" --strip-unneeded "$out/libdolphin_modern_libretro_android.so"
 python3 "$(dirname "$0")/verify_gamecube_core.py" "$out/libdolphin_modern_libretro_android.so" "$toolbin/llvm-readelf"
+"$toolbin/llvm-readelf" --dyn-syms -W "$out/libdolphin_modern_libretro_android.so" > "$out/wad-maintenance-exports.txt"
+grep -q "Java_com_swordfish_lemuroid_app_shared_cartvault_DolphinWadNative_apply" "$out/wad-maintenance-exports.txt"
 mkdir -p "$out/system/dolphin-emu/Sys"
 cp -a "$source_dir/Data/Sys/." "$out/system/dolphin-emu/Sys/"
 cp "$source_dir/COPYING" "$out/DOLPHIN_COPYING"
