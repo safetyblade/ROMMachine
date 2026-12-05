@@ -237,11 +237,19 @@ class NativeStorageImportsTest {
         val target = NativeStorageImports.discover(context, NativeStorageImports.Family.PS3).single()
         assertTrue(target.relativePath.contains("/${firstUser.id}/"))
         assertThrows(IllegalArgumentException::class.java) {
-            NativeStorageImports.importExisting(context, target, zip("PARAM.SFO" to "invalid", "PARAM.PFD" to "invalid"))
+            NativeStorageImports.importExisting(
+                context,
+                target,
+                zip("PARAM.SFO" to "invalid", "PARAM.PFD" to "invalid"),
+            )
         }
         storage.select(secondUser.id)
         assertThrows(IllegalArgumentException::class.java) {
-            NativeStorageImports.importExisting(context, target, zip("PARAM.SFO" to "invalid", "PARAM.PFD" to "invalid"))
+            NativeStorageImports.importExisting(
+                context,
+                target,
+                zip("PARAM.SFO" to "invalid", "PARAM.PFD" to "invalid"),
+            )
         }
         assertEquals("other", File(otherSave, "PARAM.SFO").readText())
     }
@@ -257,7 +265,8 @@ class NativeStorageImportsTest {
         val save = file(workspace.progress, "game.sav", "old")
         val otherSave = file(other.progress, "game.sav", "other")
         val disk = file(workspace.guest, "guest.img", "os")
-        val target = NativeStorageImports.discover(context, NativeStorageImports.Family.PC, entry.id.toString()).single()
+        val target =
+            NativeStorageImports.discover(context, NativeStorageImports.Family.PC, entry.id.toString()).single()
         assertEquals(1, NativeStorageImports.importExisting(context, target, zip("game.sav" to "new")))
         assertEquals("new", save.readText())
         assertEquals("other", otherSave.readText())
