@@ -56,6 +56,7 @@ internal fun ConsoleStorageScreen(
     }
     val scope = rememberCoroutineScope()
     var bios by remember { mutableStateOf(emptyList<BiosManager.ManualEntry>()) }
+    var biosArchives by remember { mutableStateOf(emptyList<BiosManager.ArchivedBios>()) }
     var volumes by remember { mutableStateOf(emptyList<NativeConsoleInventory.Volume>()) }
     var titles by remember { mutableStateOf(emptyList<NativeConsoleInventory.Ps3Title>()) }
     var archives by remember { mutableStateOf(emptyList<NativeConsoleInventory.ArchivedTitle>()) }
@@ -105,6 +106,7 @@ internal fun ConsoleStorageScreen(
                 runCatching {
                     LegacySafeSaveAccess.requireOwner(context)
                     bios = biosManager.manualEntries()
+                    biosArchives = biosManager.archivedBios()
                     volumes = NativeConsoleInventory.volumes(context, games)
                     titles = NativeConsoleInventory.ps3Titles(context.filesDir)
                     archives = NativeConsoleInventory.archivedPs3Titles(context.filesDir)
@@ -142,13 +144,12 @@ internal fun ConsoleStorageScreen(
             text = {
                 Column {
                     if (document.packageFile) {
-                        Text(
-                            packageTitle?.let { "Package title ID: $it" } ?: if (checked) "Invalid package" else "Checking…",
-                        )
-                        Text("ARMSX3 installs the original package. Existing title files are backed up before installation.")
+                        val status = if (checked) "Invalid package" else "Checking…"
+                        Text(packageTitle?.let { "Package title ID: $it" } ?: status)
+                        Text("ARMSX3 installs the original package. Existing title files are backed up first.")
                         Text("This does not prove DLC entitlement or guest recognition. Only use your own content.")
                     } else {
-                        Text("The complete BIOS digest must match the supported catalogue. Existing conflicting BIOS is retained.")
+                        Text("BIOS digest must match the supported catalogue. Existing conflicting BIOS is retained.")
                     }
                 }
             },
@@ -190,7 +191,7 @@ internal fun ConsoleStorageScreen(
         AlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(label) },
-            text = { Text("Only the selected identified content will change. Save data and other consoles are protected.") },
+            text = { Text("Archive or restore the selected item only. Existing saves and other consoles are excluded.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmation = null
@@ -205,7 +206,7 @@ internal fun ConsoleStorageScreen(
         item {
             TextButton(enabled = !busy, onClick = onBack) { Text("Back") }
             Text("Console storage · actual engine inventory")
-            Text("Shared volumes are not isolated secondary-player storage. Sizes are measured bytes, not assigned capacity.")
+            Text("Shared volumes are not isolated per player. Sizes are measured bytes, not assigned capacity.")
             message?.let { Text(it) }
             if (busy) Text("Storage operation in progress")
             TextButton(enabled = !busy, onClick = { revision++ }) { Text("Refresh inventory") }
@@ -248,6 +249,16 @@ internal fun ConsoleStorageScreen(
                     }
                 }) { Text("Archive BIOS") }
             }
+        }
+        item { Text("Retained BIOS archives") }
+        items(biosArchives) { archive ->
+            Text(archive.bios.description)
+            TextButton(enabled = !busy, onClick = {
+                confirmation = "Restore ${archive.bios.description}?" to suspend {
+                    val restored = biosManager.restoreArchived(archive)
+                    "Verified and restored ${restored.description}"
+                }
+            }) { Text("Restore BIOS") }
         }
         item { Text("Virtual storage") }
         items(volumes) { volume ->
