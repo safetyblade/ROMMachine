@@ -188,8 +188,13 @@ class FileOperationEngine(
     private fun checkpoint(value: IncompleteOperation) {
         remember(
             OperationRecord(
-                value.operationId, value.kind, "Interrupted transfer", OperationOutcome.FAILED,
-                clock(), value.error, value,
+                value.operationId,
+                value.kind,
+                "Interrupted transfer",
+                OperationOutcome.FAILED,
+                clock(),
+                value.error,
+                value,
             ),
         )
     }
@@ -222,14 +227,24 @@ class FileOperationEngine(
                 val outcome =
                     if (e.error.code == FileErrorCode.CANCELLED) OperationOutcome.CANCELLED else OperationOutcome.FAILED
                 finish(
-                    operationId, kind, summaryOf(request), outcome, e.error,
-                    pending(operationId) ?: e.incomplete, onEvent,
+                    operationId,
+                    kind,
+                    summaryOf(request),
+                    outcome,
+                    e.error,
+                    pending(operationId) ?: e.incomplete,
+                    onEvent,
                 )
             } catch (e: Exception) {
                 val error = FileOperationError(FileErrorCode.PROVIDER_FAILURE, e.message ?: "Storage operation failed")
                 finish(
-                    operationId, kind, summaryOf(request), OperationOutcome.FAILED, error,
-                    pending(operationId), onEvent,
+                    operationId,
+                    kind,
+                    summaryOf(request),
+                    OperationOutcome.FAILED,
+                    error,
+                    pending(operationId),
+                    onEvent,
                 )
             }
         return record
@@ -240,13 +255,14 @@ class FileOperationEngine(
     fun executeRecovery(plan: RecoveryPlan): Boolean {
         val incomplete = incompleteOf(plan)
         if (pending(incomplete.operationId) != incomplete) return false
-        val success = runCatching {
-            when (plan) {
-                is RecoveryPlan.Rollback -> rollback(incomplete)
-                is RecoveryPlan.ResumeCommit -> resumeCommit(incomplete)
-                is RecoveryPlan.RestartTransfer -> restartTransfer(incomplete)
-            }
-        }.getOrDefault(false)
+        val success =
+            runCatching {
+                when (plan) {
+                    is RecoveryPlan.Rollback -> rollback(incomplete)
+                    is RecoveryPlan.ResumeCommit -> resumeCommit(incomplete)
+                    is RecoveryPlan.RestartTransfer -> restartTransfer(incomplete)
+                }
+            }.getOrDefault(false)
         if (success) {
             val summary =
                 if (plan is RecoveryPlan.ResumeCommit) {
@@ -522,10 +538,11 @@ class FileOperationEngine(
             } else {
                 null
             }
-        val originalHash = displaced?.let {
-            require(store.stat(locationId, it) == null)
-            hash(locationId, targetPath)
-        }
+        val originalHash =
+            displaced?.let {
+                require(store.stat(locationId, it) == null)
+                hash(locationId, targetPath)
+            }
         var transaction =
             incomplete(operationId, kind, TransferPhase.STAGING, source, locationId, stagingPath, targetPath, null)
                 .copy(displacedPath = displaced, displacedSha256 = originalHash)
@@ -791,11 +808,12 @@ class FileOperationEngine(
             if (store.stat(source.locationId, source.path) != source) {
                 fail(FileOperationError(FileErrorCode.SOURCE_NOT_FOUND, "${source.name} no longer exists."))
             }
-            val inside =
-                source.isDirectory &&
-                (listOf("") + destinationDir.path.split('/').runningFold("") { path, part ->
+            val ancestors =
+                destinationDir.path.split('/').runningFold("") { path, part ->
                     if (path.isEmpty()) part else "$path/$part"
-                }).distinct().any { path ->
+                }.distinct()
+            val inside =
+                source.isDirectory && ancestors.any { path ->
                     store.sameFile(source.locationId, source.path, destinationDir.locationId, path)
                 }
             if (inside) {
