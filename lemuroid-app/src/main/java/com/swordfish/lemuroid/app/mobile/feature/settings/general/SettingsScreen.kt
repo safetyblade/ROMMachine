@@ -180,21 +180,6 @@ private fun MiscSettings(
             subtitle = { Text("Firmware, PS3 users and save management") },
             onClick = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
         )
-        LemuroidSettingsMenuLink(
-            title = { Text("DeviceFit") },
-            subtitle = { Text("Device capability recommendations") },
-            onClick = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
-        )
-        LemuroidSettingsMenuLink(
-            title = { Text("Device Setup") },
-            subtitle = { Text("Review CARTDECK setup without resetting the library") },
-            onClick = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
-        )
-        LemuroidSettingsMenuLink(
-            title = { Text("System Management") },
-            subtitle = { Text("Review hidden systems and restore access") },
-            onClick = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
-        )
         if (isSaveSyncSupported) {
             LemuroidSettingsMenuLink(
                 title = { Text(text = stringResource(id = R.string.settings_title_save_sync)) },

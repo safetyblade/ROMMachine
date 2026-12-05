@@ -3,7 +3,6 @@ package com.swordfish.lemuroid.app.shared.filemanager
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import com.swordfish.lemuroid.lib.library.CartridgeSourceMatch
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -30,44 +29,12 @@ class SafFileStore(
     context: Context,
 ) : FileStore {
     private val app = context.applicationContext
-    private val roots = java.util.concurrent.ConcurrentHashMap<String, RootLocation>()
-
-    @Volatile
-    private var protectedSources: Set<String> = emptySet()
-
-    /** Set from the current Room inventory under the library refresh lock. */
-    fun protectIndexedSources(sources: Set<String>) {
-        protectedSources = sources.toSet()
-    }
-
-    fun containsIndexedSource(node: FileNode): Boolean {
-        val file = resolve(node.locationId, node.path) ?: return true
-        return protectedTree(file)
-    }
-
-    private fun protectedTree(file: DocumentFile): Boolean {
-        if (protectedSources.isEmpty()) return false
-        val queue = ArrayDeque<DocumentFile>()
-        queue.add(file)
-        var examined = 0
-        while (queue.isNotEmpty()) {
-            val current = queue.removeFirst()
-            if (++examined > 10000) return true
-            if (protectedSources.any { CartridgeSourceMatch.sameDocument(it, current.uri.toString()) }) return true
-            if (current.isDirectory) {
-                val children = runCatching { current.listFiles() }.getOrNull() ?: return true
-                if (children.size > 10000 - queue.size) return true
-                children.forEach { queue.add(it) }
-            }
-        }
-        return false
-    }
+    private val roots = mutableMapOf<String, RootLocation>()
 
     private data class RootLocation(
         val info: StorageLocation,
         val root: DocumentFile,
         val backingFile: File?,
-        val treeUri: Uri? = null,
     )
 
     /** Registers a user-selected tree. The caller must already hold a persisted read (and, for writes, write) grant. */
@@ -86,7 +53,6 @@ class SafFileStore(
                 StorageLocation(locationId, displayName, StorageKind.USER_SELECTED, readable, canWrite),
                 root,
                 null,
-                treeUri,
             )
     }
 
@@ -96,7 +62,6 @@ class SafFileStore(
         displayName: String,
         directory: File,
     ) {
-        require(directory == directory.canonicalFile && directory.isDirectory)
         val root = DocumentFile.fromFile(directory)
         roots[locationId] =
             RootLocation(
@@ -106,48 +71,10 @@ class SafFileStore(
             )
     }
 
-    /** Removes a File Manager entry without revoking a grant used by the library scanner. */
-    fun forgetLocation(locationId: String): Boolean {
-        val entry = roots[locationId] ?: return false
-        if (entry.treeUri == null) return false
-        return roots.remove(locationId, entry)
-    }
-
-    fun locations(): List<StorageLocation> =
-        roots.keys.mapNotNull(::location).sortedWith(
-            compareBy({ it.kind != StorageKind.APP_PRIVATE }, { it.displayName }),
-        )
-
     override fun location(locationId: String): StorageLocation? {
         val entry = roots[locationId] ?: return null
         val available = entry.backingFile?.usableSpace?.takeIf { it > 0 }
-        val tree = entry.treeUri ?: return entry.info.copy(availableBytes = available)
-        val grant = app.contentResolver.persistedUriPermissions.firstOrNull { it.uri == tree }
-        val readable = grant?.isReadPermission == true && entry.root.canRead()
-        return entry.info.copy(
-            readable = readable,
-            writable = readable && grant?.isWritePermission == true && entry.info.writable && entry.root.canWrite(),
-            availableBytes = available,
-        )
-    }
-
-    override fun sameFile(
-        firstLocation: String,
-        firstPath: String,
-        secondLocation: String,
-        secondPath: String,
-    ): Boolean {
-        if (firstLocation == secondLocation && firstPath == secondPath) return true
-        val first = resolve(firstLocation, firstPath) ?: return false
-        val second = resolve(secondLocation, secondPath) ?: return false
-
-        fun identity(file: DocumentFile): String =
-            if (file.uri.scheme == "content") {
-                file.uri.authority + ":" + android.provider.DocumentsContract.getDocumentId(file.uri)
-            } else {
-                file.uri.path.orEmpty()
-            }
-        return runCatching { identity(first) == identity(second) }.getOrDefault(false)
+        return entry.info.copy(availableBytes = available)
     }
 
     override fun list(
@@ -156,16 +83,7 @@ class SafFileStore(
     ): List<FileNode>? {
         val dir = resolve(locationId, path) ?: return null
         if (!dir.isDirectory) return null
-        val children = dir.listFiles().toList()
-        val duplicates = children.groupingBy { it.name }.eachCount()
-        val localRoot = roots[locationId]?.backingFile
-        return children.filter { child ->
-            val name = child.name ?: return@filter false
-            if (!validSegment(name) || duplicates[name] != 1) return@filter false
-            if (localRoot == null) return@filter true
-            val local = File(localRoot, join(path, name))
-            local == local.canonicalFile
-        }.map { child ->
+        return dir.listFiles().map { child ->
             FileNode(
                 locationId = locationId,
                 path = join(path, child.name ?: ""),
@@ -193,15 +111,6 @@ class SafFileStore(
         )
     }
 
-    /** The selected source remains provider-owned; SafeSave reads and stages it itself. */
-    fun selectedDocumentUri(node: FileNode): Uri? {
-        val info = location(node.locationId) ?: return null
-        if (info.kind != StorageKind.USER_SELECTED || !info.readable) return null
-        val current = stat(node.locationId, node.path) ?: return null
-        if (current != node || current.isDirectory) return null
-        return resolve(node.locationId, node.path)?.takeIf { it.canRead() }?.uri
-    }
-
     override fun openInput(
         locationId: String,
         path: String,
@@ -215,12 +124,10 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): OutputStream? {
-        if (location(locationId)?.destinationAllowed != true || !validPath(path) || path.isEmpty()) return null
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parent = resolve(locationId, parentPath) ?: return null
         val existing = parent.findFile(name)
-        if (existing != null && (resolve(locationId, path) == null || protectedTree(existing))) return null
         val target =
             existing ?: parent.createFile("application/octet-stream", name) ?: return null
         return app.contentResolver.openOutputStream(target.uri, "wt")
@@ -230,7 +137,6 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): Boolean {
-        if (location(locationId)?.destinationAllowed != true || !validPath(path) || path.isEmpty()) return false
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parent = resolve(locationId, parentPath) ?: return false
@@ -242,10 +148,7 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): Boolean {
-        if (location(locationId)?.destinationAllowed != true || path.isEmpty()) return false
         val file = resolve(locationId, path) ?: return false
-        if (protectedTree(file)) return false
-        if (file.isDirectory && file.listFiles().isNotEmpty()) return false
         return file.delete()
     }
 
@@ -254,12 +157,8 @@ class SafFileStore(
         fromPath: String,
         toPath: String,
     ): Boolean {
-        if (location(locationId)?.destinationAllowed != true || fromPath.isEmpty() || toPath.isEmpty()) return false
-        if (!validPath(fromPath) || !validPath(toPath)) return false
         if (fromPath.substringBeforeLast('/', "") != toPath.substringBeforeLast('/', "")) return false
-        if (stat(locationId, toPath) != null) return false
         val file = resolve(locationId, fromPath) ?: return false
-        if (protectedTree(file)) return false
         return file.renameTo(toPath.substringAfterLast('/'))
     }
 
@@ -267,28 +166,14 @@ class SafFileStore(
         locationId: String,
         path: String,
     ): DocumentFile? {
-        val entry = roots[locationId] ?: return null
-        if (location(locationId)?.readable != true || !validPath(path)) return null
-        var current = entry.root
+        var current = roots[locationId]?.root ?: return null
         if (path.isEmpty()) return current
-        var local = entry.backingFile
         for (segment in path.split('/')) {
-            if (local != null) {
-                val child = File(local, segment)
-                if (child != child.canonicalFile) return null
-                local = child
-            }
-            current = current.listFiles().singleOrNull { it.name == segment } ?: return null
+            if (segment.isEmpty()) continue
+            current = current.findFile(segment) ?: return null
         }
         return current
     }
-
-    private fun validPath(path: String): Boolean =
-        path.isEmpty() || (path.length <= 4096 && path.split('/').all { validSegment(it) })
-
-    private fun validSegment(segment: String): Boolean =
-        segment.isNotEmpty() && segment != "." && segment != ".." &&
-            '/' !in segment && '\\' !in segment && '\u0000' !in segment
 
     private fun join(
         parent: String,

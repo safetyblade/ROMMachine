@@ -69,7 +69,7 @@ class GameDeleterTest {
                 val corrections = GemLocalCorrections(context)
                 assertTrue(corrections.saveCustom(game, "My title", "RPG"))
 
-                val deleter = deleter(db, sourceDeleter = { uri -> provider.remove(uri) })
+                val deleter = deleter(db) { uri -> provider.remove(uri) }
                 deleter.delete(game, visibility)
 
                 assertTrue(
@@ -122,7 +122,7 @@ class GameDeleterTest {
                         .first()
                         .single()
 
-                val deleter = deleter(db, sourceDeleter = { false })
+                val deleter = deleter(db) { false }
                 assertThrows(IllegalStateException::class.java) {
                     runBlocking { deleter.delete(game) }
                 }
@@ -189,7 +189,7 @@ class GameDeleterTest {
                 val corrections = GemLocalCorrections(context)
                 assertTrue(corrections.saveCustom(game, "Keep this", "RPG"))
 
-                deleter(db, sourceDeleter = { provider.remove(it) }).delete(game, deleteProgress = false)
+                deleter(db) { provider.remove(it) }.delete(game, deleteProgress = false)
                 assertEquals(
                     game.cartridgeId,
                     db
@@ -210,44 +210,6 @@ class GameDeleterTest {
                         .single()
                 assertEquals(game.cartridgeId, reimported.cartridgeId)
                 assertEquals(corrections.custom(game), corrections.custom(reimported))
-            }
-        }
-
-    @Test
-    fun automaticAdmissionSkipsNewDiscoveriesButPreservesMovedAndRecoveredCartridges() =
-        runBlocking {
-            withLibrary { library, db, provider ->
-                val original =
-                    BaseStorageFile(
-                        "original.gba",
-                        100,
-                        Uri.parse("content://fixture.documents/tree/old/document/primary%3Aoriginal.gba"),
-                    )
-                val moved =
-                    BaseStorageFile(
-                        "original.gba",
-                        100,
-                        Uri.parse("content://fixture.documents/tree/new/document/primary%3Aoriginal.gba"),
-                    )
-                val fresh = file("fresh.gba", "fresh")
-                provider.files = listOf(original)
-                library.indexLibrary()
-                val originalId = db.gameDao().selectShelfGames().first().single().cartridgeId
-                provider.files = listOf(moved, fresh)
-                val result = library.indexLibraryWithAdmission({ false })
-                assertEquals(1, result.skipped)
-                assertEquals(originalId, db.gameDao().selectShelfGames().first().single().cartridgeId)
-                assertEquals(moved.uri.toString(), db.gameDao().selectShelfGames().first().single().fileUri)
-                assertEquals(listOf(moved, fresh), provider.files)
-
-                provider.files = emptyList()
-                library.indexLibraryWithAdmission({ false })
-                assertEquals(originalId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
-                provider.files = listOf(moved, fresh)
-                library.indexLibraryWithAdmission({ false })
-                assertEquals(originalId, db.gameDao().selectShelfGames().first().single().cartridgeId)
-                library.indexLibrary()
-                assertEquals(2, db.gameDao().selectShelfGames().first().size)
             }
         }
 
@@ -274,13 +236,10 @@ class GameDeleterTest {
                 )
                 var attempted = false
                 val deleter =
-                    deleter(
-                        db,
-                        sourceDeleter = {
-                            attempted = true
-                            false
-                        },
-                    )
+                    deleter(db) {
+                        attempted = true
+                        false
+                    }
                 assertThrows(IllegalStateException::class.java) {
                     runBlocking { deleter.delete(game) }
                 }

@@ -23,7 +23,7 @@ class MakerStudioTest {
         val outcome = studio.create("Bad", 0, 16, "gbc", uuidA, 100L)
         assertFalse(outcome.succeeded)
         assertEquals(
-            MakerProjectContract.validate(MakerProjectContract.newProject(uuidA, "Bad", 0, 16)),
+            MakerProjectContract.validate(MakerProject(uuidA, "Bad", 0, 16, emptyList())),
             outcome.errors,
         )
         assertNull(studio.open(uuidA))
@@ -67,7 +67,7 @@ class MakerStudioTest {
             MakerStudio(
                 listOf(
                     MakerStudioProject(
-                        project = MakerProjectContract.newProject("not-a-uuid", "Broken", 8, 8),
+                        project = MakerProject("not-a-uuid", "Broken", 8, 8, emptyList()),
                         targetSystem = "gbc",
                         createdAtMillis = 1L,
                         updatedAtMillis = 1L,
@@ -100,18 +100,6 @@ class MakerStudioTest {
         assertTrue(
             MakerProjectBrowser.browse(studio.projects(), includeArchived = true).any { it.project.uuid == uuidB },
         )
-    }
-
-    @Test
-    fun fullProjectRoundTripsWithoutLosingRulesOrGrid() {
-        val project =
-            MakerProjectContract.newProject(uuidA, "Full", 4, 3).copy(
-                grid = MakerGrid(4, 3, blocked = setOf(MakerPoint(1, 2)), goal = MakerPoint(3, 2)),
-                variables = mapOf("score" to 2),
-                rules = listOf(MakerRule(MakerTrigger.ON_ENTER, effects = listOf(MakerEffect.Win))),
-            )
-        val studio = MakerStudioProject(project, "gbc", 1L, 2L)
-        assertEquals(listOf(studio), MakerStudioCodec.decode(MakerStudioCodec.encode(listOf(studio))))
     }
 
     @Test

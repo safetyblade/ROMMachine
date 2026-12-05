@@ -30,11 +30,12 @@ object MakerEditorValidation {
 
     fun validate(state: MakerEditorState): MakerEditorValidationResult {
         val asProject =
-            MakerProjectContract.newProject(
+            MakerProject(
                 uuid = state.projectUuid,
                 title = state.title,
-                width = state.map.width,
-                height = state.map.height,
+                gridWidth = state.map.width,
+                gridHeight = state.map.height,
+                rules = emptyList(),
             )
         val contractErrors = MakerProjectContract.validate(asProject)
 

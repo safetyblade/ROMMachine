@@ -12,7 +12,6 @@ package com.swordfish.lemuroid.app.shared.setup
  */
 data class SystemExclusionState(
     val excluded: Set<String> = emptySet(),
-    val automaticImportExcluded: Set<String> = emptySet(),
 )
 
 /** Read-only library evidence used to prove exclusion changed nothing durable. */
@@ -39,13 +38,6 @@ object SystemManagement {
         state: SystemExclusionState,
     ): List<String> = allSystems.filter { it !in state.excluded }.sorted()
 
-    /** Automatic admission is independent of visibility and never grants player authorisation. */
-    fun admitsAutomaticImport(
-        state: SystemExclusionState,
-        systemId: String,
-        authorised: Boolean,
-    ): Boolean = authorised && systemId !in state.automaticImportExcluded
-
     /** Systems currently excluded, sorted for display in the recovery surface. */
     fun excludedSystems(state: SystemExclusionState): List<String> = state.excluded.sorted()
 
@@ -57,7 +49,7 @@ object SystemManagement {
         if (systemId.isBlank()) return ExclusionOutcome.Rejected("System id is blank")
         if (systemId !in knownSystems) return ExclusionOutcome.Rejected("Unknown system: $systemId")
         if (systemId in state.excluded) return ExclusionOutcome.Updated(state)
-        return ExclusionOutcome.Updated(state.copy(excluded = state.excluded + systemId))
+        return ExclusionOutcome.Updated(SystemExclusionState(state.excluded + systemId))
     }
 
     /** Restoring is idempotent: restoring a visible system succeeds without change. */
@@ -66,10 +58,10 @@ object SystemManagement {
         systemId: String,
     ): ExclusionOutcome {
         if (systemId.isBlank()) return ExclusionOutcome.Rejected("System id is blank")
-        return ExclusionOutcome.Updated(state.copy(excluded = state.excluded - systemId))
+        return ExclusionOutcome.Updated(SystemExclusionState(state.excluded - systemId))
     }
 
-    fun restoreAll(state: SystemExclusionState): SystemExclusionState = state.copy(excluded = emptySet())
+    fun restoreAll(state: SystemExclusionState): SystemExclusionState = SystemExclusionState(emptySet())
 
     /**
      * Recovery check: after any sequence of exclusions and restores, the library
@@ -90,30 +82,22 @@ object SystemManagement {
  * a corrupted exclusion value must never hide systems permanently.
  */
 object SystemExclusionCodec {
-    private const val VERSION = "v2"
+    private const val VERSION = "v1"
 
     fun encode(state: SystemExclusionState): String =
-        (
-            listOf("version=$VERSION") + state.excluded.sorted().map { "excluded=$it" } +
-                state.automaticImportExcluded.sorted().map { "importExcluded=$it" }
-        ).joinToString("\n")
+        (listOf("version=$VERSION") + state.excluded.sorted().map { "excluded=$it" }).joinToString("\n")
 
     fun decode(text: String?): SystemExclusionState? {
         if (text.isNullOrBlank()) return null
         val lines = text.lines()
-        val version = lines.firstOrNull()
-        if (version != "version=v1" && version != "version=$VERSION") return null
+        if (lines.firstOrNull() != "version=$VERSION") return null
         val excluded = mutableSetOf<String>()
-        val importExcluded = mutableSetOf<String>()
         for (line in lines.drop(1)) {
-            val value = line.substringAfter("=", "")
+            if (!line.startsWith("excluded=")) return null
+            val value = line.removePrefix("excluded=")
             if (value.isBlank()) return null
-            when {
-                line.startsWith("excluded=") -> excluded += value
-                version == "version=$VERSION" && line.startsWith("importExcluded=") -> importExcluded += value
-                else -> return null
-            }
+            excluded += value
         }
-        return SystemExclusionState(excluded, importExcluded)
+        return SystemExclusionState(excluded)
     }
 }

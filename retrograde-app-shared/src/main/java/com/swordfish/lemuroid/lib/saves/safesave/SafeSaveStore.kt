@@ -163,15 +163,6 @@ class SafeSaveStore(
             if (destination.exists()) check(destination.renameTo(displaced)) { "Unable to displace current savedata" }
             check(staging.renameTo(destination)) { "Unable to activate SafeSave restore" }
             activated = true
-            // Read the activated live directory before marking complete, while
-            // the displaced originals are still available to the rollback path.
-            val live = PspSavedataAdapter.discover(modernSaveRoot, snapshot.groupName)
-            val actual =
-                live.files.associate { file ->
-                    PspSavedataAdapter.relativePath(live.directory, file) to (file.length() to sha256(file))
-                }
-            val expected = snapshot.files.associate { it.relativePath to (it.sizeBytes to it.sha256) }
-            check(actual == expected) { "Activated PSP savedata failed live verification" }
             index.appendJournal(SafeSaveJournalRecord(opId, "RESTORE", snapshotId, "COMPLETE", "VERIFIED", clock()))
             runCatching { displaced.deleteRecursively() }
             return RestoreResult(

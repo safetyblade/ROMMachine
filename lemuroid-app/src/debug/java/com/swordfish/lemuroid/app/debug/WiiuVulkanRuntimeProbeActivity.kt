@@ -48,8 +48,6 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
-import com.swordfish.lemuroid.app.shared.cartvault.CemuBaseEvidence
-import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.GameplayAudio
@@ -89,7 +87,9 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** Opt-in in-app Cemu host. The ordinary APK cannot select or launch this debug process. */
-class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+class WiiuVulkanRuntimeProbeActivity :
+    ComponentActivity(),
+    SurfaceHolder.Callback {
     private lateinit var renderSurface: SurfaceView
     private var game: Game? = null
     private var selection: XboxEngineStore.Selection? = null
@@ -98,17 +98,23 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private var loaded = false
     private var started = false
     private var hostForeground = false
-    private val preparation = com.swordfish.lemuroid.app.shared.game.LaunchPreparation()
+    private val preparation =
+        com.swordfish.lemuroid.app.shared.game
+            .LaunchPreparation()
     private var leaving = false
     private var failed = false
     private var vmThread: Thread? = null
     private var menuOpen by mutableStateOf(false)
     private val gemStats by lazy {
-        com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
+        com.swordfish.lemuroid.app.gemrating
+            .GemNativeStatsTracker(this, lifecycleScope)
     }
     private val audioSettings by lazy { GameplayAudioSettings(this) }
     private val audioFocus by lazy { GameplayAudioFocus(this, ::applyFocusedAudio) }
-    private val audioSession = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1)
+    private val audioSession =
+        android.os.SystemClock
+            .elapsedRealtimeNanos()
+            .coerceAtLeast(1)
     private var gameplayAudio by mutableStateOf(GameplayAudio())
     private var audioControlAvailable by mutableStateOf(false)
     private val pauseGate = GameMenuPauseGate()
@@ -143,7 +149,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         MotionArcNativeSession(
             pivotGate,
             canBegin = {
-                loaded && started && hostForeground && !menuOpen && !leaving && !failed &&
+                loaded &&
+                    started &&
+                    hostForeground &&
+                    !menuOpen &&
+                    !leaving &&
+                    !failed &&
                     appliedControllerDevice == if (proController) 513 else 1
             },
         ) { stick, x, down ->
@@ -280,17 +291,27 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         super.onCreate(savedInstanceState)
         observeControllerMenuEdges(this, menuEdge)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.WindowCompat
+            .setDecorFitsSystemWindows(window, false)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            hide(
+                androidx.core.view.WindowInsetsCompat.Type
+                    .systemBars(),
+            )
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         game = intent.getSerializableExtra("cartdeck.game") as? Game
         proController = getSharedPreferences("wiiu-runtime", MODE_PRIVATE).getBoolean("pro.${game?.cartridgeId}", false)
         renderSurface = SurfaceView(this).also { it.holder.addCallback(this) }
         renderSurface.setOnTouchListener { view, event ->
-            if (!loaded || !started || !hostForeground || menuOpen || leaving ||
-                proController || appliedControllerDevice != 1 || presentedScreens and 2 == 0
+            if (!loaded ||
+                !started ||
+                !hostForeground ||
+                menuOpen ||
+                leaving ||
+                proController ||
+                appliedControllerDevice != 1 ||
+                presentedScreens and 2 == 0
             ) {
                 return@setOnTouchListener false
             }
@@ -357,8 +378,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             viewportAudit.request(viewport.width(), viewport.height())
                             if (viewport.width() > 0 && viewport.height() > 0) {
                                 val old = renderSurface.layoutParams as FrameLayout.LayoutParams
-                                if (old.width != viewport.width() || old.height != viewport.height() ||
-                                    old.leftMargin != viewport.left || old.topMargin != viewport.top
+                                if (old.width != viewport.width() ||
+                                    old.height != viewport.height() ||
+                                    old.leftMargin != viewport.left ||
+                                    old.topMargin != viewport.top
                                 ) {
                                     renderSurface.layoutParams =
                                         FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
@@ -478,9 +501,6 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         preparation.start(lifecycleScope) launch@{
             try {
                 GameProcessLock.acquireExclusive(this@WiiuVulkanRuntimeProbeActivity)
-                check(!NativeAddonStore(applicationContext).pending("cemu")) {
-                    "Recover interrupted Cemu content management from CARTVAULT first."
-                }
                 val current = requireNotNull(game) { "Open a Wii U cartridge from the shelf" }
                 val job = coroutineContext
                 val prepared =
@@ -530,17 +550,22 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                 System.load(File(prepared.first.directory, WiiuEngine.HOST).absolutePath)
                 loaded = true
                 startIfReady()
-                var recordedBaseIdentity = false
                 while (!leaving) {
                     if (loaded && started) {
                         report = engineReport(nativeReport())
                         val applied =
-                            report.lineSequence()
+                            report
+                                .lineSequence()
                                 .firstOrNull { it.startsWith("controller_device_applied=") }
-                                ?.substringAfter('=')?.toIntOrNull()
+                                ?.substringAfter('=')
+                                ?.toIntOrNull()
                         val screens =
-                            report.lineSequence().firstOrNull { it.startsWith("presented_screens=") }
-                                ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
+                            report
+                                .lineSequence()
+                                .firstOrNull { it.startsWith("presented_screens=") }
+                                ?.substringAfter('=')
+                                ?.toIntOrNull()
+                                ?.takeIf { it in 0..3 } ?: 0
                         if (presentedScreens != screens) {
                             clearGamePadPointer()
                             presentedScreens = screens
@@ -549,26 +574,45 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             clearGamePadPointer()
                             appliedControllerDevice = applied
                         }
-                        if (menuOpen && report.contains("session_state=paused") &&
+                        if (menuOpen &&
+                            report.contains("session_state=paused") &&
                             report.contains("pause_acknowledged=1")
                         ) {
                             menuPauseFeedback = "Game paused."
                         }
-                        val width = Regex("image_width=(\\d+)").find(report)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                        val height = Regex("image_height=(\\d+)").find(report)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                        val width =
+                            Regex("image_width=(\\d+)")
+                                .find(report)
+                                ?.groupValues
+                                ?.get(1)
+                                ?.toIntOrNull() ?: 0
+                        val height =
+                            Regex("image_height=(\\d+)")
+                                .find(report)
+                                ?.groupValues
+                                ?.get(1)
+                                ?.toIntOrNull() ?: 0
                         if (width > 0 && height > 0) {
                             frameAspect = width.toFloat() / height
                             viewportAudit.nativeImage(width, height)
                         }
                         val frames =
-                            Regex("presented_image_callbacks=(\\d+)").find(report)
-                                ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                            Regex("presented_image_callbacks=(\\d+)")
+                                .find(report)
+                                ?.groupValues
+                                ?.get(1)
+                                ?.toLongOrNull() ?: 0L
                         val status = WiiuLaunchStatus.parse(report)
                         showLoadingScreen = status.showLoadingScreen
                         gemStats.sample(
                             frames,
-                            hostForeground && !menuOpen && !leaving && !failed &&
-                                !showLoadingScreen && status.error.isEmpty() && screens != 0,
+                            hostForeground &&
+                                !menuOpen &&
+                                !leaving &&
+                                !failed &&
+                                !showLoadingScreen &&
+                                status.error.isEmpty() &&
+                                screens != 0,
                         )
                         if (status.error.isNotEmpty() && !failed) {
                             failed = true
@@ -579,9 +623,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             message = ""
                             if (!presentationRecorded) {
                                 withContext(Dispatchers.IO) {
-                                    com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences(
-                                        this@WiiuVulkanRuntimeProbeActivity,
-                                    ).recordPresentation(current)
+                                    com.swordfish.lemuroid.app.shared.game.engine
+                                        .EngineSelectionPreferences(
+                                            this@WiiuVulkanRuntimeProbeActivity,
+                                        ).recordPresentation(current)
                                 }
                                 presentationRecorded = true
                             }
@@ -598,26 +643,6 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             val dataRoot = requireNotNull(sandbox)
                             withContext(Dispatchers.IO) {
                                 File(dataRoot, "last-report.txt").writeText(snapshot)
-                                val current = game
-                                val image = media
-                                val title =
-                                    snapshot.lineSequence()
-                                        .firstOrNull { it.startsWith("foreground_title_id=") }
-                                    ?.substringAfter('=')?.toLongOrNull()
-                                if (!recordedBaseIdentity && frames > 0 && current != null && image != null &&
-                                    image.extension.lowercase() in CemuBaseEvidence.formats && title != null && title > 0
-                                ) {
-                                    recordedBaseIdentity = true
-                                    runCatching {
-                                        CemuBaseEvidence.record(
-                                            applicationContext,
-                                            current,
-                                            image,
-                                            title,
-                                            loadedCoreSha256,
-                                        )
-                                    }
-                                }
                                 GameSessionCheckpoint(applicationContext).observe(
                                     if (frames > 0) "IMAGE_CALLBACK" else "NATIVE_HOST_START",
                                     NativeRuntimeEvidence.cemu(snapshot) +
@@ -666,7 +691,11 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         val engine = selection ?: return
         val image = media ?: return
         val root = sandbox ?: return
-        if (!loaded || started || leaving || !hostForeground || menuOpen ||
+        if (!loaded ||
+            started ||
+            leaving ||
+            !hostForeground ||
+            menuOpen ||
             !renderSurface.holder.surface.isValid
         ) {
             return
@@ -689,8 +718,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                 val result =
                     runCatching {
                         nativeRun(
-                            renderSurface.holder.surface, root.absolutePath, image.absolutePath, 0,
-                            engine.core.absolutePath, image.parentFile!!.canonicalPath,
+                            renderSurface.holder.surface,
+                            root.absolutePath,
+                            image.absolutePath,
+                            0,
+                            engine.core.absolutePath,
+                            image.parentFile!!.canonicalPath,
                         )
                     }.getOrElse { "WIIU_NATIVE_FAILED:${it.javaClass.simpleName}" }
                 runOnUiThread {
@@ -807,28 +840,29 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private fun syncPause() {
         if (!loaded) return
         if (!hostForeground || menuOpen || failed || leaving || !renderSurface.holder.surface.isValid) gemStats.reset()
-        pauseGate.transition(
-            hostForeground && renderSurface.holder.surface.isValid,
-            menuOpen,
-            failed,
-            leaving,
-        )?.let { shouldPause ->
-            val outcome =
-                menuHost.dispatch(
-                    if (shouldPause) GameplayMenuCommand.PAUSE else GameplayMenuCommand.RESUME,
-                )
-            if (shouldPause) {
-                menuPauseFeedback = outcome.menuFeedback()
-            } else {
-                val failure = outcome.resumeFailureFeedback()
-                if (failure != null && !leaving) {
-                    // Keep the same guest session visible for retry or recovery.
-                    menuPauseFeedback = failure
-                    menuOpen = true
-                    pauseGate.retryResumeAfterFailure()
+        pauseGate
+            .transition(
+                hostForeground && renderSurface.holder.surface.isValid,
+                menuOpen,
+                failed,
+                leaving,
+            )?.let { shouldPause ->
+                val outcome =
+                    menuHost.dispatch(
+                        if (shouldPause) GameplayMenuCommand.PAUSE else GameplayMenuCommand.RESUME,
+                    )
+                if (shouldPause) {
+                    menuPauseFeedback = outcome.menuFeedback()
+                } else {
+                    val failure = outcome.resumeFailureFeedback()
+                    if (failure != null && !leaving) {
+                        // Keep the same guest session visible for retry or recovery.
+                        menuPauseFeedback = failure
+                        menuOpen = true
+                        pauseGate.retryResumeAfterFailure()
+                    }
                 }
             }
-        }
     }
 
     private fun openMenu() {
@@ -896,7 +930,9 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         if (menuOpen && physicalMapping.captureKey(event)) return true
         if (!menuOpen && !physicalMapping.acceptsGameplay(event)) return true
-        if (!menuOpen && hostForeground && event.action in setOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) &&
+        if (!menuOpen &&
+            hostForeground &&
+            event.action in setOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) &&
             hardware.key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
         ) {
             sendInput()
@@ -1014,13 +1050,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             }
             setResult(
                 if (failed) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
-                Intent().putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, report)
+                Intent()
+                    .putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, report)
                     .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game)
                     .putExtra(
                         BaseGameActivity.PLAY_GAME_RESULT_LEANBACK,
                         intent.getBooleanExtra("cartdeck.leanback", false),
-                    )
-                    .putExtra(
+                    ).putExtra(
                         BaseGameActivity.PLAY_GAME_RESULT_SESSION_DURATION,
                         SystemClock.elapsedRealtime() -
                             intent.getLongExtra("cartdeck.startTime", SystemClock.elapsedRealtime()),

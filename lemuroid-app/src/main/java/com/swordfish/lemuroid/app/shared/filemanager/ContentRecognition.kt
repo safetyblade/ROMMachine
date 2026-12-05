@@ -1,9 +1,5 @@
 package com.swordfish.lemuroid.app.shared.filemanager
 
-import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-
 /**
  * FM-01 content recognition (pure). Classification uses actual format evidence
  * and declared engine capability — never a filename guess presented as fact.
@@ -76,10 +72,10 @@ data class RecognitionCapabilities(
 ) {
     companion object {
         /** Native save extensions handled by lib/saves bindings (SRAM, EEPROM, flash, DS saves). */
-        val DEFAULT_SAVE_EXTENSIONS: Set<String> = setOf("srm", "sav", "dsv", "eep", "fla", "sra", "ml2", "save", "sgm")
+        val DEFAULT_SAVE_EXTENSIONS: Set<String> = setOf("srm", "sav", "dsv", "eep", "fla", "sra", "ml2")
 
         /** Raw memory-card image extensions; content evidence (size + magic) is checked separately. */
-        val DEFAULT_MEMORY_CARD_EXTENSIONS: Set<String> = setOf("mcr", "mcd", "mem", "vmc", "ps2", "gci", "vmu")
+        val DEFAULT_MEMORY_CARD_EXTENSIONS: Set<String> = setOf("mcr", "mcd", "mem", "vmc")
 
         /** PlayStation raw card: 128 KiB beginning with "MC" (PlayStationMemoryCard). */
         const val PSX_CARD_SIZE_BYTES: Long = 128L * 1024L
@@ -113,7 +109,7 @@ class ContentRecogniser(
                 result(
                     ContentKind.CARTSAVE_ARCHIVE,
                     RecognitionDisposition.ROUTABLE,
-                    "CARTDECK save archive candidate; SafeSave verifies its manifest and checksums.",
+                    "CARTDECK save archive; routes to SafeSave.",
                 )
             lowerName in capabilities.biosFileNames ->
                 result(
@@ -121,26 +117,11 @@ class ContentRecogniser(
                     RecognitionDisposition.ROUTABLE,
                     "Known firmware/BIOS file; routes to Firmware and BIOS.",
                 )
-            ext == "pkg" -> recognisePs3Package(input)
-            ext == "pup" && input.header.size >= 8 &&
-                input.header.copyOfRange(0, 5).toString(Charsets.US_ASCII) == "SCEUF" ->
-                result(
-                    ContentKind.FIRMWARE_BIOS,
-                    RecognitionDisposition.ROUTABLE,
-                    "PS3 PUP candidate; native setup validates it.",
-                )
-            xbox360AdditionalContent(input) != null ->
-                result(
-                    ContentKind.UPDATE_OR_DLC,
-                    RecognitionDisposition.ROUTABLE,
-                    checkNotNull(xbox360AdditionalContent(input)) + "; native package validation required.",
-                    listOf("xbox360"),
-                )
-            ext in capabilities.memoryCardExtensions || isPlayStationCard(input) || isNativeCardCandidate(input) ->
+            ext in capabilities.memoryCardExtensions || isPlayStationCard(input) ->
                 result(
                     ContentKind.MEMORY_CARD_IMAGE,
                     RecognitionDisposition.ROUTABLE,
-                    "Possible memory-card image; SafeSave must validate the selected engine and format.",
+                    "Memory-card image; routes to SafeSave import.",
                 )
             ext in capabilities.saveExtensions -> recogniseSave(input)
             ext == "exe" ->
@@ -178,42 +159,6 @@ class ContentRecogniser(
         }
     }
 
-    private fun recognisePs3Package(input: RecognitionInput): RecognitionResult {
-        val title = Ps3Metadata.pkg(input.header, input.node.sizeBytes)
-        return if (title != null) {
-            result(
-                ContentKind.GAME_FILE,
-                RecognitionDisposition.ROUTABLE,
-                "PS3 package header identifies $title. Native install determines acceptance.",
-                listOf("ps3"),
-            )
-        } else {
-            result(
-                ContentKind.GAME_FILE,
-                RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
-                "Package header is unreadable or not a supported PS3 PKG.",
-            )
-        }
-    }
-
-    private fun xbox360AdditionalContent(input: RecognitionInput): String? {
-        val header = input.header
-        if (header.size < 0x3AD ||
-            header.copyOfRange(0, 4).toString(Charsets.US_ASCII) !in setOf("CON ", "LIVE", "PIRS")
-        ) {
-            return null
-        }
-        val metadata = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
-        if (metadata.getInt(0x3A9) != 0 || metadata.getInt(0x360) == 0) return null
-        val kind =
-            when (metadata.getInt(0x344)) {
-                2 -> "DLC"
-                0xB0000 -> "title update"
-                else -> return null
-            }
-        return "Xbox 360 $kind candidate for %08X".format(metadata.getInt(0x360))
-    }
-
     private fun recogniseGameFile(
         input: RecognitionInput,
         ext: String,
@@ -226,8 +171,8 @@ class ContentRecogniser(
         return if (("updates" in parentSegments || "dlc" in parentSegments) && systems.isNotEmpty()) {
             result(
                 ContentKind.UPDATE_OR_DLC,
-                RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
-                "Possible update/DLC based on folder context; engine metadata validation required.",
+                RecognitionDisposition.ROUTABLE,
+                "Update/DLC content for a supported system.",
                 systems,
             )
         } else {
@@ -293,22 +238,6 @@ class ContentRecogniser(
             header.size >= 2 &&
             header[0] == 'M'.code.toByte() &&
             header[1] == 'C'.code.toByte()
-    }
-
-    private fun isNativeCardCandidate(input: RecognitionInput): Boolean {
-        val name = input.node.name.lowercase()
-        val header = input.header
-        val ps2 = "Sony PS2 Memory Card Format ".encodeToByteArray()
-        return (header.size >= ps2.size && header.copyOfRange(0, ps2.size).contentEquals(ps2)) ||
-            (name.endsWith(".raw") && name.startsWith("memorycard")) ||
-            (
-                name.endsWith(".bin") && input.node.sizeBytes == 131072L &&
-                    (name.contains("vmu") || name.matches(Regex(".*[._][a-d][12]\\.bin")))
-            ) ||
-            (
-                header.size >= 0x348 && header.copyOfRange(0, 4).contentEquals("CON ".encodeToByteArray()) &&
-                    header.copyOfRange(0x344, 0x348).contentEquals(byteArrayOf(0, 0, 0, 1))
-            )
     }
 
     private fun systemsFor(extension: String): List<String> = capabilities.gameExtensions[extension].orEmpty()

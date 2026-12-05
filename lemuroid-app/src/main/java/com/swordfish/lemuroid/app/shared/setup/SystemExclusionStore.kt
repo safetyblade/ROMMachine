@@ -2,10 +2,6 @@ package com.swordfish.lemuroid.app.shared.setup
 
 import android.content.Context
 import android.content.SharedPreferences
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Durable persistence for B2-03 system exclusions, following the app's existing
@@ -17,18 +13,6 @@ class SystemExclusionStore(
 ) {
     fun load(): SystemExclusionState =
         SystemExclusionCodec.decode(preferences.getString(KEY_STATE, null)) ?: SystemExclusionState()
-
-    /** Visibility is a view projection, never a library index or delete operation. */
-    fun observe(): Flow<SystemExclusionState> =
-        callbackFlow {
-            val listener =
-                SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key == KEY_STATE) trySend(load())
-                }
-            preferences.registerOnSharedPreferenceChangeListener(listener)
-            trySend(load())
-            awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
-        }.distinctUntilChanged()
 
     fun save(state: SystemExclusionState) {
         preferences.edit().putString(KEY_STATE, SystemExclusionCodec.encode(state)).apply()
