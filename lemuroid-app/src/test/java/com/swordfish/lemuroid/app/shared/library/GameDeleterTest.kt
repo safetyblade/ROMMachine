@@ -236,10 +236,13 @@ class GameDeleterTest {
                 )
                 var attempted = false
                 val deleter =
-                    deleter(db, sourceDeleter = {
-                        attempted = true
-                        false
-                    })
+                    deleter(
+                        db,
+                        sourceDeleter = {
+                            attempted = true
+                            false
+                        },
+                    )
                 assertThrows(IllegalStateException::class.java) {
                     runBlocking { deleter.delete(game) }
                 }
