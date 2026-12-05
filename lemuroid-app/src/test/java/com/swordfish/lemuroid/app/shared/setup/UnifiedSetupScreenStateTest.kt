@@ -1,0 +1,140 @@
+package com.swordfish.lemuroid.app.shared.setup
+
+import com.swordfish.lemuroid.app.shared.cartvault.VolumeKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UnifiedSetupScreenStateTest {
+    /** In-memory text seam standing in for UnifiedSetupStore's SharedPreferences. */
+    private class MemoryDraftStore {
+        var text: String? = null
+    }
+
+    private fun coordinator(store: MemoryDraftStore): UnifiedSetupScreenState =
+        UnifiedSetupScreenState(
+            loadDraftText = { store.text },
+            saveDraftText = { text -> store.text = text },
+            clearDraftText = { store.text = null },
+        )
+
+    private fun coordinatorWithConsole(store: MemoryDraftStore): UnifiedSetupScreenState {
+        val state = coordinator(store)
+        state.toggleConsole("ps2", "PlayStation 2", "cartdeck-console-ps2")
+        state.continueStep(nowEpochMs = 1L)
+        state.setVolumeKinds("ps2", listOf(VolumeKind.VIRTUAL_HDD))
+        state.continueStep(nowEpochMs = 1L)
+        return state
+    }
+
+    @Test
+    fun continueAdvancesThroughStepsInOrder() {
+        val store = MemoryDraftStore()
+        val state = coordinatorWithConsole(store)
+        assertEquals(SetupStep.DEVICE_FIT, state.currentStep)
+        state.acknowledgeDeviceFit()
+        assertTrue(state.continueStep(nowEpochMs = 1L) is SetupOutcome.Advanced)
+        assertEquals(SetupStep.SYSTEMS, state.currentStep)
+        state.excludeSystem("ps3")
+        assertTrue(state.continueStep(nowEpochMs = 1L) is SetupOutcome.Advanced)
+        assertEquals(SetupStep.REVIEW, state.currentStep)
+    }
+
+    @Test
+    fun rejectionKeepsStateAndExposesError() {
+        val store = MemoryDraftStore()
+        val state = coordinator(store)
+        val outcome = state.continueStep(nowEpochMs = 1L)
+        assertTrue(outcome is SetupOutcome.Rejected)
+        assertEquals("Select at least one console", state.error)
+        assertEquals(SetupStep.CONSOLES, state.currentStep)
+        assertNull(store.text)
+    }
+
+    @Test
+    fun storageRejectionWhenNoVolumeKindPicked() {
+        val store = MemoryDraftStore()
+        val state = coordinator(store)
+        state.toggleConsole("ps2", "PlayStation 2", "cartdeck-console-ps2")
+        state.continueStep(nowEpochMs = 1L)
+        val outcome = state.continueStep(nowEpochMs = 1L)
+        assertTrue(outcome is SetupOutcome.Rejected)
+        assertEquals(SetupStep.STORAGE, state.currentStep)
+        assertNotNull(state.error)
+    }
+
+    @Test
+    fun draftPersistedOnAdvanceAndClearedOnFinish() {
+        val store = MemoryDraftStore()
+        val state = coordinatorWithConsole(store)
+        assertNotNull(store.text)
+        val persisted = UnifiedSetupCodec.decodeDraft(store.text)
+        assertEquals(setOf(SetupStep.CONSOLES, SetupStep.STORAGE), persisted?.completedSteps)
+        state.acknowledgeDeviceFit()
+        state.continueStep(nowEpochMs = 1L)
+        state.continueStep(nowEpochMs = 1L)
+        val outcome = state.continueStep(nowEpochMs = 99L)
+        assertTrue(outcome is SetupOutcome.Completed)
+        assertEquals(99L, state.completedRecord?.completedAtEpochMs)
+        assertNull(store.text)
+    }
+
+    @Test
+    fun resumeFromPersistedDraftRestoresStepAndSelection() {
+        val store = MemoryDraftStore()
+        coordinatorWithConsole(store)
+        val resumed = coordinator(store)
+        assertTrue(resumed.resumedFromDraft)
+        assertEquals(SetupStep.DEVICE_FIT, resumed.currentStep)
+        assertEquals(listOf("ps2"), resumed.selectedConsoles.map { it.console.consoleId })
+        assertEquals(
+            listOf(VolumeKind.VIRTUAL_HDD),
+            resumed.selectedConsoles.single().volumeKinds,
+        )
+    }
+
+    @Test
+    fun restartDiscardsDraftAndStartsFresh() {
+        val store = MemoryDraftStore()
+        val state = coordinatorWithConsole(store)
+        state.restart()
+        assertNull(store.text)
+        assertFalse(state.persistedDraftExists())
+        assertEquals(SetupStep.CONSOLES, state.currentStep)
+        assertTrue(state.selectedConsoles.isEmpty())
+        assertNull(state.error)
+    }
+
+    @Test
+    fun launchGateDecisions() {
+        assertEquals(SetupLaunchDecision.SkipSetup, setupLaunchDecision(recordExists = true, draftExists = false))
+        assertEquals(SetupLaunchDecision.SkipSetup, setupLaunchDecision(recordExists = true, draftExists = true))
+        assertEquals(
+            SetupLaunchDecision.ShowSetup(resumeAvailable = true),
+            setupLaunchDecision(recordExists = false, draftExists = true),
+        )
+        assertEquals(
+            SetupLaunchDecision.ShowSetup(resumeAvailable = false),
+            setupLaunchDecision(recordExists = false, draftExists = false),
+        )
+    }
+
+    @Test
+    fun cancelProducesNoRecordAndBlocksContinue() {
+        val store = MemoryDraftStore()
+        val state = coordinatorWithConsole(store)
+        assertEquals(SetupOutcome.Cancelled, state.cancel())
+        assertNull(state.completedRecord)
+        assertEquals(SetupOutcome.Cancelled, state.continueStep(nowEpochMs = 1L))
+    }
+
+    @Test
+    fun consoleDefaultsDeriveStablePersistentId() {
+        val option = UnifiedSetupConsoleDefaults.option("ps2", "PlayStation 2")
+        assertEquals("cartdeck-console-ps2", option.persistentId)
+        assertEquals("cartdeck-console-ps2", UnifiedSetupConsoleDefaults.choice(option).console.persistentId)
+    }
+}

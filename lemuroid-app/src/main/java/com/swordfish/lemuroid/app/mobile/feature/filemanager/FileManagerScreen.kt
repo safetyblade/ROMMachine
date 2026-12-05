@@ -1,0 +1,626 @@
+package com.swordfish.lemuroid.app.mobile.feature.filemanager
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.documentfile.provider.DocumentFile
+import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.shared.filemanager.CancellationToken
+import com.swordfish.lemuroid.app.shared.filemanager.ConflictPolicy
+import com.swordfish.lemuroid.app.shared.filemanager.ContentRecogniser
+import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
+import com.swordfish.lemuroid.app.shared.filemanager.FileManagerIntent
+import com.swordfish.lemuroid.app.shared.filemanager.FileManagerScreenCore
+import com.swordfish.lemuroid.app.shared.filemanager.FileManagerScreenState
+import com.swordfish.lemuroid.app.shared.filemanager.FileNode
+import com.swordfish.lemuroid.app.shared.filemanager.FileOperationEngine
+import com.swordfish.lemuroid.app.shared.filemanager.FileOperationKind
+import com.swordfish.lemuroid.app.shared.filemanager.FileOperationRequest
+import com.swordfish.lemuroid.app.shared.filemanager.FileSort
+import com.swordfish.lemuroid.app.shared.filemanager.IncompleteOperation
+import com.swordfish.lemuroid.app.shared.filemanager.OperationRecord
+import com.swordfish.lemuroid.app.shared.filemanager.RecognitionCapabilities
+import com.swordfish.lemuroid.app.shared.filemanager.RecognitionInput
+import com.swordfish.lemuroid.app.shared.filemanager.RecognitionResult
+import com.swordfish.lemuroid.app.shared.filemanager.RecoveryPlan
+import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
+import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
+import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
+import com.swordfish.lemuroid.app.shared.screen.ConfirmationDialog
+import com.swordfish.lemuroid.app.shared.screen.ConfirmationRequest
+import com.swordfish.lemuroid.app.shared.screen.PrimaryActionButton
+import com.swordfish.lemuroid.app.shared.screen.StatusKind
+import com.swordfish.lemuroid.app.shared.screen.StatusLine
+import com.swordfish.lemuroid.lib.bios.BiosManager
+import com.swordfish.lemuroid.lib.library.GameSystem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/*
+ * FM-01 File Manager destination: the Compose surface over
+ * FileManagerScreenCore, mounted at MainRoute.FILE_MANAGER. One shared
+ * file-management capability for the whole product — CARTVAULT, Cartridge
+ * Management, SafeSave, Firmware/BIOS, Settings/Storage and PC-FINAL all open
+ * this destination with their FileManagerEntry; none of them grows a private
+ * file browser.
+ *
+ * Host wiring (DELIVERABLE-FM-01 integration steps): RecognitionCapabilities
+ * are built from GameSystem + BiosManager, so recognition can only claim
+ * formats an installed engine accepts; the SAF store registers the
+ * app-private root and every persisted user tree grant. Operations run on a
+ * background dispatcher through FileOperationEngine, whose staged
+ * copy -> verify -> commit semantics are the only path to a success receipt.
+ * The delete confirmation is the literal W3-00 ConfirmationDialog.
+ */
+
+private const val APP_PRIVATE_ID = "app-private"
+
+@Composable
+fun FileManagerDestination(
+    entry: FileManagerEntry,
+    biosManager: BiosManager,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store =
+        remember(context) {
+            SafFileStore(context).apply {
+                registerAppPrivate(APP_PRIVATE_ID, "App storage", context.filesDir)
+                context.contentResolver.persistedUriPermissions
+                    .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
+                    .forEachIndexed { index, permission ->
+                        registerTree(
+                            locationId = "saf-tree-$index",
+                            displayName =
+                                DocumentFile.fromTreeUri(context, permission.uri)?.name ?: "Shared folder",
+                            treeUri = permission.uri,
+                            writable = permission.isWritePermission,
+                        )
+                    }
+            }
+        }
+    val locations =
+        remember(store) {
+            val ids =
+                listOf(APP_PRIVATE_ID) +
+                    context.contentResolver.persistedUriPermissions
+                        .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
+                        .mapIndexed { index, _ -> "saf-tree-$index" }
+            ids.mapNotNull { store.location(it) }
+        }
+    val recogniser = remember(biosManager) { ContentRecogniser(fileManagerCapabilities(biosManager)) }
+    val engine = remember(store, recogniser) { FileOperationEngine(store, recogniser) }
+    val core = remember { FileManagerScreenCore() }
+    var state by remember(entry) {
+        mutableStateOf(
+            FileManagerScreenState(
+                entry = entry,
+                locations = locations,
+                recentOperations = engine.recentOperations(),
+            ),
+        )
+    }
+    var conflictPolicy by remember { mutableStateOf(ConflictPolicy.SKIP) }
+    var cancellation by remember { mutableStateOf<CancellationToken?>(null) }
+    var renameTarget by remember { mutableStateOf<FileNode?>(null) }
+    var createFolderOpen by remember { mutableStateOf(false) }
+    var recoveryPlans by remember { mutableStateOf<Map<String, RecoveryPlan>>(emptyMap()) }
+
+    fun reduce(intent: FileManagerIntent) {
+        state = core.reduce(state, intent)
+    }
+
+    fun refreshListings() {
+        val browse = state.browse ?: return
+        state = state.copy(browse = browse.copy(loading = true))
+    }
+
+    fun runOperation(request: FileOperationRequest) {
+        val token = CancellationToken()
+        cancellation = token
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                engine.execute(request, token) { event ->
+                    state =
+                        core.operationEvent(
+                            state,
+                            event,
+                            engine.recentOperations(),
+                            engine.recentOperations().mapNotNull { it.incomplete },
+                        )
+                }
+            }
+            cancellation = null
+            refreshListings()
+        }
+    }
+
+    // Load (or reload) the current directory whenever navigation asks for it.
+    val browse = state.browse
+    LaunchedEffect(browse?.locationId, browse?.pathStack, browse?.loading) {
+        val current = state.browse ?: return@LaunchedEffect
+        if (!current.loading) return@LaunchedEffect
+        val entries =
+            withContext(Dispatchers.IO) { store.list(current.locationId, current.currentPath) }
+        state = core.listingLoaded(state, entries)
+    }
+
+    // Recognition for the detail view: directory children or a file header,
+    // read through the provider — never a device path.
+    val detail = state.detail
+    LaunchedEffect(detail) {
+        val node = detail ?: return@LaunchedEffect
+        val result =
+            withContext(Dispatchers.IO) {
+                val childNames =
+                    if (node.isDirectory) {
+                        store.list(node.locationId, node.path).orEmpty().map { it.name }
+                    } else {
+                        emptyList()
+                    }
+                val header =
+                    if (node.isDirectory) {
+                        ByteArray(0)
+                    } else {
+                        runCatching {
+                            store.openInput(node.locationId, node.path)?.use { input ->
+                                val buffer = ByteArray(4096)
+                                val read = input.read(buffer)
+                                if (read > 0) buffer.copyOf(read) else ByteArray(0)
+                            }
+                        }.getOrNull() ?: ByteArray(0)
+                    }
+                recogniser.recognise(
+                    RecognitionInput(
+                        node = node,
+                        childNames = childNames,
+                        header = header,
+                        originKind = store.location(node.locationId)?.kind ?: StorageKind.USER_SELECTED,
+                    ),
+                )
+            }
+        state = state.copy(detailRecognition = result)
+    }
+
+    // Recovery plans for the recorded incomplete operations (labels need the
+    // plan kind, which depends on what the provider still holds).
+    val recoverable = state.recoverable
+    LaunchedEffect(recoverable) {
+        recoveryPlans =
+            withContext(Dispatchers.IO) {
+                recoverable.associate { it.operationId to engine.planRecovery(it) }
+            }
+    }
+
+    Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
+        state.lastReceipt?.let { StatusLine(it, StatusKind.SUCCESS) }
+        state.lastError?.let { StatusLine(it.message, StatusKind.ERROR) }
+        state.transfer?.let { transfer ->
+            Text("Transferring ${transfer.currentPath}", style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(progress = { transfer.fraction }, modifier = Modifier.fillMaxWidth())
+            TextButton(onClick = { cancellation?.cancel() }) { Text("Cancel transfer") }
+        }
+
+        val currentBrowse = state.browse
+        if (currentBrowse == null) {
+            FileManagerHome(
+                locations = state.locations,
+                recentOperations = state.recentOperations,
+                recoverable = state.recoverable,
+                recoveryPlans = recoveryPlans,
+                onOpenLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
+                onRecover = { incomplete ->
+                    val plan = recoveryPlans[incomplete.operationId] ?: return@FileManagerHome
+                    scope.launch {
+                        withContext(Dispatchers.IO) { engine.executeRecovery(plan) }
+                        state =
+                            state.copy(
+                                recentOperations = engine.recentOperations(),
+                                recoverable = engine.recentOperations().mapNotNull { it.incomplete },
+                            )
+                    }
+                },
+            )
+        } else {
+            FileManagerBrowse(
+                state = state,
+                conflictPolicy = conflictPolicy,
+                onConflictPolicy = { conflictPolicy = it },
+                onBack = { reduce(FileManagerIntent.Back) },
+                onOpenFolder = { reduce(FileManagerIntent.OpenFolder(it)) },
+                onToggleSelection = { reduce(FileManagerIntent.ToggleSelection(it)) },
+                onShowDetail = { reduce(FileManagerIntent.ShowDetail(it)) },
+                onSort = { reduce(FileManagerIntent.ChangeSort(it)) },
+                onBeginTransfer = { reduce(FileManagerIntent.BeginTransfer(it)) },
+                onCancelDestinationPicker = { reduce(FileManagerIntent.CancelDestinationPicker) },
+                onDestinationChosen = {
+                    val kind = state.destinationPickerFor ?: return@FileManagerBrowse
+                    val sources = currentBrowse.selectedNodes
+                    val destination = currentDirectoryNode(state)
+                    reduce(FileManagerIntent.DestinationChosen(destination))
+                    val request =
+                        when (kind) {
+                            FileOperationKind.COPY -> FileOperationRequest.Copy(sources, destination, conflictPolicy)
+                            FileOperationKind.MOVE -> FileOperationRequest.Move(sources, destination, conflictPolicy)
+                            FileOperationKind.IMPORT ->
+                                FileOperationRequest.Import(
+                                    sources,
+                                    destination,
+                                    conflictPolicy,
+                                )
+                            else -> null
+                        }
+                    request?.let { runOperation(it) }
+                },
+                onRequestDelete = {
+                    val confirmation = engine.issueDeleteConfirmation(currentBrowse.selectedNodes)
+                    reduce(FileManagerIntent.RequestDelete(confirmation))
+                },
+                onRename = { renameTarget = it },
+                onCreateFolder = { createFolderOpen = true },
+            )
+        }
+
+        state.detail?.let { node ->
+            FileManagerDetail(
+                node = node,
+                recognition = state.detailRecognition,
+                onDismiss = { reduce(FileManagerIntent.DismissDetail) },
+                onRename = { renameTarget = node },
+                onDelete = {
+                    val confirmation = engine.issueDeleteConfirmation(listOf(node))
+                    reduce(FileManagerIntent.DismissDetail)
+                    reduce(FileManagerIntent.RequestDelete(confirmation))
+                },
+            )
+        }
+    }
+
+    state.pendingDelete?.let { confirmation ->
+        ConfirmationDialog(
+            request =
+                ConfirmationRequest(
+                    title = "Delete ${confirmation.targetPaths.size} item(s)?",
+                    body =
+                        "These files will be deleted from their storage location: " +
+                            confirmation.targetPaths.joinToString(", ") +
+                            ". This cannot be undone.",
+                    confirmLabel = "Delete",
+                    destructive = true,
+                ),
+            onConfirm = {
+                val nodes =
+                    state.browse?.entries?.filter { it.path in confirmation.targetPaths }
+                        ?: emptyList()
+                state = state.copy(pendingDelete = null)
+                runOperation(FileOperationRequest.Delete(nodes, confirmation))
+            },
+            onCancel = { reduce(FileManagerIntent.DismissDelete) },
+        )
+    }
+
+    renameTarget?.let { node ->
+        NameInputDialog(
+            title = "Rename",
+            initial = node.name,
+            onDismiss = { renameTarget = null },
+            onConfirm = { newName ->
+                renameTarget = null
+                runOperation(FileOperationRequest.Rename(node, newName))
+            },
+        )
+    }
+
+    if (createFolderOpen) {
+        NameInputDialog(
+            title = "New folder",
+            initial = "",
+            onDismiss = { createFolderOpen = false },
+            onConfirm = { name ->
+                createFolderOpen = false
+                runOperation(FileOperationRequest.CreateFolder(currentDirectoryNode(state), name))
+            },
+        )
+    }
+}
+
+private fun entryTitle(entry: FileManagerEntry): String =
+    when (entry) {
+        FileManagerEntry.HOME -> "File Manager"
+        FileManagerEntry.CARTVAULT_STORAGE -> "File Manager · CARTVAULT storage"
+        FileManagerEntry.CARTRIDGE_FILES -> "File Manager · Cartridge files"
+        FileManagerEntry.SAFESAVE_FILES -> "File Manager · Save files"
+        FileManagerEntry.FIRMWARE_BIOS -> "File Manager · Firmware & BIOS"
+        FileManagerEntry.SETTINGS_STORAGE -> "File Manager · Storage"
+        FileManagerEntry.PC_FINAL -> "File Manager · PC files"
+    }
+
+private fun currentDirectoryNode(state: FileManagerScreenState): FileNode {
+    val browse = checkNotNull(state.browse)
+    val location = state.locations.firstOrNull { it.id == browse.locationId }
+    return FileNode(
+        locationId = browse.locationId,
+        path = browse.currentPath,
+        name = browse.currentPath.substringAfterLast('/').ifEmpty { location?.displayName ?: browse.locationId },
+        isDirectory = true,
+        sizeBytes = 0,
+        lastModifiedMs = 0,
+    )
+}
+
+/** Recognition capabilities from the engines actually installed — never a claim beyond them. */
+private fun fileManagerCapabilities(biosManager: BiosManager): RecognitionCapabilities {
+    val gameExtensions =
+        GameSystem
+            .all()
+            .flatMap { system -> system.supportedExtensions.map { extension -> extension to system.id.dbname } }
+            .groupBy({ it.first }, { it.second })
+    val archiveExtensions =
+        gameExtensions.keys.intersect(setOf("zip", "7z", "rar"))
+    val biosNames =
+        biosManager
+            .getBiosInfo()
+            .let { it.detected + it.notDetected }
+            .flatMap { bios -> listOfNotNull(bios.externalName, bios.libretroFileName) }
+            .toSet()
+    return RecognitionCapabilities(
+        gameExtensions = gameExtensions,
+        archiveExtensions = archiveExtensions,
+        biosFileNames = biosNames,
+        pcContentPermitted = BuildConfig.PC_WINE_NATIVE_ENABLED,
+    )
+}
+
+@Composable
+private fun FileManagerHome(
+    locations: List<StorageLocation>,
+    recentOperations: List<OperationRecord>,
+    recoverable: List<IncompleteOperation>,
+    recoveryPlans: Map<String, RecoveryPlan>,
+    onOpenLocation: (String) -> Unit,
+    onRecover: (IncompleteOperation) -> Unit,
+) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { Text("Storage locations", style = MaterialTheme.typography.titleMedium) }
+        items(locations) { location ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text(location.displayName, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${location.kind.name.lowercase().replace('_', ' ')} · " +
+                            (if (location.readable) "readable" else "not readable") +
+                            (if (location.writable) " · writable" else ""),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (location.readable) {
+                    TextButton(onClick = { onOpenLocation(location.id) }) { Text("Browse") }
+                }
+            }
+        }
+        if (recoverable.isNotEmpty()) {
+            item { Text("Interrupted operations", style = MaterialTheme.typography.titleMedium) }
+            items(recoverable) { incomplete ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text(
+                            "${incomplete.kind.name.lowercase()} · stopped while ${incomplete.phase.name.lowercase()}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(incomplete.error.message, style = MaterialTheme.typography.bodySmall)
+                    }
+                    val plan = recoveryPlans[incomplete.operationId]
+                    TextButton(onClick = { onRecover(incomplete) }) {
+                        Text(
+                            when (plan) {
+                                is RecoveryPlan.ResumeCommit -> "Resume"
+                                is RecoveryPlan.RestartTransfer -> "Retry"
+                                is RecoveryPlan.Rollback -> "Discard staged copy"
+                                null -> "Recover"
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (recentOperations.isNotEmpty()) {
+            item { Text("Recent operations", style = MaterialTheme.typography.titleMedium) }
+            items(recentOperations.asReversed()) { record ->
+                Text(
+                    "${record.kind.name.lowercase()} · ${record.outcome.name.lowercase()} · ${record.summary}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileManagerBrowse(
+    state: FileManagerScreenState,
+    conflictPolicy: ConflictPolicy,
+    onConflictPolicy: (ConflictPolicy) -> Unit,
+    onBack: () -> Unit,
+    onOpenFolder: (FileNode) -> Unit,
+    onToggleSelection: (String) -> Unit,
+    onShowDetail: (FileNode) -> Unit,
+    onSort: (FileSort) -> Unit,
+    onBeginTransfer: (FileOperationKind) -> Unit,
+    onCancelDestinationPicker: () -> Unit,
+    onDestinationChosen: () -> Unit,
+    onRequestDelete: () -> Unit,
+    onRename: (FileNode) -> Unit,
+    onCreateFolder: () -> Unit,
+) {
+    val browse = checkNotNull(state.browse)
+    val pickingDestination = state.destinationPickerFor != null
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = onBack) { Text("‹ Back") }
+            Text(
+                browse.currentPath.ifEmpty { "/" },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row {
+                FileSort.entries.forEach { sort ->
+                    FilterChip(
+                        selected = browse.sort == sort,
+                        onClick = { onSort(sort) },
+                        label = { Text(sort.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                    )
+                }
+            }
+        }
+        if (pickingDestination) {
+            StatusLine(
+                "Choose the destination folder for ${state.destinationPickerFor?.name?.lowercase()}, " +
+                    "then confirm. Nothing moves until you confirm.",
+                StatusKind.INFO,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConflictPolicy.entries.forEach { policy ->
+                    FilterChip(
+                        selected = conflictPolicy == policy,
+                        onClick = { onConflictPolicy(policy) },
+                        label = { Text(policy.name.lowercase().replace('_', ' ')) },
+                    )
+                }
+            }
+            PrimaryActionButton(label = "Use this folder", onClick = onDestinationChosen)
+            TextButton(onClick = onCancelDestinationPicker) { Text("Cancel") }
+        } else if (browse.selectedNodes.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onBeginTransfer(FileOperationKind.COPY) }) { Text("Copy") }
+                TextButton(onClick = { onBeginTransfer(FileOperationKind.MOVE) }) { Text("Move") }
+                TextButton(onClick = { onBeginTransfer(FileOperationKind.IMPORT) }) { Text("Import") }
+                TextButton(onClick = onRequestDelete) { Text("Delete") }
+                if (browse.selectedNodes.size == 1) {
+                    TextButton(onClick = { onRename(browse.selectedNodes.single()) }) { Text("Rename") }
+                }
+            }
+        } else {
+            TextButton(onClick = onCreateFolder) { Text("New folder") }
+        }
+        when {
+            browse.loading -> Text("Loading…", style = MaterialTheme.typography.bodyMedium)
+            browse.error != null -> StatusLine(browse.error, StatusKind.ERROR)
+            browse.entries.isEmpty() -> Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium)
+            else ->
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(browse.entries) { node ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row {
+                                Checkbox(
+                                    checked = node.path in browse.selection,
+                                    onCheckedChange = { onToggleSelection(node.path) },
+                                )
+                                TextButton(
+                                    onClick = { if (node.isDirectory) onOpenFolder(node) else onShowDetail(node) },
+                                ) {
+                                    Text(if (node.isDirectory) "${node.name}/" else node.name)
+                                }
+                            }
+                            Text(
+                                if (node.isDirectory) "" else "${node.sizeBytes} B",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun FileManagerDetail(
+    node: FileNode,
+    recognition: RecognitionResult?,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(node.name, style = MaterialTheme.typography.titleMedium)
+        Text(
+            "${if (node.isDirectory) "Folder" else "File"} · ${node.sizeBytes} bytes · ${node.path}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (recognition != null) {
+            val kindLabel =
+                recognition.kind
+                    ?.name
+                    ?.lowercase()
+                    ?.replace('_', ' ') ?: "unrecognised"
+            Text(
+                "Recognition: $kindLabel · ${recognition.disposition.name.lowercase().replace('_', ' ')}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(recognition.detail, style = MaterialTheme.typography.bodySmall)
+            if (recognition.candidateSystemIds.isNotEmpty()) {
+                Text(
+                    "Systems: ${recognition.candidateSystemIds.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onRename) { Text("Rename") }
+            TextButton(onClick = onDelete) { Text("Delete") }
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    }
+}
+
+@Composable
+private fun NameInputDialog(
+    title: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (text.isNotBlank()) onConfirm(text.trim()) },
+            ) { Text("Confirm") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

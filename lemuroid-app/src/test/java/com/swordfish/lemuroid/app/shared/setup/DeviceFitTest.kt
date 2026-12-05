@@ -1,0 +1,93 @@
+package com.swordfish.lemuroid.app.shared.setup
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DeviceFitTest {
+    private val strongDevice =
+        DeviceCapabilitySnapshot(
+            androidApi = 34,
+            architectures = setOf("arm64-v8a"),
+            glesVersion = 0x00030002,
+            vulkanVersion = 0x00401000,
+        )
+
+    private val weakDevice =
+        DeviceCapabilitySnapshot(
+            androidApi = 26,
+            architectures = setOf("armeabi-v7a"),
+            glesVersion = 0x00020000,
+            vulkanVersion = 0,
+        )
+
+    private fun engine(
+        id: String,
+        minimumAndroid: Int = 21,
+        architectures: Set<String> = emptySet(),
+        minimumGles: Int = 0,
+        minimumVulkan: Int = 0,
+    ) = EngineRequirement(id, id, minimumAndroid, architectures, minimumGles, minimumVulkan)
+
+    @Test
+    fun allEnginesEligibleIsRecommended() {
+        val fit = DeviceFit.assessSystem("psx", listOf(engine("pcsx"), engine("duck")), strongDevice)
+        assertEquals(FitLevel.RECOMMENDED, fit.level)
+        assertEquals(listOf("pcsx", "duck"), fit.eligibleEngineIds)
+    }
+
+    @Test
+    fun someEnginesEligibleIsSupported() {
+        val engines =
+            listOf(
+                engine("play", minimumAndroid = 21),
+                engine("armsx2", minimumAndroid = 29, architectures = setOf("arm64-v8a")),
+            )
+        val fit = DeviceFit.assessSystem("ps2", engines, weakDevice)
+        assertEquals(FitLevel.SUPPORTED, fit.level)
+        assertEquals(listOf("play"), fit.eligibleEngineIds)
+    }
+
+    @Test
+    fun noEligibleEngineIsNotRecommendedWithClosestReasons() {
+        val engines =
+            listOf(
+                engine("armsx2", minimumAndroid = 29, architectures = setOf("arm64-v8a")),
+                engine("armsx3", minimumAndroid = 33, architectures = setOf("arm64-v8a"), minimumVulkan = 0x00401000),
+            )
+        val fit = DeviceFit.assessSystem("ps2", engines, weakDevice)
+        assertEquals(FitLevel.NOT_RECOMMENDED, fit.level)
+        assertEquals(listOf("Requires Android API 29 or newer", "Requires arm64-v8a"), fit.reasons)
+    }
+
+    @Test
+    fun systemWithoutEngineDataIsUnknownNotRated() {
+        val fit = DeviceFit.assessSystem("unknown", emptyList(), strongDevice)
+        assertEquals(FitLevel.UNKNOWN, fit.level)
+    }
+
+    @Test
+    fun manualChoiceAlwaysWinsOverRecommendation() {
+        val fit = DeviceFit.assessSystem("ps2", listOf(engine("play"), engine("armsx2")), strongDevice)
+        assertEquals("play", DeviceFit.effectiveEngine(null, fit))
+        assertEquals("armsx2", DeviceFit.effectiveEngine("armsx2", fit))
+        assertEquals("anything", DeviceFit.effectiveEngine("anything", fit))
+    }
+
+    @Test
+    fun noEligibleEngineAndNoManualChoiceYieldsNoEngine() {
+        val fit = DeviceFit.assessSystem("ps3", listOf(engine("armsx3", minimumAndroid = 33)), weakDevice)
+        assertNull(DeviceFit.effectiveEngine(null, fit))
+    }
+
+    @Test
+    fun reportCoversEverySystemSortedById() {
+        val report =
+            DeviceFit.assess(
+                strongDevice,
+                mapOf("ps2" to listOf(engine("play")), "gb" to listOf(engine("mgba"))),
+            )
+        assertEquals(listOf("gb", "ps2"), report.systems.map { it.systemId })
+        assertEquals(FitLevel.RECOMMENDED, report.fitFor("gb")?.level)
+    }
+}

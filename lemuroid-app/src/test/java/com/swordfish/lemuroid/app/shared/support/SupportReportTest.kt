@@ -131,9 +131,23 @@ class SupportReportTest {
         assertEquals(SupportReport.NOT_CAPTURED, reopened["launchStage"])
         assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("failure"))
         assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("lastVerifiedStage"))
+        // HS-3: the sparse reason now also names missing graphics/native-error evidence.
+        assertEquals(
+            "engine=NOT_CAPTURED; failure=NOT_CAPTURED; lastVerifiedStage=NOT_CAPTURED; " +
+                "graphicsDriver=NOT_CAPTURED; nativeError=NOT_CAPTURED",
+            reopened["captureUnavailableReason"],
+        )
+        val withGraphicsEvidence =
+            SupportReport.create(
+                "failure recovery",
+                "Crash or freeze",
+                "graphicsDriver=vulkan-fixture; nativeError=0x2a",
+                gameTitle = "Conflict: Desert Storm II",
+                system = "PS2",
+            )
         assertEquals(
             "engine=NOT_CAPTURED; failure=NOT_CAPTURED; lastVerifiedStage=NOT_CAPTURED",
-            reopened["captureUnavailableReason"],
+            SupportReport.parse(withGraphicsEvidence.json)["captureUnavailableReason"],
         )
         val explained =
             SupportReport.create(

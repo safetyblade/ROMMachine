@@ -22,6 +22,7 @@ import com.swordfish.lemuroid.lib.bios.Bios
 fun BiosScreen(
     modifier: Modifier = Modifier,
     viewModel: BiosSettingsViewModel,
+    onOpenFileManager: (() -> Unit)? = null,
 ) {
     val uiState =
         viewModel.uiState
@@ -36,6 +37,17 @@ fun BiosScreen(
                 ).padding(horizontal = 12.dp),
         ) {
             SupportSignatureHeader("BIOS management", "Manage the system files used by your installed engines.")
+            if (onOpenFileManager != null) {
+                LemuroidCardSettingsGroup(
+                    title = { Text("File Manager") },
+                ) {
+                    LemuroidSettingsMenuLink(
+                        title = { Text("Browse firmware & BIOS files") },
+                        subtitle = { Text("Open the File Manager at the firmware entry") },
+                        onClick = onOpenFileManager,
+                    )
+                }
+            }
             Armsx2SetupSection()
             com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management()
             if (uiState.detected.isNotEmpty()) {

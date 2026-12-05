@@ -72,6 +72,8 @@ fun MainGameContextActions(
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
     onManagePcInstallation: ((Game) -> Unit)? = null,
+    onOpenCartridgeManagement: ((Game) -> Unit)? = null,
+    onOpenPcJourney: ((Game) -> Unit)? = null,
     onOpenVault: (() -> Unit)? = null,
     onHideFromShelf: ((Game) -> Unit)? = null,
     onRemoveManagedMedia: ((Game) -> Unit)? = null,
@@ -107,6 +109,8 @@ fun MainGameContextActions(
                 onSetCustomCoverUri = onSetCustomCoverUri,
                 onClearCustomCoverUri = onClearCustomCoverUri,
                 onManagePcInstallation = onManagePcInstallation,
+                onOpenCartridgeManagement = onOpenCartridgeManagement,
+                onOpenPcJourney = onOpenPcJourney,
                 onOpenVault = onOpenVault,
                 onHideFromShelf = onHideFromShelf,
                 onRemoveManagedMedia = onRemoveManagedMedia,
@@ -131,6 +135,8 @@ private fun ContextActionContent(
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
     onManagePcInstallation: ((Game) -> Unit)?,
+    onOpenCartridgeManagement: ((Game) -> Unit)?,
+    onOpenPcJourney: ((Game) -> Unit)?,
     onOpenVault: (() -> Unit)?,
     onHideFromShelf: ((Game) -> Unit)?,
     onRemoveManagedMedia: ((Game) -> Unit)?,
@@ -257,6 +263,28 @@ private fun ContextActionContent(
                 onClick = {
                     selectedGameState.value = null
                     onManagePcInstallation(selectedGame)
+                },
+            )
+        }
+
+        if (managedPc && onOpenPcJourney != null) {
+            ContextActionEntry(
+                label = "PC cartridge journey",
+                icon = R.drawable.cartdeck_action_folder,
+                onClick = {
+                    selectedGameState.value = null
+                    onOpenPcJourney(selectedGame)
+                },
+            )
+        }
+
+        if (!managedPc && onOpenCartridgeManagement != null) {
+            ContextActionEntry(
+                label = "Cartridge management",
+                icon = R.drawable.cartdeck_action_edit,
+                onClick = {
+                    selectedGameState.value = null
+                    onOpenCartridgeManagement(selectedGame)
                 },
             )
         }

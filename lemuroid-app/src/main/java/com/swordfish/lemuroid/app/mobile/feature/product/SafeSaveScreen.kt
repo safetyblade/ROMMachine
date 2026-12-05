@@ -50,6 +50,7 @@ internal fun SafeSaveScreen(
     games: List<Game>,
     binding: CartridgeSaveBinding,
     modifier: Modifier = Modifier,
+    onBrowseSaveFiles: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -280,6 +281,13 @@ internal fun SafeSaveScreen(
                         message = SAFESAVE_BACKUP_COVERAGE
                     },
                 )
+                if (onBrowseSaveFiles != null) {
+                    add(
+                        ProductAction("Browse save files", "Open the File Manager at the save files entry") {
+                            onBrowseSaveFiles()
+                        },
+                    )
+                }
             },
         onDetails = { id -> if (!busy) selected = games.firstOrNull { it.cartridgeId == id } },
         modifier = modifier,
