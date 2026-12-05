@@ -509,9 +509,14 @@ fun FileManagerDestination(
                                     engine.executeRecovery(plan)
                                 }.getOrDefault(false)
                             }
-                        saveMessage = if (result) "Recovery completed." else "Recovery refused; retained files preserved."
+                        saveMessage =
+                            if (result) "Recovery completed." else "Recovery refused; retained files preserved."
                         val records = engine.recentOperations()
-                        state = state.copy(recentOperations = records, recoverable = records.mapNotNull { it.incomplete })
+                        state =
+                            state.copy(
+                                recentOperations = records,
+                                recoverable = records.mapNotNull { it.incomplete },
+                            )
                         recoveryBusy = false
                         refreshListings()
                     }
@@ -543,7 +548,9 @@ fun FileManagerDestination(
                     if (recursiveSearchToken != null) Text("Searching…")
                     searchResult?.let { result ->
                         Text("${result.matches.size} matches · ${result.visited} examined")
-                        if (result.incomplete) Text("Partial results: search limit, cancellation or unreadable folders.")
+                        if (result.incomplete) {
+                            Text("Partial results: search limit, cancellation or unreadable folders.")
+                        }
                         LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(result.matches, key = { it.path }) { node ->
                                 TextButton(onClick = {
@@ -556,10 +563,11 @@ fun FileManagerDestination(
                                             }
                                         }
                                         state = state.copy(
-                                            browse = com.swordfish.lemuroid.app.shared.filemanager.BrowseState(
-                                                locationId = node.locationId,
-                                                pathStack = stack,
-                                            ),
+                                            browse =
+                                                com.swordfish.lemuroid.app.shared.filemanager.BrowseState(
+                                                    locationId = node.locationId,
+                                                    pathStack = stack,
+                                                ),
                                             detail = null,
                                             detailRecognition = null,
                                         )
