@@ -74,10 +74,14 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
 internal fun DeviceFitDestination(
     modifier: Modifier = Modifier,
     onOpenFirmware: () -> Unit = {},
+    authoriseFirmware: suspend () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val (report, reassess) = rememberLiveDeviceFitReport()
     val store = remember(context) { DeviceFitChoiceStore.open(context) }
+    val scope = rememberCoroutineScope()
+    var firmwareBusy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
     var choices by remember(store, report) {
         mutableStateOf(
             report.systems.mapNotNull { fit ->
@@ -91,10 +95,28 @@ internal fun DeviceFitDestination(
     ) {
         Text("Hardware eligibility is not measured gameplay performance.")
         TextButton(onClick = reassess) { Text("Reassess device") }
-        TextButton(onClick = onOpenFirmware) { Text("Manage BIOS / firmware") }
+        TextButton(
+            enabled = !firmwareBusy,
+            onClick = {
+                firmwareBusy = true
+                scope.launch {
+                    try {
+                        if (authoriseFirmware()) {
+                            onOpenFirmware()
+                        } else {
+                            notice = "Manager authorisation required to manage firmware."
+                        }
+                    } finally {
+                        firmwareBusy = false
+                    }
+                }
+            },
+        ) { Text("Manage BIOS / firmware") }
+        if (notice.isNotBlank()) Text(notice)
         TextButton(
             enabled = report.isFresh(System.currentTimeMillis()),
             onClick = {
+                if (!report.isFresh(System.currentTimeMillis())) return@TextButton
                 val export =
                     Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
