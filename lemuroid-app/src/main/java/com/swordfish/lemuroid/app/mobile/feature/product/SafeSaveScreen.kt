@@ -261,7 +261,8 @@ internal fun SafeSaveScreen(
                     items(candidates.size) { index ->
                         val game = candidates[index]
                         Text(game.title)
-                        val options = NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }
+                        val options =
+                            NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }
                         options.forEach { target ->
                             TextButton(onClick = {
                                 chooseNative = false
