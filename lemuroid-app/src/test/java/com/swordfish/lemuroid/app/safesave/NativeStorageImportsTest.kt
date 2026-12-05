@@ -308,4 +308,20 @@ class NativeStorageImportsTest {
         assertEquals("original two", secondFile.readText())
         assertTrue(restore.nativeHistory(owner).isEmpty())
     }
+
+    @Test
+    fun nativeExportReopensThroughSameImportAdapter() {
+        val prefix = "native/wii/User/Wii/title/00010000/41424344/data"
+        val progress = file(saves, "$prefix/save.bin", "original")
+        val target = NativeStorageImports.discover(context, NativeStorageImports.Family.WII).single()
+        val backup = File.createTempFile("native-export-", ".zip", context.cacheDir.canonicalFile)
+        try {
+            NativeStorageImports.exportExisting(context, target, backup)
+            progress.writeText("updated")
+            NativeStorageImports.importExisting(context, target, backup)
+            assertEquals("original", progress.readText())
+        } finally {
+            backup.delete()
+        }
+    }
 }
