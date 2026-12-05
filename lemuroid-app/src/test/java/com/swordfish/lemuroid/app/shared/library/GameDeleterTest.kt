@@ -214,6 +214,44 @@ class GameDeleterTest {
         }
 
     @Test
+    fun automaticAdmissionSkipsNewDiscoveriesButPreservesMovedAndRecoveredCartridges() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                val original =
+                    BaseStorageFile(
+                        "original.gba",
+                        100,
+                        Uri.parse("content://fixture.documents/tree/old/document/primary%3Aoriginal.gba"),
+                    )
+                val moved =
+                    BaseStorageFile(
+                        "original.gba",
+                        100,
+                        Uri.parse("content://fixture.documents/tree/new/document/primary%3Aoriginal.gba"),
+                    )
+                val fresh = file("fresh.gba", "fresh")
+                provider.files = listOf(original)
+                library.indexLibrary()
+                val originalId = db.gameDao().selectShelfGames().first().single().cartridgeId
+                provider.files = listOf(moved, fresh)
+                val result = library.indexLibraryWithAdmission({ false })
+                assertEquals(1, result.skipped)
+                assertEquals(originalId, db.gameDao().selectShelfGames().first().single().cartridgeId)
+                assertEquals(moved.uri.toString(), db.gameDao().selectShelfGames().first().single().fileUri)
+                assertEquals(listOf(moved, fresh), provider.files)
+
+                provider.files = emptyList()
+                library.indexLibraryWithAdmission({ false })
+                assertEquals(originalId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
+                provider.files = listOf(moved, fresh)
+                library.indexLibraryWithAdmission({ false })
+                assertEquals(originalId, db.gameDao().selectShelfGames().first().single().cartridgeId)
+                library.indexLibrary()
+                assertEquals(2, db.gameDao().selectShelfGames().first().size)
+            }
+        }
+
+    @Test
     fun groupedSourceIsRefusedBeforeAnyProviderMutation() =
         runBlocking {
             withLibrary { library, db, provider ->
