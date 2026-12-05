@@ -102,7 +102,7 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
     /** Manual BIOS imports are pinned independently of the ROM scanner's generation marker. */
     data class ManualEntry(val bios: Bios, val bytes: Long, val verified: Boolean, val pinned: Boolean)
 
-    private fun manualRoot(): File = File(directoriesManager.getSystemDirectory(), ".manual-bios")
+    private fun manualRoot(): File = File(directoriesManager.getSystemDirectory().canonicalFile, ".manual-bios")
 
     private fun manualPin(file: File): File = File(manualRoot(), "${file.name}.pin")
 
@@ -208,6 +208,33 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
         check(previous.isFile && md5(previous) == expectedMd5)
         android.util.AtomicFile(manualPin(target)).delete()
         return previous.name
+    }
+
+    data class ArchivedBios(val name: String, val bios: Bios)
+
+    fun archivedBios(): List<ArchivedBios> {
+        val root = File(manualRoot(), "archive")
+        require(root == root.canonicalFile)
+        return root.listFiles().orEmpty().take(512).mapNotNull { file ->
+            if (file != file.canonicalFile || !file.isFile || file.length() !in 1..MAX_BIOS_BYTES) {
+                return@mapNotNull null
+            }
+            val name = file.name
+            val bios = SUPPORTED_BIOS.singleOrNull { name.endsWith("-${it.libretroFileName}") }
+                ?: return@mapNotNull null
+            val token = name.removeSuffix("-${bios.libretroFileName}")
+            if (runCatching { UUID.fromString(token).toString() }.getOrNull() != token || md5(file) != bios.md5) {
+                return@mapNotNull null
+            }
+            ArchivedBios(name, bios)
+        }
+    }
+
+    @Synchronized
+    fun restoreArchived(expected: ArchivedBios): Bios {
+        require(expected in archivedBios())
+        val source = File(manualRoot(), "archive/${expected.name}")
+        return source.inputStream().use(::importVerified)
     }
 
     private fun findByCRC(storageFile: StorageFile): Bios? {
