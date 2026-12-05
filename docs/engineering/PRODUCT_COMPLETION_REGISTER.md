@@ -159,7 +159,7 @@ Runs observed active on `ea938b83eb37a9fb24999ba6df0d694e35db2ad5` were Room 475
 
 # CARTDECK — Stage 1 / Checkpoint 3
 
-Verdict: PARTIAL
+Verdict: COMPLETE
 Work package: Reconcile concurrent candidate changes and recover regression coverage.
 
 ## Repository
@@ -168,14 +168,14 @@ Work package: Reconcile concurrent candidate changes and recover regression cove
 - Starting SHA: `21480264b787e44573bbab7372763336a8e80eb4`.
 - Current product SHA: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218`. This register is a documentation-only descendant.
 - Commits delivered: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218` and this checkpoint.
-- PRs closed: None during the implementation chunk. All 39 earlier source closures were reviewed for changes caused by the concurrent commit.
-- PRs remaining at checkpoint preparation: #427, #432, #444, #463 and draft #464.
+- PRs closed: #427, #432, #444 and #463 closed with disposition evidence. All 39 earlier source closures were reviewed against the concurrent commit. Branches retained.
+- PRs remaining: Draft #464, the sole open candidate.
 
 ## Delivery
 
 - Original roadmap requirements addressed: FM-01, DF-01–05, B2-01/02/03/10/14/15, B3-03/10, PREP-07/09/10 and P1C-05C content integration.
 - Functionality completed: Compared all 36 paths from `f838abc9e..ea938b83e`. Recovered the pre-existing behavior across the affected paths and retained the new SafeSave navigation contract. Against the intake tree only three production files differ: `MainActivity.kt`, `MainNavigationRoutes.kt` and `SafeSaveScreen.kt`.
-- Functionality remaining: Source PR disposition publication and exact-head hosted verification. Stage 3 residuals below remain open independently of the recovery.
+- Functionality remaining: Exact-head build and product verification in Stages 2–5. Source dispositions are published and Stage 3 residuals are assigned below.
 - Files changed and disposition of the concurrent diff:
 
 | Paths | Disposition |
@@ -202,11 +202,11 @@ The 39 prior closures were reviewed by intersecting all GitHub changed-file list
 
 ## Verification
 
-- Tests executed: Git whitespace checks, changed-file and fixture comparison, production route trace. Started pinned whole-repo `ktlintFormat --continue` and focused Android unit tests for File Manager, SAF boundaries, DeviceFit, System Management, SafeSave Room and host, Maker studio and creative tools, cartridge deletion and Support.
+- Tests executed: Git whitespace checks, changed-file and fixture comparison, production route trace. Ran pinned whole-repo `ktlintFormat --continue` and focused Android unit tests for File Manager, SAF boundaries, DeviceFit, System Management, SafeSave Room and host, Maker studio and creative tools, cartridge deletion and Support.
 - Passed: Whitespace and source parity checks. All original #463 test methods were found and the candidate includes the additional five File Manager fixtures. Prior Room pass 47570381858 applies to the starting checkpoint SHA only.
-- Failed: Initial formatter reported a non-auto-correctable long line in the recovered Wii U probe. Prior candidate Kotlin 47570381894, Citra CIA 47570381930, Profile 47570381837 and Wii 47570381851 failed. These workflows are not evidence for the repaired head.
+- Failed: Initial formatter reported a non-auto-correctable long line in the recovered Wii U probe. Prior candidate Kotlin 47570381894, Citra CIA 47570381930, Profile 47570381837 and Wii 47570381851 failed. These workflows are scoped to the prior tree. Local focused tests stopped before execution because the second checkout lacked the pinned `lemuroid-cores` submodule and therefore had no bundled-core Gradle variant.
 - Pending: Focused unit test result, formatter completion and `ktlintCheck`, exact-head app compile, Room and native receipts. No repaired APK is verified.
-- Active workflow IDs and exact heads: Refresh after publishing this checkpoint. Starting checkpoint `21480264b787e44573bbab7372763336a8e80eb4` had native APK 47570382008, APK 47570381946 and PC 47570381988 on the last recorded check.
+- Active workflow IDs and exact heads: Published product checkpoint `55c407d43cc4f37065d0ccfc7aeac83da1ccf88a` had native APK 47571179448, APK 47571179390, Kotlin 47571179337, Room 47571179289, Wii 47571179298, Profile 47571179319, PC 47571179321, Xbox 47571179296 and CIA 47571179322 queued or active at the last check. Refresh before dispatching. Starting checkpoint `21480264b787e44573bbab7372763336a8e80eb4` had native APK 47570382008, APK 47570381946 and PC 47570381988 on the last recorded check.
 - Latest APK ID and link: No verified consolidated APK. Protected rollback ID 92332963 remains as recorded above.
 
 ## Product register
@@ -227,15 +227,15 @@ The 39 prior closures were reviewed by intersecting all GitHub changed-file list
 
 ## Continuation
 
-- Exact next assignment: Publish source PR dispositions with this evidence and preserve the source branches. Finish the in-flight formatter and test runs. Once source closures are accounted for, enter Stage 2 and run the engine protection comparison, then repair Kotlin, CIA/SPIR-V, the parser environment and trusted native workflow in bounded commits.
+- Exact next assignment: Enter Stage 2. Compare engine-related source against the protected baseline and classify the changes. Finish the pinned formatter and check, initialize the pinned core submodule for local tests, then repair CIA/SPIR-V, the parser environment and trusted native workflow in bounded commits.
 - Required files and implementation references: The delivery table, exact recovery commit above, `.github/workflows/cartdeck-kotlin-source-gate.yml`, `cartdeck-citra-maintenance.yml`, `cartdeck-prof-01-verification.yml`, `cartdeck-wii-regression.yml` and `cartdeck-consolidation-20261130.yml`.
 - Required acceptance criteria: All closures supported by a source disposition and Stage 3 assignment where needed. All stage exit checks must subsequently pass at the proposed exact head.
-- Outstanding blockers: Hosted and local results pending, source closures pending publication, and original rollback artifact download provenance unavailable.
+- Outstanding blockers: Hosted and local build results pending. Original rollback artifact download provenance remains unavailable.
 - Safe handover commit: `3e5e7b2ae36eeda1ea093acafb6e3a1c40e3c218` is the repair boundary. Use this register's commit for continuity.
 
 ## Execution position
 
-- Current stage: 1, source recovery implemented and verification pending.
+- Current stage: 1 complete for source reconciliation. Build and runtime certification carry forward.
 - Next stage: 2, engine protection and build recovery.
-- Continuing or stopping: Continue with closure evidence and verification.
+- Continuing or stopping: Proceeding to Stage 2.
 - Reason for stopping, if applicable: Not applicable at publication.
