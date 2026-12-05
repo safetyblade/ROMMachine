@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileKind
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileSelection
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen
@@ -95,6 +96,10 @@ fun FileManagerDestination(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    if (!LegacySafeSaveAccess.permitted(context)) {
+        Text("File Manager is locked. Return to the local Manager profile.", modifier = modifier)
+        return
+    }
     val scope = rememberCoroutineScope()
     val store =
         remember(context) {
@@ -156,7 +161,10 @@ fun FileManagerDestination(
         if (openingSave || state.transfer != null) return
         openingSave = true
         scope.launch {
-            val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
+            val uri =
+                withContext(Dispatchers.IO) {
+                    if (LegacySafeSaveAccess.permitted(context)) store.selectedDocumentUri(node) else null
+                }
             openingSave = false
             if (uri == null) {
                 saveMessage = "The selected file changed or is no longer readable. Refresh and select again."
@@ -191,6 +199,10 @@ fun FileManagerDestination(
     }
 
     fun runOperation(request: FileOperationRequest) {
+        if (!LegacySafeSaveAccess.permitted(context)) {
+            saveMessage = "Current Manager access is required."
+            return
+        }
         val token = CancellationToken()
         cancellation = token
         scope.launch {
@@ -658,7 +670,9 @@ private fun FileManagerDetail(
                 }
                 else -> {
                     if (node.extension == "zip") {
-                        TextButton(onClick = { onSave(SafeSaveFileKind.NATIVE_STORAGE) }) { Text("Import native save ZIP") }
+                        TextButton(onClick = { onSave(SafeSaveFileKind.NATIVE_STORAGE) }) {
+                            Text("Import native save ZIP")
+                        }
                         TextButton(onClick = { onSave(SafeSaveFileKind.PLAY) }) { Text("Import Play! save group") }
                     }
                 }
