@@ -30,6 +30,7 @@ cat >> "$src/src/citra_libretro/citra_libretro.cpp" <<'CPP'
 #ifdef ANDROID
 #include <jni.h>
 #include "core/hle/service/am/am.h"
+#include "core/hle/service/fs/archive.h"
 #include "core/file_sys/cia_container.h"
 #include "core/hw/aes/key.h"
 #include "common/file_util.h"
