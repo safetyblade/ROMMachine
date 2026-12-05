@@ -211,12 +211,17 @@ class FileManagerScreenCore {
                                     selection = emptySet(),
                                 ),
                         )
-                    else -> state.copy(browse = null)
+                    state.destinationPickerFor != null -> reduce(state, FileManagerIntent.CancelDestinationPicker)
+                    else -> state.copy(browse = null, detailRecognition = null)
                 }
             }
             is FileManagerIntent.ToggleSelection -> {
                 val browse = state.browse ?: return state
-                if (browse.loading || browse.visibleEntries.none { it.path == intent.path }) return state
+                if (browse.loading || state.destinationPickerFor != null ||
+                    browse.visibleEntries.none { it.path == intent.path }
+                ) {
+                    return state
+                }
                 val next =
                     if (intent.path in
                         browse.selection
@@ -287,7 +292,9 @@ class FileManagerScreenCore {
             }
             FileManagerIntent.DismissDetail -> state.copy(detail = null, detailRecognition = null)
             is FileManagerIntent.BeginTransfer ->
-                if (state.browse?.selectedNodes.isNullOrEmpty()) {
+                if (state.destinationPickerFor != null || state.browse?.loading != false ||
+                    state.browse?.selectedNodes.isNullOrEmpty()
+                ) {
                     state
                 } else {
                     state.copy(
@@ -301,12 +308,13 @@ class FileManagerScreenCore {
                 }
             is FileManagerIntent.DestinationChosen ->
                 state.copy(destinationPickerFor = null, transferSources = emptyList(), transferOrigin = null)
-            FileManagerIntent.CancelDestinationPicker -> state.copy(
-                browse = state.transferOrigin ?: state.browse,
-                destinationPickerFor = null,
-                transferSources = emptyList(),
-                transferOrigin = null,
-            )
+            FileManagerIntent.CancelDestinationPicker ->
+                state.copy(
+                    browse = state.transferOrigin ?: state.browse,
+                    destinationPickerFor = null,
+                    transferSources = emptyList(),
+                    transferOrigin = null,
+                )
             is FileManagerIntent.RequestDelete -> state.copy(pendingDelete = intent.confirmation)
             FileManagerIntent.DismissDelete -> state.copy(pendingDelete = null)
             is FileManagerIntent.ChangeSort -> {
