@@ -38,9 +38,11 @@ internal class CartridgeFileAssociation(
     suspend fun associations(uri: String): List<Association> = withContext(Dispatchers.IO) {
         val games = db.gameDao().selectShelfGames().first()
         val byId = games.associateBy { it.id }
-        val primary = games.filter { CartridgeSourceMatch.sameDocument(it.fileUri, uri) }
+        val primary =
+            games.filter { CartridgeSourceMatch.sameDocument(it.fileUri, uri) }
             .map { Association(it, false) }
-        val sidecars = db.dataFileDao().selectAll()
+        val sidecars =
+            db.dataFileDao().selectAll()
             .filter { CartridgeSourceMatch.sameDocument(it.fileUri, uri) }
             .mapNotNull { byId[it.gameId]?.let { game -> Association(game, true) } }
         (primary + sidecars).distinct()
@@ -48,6 +50,7 @@ internal class CartridgeFileAssociation(
 
     suspend fun protectedSources(): Set<String> = withContext(Dispatchers.IO) {
         db.gameDao().selectShelfGames().first().map { it.fileUri }.toSet() +
+            db.retiredCartridgeDao().selectAll().map { it.fileUri } +
             db.dataFileDao().selectAll().map { it.fileUri }
     }
 
@@ -78,11 +81,13 @@ internal class CartridgeFileAssociation(
                 journal.reconcile(games, shelf, retired)
                 val old = checkNotNull(dao.selectByCartridgeId(cartridgeId))
                 require(old in candidates(target)) { "Only compatible single-file cartridges can be relocated" }
-                val selected = checkNotNull(store.selectedDocumentUri(target)) { "Selected file changed or lost access" }
+                val selected =
+                    checkNotNull(store.selectedDocumentUri(target)) { "Selected file changed or lost access" }
                 val destination = indexedUri(selected)
                 val previous = Uri.parse(old.fileUri)
                 require(games.none {
-                    it.cartridgeId != cartridgeId && CartridgeSourceMatch.sameDocument(it.fileUri, destination.toString())
+                    it.cartridgeId != cartridgeId &&
+                        CartridgeSourceMatch.sameDocument(it.fileUri, destination.toString())
                 }) { "Destination already belongs to another cartridge" }
                 require(retired.none { CartridgeSourceMatch.sameDocument(it.fileUri, destination.toString()) }) {
                     "Destination belongs to an unavailable cartridge; use cartridge recovery instead"
@@ -91,8 +96,12 @@ internal class CartridgeFileAssociation(
                     CartridgeSourceMatch.sameDocument(it.fileUri, destination.toString())
                 }) { "Destination is an indexed disc dependency" }
                 val same = CartridgeSourceMatch.sameDocument(old.fileUri, destination.toString())
+                require(previous.authority?.endsWith(".documents") == true &&
+                    destination.authority?.endsWith(".documents") == true
+                ) { "Provider does not expose a supported document identity" }
                 val proof = hash(previous)
-                require(proof.first == target.sizeBytes && proof == hash(destination)) {
+                val candidateProof = hash(destination)
+                require(proof.first == target.sizeBytes && proof == candidateProof) {
                     "ROM bytes differ; identity will not be transferred"
                 }
                 require(store.selectedDocumentUri(target) == selected) { "Destination changed during verification" }
@@ -108,7 +117,7 @@ internal class CartridgeFileAssociation(
                     require(current.fileUri == old.fileUri && current.id == old.id)
                     require(db.dataFileDao().selectDataFilesForGame(current.id).isEmpty())
                     require(dao.selectByFileUri(destination.toString())?.cartridgeId in setOf(null, cartridgeId))
-                    dao.update(current.copy(fileUri = destination.toString(), fileName = target.name))
+                    dao.update(rebindVerifiedRom(current, destination.toString(), target.name, proof, candidateProof))
                 }
                 journal.reconcile(dao.selectShelfGames().first(), shelf, db.retiredCartridgeDao().selectAll())
                 // A crash or provider refusal here leaves a safe extra copy, never a lost cartridge.
@@ -133,8 +142,9 @@ internal class CartridgeFileAssociation(
     /** Scanner must enumerate the destination after relocation, not just have a transient grant. */
     private fun indexedUri(selected: Uri): Uri {
         val key = app.getString(com.swordfish.lemuroid.lib.R.string.pref_key_extenral_folder)
-        val tree = SharedPreferencesHelper.getLegacySharedPreferences(app).getString(key, null)
-            ?.let(Uri::parse) ?: error("Choose the library ROM folder before relocating")
+        val tree =
+            SharedPreferencesHelper.getLegacySharedPreferences(app).getString(key, null)
+                ?.let(Uri::parse) ?: error("Choose the library ROM folder before relocating")
         require(selected.authority == tree.authority)
         require(DocumentsContract.getTreeDocumentId(selected) == DocumentsContract.getTreeDocumentId(tree)) {
             "Destination must be selected through the configured library ROM folder"
@@ -164,4 +174,17 @@ internal class CartridgeFileAssociation(
     private companion object {
         val COMPOUND_FORMATS = setOf("zip", "7z", "rar", "cue", "gdi", "m3u", "ccd", "exe", "rpx", "elf")
     }
+}
+
+/** Only source fields change; immutable cartridge and legacy aliases are deliberately copied unchanged. */
+internal fun rebindVerifiedRom(
+    game: Game,
+    uri: String,
+    name: String,
+    source: Pair<Long, String>,
+    destination: Pair<Long, String>,
+): Game {
+    require(source.first > 0 && source == destination) { "ROM bytes differ" }
+    require(uri.isNotBlank() && name.isNotBlank())
+    return game.copy(fileUri = uri, fileName = name)
 }
