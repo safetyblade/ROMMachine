@@ -162,8 +162,9 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
                 out.fd.sync()
             }
             val digest = md5(pending)
-            val bios = SUPPORTED_BIOS.singleOrNull { it.md5 == digest }
-                ?: error("BIOS digest does not match a supported catalogue entry")
+            val bios =
+                SUPPORTED_BIOS.singleOrNull { it.md5 == digest }
+                    ?: error("BIOS digest does not match a supported catalogue entry")
             val target = destination(bios)
             require(!target.exists() || target.isFile && md5(target) == bios.md5) {
                 "Different BIOS already present; archive it explicitly before replacing"
@@ -220,8 +221,9 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
                 return@mapNotNull null
             }
             val name = file.name
-            val bios = SUPPORTED_BIOS.singleOrNull { name.endsWith("-${it.libretroFileName}") }
-                ?: return@mapNotNull null
+            val bios =
+                SUPPORTED_BIOS.singleOrNull { name.endsWith("-${it.libretroFileName}") }
+                    ?: return@mapNotNull null
             val token = name.removeSuffix("-${bios.libretroFileName}")
             if (runCatching { UUID.fromString(token).toString() }.getOrNull() != token || md5(file) != bios.md5) {
                 return@mapNotNull null
