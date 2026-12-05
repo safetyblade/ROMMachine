@@ -49,6 +49,7 @@ internal fun NativeStorageImportScreen(
     var targets by remember { mutableStateOf<List<NativeStorageImports.Target>?>(null) }
     var selected by remember { mutableStateOf<NativeStorageImports.Target?>(null) }
     var uri by remember { mutableStateOf<Uri?>(null) }
+    var exportTarget by remember { mutableStateOf<NativeStorageImports.Target?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var revision by remember { mutableStateOf(0) }
@@ -72,6 +73,28 @@ internal fun NativeStorageImportScreen(
             uri = it
             if (it == null) selected = null
         }
+    val export =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            val target = exportTarget
+            exportTarget = null
+            if (uri != null && target != null) {
+                val game = cartridge
+                busy = true
+                scope.launch {
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            runCatching { exportExistingNative(context, binding, game, target, uri) }
+                        }
+                    message =
+                        result.fold(
+                            { if (it) "Native backup written and verified." else "Native backup written; no readback." },
+                            { "Native backup failed: ${it.message ?: "storage unavailable"}" },
+                        )
+                    busy = false
+                }
+            }
+        }
+
     LaunchedEffect(family, cartridge, revision) {
         targets = null
         val kind = family ?: return@LaunchedEffect
@@ -198,6 +221,11 @@ internal fun NativeStorageImportScreen(
                                     val prefix = if (item.systemRoot) "Shared system VMU: " else ""
                                     Text(prefix + item.relativePath)
                                 }
+                                TextButton(onClick = {
+                                    exportTarget = item
+                                    val name = item.relativePath.substringAfterLast('/')
+                                    export.launch(if (item.family.directory) "$name.zip" else name)
+                                }) { Text("Export selected native target") }
                             }
                         }
                 }
@@ -235,6 +263,43 @@ private suspend fun importExistingNative(
                 "Native save destination has changed"
             }
             NativeStorageImports.importExisting(context, target, stage)
+        }
+    } finally {
+        stage.delete()
+    }
+}
+
+private suspend fun exportExistingNative(
+    context: Context,
+    binding: CartridgeSaveBinding,
+    game: Game?,
+    target: NativeStorageImports.Target,
+    uri: Uri,
+): Boolean {
+    val stage = File.createTempFile("native-export-", ".tmp", context.cacheDir.canonicalFile)
+    try {
+        val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
+        lease.use {
+            LegacySafeSaveAccess.requireOwner(context)
+            if (target.family.requiresCartridge) {
+                val cartridge = checkNotNull(game)
+                require(cartridge.cartridgeId == target.cartridgeId)
+                binding.requireInstalledCartridge(cartridge)
+            }
+            NativeStorageImports.exportExisting(context, target, stage)
+        }
+        val hash = ModFiles.sha256(stage)
+        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->
+            stage.inputStream().use { it.copyTo(output) }
+        }
+        val readback = File.createTempFile("native-readback-", ".tmp", context.cacheDir.canonicalFile)
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: return false
+            input.use { ModFiles.copyBounded(it, readback, NativeStorageImports.LIMIT) }
+            check(ModFiles.sha256(readback) == hash) { "Export readback checksum differs" }
+            return true
+        } finally {
+            readback.delete()
         }
     } finally {
         stage.delete()
