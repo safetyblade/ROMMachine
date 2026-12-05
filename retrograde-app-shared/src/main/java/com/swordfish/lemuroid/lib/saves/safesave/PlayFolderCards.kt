@@ -91,10 +91,11 @@ object PlayFolderCards {
         try {
             val icon = File(staged, "icon.sys")
             val validIcon =
-                icon.isFile && icon.length() >= 4L && icon.inputStream().use {
-                    val header = ByteArray(4)
-                    it.read(header) == 4 && header.contentEquals("PS2D".toByteArray(Charsets.US_ASCII))
-                }
+                icon.isFile && icon.length() >= 4L &&
+                    icon.inputStream().use {
+                        val header = ByteArray(4)
+                        it.read(header) == 4 && header.contentEquals("PS2D".toByteArray(Charsets.US_ASCII))
+                    }
             require(validIcon) { "Native PS2 icon.sys signature is missing" }
             val card = cardRoot(DirectoriesManager(context).getSavesDirectory(), slot)
             val group = File(card, groupName)
