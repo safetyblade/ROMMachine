@@ -301,3 +301,65 @@ Work package: Engine delta review and initial build recovery.
 - Next stage: Stage 2 exact-head verification before Stage 3A.
 - Continuing or stopping: Continue checks at the published head.
 - Reason for stopping, if applicable: Not applicable at checkpoint publication.
+
+# CARTDECK — Stage 2 / Checkpoint 2
+
+Verdict: PARTIAL
+Work package: Verify source gates and repair the next standalone CIA build failure.
+
+## Repository
+
+- Branch: `integration/wave3-consolidated`, draft PR #464.
+- Starting SHA: `47ed4924be68307879a929286f09280090f97bdc`.
+- Current source SHA: `57f6a98955f9235778fbaf15e1c71cd01dd34dee`, followed by this report-only commit.
+- Commits delivered: `57f6a98955f9235778fbaf15e1c71cd01dd34dee`.
+- PRs closed: None in Stage 2.
+- PRs remaining: #464 only. All four source refs closed in Stage 1 were checked and remain present.
+
+## Delivery
+
+- Original roadmap requirements addressed: ENG-BUILD-01 through ENG-BUILD-03 and native build recovery.
+- Functionality completed: Standalone CIA advanced from the glslang/SPIR-V configuration error to Android ARM64 compilation. It then exposed the pinned Citra source's incorrect Bionic `strerror_r` return-type selection. The isolated build patch selects the existing GNU branch where Android exposes that signature. Profile/SafeSave and Wii hosted gates passed after the manifest process-name repair.
+- Functionality remaining: Compile and package the updated standalone CIA library, finish PC and focused local regression verification, and verify native receipts and the signed engineering APK.
+- Files changed: `scripts/ci/build_citra_maintenance_arm64.sh` and this register.
+- Existing functionality preserved: Emulator source pin, existing installer bounds, non-exported process, gameplay core and verification gates retained.
+
+## Verification
+
+- Tests executed: Pinned Gradle formatter and whole-repo lint, Android compilation within focused local unit invocation, Bash syntax, exact pinned patch-anchor smoke test, Cemu contract suite and host native regression tests. Hosted exact-head gates checked.
+- Passed: Local Kotlin formatting/check and both Cemu host executables. Cemu contract tests passed 13/13 after installing pinned CMake 3.30.3 in task scratch. On `47ed4924be68307879a929286f09280090f97bdc`, Kotlin 47571594693, Room 47571594793, Profile/SafeSave/File Manager 47571594742 and Wii 47571594735 passed. Local app Kotlin/Java compilation completed before test compilation. Bash syntax and both upstream patch anchors passed for the new CIA script.
+- Failed: CIA 47571594794 on the preceding head stopped in `src/common/error.cpp` after successfully generating the CMake build. Xbox engineering 47571594790 encountered documented dependency-only HTTP 429 failures in source preflight attempts 1 and 2. Only the failed jobs were rerun at the same head.
+- Pending: Local focused unit result, updated CIA native compilation and artifacts, PC, exact native receipt/packaging and candidate signing. Do not treat prior native outputs as verification of the new tree.
+- Active workflow IDs and exact heads: See the [exact-head evidence comment](https://github.com/safetyblade/ROMMachine/pull/464#issuecomment-7445789231). On `47ed4924be68307879a929286f09280090f97bdc`, exact native APK 47571594816, connected APK 47571594982 and PC 47571594795 were queued or active, with Xbox run 47571594790 retried only for confirmed 429. Refresh the newly published head after push.
+- Latest APK ID and link: No verified signed consolidated APK. No rollback artifact replacement.
+
+## Product register
+
+- Products completed: No new product acceptance.
+- Products connected: Source integration recovered and documented in Stage 1 / Checkpoint 3.
+- Products partial: Stage 3A–3D scope and handover references are recorded in Stage 2 / Checkpoint 1.
+- Products blocked: Native certification and signed engineering APK.
+- Physical acceptance outstanding: All Stage 5 scenarios.
+
+## Protection
+
+- Engine changes and justification: Maintenance-only Bionic compile compatibility. No gameplay change, core upgrade or performance work.
+- Protected baseline unchanged: `5ae47ea6bcd35b9c049badeb7551fe6559a1cf83`; rollback ID 92332963.
+- Master unchanged: `ca44a3fbe4b0b02c8792a54b19ced47dd8781393` at last fetch.
+- No gate weakening: Original trust and receipt rules retained.
+- No deployment: None.
+
+## Continuation
+
+- Exact next assignment: On the newly published revision, inspect the existing CIA and native APK workflows before any dispatch. Confirm CIA ARM64 export and provenance output. Verify app/Robolectric results, including PC, then verify connected receipt checks and signing. Preserve the unchanged SHA for failed-job retries proven to be 429.
+- Required files and implementation references: `scripts/ci/build_citra_maintenance_arm64.sh`, `.github/workflows/cartdeck-citra-maintenance.yml`, and `.github/workflows/cartdeck-consolidation-20261130.yml`.
+- Required acceptance criteria: All Stage 2 source checks, migration and regression suites, native inputs and signed APK pass at the proposed exact revision.
+- Outstanding blockers: Hosted CIA rerun and native build/receipt/signing remain unresolved. Local focused tests are in progress.
+- Safe handover commit: `57f6a98955f9235778fbaf15e1c71cd01dd34dee` with its report-only descendant on PR #464.
+
+## Execution position
+
+- Current stage: 2, partial.
+- Next stage: Finish Stage 2 verification before Stage 3A.
+- Continuing or stopping: Continue with the existing hosted jobs and focused local suite.
+- Reason for stopping, if applicable: Not applicable at checkpoint publication.
