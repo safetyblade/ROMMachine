@@ -16,6 +16,8 @@ on:
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/product/**'
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/filemanager/**'
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/filemanager/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/library/**'
+      - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/shared/library/**'
       - 'lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/*MigrationTest.kt'
       - '.github/workflows/cartdeck-prof-01-verification.yml'
   workflow_dispatch:
@@ -98,6 +100,9 @@ jobs:
             --tests '*ProductNavigationTest' \
             --tests '*PlayerProfileMigrationTest' \
             --tests '*CartridgeMigrationTest' \
+            --tests '*CartridgeFileAssociationTest' \
+            --tests '*CartridgeRecoveryManagerTest' \
+            --tests '*CartridgeSourceMatchTest' \
             --tests '*SearchMigrationTest' \
             --tests 'com.swordfish.lemuroid.app.safesave.*' \
             --tests 'com.swordfish.lemuroid.app.shared.saves.*' \
