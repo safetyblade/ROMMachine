@@ -211,6 +211,7 @@ class SafFileStore(
     ): Boolean {
         if (location(locationId)?.destinationAllowed != true || path.isEmpty()) return false
         val file = resolve(locationId, path) ?: return false
+        if (file.isDirectory && file.listFiles().isNotEmpty()) return false
         return file.delete()
     }
 
