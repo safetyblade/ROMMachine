@@ -104,7 +104,10 @@ class SupportReportTest {
         assertEquals("MATCHED", reopened["exitMatchStatus"])
         assertEquals(SupportReport.UNKNOWN, reopened["saveScope"])
         assertEquals(SupportReport.NOT_CAPTURED, reopened["saveWriteAt"])
-        assertEquals(SupportReport.NOT_CAPTURED, reopened["captureUnavailableReason"])
+        assertEquals(
+            "graphicsDriver=NOT_CAPTURED; nativeError=NOT_CAPTURED",
+            reopened["captureUnavailableReason"],
+        )
         assertEquals("PROCESS_EXIT", reopened.diagnosticValue("failure"))
         assertEquals("GUEST_BOOT", reopened.diagnosticValue("lastVerifiedStage"))
         assertEquals("false", reopened.diagnosticValue("startupRecovery"))
