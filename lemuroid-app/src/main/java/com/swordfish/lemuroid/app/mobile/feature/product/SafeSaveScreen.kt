@@ -69,6 +69,10 @@ internal fun SafeSaveScreen(
     fileSelection: SafeSaveFileSelection? = null,
 ) {
     val context = LocalContext.current
+    if (!LegacySafeSaveAccess.permitted(context)) {
+        Text("SafeSave is locked. Return to the local Manager profile.", modifier = modifier)
+        return
+    }
     val scope = rememberCoroutineScope()
     var inventory by remember { mutableStateOf<Map<String, List<CartridgeSaveBinding.BoundSaveGroup>>>(emptyMap()) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -444,6 +448,7 @@ internal fun SafeSaveScreen(
                                         runCatching {
                                             val lease = checkNotNull(SaveStorageLease.acquire(context))
                                             lease.use {
+                                                LegacySafeSaveAccess.requireOwner(context)
                                                 val pending = BoundSaveRestore.recoveryPending(context)
                                                 if (pending) BoundSaveRestore(context).recover()
                                                 pending
@@ -692,6 +697,7 @@ private fun export(
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Save storage is busy" }
         val manifest =
             lease.use {
+                LegacySafeSaveAccess.requireOwner(context)
                 check(!BoundSaveRestore.recoveryPending(context))
                 val player = GemRatingLocalStore.open(context).session.profileId
                 val payloads = mutableMapOf<String, File>()
@@ -793,6 +799,7 @@ private fun retainUnassigned(
 ) {
     val lease = checkNotNull(SaveStorageLease.acquire(context))
     lease.use {
+        LegacySafeSaveAccess.requireOwner(context)
         storeUnassignedArchive(unassignedDirectory(context), candidate.manifest) {
             requireNotNull(context.contentResolver.openInputStream(candidate.uri))
         }
@@ -832,6 +839,7 @@ private fun previewDocument(
     val manifest = inspectDocument(context, uri)
     val lease = SaveStorageLease.acquire(context) ?: throw RestoreRefused("Close the game or wait for save sync.")
     return lease.use {
+        LegacySafeSaveAccess.requireOwner(context)
         if (BoundSaveRestore.recoveryPending(context)) {
             throw RestoreRefused("Complete the interrupted restore in Recovery first.")
         }
@@ -881,6 +889,7 @@ private fun restoreDocument(
                 SaveStorageLease.acquire(context)
                     ?: throw RestoreRefused("Close the game or wait for save sync to finish.")
             lease.use {
+                LegacySafeSaveAccess.requireOwner(context)
                 val owner = GemRatingLocalStore.open(context).session.profileId
                 val targets = restoreTargets(context, binding, games, manifest, owner)
                 if (existingSaveFingerprints(targets.map { it.file }) != preview.existingFiles) {
@@ -1086,6 +1095,7 @@ private suspend fun importNativeSave(
         require(target.validates(stage)) { "Unsupported or invalid native save format" }
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
         return lease.use {
+            LegacySafeSaveAccess.requireOwner(context)
             val owner = GemRatingLocalStore.open(context).session.profileId
             require(owner == approvedOwner && owner == PlayerProfile.LEGACY_OWNER_ID) {
                 "Player changed or native import is not enabled for this profile"
@@ -1149,7 +1159,7 @@ private fun importPlayGroup(
         }
         val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
         return lease.use {
-            require(GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID)
+            LegacySafeSaveAccess.requireOwner(context)
             PlayFolderCards.importGroup(context, stage, slot, group)
         }
     } finally {
