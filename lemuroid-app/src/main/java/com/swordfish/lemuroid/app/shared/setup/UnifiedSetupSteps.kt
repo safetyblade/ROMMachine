@@ -181,6 +181,7 @@ fun UnifiedSetupScreen(
                     UnifiedSetupCodec.decodeDraft(text)?.let { draft -> store.saveDraft(draft) }
                 },
                 clearDraftText = { store.clearDraft() },
+                initialDraft = setupInitialDraft(store.loadRecord(), exclusionStore.load().excluded),
             )
         }
     var draft by remember { mutableStateOf(coordinator.draft) }
