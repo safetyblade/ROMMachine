@@ -93,8 +93,7 @@ internal fun DeviceFitDestination(
         modifier.verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Hardware eligibility is not measured gameplay performance.")
-        TextButton(onClick = reassess) { Text("Reassess device") }
+        DeviceFitWelcomeContent(report, reassess)
         TextButton(
             enabled = !firmwareBusy,
             onClick = {
