@@ -1,0 +1,130 @@
+package com.swordfish.lemuroid.app.shared.setup
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ProductSetupScreensTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun portraitWelcomeHasReachableActions() {
+        verifyWelcome("setup-welcome-portrait")
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapeWelcomeHasReachableActions() {
+        verifyWelcome("setup-welcome-landscape")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port")
+    fun unavailableAssessmentNeverBlocksCustomOrSkip() {
+        var custom = 0
+        var skipped = 0
+        compose.setContent {
+            ProductSetupWelcomeFixture(
+                report = ProductSetupFixtures.report().copy(observedAtMillis = null),
+                onCustom = { custom++ },
+                onSkip = { skipped++ },
+            )
+        }
+        compose.onNodeWithText("Recommended setup").assertIsNotEnabled()
+        compose.onNodeWithText("Custom setup").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Skip to Shelf").assertIsDisplayed().performClick()
+        assertEquals(1, custom)
+        assertEquals(1, skipped)
+        capture("setup-assessment-unavailable")
+    }
+
+    private fun verifyWelcome(name: String) {
+        var recommended = 0
+        var custom = 0
+        var skipped = 0
+        var reassess = 0
+        compose.setContent {
+            ProductSetupWelcomeFixture(
+                report = ProductSetupFixtures.report(),
+                onRecommended = { recommended++ },
+                onCustom = { custom++ },
+                onSkip = { skipped++ },
+                onReassess = { reassess++ },
+            )
+        }
+        compose.onNodeWithText("Your CARTDECK").assertIsDisplayed()
+        compose.onNodeWithText("Recommended setup").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Custom setup").assertIsDisplayed()
+        compose.onNodeWithText("Skip to Shelf").assertIsDisplayed()
+        capture(name)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Reassess device"))
+        compose.onNodeWithText("Reassess device").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Recommended setup").performClick()
+        compose.onNodeWithText("Custom setup").performClick()
+        compose.onNodeWithText("Skip to Shelf").performClick()
+        assertEquals(1, recommended)
+        assertEquals(1, custom)
+        assertEquals(1, skipped)
+        assertEquals(1, reassess)
+    }
+
+    private fun capture(name: String) {
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            assertTrue(view.width > 0 && view.height > 0)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(bitmap))
+                val image = File("build/reports/product-screens", "$name.png")
+                check(image.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+                image.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                val reference = File("src/test/resources/product-screen-goldens", "$name.png")
+                if (reference.isFile) {
+                    val golden = requireNotNull(BitmapFactory.decodeFile(reference.path))
+                    try {
+                        assertEquals("Reference width", golden.width, bitmap.width)
+                        assertEquals("Reference height", golden.height, bitmap.height)
+                        val actual = IntArray(bitmap.width * bitmap.height)
+                        val expected = IntArray(actual.size)
+                        bitmap.getPixels(actual, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                        golden.getPixels(expected, 0, golden.width, 0, 0, golden.width, golden.height)
+                        val changed = actual.indices.count { actual[it] != expected[it] }
+                        assertTrue("Visual reference mismatch: $changed pixels", changed == 0)
+                    } finally {
+                        golden.recycle()
+                    }
+                } else {
+                    File(image.parentFile, "$name.reference-pending.txt").writeText(
+                        "Screenshot captured; no reviewed golden reference committed yet.\n",
+                    )
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+}
