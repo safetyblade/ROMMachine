@@ -87,6 +87,13 @@ private fun SetupUnavailablePreview() {
 @Composable
 private fun DeviceFitPreview() {
     CartridgeLibraryTheme {
-        DeviceFitStepContent(ProductSetupFixtures.report(), emptyMap()) { _, _ -> }
+        DeviceFitProductSurface(
+            report = ProductSetupFixtures.report(),
+            choices = emptyMap(),
+            onReassess = {},
+            onOpenFirmware = {},
+            onShare = {},
+            onManualChoice = { _, _ -> },
+        )
     }
 }
