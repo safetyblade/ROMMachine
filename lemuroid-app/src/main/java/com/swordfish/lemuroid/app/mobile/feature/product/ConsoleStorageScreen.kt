@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.cartvault.CemuAddonInstall
 import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory
+import com.swordfish.lemuroid.app.shared.cartvault.NintendoInstallEvidence
 import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
 import com.swordfish.lemuroid.app.shared.cartvault.XeniaAddonInstall
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
@@ -71,6 +72,9 @@ internal fun ConsoleStorageScreen(
     var recovery by remember { mutableStateOf(emptySet<String>()) }
     var ps3Engine by remember { mutableStateOf("armsx3") }
     var addons by remember { mutableStateOf(emptyList<NativeAddonStore.Receipt>()) }
+    var nintendoTitles by remember { mutableStateOf(emptyList<NintendoInstallEvidence.Observed>()) }
+    var nintendoFormat by remember { mutableStateOf(NintendoInstallEvidence.Format.CIA) }
+    var nintendoSource by remember { mutableStateOf<Uri?>(null) }
     var xeniaSource by remember { mutableStateOf(initialDocument?.takeIf { it.xeniaFile }?.uri) }
     var cemuChooser by remember { mutableStateOf(false) }
     var cemuGame by remember { mutableStateOf<Game?>(null) }
@@ -117,6 +121,8 @@ internal fun ConsoleStorageScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { xeniaSource = it }
     val cemuPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { cemuSource = it }
+    val nintendoPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { nintendoSource = it }
 
     LaunchedEffect(revision, games) {
         val result =
@@ -133,6 +139,7 @@ internal fun ConsoleStorageScreen(
                             Ps3PackageInstall.pending(Ps3Storage(context.filesDir, it))
                         }.toSet()
                     addons = NativeAddonStore(context).receipts()
+                    nintendoTitles = NintendoInstallEvidence.observed(context)
                 }
             }
         result.onFailure { message = it.message ?: "Could not read console inventory" }
@@ -305,6 +312,37 @@ internal fun ConsoleStorageScreen(
         )
     }
 
+    nintendoSource?.let { source ->
+        var evidence by remember(source) { mutableStateOf<NintendoInstallEvidence.Title?>(null) }
+        var checked by remember(source) { mutableStateOf(false) }
+        LaunchedEffect(source, nintendoFormat) {
+            evidence =
+                withContext(Dispatchers.IO) {
+                    NintendoInstallEvidence.inspect(context, source, nintendoFormat)
+                }
+            checked = true
+        }
+        AlertDialog(
+            onDismissRequest = { nintendoSource = null },
+            title = { Text("${nintendoFormat.name} package inspection") },
+            text = {
+                Column {
+                    val result = evidence
+                    when {
+                        result != null -> Text(
+                            "Title ${result.id} · version ${result.version} · ${result.contents} metadata entries",
+                        )
+                        checked -> Text("Unrecognised, malformed, or protected system title.")
+                        else -> Text("Inspecting…")
+                    }
+                    Text("Metadata evidence only. Native installation is not enabled for this engine.")
+                    Text("No changes have been made to console storage.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { nintendoSource = null }) { Text("Close") } },
+        )
+    }
+
     confirmation?.let { (label, action) ->
         AlertDialog(
             onDismissRequest = { confirmation = null },
@@ -366,14 +404,21 @@ internal fun ConsoleStorageScreen(
             TextButton(enabled = !busy, onClick = { cemuChooser = true }) {
                 Text("Install extracted Wii U DLC / update")
             }
-            Text("CIA and WAD installation requires a verified native installer. Raw NAND writes are disabled.")
+            for (format in NintendoInstallEvidence.Format.entries) {
+                TextButton(enabled = !busy, onClick = {
+                    nintendoFormat = format
+                    nintendoPicker.launch(arrayOf("*/*"))
+                }) { Text("Inspect ${format.name} package") }
+            }
+            Text("CIA and WAD installation is not enabled. Raw NAND writes are disabled.")
             Text("Firmware and BIOS")
         }
         items(bios) { entry ->
             Text("${entry.bios.description} · ${if (entry.verified) "Verified" else "Missing or unverified"}")
             if (entry.verified) {
                 TextButton(enabled = !busy, onClick = {
-                    confirmation = "Archive ${entry.bios.description}?" to suspend {
+                    confirmation =
+                        "Archive ${entry.bios.description}?" to suspend {
                         val archive = biosManager.archiveVerified(entry.bios.libretroFileName, entry.bios.md5)
                         "BIOS archived: $archive. A future library scan may rediscover the original source."
                     }
@@ -384,7 +429,8 @@ internal fun ConsoleStorageScreen(
         items(biosArchives) { archive ->
             Text(archive.bios.description)
             TextButton(enabled = !busy, onClick = {
-                confirmation = "Restore ${archive.bios.description}?" to suspend {
+                confirmation =
+                    "Restore ${archive.bios.description}?" to suspend {
                     val restored = biosManager.restoreArchived(archive)
                     "Verified and restored ${restored.description}"
                 }
@@ -408,11 +454,17 @@ internal fun ConsoleStorageScreen(
             val executable = if (title.executablePresent) "present" else "absent"
             Text("Version $version · executable $executable")
             TextButton(enabled = !busy && title.bytes != null, onClick = {
-                confirmation = "Archive entire installed title ${title.title}?" to suspend {
+                confirmation =
+                    "Archive entire installed title ${title.title}?" to suspend {
                     val name = NativeConsoleInventory.archivePs3Title(context.filesDir, title)
                     "Installed title archived: $name. Saves and user data retained."
                 }
             }) { Text("Archive installed title") }
+        }
+        item { Text("Citra / Dolphin observed titles · read-only") }
+        items(nintendoTitles) { observed ->
+            Text("${observed.storage} · ${observed.title.id} · version ${observed.title.version}")
+            Text("${observed.contentFiles} local content files; integrity and guest recognition unverified.")
         }
         item { Text("Managed native add-ons · guest recognition unverified") }
         items(addons, key = { it.id }) { receipt ->
@@ -441,7 +493,8 @@ internal fun ConsoleStorageScreen(
         items(archives) { archive ->
             Text("${archive.title.title} · ${archive.engine}")
             TextButton(enabled = !busy, onClick = {
-                confirmation = "Restore ${archive.title.title}?" to suspend {
+                confirmation =
+                    "Restore ${archive.title.title}?" to suspend {
                     NativeConsoleInventory.restorePs3Title(context.filesDir, archive)
                     "Installed title restored; guest recognition is unverified."
                 }
