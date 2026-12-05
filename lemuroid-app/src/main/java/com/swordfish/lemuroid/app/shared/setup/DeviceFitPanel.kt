@@ -30,6 +30,8 @@ fun DeviceFitStepContent(
             "Recommendations for this device. Your choice always wins — nothing changes automatically.",
             style = MaterialTheme.typography.bodySmall,
         )
+        val fresh = report.isFresh(System.currentTimeMillis())
+        if (!fresh) Text("Assessment expired or refreshing; previous recommendations are not current.")
         report.observedAtMillis?.let { observedAt ->
             Text(
                 "Last checked: ${DateFormat.getDateTimeInstance().format(Date(observedAt))}",
@@ -38,7 +40,10 @@ fun DeviceFitStepContent(
         }
         report.systems.forEach { fit ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${fit.systemId} · ${labelFor(fit.level)}", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${fit.systemId} · ${if (fresh) labelFor(fit.level) else "Not currently assessed"}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 fit.reasons.forEach { reason -> Text(reason, style = MaterialTheme.typography.bodySmall) }
                 fit.readiness.forEach { evidence ->
                     Text("${evidence.engineId}: ${evidence.runtime}", style = MaterialTheme.typography.bodySmall)
@@ -47,7 +52,7 @@ fun DeviceFitStepContent(
                     }
                     evidence.firmware.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
-                if (fit.totalEngines > 1) {
+                if (fresh && fit.totalEngines > 1) {
                     val manual = manualChoices[fit.systemId]
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         FilterChip(
