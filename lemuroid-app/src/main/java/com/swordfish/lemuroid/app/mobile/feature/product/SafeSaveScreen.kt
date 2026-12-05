@@ -46,6 +46,15 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
+internal enum class SafeSaveFileKind {
+    ARCHIVE,
+    RAW,
+    NATIVE_STORAGE,
+    PLAY,
+}
+
+internal data class SafeSaveFileSelection(val uri: Uri, val kind: SafeSaveFileKind, val name: String)
+
 /** The action and the export confirmation must describe exactly the same bounded backup. */
 internal const val SAFESAVE_BACKUP_COVERAGE =
     "Includes app-managed saves and states, recognized PS1 cards and standard ARMSX2 PS2 cards. " +
@@ -57,6 +66,7 @@ internal fun SafeSaveScreen(
     binding: CartridgeSaveBinding,
     modifier: Modifier = Modifier,
     onBrowseSaveFiles: (() -> Unit)? = null,
+    fileSelection: SafeSaveFileSelection? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -72,13 +82,14 @@ internal fun SafeSaveScreen(
     var busy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<ExportRequest?>(null) }
     var recordedLibraryOpen by remember { mutableStateOf(false) }
-    var nativeStorageOpen by remember { mutableStateOf(false) }
+    var nativeStorageOpen by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.NATIVE_STORAGE) }
 
     if (nativeStorageOpen) {
         NativeStorageImportScreen(
             games = games,
             binding = binding,
             modifier = modifier,
+            initialDocument = fileSelection?.takeIf { it.kind == SafeSaveFileKind.NATIVE_STORAGE }?.uri,
             onBack = {
                 nativeStorageOpen = false
                 revision++
@@ -125,6 +136,10 @@ internal fun SafeSaveScreen(
             }
             busy = false
         }
+    }
+
+    LaunchedEffect(fileSelection) {
+        if (fileSelection?.kind == SafeSaveFileKind.ARCHIVE) review(fileSelection.uri)
     }
 
     val open =
@@ -209,7 +224,7 @@ internal fun SafeSaveScreen(
             },
         )
     }
-    var chooseNative by remember { mutableStateOf(false) }
+    var chooseNative by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.RAW) }
     if (chooseNative) {
         AlertDialog(
             onDismissRequest = { chooseNative = false },
@@ -227,7 +242,8 @@ internal fun SafeSaveScreen(
                                 nativeGame = game
                                 nativeTarget = target
                                 nativeOwner = GemRatingLocalStore.open(context).session.profileId
-                                nativeOpen.launch(arrayOf("*/*"))
+                                val supplied = fileSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
+                                if (supplied != null) nativeUri = supplied else nativeOpen.launch(arrayOf("*/*"))
                             }) {
                                 val label =
                                     if (target.requiresExistingSize) {
@@ -248,7 +264,7 @@ internal fun SafeSaveScreen(
     var playSlot by remember { mutableStateOf<Int?>(null) }
     var playGroup by remember { mutableStateOf("") }
     var playUri by remember { mutableStateOf<Uri?>(null) }
-    var choosePlaySlot by remember { mutableStateOf(false) }
+    var choosePlaySlot by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.PLAY) }
     val playOpen =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) playSlot = null else playUri = uri
@@ -265,7 +281,12 @@ internal fun SafeSaveScreen(
                             choosePlaySlot = false
                             playSlot = slot
                             playGroup = ""
-                            playOpen.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                            val supplied = fileSelection?.takeIf { it.kind == SafeSaveFileKind.PLAY }?.uri
+                            if (supplied != null) {
+                                playUri = supplied
+                            } else {
+                                playOpen.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                            }
                         }) { Text("Card ${slot + 1} (mc$slot)") }
                     }
                 }
@@ -1001,7 +1022,12 @@ internal enum class NativeSaveTarget(
     ATARI7800(SystemID.ATARI7800.dbname, "atari7800-existing-sram", "Atari 7800 bound save RAM", 32L * 1024 * 1024),
     LYNX(SystemID.LYNX.dbname, "lynx-existing-sram", "Atari Lynx bound save RAM", 32L * 1024 * 1024),
     FBNEO(SystemID.FBNEO.dbname, "fbneo-existing-sram", "FinalBurn Neo bound save RAM", 32L * 1024 * 1024),
-    MAME2003PLUS(SystemID.MAME2003PLUS.dbname, "mame2003plus-existing-sram", "MAME 2003 Plus bound save RAM", 32L * 1024 * 1024),
+    MAME2003PLUS(
+        SystemID.MAME2003PLUS.dbname,
+        "mame2003plus-existing-sram",
+        "MAME 2003 Plus bound save RAM",
+        32L * 1024 * 1024,
+    ),
     PS1_STANDARD(SystemID.PSX.dbname, "ps1-raw-pcsx", "PS1 PCSX card", 128L * 1024),
     PS1_MODERN(SystemID.PSX.dbname, "ps1-raw-modern", "PS1 PCSX Modern card", 128L * 1024),
     PS2_SLOT1(SystemID.PLAYSTATION_2.dbname, "ps2-raw-armsx2-slot1", "PS2 ARMSX2 card 1", 64L * 1024 * 528 * 2),
