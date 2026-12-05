@@ -82,7 +82,8 @@ object PlayFolderCards {
             require(group == group.canonicalFile && (!group.exists() || group.isDirectory))
             val incomingNames = entries.map { it.path }.toSet()
             if (group.exists()) {
-                val existing = checkNotNull(group.listFiles()) { "Cannot inspect existing save group" }
+                val existing =
+                    checkNotNull(group.listFiles()) { "Cannot inspect existing save group" }
                 require(existing.all { it.isFile && it == it.canonicalFile && it.name in incomingNames }) {
                     "Existing group contains files absent from the archive; import refused to avoid mixing saves"
                 }
