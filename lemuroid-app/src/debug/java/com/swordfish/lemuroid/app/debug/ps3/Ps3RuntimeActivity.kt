@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
-import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
@@ -38,6 +37,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
 import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
@@ -318,7 +318,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         intent.getBooleanExtra("cartdeck.package-recover", false)
                     ) {
                         LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
-                        require(engine == "armsx3")
+                        require(engine in setOf("armsx3", "rpcs3-libretro"))
                     }
                     if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
                         Ps3PackageInstall.recover(storage)
@@ -365,7 +365,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     return@launch
                 }
                 if (intent.getBooleanExtra("cartdeck.package-only", false)) {
-                    check(ready && !retro) { "ARMSX3 and installed PS3 firmware are required." }
+                    check(ready && storage.firmwareInstalled()) { "Installed PS3 firmware is required." }
                     val source = requireNotNull(intent.data)
                     val title = requireNotNull(intent.getStringExtra("cartdeck.package-title"))
                     message = "Installing PS3 package; verifying previous title content"
@@ -373,7 +373,24 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         withContext(Dispatchers.IO) {
                             LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
                             Ps3PackageInstall.install(this@Ps3RuntimeActivity, storage, source, title) { staged ->
-                                Ps3Native.install(staged.inputStream().fdCompat(), false)
+                                if (retro) {
+                                    runActive = true
+                                    try {
+                                        Ps3Libretro.nativeRun(
+                                            surface.holder.surface,
+                                            storage.root.path,
+                                            staged.path,
+                                            0,
+                                            requireNotNull(coreLibrary).path,
+                                            staged.parentFile!!.path,
+                                        )
+                                        Regex("(?m)^package_installed=1$").containsMatchIn(Ps3Libretro.nativeReport())
+                                    } finally {
+                                        runActive = false
+                                    }
+                                } else {
+                                    Ps3Native.install(staged.inputStream().fdCompat(), false)
+                                }
                             }
                         }
                     report = "Native installer accepted ${result.titleId}; installed title metadata observed."
