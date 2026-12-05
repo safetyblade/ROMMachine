@@ -279,9 +279,10 @@ internal fun SafeSaveRecordedLibrary(
                 )
             history ->
                 ImportHistoryScreen(
-                    history = current.importHistory().map { entry ->
-                        entry.copy(rollbackAvailable = entry.record.importId in nativeRollbackIds)
-                    },
+                    history =
+                        current.importHistory().map { entry ->
+                            entry.copy(rollbackAvailable = entry.record.importId in nativeRollbackIds)
+                        },
                     onRollbackRequested = { if (!busy) pendingRollback = it.record.importId },
                     onBack = { if (!busy) history = false },
                     commitAvailable = !busy,
@@ -381,12 +382,14 @@ private fun restorePspSnapshot(
     store.restore(backupId, root, engineQuiesced = true)
 }
 
+private typealias NativeHistoryEntry = Triple<SafeSaveImportRecord, NativeSaveTarget, Game>
+
 /** Re-read the authoritative history and acquire the storage fence for review and execution alike. */
 private suspend fun <T> withNativeHistory(
     context: Context,
     games: List<Game>,
     binding: CartridgeSaveBinding,
-    action: suspend (RoomSafeSaveIndex, BoundSaveRestore, List<Triple<SafeSaveImportRecord, NativeSaveTarget, Game>>) -> T,
+    action: suspend (RoomSafeSaveIndex, BoundSaveRestore, List<NativeHistoryEntry>) -> T,
 ): T {
     val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
     return lease.use {
@@ -406,7 +409,7 @@ private suspend fun <T> withNativeHistory(
                     val game =
                         games.singleOrNull { it.cartridgeId == record.cartridgeUuid && it.systemId == target.systemId }
                             ?: return@mapNotNull null
-                    binding.requireInstalledCartridge(game)
+                    if (runCatching { binding.requireInstalledCartridge(game) }.isFailure) return@mapNotNull null
                     Triple(record, target, game)
                 }
             action(index, BoundSaveRestore(context), records)
