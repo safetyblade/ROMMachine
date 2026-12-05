@@ -35,6 +35,8 @@ data class SetupDraft(
     val deviceFitAcknowledged: Boolean = false,
     val excludedSystems: Set<String> = emptySet(),
     val currentStep: SetupStep = SetupStep.CONSOLES,
+    val baseRevision: String? = null,
+    val manualChoices: Map<String, String> = emptyMap(),
 ) {
     fun missingSteps(): List<SetupStep> = SetupStep.entries.filter { it !in completedSteps }
 }
@@ -74,6 +76,11 @@ class UnifiedSetupSession(
     private var cancelled = false
 
     fun draft(): SetupDraft = draft
+
+    internal fun updateWorkingDraft(updated: SetupDraft) {
+        check(!cancelled)
+        draft = updated
+    }
 
     /**
      * Completes the console step. Rejected (session unchanged) when the selection is
@@ -186,6 +193,10 @@ object UnifiedSetupCodec {
         val lines = mutableListOf("version=$VERSION", "kind=draft", "currentStep=${draft.currentStep.name}")
         draft.completedSteps.sortedBy { it.ordinal }.forEach { lines += "step=${it.name}" }
         lines += "deviceFitAcknowledged=${draft.deviceFitAcknowledged}"
+        draft.baseRevision?.let { lines += "baseRevision=${escape(it)}" }
+        draft.manualChoices.toSortedMap().forEach { (system, engine) ->
+            lines += "manualChoice=${escape(system)}|${escape(engine)}"
+        }
         lines += encodeConsoles(draft.consoles)
         draft.excludedSystems.sorted().forEach { lines += "excluded=${escape(it)}" }
         return lines.joinToString("\n")
@@ -206,6 +217,12 @@ object UnifiedSetupCodec {
             deviceFitAcknowledged = fields["deviceFitAcknowledged"] == "true",
             excludedSystems = fields.list("excluded").map(::unescape).toSet(),
             currentStep = current,
+            baseRevision = fields["baseRevision"],
+            manualChoices =
+                fields.list("manualChoice").mapNotNull { raw ->
+                    val parts = raw.split("|")
+                    if (parts.size == 2) unescape(parts[0]) to unescape(parts[1]) else null
+                }.toMap(),
         )
     }
 
@@ -248,7 +265,7 @@ object UnifiedSetupCodec {
             when (key) {
                 // List values are stored raw (still escaped); consumers unescape
                 // per field after splitting, see decodeConsoles.
-                "console", "excluded", "step" -> lists.getOrPut(key) { mutableListOf() } += raw
+                "console", "excluded", "step", "manualChoice" -> lists.getOrPut(key) { mutableListOf() } += raw
                 else -> singles[key] = unescape(raw)
             }
         }
