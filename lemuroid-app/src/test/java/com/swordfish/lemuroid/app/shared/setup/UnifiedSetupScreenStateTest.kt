@@ -164,6 +164,62 @@ class UnifiedSetupScreenStateTest {
     }
 
     @Test
+    fun incompleteEditsAndManualChoicesSurviveReopen() {
+        val store = MemoryDraftStore()
+        val initial = setupInitialDraft(null, emptySet(), baseRevision = "revision-1")
+        fun open() =
+            UnifiedSetupScreenState(
+                loadDraftText = { store.text },
+                saveDraftText = { store.text = it },
+                clearDraftText = { store.text = null },
+                initialDraft = initial,
+            )
+
+        val first = open()
+        first.toggleConsole("ps2", "PS2", "cartdeck-console-ps2")
+        assertEquals(SetupStep.CONSOLES, open().currentStep)
+        assertTrue(open().isSelected("ps2"))
+        first.continueStep()
+        first.setVolumeKinds("ps2", listOf(VolumeKind.VIRTUAL_HDD))
+        assertEquals(listOf(VolumeKind.VIRTUAL_HDD), open().selectedConsoles.single().volumeKinds)
+        first.continueStep()
+        first.setManualChoice("ps2", "play")
+        val resumed = open()
+        assertEquals(mapOf("ps2" to "play"), resumed.draft.manualChoices)
+        resumed.setManualChoice("ps2", null)
+        assertTrue(open().draft.manualChoices.isEmpty())
+        resumed.continueStep()
+        resumed.excludeSystem("ps3")
+        assertEquals(setOf("ps3"), open().excludedSystems)
+    }
+
+    @Test
+    fun changedRevisionRejectsCompletionAndRestartUsesLatestState() {
+        val store = MemoryDraftStore()
+        var current = setupInitialDraft(null, emptySet(), baseRevision = "revision-1")
+        val state =
+            UnifiedSetupScreenState(
+                loadDraftText = { store.text },
+                saveDraftText = { store.text = it },
+                clearDraftText = { store.text = null },
+                initialDraft = current,
+                currentInitialDraft = { current },
+            )
+        state.toggleConsole("ps2", "PS2", "cartdeck-console-ps2")
+        state.continueStep()
+        state.setVolumeKinds("ps2", listOf(VolumeKind.VIRTUAL_HDD))
+        repeat(3) { state.continueStep() }
+        assertEquals(SetupStep.REVIEW, state.currentStep)
+        current = setupInitialDraft(null, setOf("ps3"), baseRevision = "revision-2")
+        assertTrue(state.continueStep() is SetupOutcome.Rejected)
+        assertNotNull(store.text)
+        assertNull(state.completedRecord)
+        state.restart()
+        assertEquals("revision-2", state.draft.baseRevision)
+        assertEquals(setOf("ps3"), state.excludedSystems)
+    }
+
+    @Test
     fun launchGateDecisions() {
         assertEquals(SetupLaunchDecision.SkipSetup, setupLaunchDecision(recordExists = true, draftExists = false))
         assertEquals(SetupLaunchDecision.SkipSetup, setupLaunchDecision(recordExists = true, draftExists = true))
