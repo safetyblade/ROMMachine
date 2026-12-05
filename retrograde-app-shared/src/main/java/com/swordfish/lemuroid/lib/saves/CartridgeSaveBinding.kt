@@ -181,14 +181,20 @@ class CartridgeSaveBinding(
         return sramFile(game, legacySharedSram(game), "shared").canonicalFile
     }
 
-    /** Existing shared libretro SRAM binding; callers must explicitly validate the console format. */
+    /** Read an already-authoritative SRAM slot; never activate legacy migration during an import preview. */
     suspend fun nativeSharedBatteryFile(
         game: Game,
         allowedSystem: SystemID,
     ): File {
         require(game.systemId == allowedSystem.dbname)
         requireInstalledCartridge(game)
-        return sramFile(game, legacySharedSram(game), "shared").canonicalFile
+        val directory =
+            checkNotNull(
+                boundDirectory(id(game), "sram", "shared", directories.getSavesDirectory(), "sram/${key("shared")}"),
+            ) { "Start this cartridge and create an in-game save first" }
+        return checkNotNull(boundFile(directory, legacySharedSram(game).name, false)) {
+            "No previously written cartridge-bound save"
+        }
     }
 
     /** Resolve only an explicitly selected PCSX card, using the same scope as SavesManager. */
