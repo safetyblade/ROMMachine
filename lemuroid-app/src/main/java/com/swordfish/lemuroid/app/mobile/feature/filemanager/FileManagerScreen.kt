@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.mobile.feature.product.ConsoleDocument
+import com.swordfish.lemuroid.app.mobile.feature.product.ConsoleStorageScreen
 import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileKind
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveFileSelection
@@ -187,6 +189,10 @@ fun FileManagerDestination(
     var createFolderOpen by remember { mutableStateOf(false) }
     var recoveryPlans by remember { mutableStateOf<Map<String, RecoveryPlan>>(emptyMap()) }
     var saveScreen by remember { mutableStateOf(false) }
+    var consoleOpen by remember {
+        mutableStateOf(entry == FileManagerEntry.CARTVAULT_STORAGE || entry == FileManagerEntry.FIRMWARE_BIOS)
+    }
+    var consoleDocument by remember { mutableStateOf<ConsoleDocument?>(null) }
     var saveSelection by remember { mutableStateOf<SafeSaveFileSelection?>(null) }
     var saveMessage by remember { mutableStateOf<String?>(null) }
     var openingSave by remember { mutableStateOf(false) }
@@ -269,6 +275,20 @@ fun FileManagerDestination(
                 saveScreen = true
             }
         }
+    }
+
+    if (consoleOpen && !saveScreen) {
+        ConsoleStorageScreen(
+            biosManager = biosManager,
+            games = games,
+            initialDocument = consoleDocument,
+            onBack = {
+                consoleOpen = false
+                consoleDocument = null
+            },
+            onSafeSave = { saveScreen = true },
+        )
+        return
     }
 
     if (saveScreen) {
@@ -408,6 +428,10 @@ fun FileManagerDestination(
 
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
+        TextButton(enabled = cancellation == null && !recoveryBusy && !openingSave, onClick = {
+            consoleDocument = null
+            consoleOpen = true
+        }) { Text("Console storage and installed content") }
         TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
             Text("SafeSave backups, export and recovery")
         }
@@ -522,6 +546,21 @@ fun FileManagerDestination(
                     store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
                         !node.isDirectory && !openingSave && state.transfer == null,
                 onSave = { openSave(node, it) },
+                onConsoleImport = { packageFile ->
+                    if (!openingSave && cancellation == null && !recoveryBusy) {
+                        openingSave = true
+                        scope.launch {
+                            val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
+                            openingSave = false
+                            if (uri != null && LegacySafeSaveAccess.permitted(context)) {
+                                consoleDocument = ConsoleDocument(uri, packageFile)
+                                consoleOpen = true
+                            } else {
+                                saveMessage = "Selected document is no longer accessible."
+                            }
+                        }
+                    }
+                },
                 onDismiss = { reduce(FileManagerIntent.DismissDetail) },
                 onRename = { renameTarget = node },
                 onDelete = {
@@ -1099,6 +1138,7 @@ private fun FileManagerDetail(
     onRelocate: () -> Unit,
     allowSave: Boolean,
     onSave: (SafeSaveFileKind) -> Unit,
+    onConsoleImport: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -1134,6 +1174,12 @@ private fun FileManagerDetail(
             TextButton(onClick = onRelocate) { Text("Relocate existing cartridge here") }
         }
         if (allowSave) {
+            if (recognition?.kind == ContentKind.FIRMWARE_BIOS) {
+                TextButton(onClick = { onConsoleImport(false) }) { Text("Validate / import catalogue BIOS") }
+            }
+            if (node.extension == "pkg" && recognition?.candidateSystemIds?.contains("ps3") == true) {
+                TextButton(onClick = { onConsoleImport(true) }) { Text("Review PS3 native installation") }
+            }
             when (recognition?.kind) {
                 ContentKind.CARTSAVE_ARCHIVE ->
                     TextButton(onClick = { onSave(SafeSaveFileKind.ARCHIVE) }) { Text("Review / restore in SafeSave") }
