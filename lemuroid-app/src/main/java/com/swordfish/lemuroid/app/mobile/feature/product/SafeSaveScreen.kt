@@ -72,6 +72,20 @@ internal fun SafeSaveScreen(
     var busy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<ExportRequest?>(null) }
     var recordedLibraryOpen by remember { mutableStateOf(false) }
+    var nativeStorageOpen by remember { mutableStateOf(false) }
+
+    if (nativeStorageOpen) {
+        NativeStorageImportScreen(
+            games = games,
+            binding = binding,
+            modifier = modifier,
+            onBack = {
+                nativeStorageOpen = false
+                revision++
+            },
+        )
+        return
+    }
 
     if (recordedLibraryOpen) {
         SafeSaveRecordedLibrary(
@@ -386,6 +400,15 @@ internal fun SafeSaveScreen(
                     add(
                         ProductAction("Import Play! save group", "Native folder ZIP into shared memory card") {
                             choosePlaySlot = true
+                        },
+                    )
+                }
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
+                    GemRatingLocalStore.open(context).session.profileId == PlayerProfile.LEGACY_OWNER_ID
+                ) {
+                    add(
+                        ProductAction("Native console storage", "Import VMU, Dolphin, Wii U or 3DS savedata") {
+                            nativeStorageOpen = true
                         },
                     )
                 }
