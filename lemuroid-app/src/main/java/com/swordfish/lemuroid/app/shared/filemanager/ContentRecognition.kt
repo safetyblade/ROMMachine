@@ -72,10 +72,10 @@ data class RecognitionCapabilities(
 ) {
     companion object {
         /** Native save extensions handled by lib/saves bindings (SRAM, EEPROM, flash, DS saves). */
-        val DEFAULT_SAVE_EXTENSIONS: Set<String> = setOf("srm", "sav", "dsv", "eep", "fla", "sra", "ml2")
+        val DEFAULT_SAVE_EXTENSIONS: Set<String> = setOf("srm", "sav", "dsv", "eep", "fla", "sra", "ml2", "save", "sgm")
 
         /** Raw memory-card image extensions; content evidence (size + magic) is checked separately. */
-        val DEFAULT_MEMORY_CARD_EXTENSIONS: Set<String> = setOf("mcr", "mcd", "mem", "vmc")
+        val DEFAULT_MEMORY_CARD_EXTENSIONS: Set<String> = setOf("mcr", "mcd", "mem", "vmc", "ps2", "gci", "vmu")
 
         /** PlayStation raw card: 128 KiB beginning with "MC" (PlayStationMemoryCard). */
         const val PSX_CARD_SIZE_BYTES: Long = 128L * 1024L
@@ -109,7 +109,7 @@ class ContentRecogniser(
                 result(
                     ContentKind.CARTSAVE_ARCHIVE,
                     RecognitionDisposition.ROUTABLE,
-                    "CARTDECK save archive; routes to SafeSave.",
+                    "CARTDECK save archive candidate; SafeSave verifies its manifest and checksums.",
                 )
             lowerName in capabilities.biosFileNames ->
                 result(
@@ -117,11 +117,11 @@ class ContentRecogniser(
                     RecognitionDisposition.ROUTABLE,
                     "Known firmware/BIOS file; routes to Firmware and BIOS.",
                 )
-            ext in capabilities.memoryCardExtensions || isPlayStationCard(input) ->
+            ext in capabilities.memoryCardExtensions || isPlayStationCard(input) || isNativeCardCandidate(input) ->
                 result(
                     ContentKind.MEMORY_CARD_IMAGE,
                     RecognitionDisposition.ROUTABLE,
-                    "Memory-card image; routes to SafeSave import.",
+                    "Possible memory-card image; SafeSave must validate the selected engine and format.",
                 )
             ext in capabilities.saveExtensions -> recogniseSave(input)
             ext == "exe" ->
@@ -238,6 +238,17 @@ class ContentRecogniser(
             header.size >= 2 &&
             header[0] == 'M'.code.toByte() &&
             header[1] == 'C'.code.toByte()
+    }
+
+    private fun isNativeCardCandidate(input: RecognitionInput): Boolean {
+        val name = input.node.name.lowercase()
+        val header = input.header
+        val ps2 = "Sony PS2 Memory Card Format ".encodeToByteArray()
+        return (header.size >= ps2.size && header.copyOfRange(0, ps2.size).contentEquals(ps2)) ||
+            (name.endsWith(".raw") && name.startsWith("memorycard")) ||
+            (name.endsWith(".bin") && input.node.sizeBytes == 131072L &&
+                (name.contains("vmu") || name.matches(Regex(".*[._][a-d][12]\\.bin")))) ||
+            (header.size >= 4 && header.copyOfRange(0, 4).contentEquals("CON ".encodeToByteArray()))
     }
 
     private fun systemsFor(extension: String): List<String> = capabilities.gameExtensions[extension].orEmpty()
