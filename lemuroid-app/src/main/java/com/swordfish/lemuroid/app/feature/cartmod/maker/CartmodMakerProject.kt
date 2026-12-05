@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.feature.cartmod.maker
 
+import kotlinx.serialization.Serializable
+
 /**
  * SCAFFOLD — NOT WIRED to any UI, storage, launch path or native build adapter.
  *
@@ -17,8 +19,10 @@ package com.swordfish.lemuroid.app.feature.cartmod.maker
  * Gates #212 / #304 still stand: no merge to release, no UI, no ROM export.
  */
 
+@Serializable
 data class MakerPoint(val x: Int, val y: Int)
 
+@Serializable
 data class MakerGrid(
     val width: Int,
     val height: Int,
@@ -32,22 +36,30 @@ data class MakerGrid(
     fun inside(p: MakerPoint): Boolean = p.x in 0 until width && p.y in 0 until height
 }
 
+@Serializable
 enum class MakerComparison { EQ, NOT_EQ, GT, GTE, LT, LTE }
 
+@Serializable
 data class MakerCondition(val variable: String, val comparison: MakerComparison, val value: Int)
 
+@Serializable
 sealed interface MakerEffect {
+    @Serializable
     data class SetVariable(val variable: String, val value: Int) : MakerEffect
 
+    @Serializable
     data class AddVariable(val variable: String, val delta: Int) : MakerEffect
 
+    @Serializable
     data object Win : MakerEffect
 }
 
+@Serializable
 enum class MakerTrigger { ON_ENTER, ON_INTERACT }
 
 /** A conditional rule: when [trigger] fires (optionally on tile [tileId]), and
  *  [condition] holds, apply [effects] in order. Mirrors the reference preview. */
+@Serializable
 data class MakerRule(
     val trigger: MakerTrigger,
     val tileId: String? = null,
@@ -55,6 +67,7 @@ data class MakerRule(
     val effects: List<MakerEffect> = emptyList(),
 )
 
+@Serializable
 data class MakerProject(
     val schemaVersion: Int,
     val title: String,
@@ -65,6 +78,8 @@ data class MakerProject(
     val variables: Map<String, Int> = emptyMap(),
     val rules: List<MakerRule> = emptyList(),
     val stepLimit: Int = DEFAULT_STEP_LIMIT,
+    /** Explicit identity required for persisted studio projects; legacy preview fixtures may omit it. */
+    val uuid: String = "",
 ) {
     companion object {
         const val CONTRACT_VERSION = 1

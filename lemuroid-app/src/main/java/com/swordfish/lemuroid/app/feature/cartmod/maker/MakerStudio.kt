@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.feature.cartmod.maker
 
+import kotlinx.serialization.Serializable
+
 /**
  * B2-14 Maker Project Studio: the host-side studio layer over the MK-N01 contract
  * ([MakerProjectContract]) and the deterministic packer ([MakerDeterministicPacker]).
@@ -8,6 +10,7 @@ package com.swordfish.lemuroid.app.feature.cartmod.maker
  * playable output is Codex ENG-05; the studio never waits on it.
  */
 
+@Serializable
 data class MakerPackageReceipt(
     val projectUuid: String,
     val packageHash: String,
@@ -17,6 +20,7 @@ data class MakerPackageReceipt(
     val totalBytes: Int,
 )
 
+@Serializable
 data class MakerStudioProject(
     val project: MakerProject,
     val targetSystem: String,
@@ -59,7 +63,8 @@ class MakerStudio(
         nowMillis: Long,
     ): MakerStudioOutcome {
         if (newUuid in projectsByUuid) return MakerStudioOutcome(null, listOf("uuid: already in use"))
-        val candidate = MakerProject(newUuid, title, gridWidth, gridHeight, emptyList())
+        val candidate =
+            MakerProjectContract.newProject(newUuid, title, gridWidth, gridHeight).copy(targets = listOf(targetSystem))
         val errors = MakerProjectContract.validate(candidate)
         if (errors.isNotEmpty()) return MakerStudioOutcome(null, errors)
         val created =
