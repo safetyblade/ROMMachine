@@ -709,15 +709,16 @@ fun FileManagerDestination(
                                                 stack += if (stack.last().isEmpty()) part else "${stack.last()}/$part"
                                             }
                                         }
-                                        state = state.copy(
-                                            browse =
-                                                com.swordfish.lemuroid.app.shared.filemanager.BrowseState(
-                                                    locationId = node.locationId,
-                                                    pathStack = stack,
-                                                ),
-                                            detail = null,
-                                            detailRecognition = null,
-                                        )
+                                        state =
+                                            state.copy(
+                                                browse =
+                                                    com.swordfish.lemuroid.app.shared.filemanager.BrowseState(
+                                                        locationId = node.locationId,
+                                                        pathStack = stack,
+                                                    ),
+                                                detail = null,
+                                                detailRecognition = null,
+                                            )
                                         closeSearch()
                                     }
                                 }) { Text(node.path) }
