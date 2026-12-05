@@ -123,8 +123,7 @@ jobs:
               if ('${{ inputs.engine }}' !== 'xenia' ||
                   context.eventName !== 'pull_request' ||
                   context.payload.pull_request?.head?.repo?.full_name !== fullName ||
-                  !['engineering/consolidation-20261130', 'engineering/consolidation-prof-support',
-                    'engineering/master-build-repair', 'integration/wave3-consolidated'].includes(context.payload.pull_request?.head?.ref)) {
+                  !['engineering/consolidation-20261130', 'engineering/consolidation-prof-support', 'engineering/master-build-repair'].includes(context.payload.pull_request?.head?.ref)) {
                 throw new Error('GRID baseline restore restricted to trusted consolidation PR');
               }
               const runId = 45246698038;
