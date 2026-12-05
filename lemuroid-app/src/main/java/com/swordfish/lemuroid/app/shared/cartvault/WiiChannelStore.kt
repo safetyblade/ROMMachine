@@ -125,9 +125,9 @@ internal class WiiChannelStore(context: Context) {
             check(next.renameTo(live))
         }
         require(live.isDirectory && fingerprint(hashes(live)) == after)
-        // Delete only the verified superseded backup, after the new NAND is present.
-        // The retained original WAD remains independently restorable.
-        check(pending.deleteRecursively())
+        // Keep the complete prior NAND checkpoint. Never replay it after guest progress.
+        val retained = File(root, "retained-${java.util.UUID.randomUUID()}")
+        check(pending.renameTo(retained)) { "NAND active; retain recovery record until archive can be sealed" }
     }
 
     private fun change(
@@ -139,6 +139,7 @@ internal class WiiChannelStore(context: Context) {
     ) {
         check(!needsRecovery()) { "Recover the interrupted Wii channel operation first" }
         require(root == root.canonicalFile && live == live.canonicalFile)
+        check(live.isDirectory) { "Initialise the Wii NAND by running a Wii game first" }
         check(root.isDirectory || root.mkdirs())
         check(pending.mkdir())
         try {
@@ -163,7 +164,20 @@ internal class WiiChannelStore(context: Context) {
             val changes = (before.keys + after.keys).filter { before[it] != after[it] }
             require(changes.all(::allowed)) { "Native operation changed protected NAND files" }
             // Shared files are never deleted or replaced; existing tickets remain untouched on removal.
-            require(before.filterKeys { it.startsWith("shared1/") }.all { (name, hash) -> after[name] == hash })
+            require(
+                before.filterKeys { it.startsWith("shared1/") && it != "shared1/content.map" }
+                    .all { (name, hash) -> after[name] == hash },
+            )
+            for (relative in listOf("shared1/content.map", "sys/uid.sys")) {
+                if (relative in before && before[relative] != after[relative]) {
+                    val prior = File(live, relative)
+                    val updated = File(clone, relative)
+                    require(prior.length() <= 1048576L && updated.length() in prior.length()..1048576L)
+                    val prefix = ByteArray(prior.length().toInt())
+                    java.io.DataInputStream(updated.inputStream()).use { it.readFully(prefix) }
+                    require(prefix.contentEquals(prior.readBytes())) { "Native operation rewrote shared identity data" }
+                }
+            }
             if (remove) {
                 require(!contentPresent(clone, id))
                 require(before[ticket] == after[ticket])
