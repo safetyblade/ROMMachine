@@ -357,8 +357,9 @@ fun FileManagerDestination(
             FileManagerDetail(
                 node = node,
                 recognition = state.detailRecognition,
-                allowSave = store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
-                    !node.isDirectory && !openingSave && state.transfer == null,
+                allowSave =
+                    store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
+                        !node.isDirectory && !openingSave && state.transfer == null,
                 onSave = { openSave(node, it) },
                 onDismiss = { reduce(FileManagerIntent.DismissDetail) },
                 onRename = { renameTarget = node },
