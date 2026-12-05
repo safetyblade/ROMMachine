@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.setup
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
@@ -17,12 +18,21 @@ import java.io.File
 object DeviceFitAssessment {
     fun report(context: Context): DeviceFitReport {
         val hardware = NativeEngineRegistry.hardware(context)
+        val memory = ActivityManager.MemoryInfo()
+        val memoryKnown =
+            runCatching {
+                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+            }.isSuccess
         val snapshot =
             DeviceCapabilitySnapshot(
                 androidApi = hardware.android,
                 architectures = hardware.architectures,
                 glesVersion = hardware.gles,
                 vulkanVersion = hardware.vulkan,
+                processorCount = Runtime.getRuntime().availableProcessors(),
+                totalMemoryBytes = memory.totalMem.takeIf { memoryKnown && it > 0 },
+                availableMemoryBytes = memory.availMem.takeIf { memoryKnown && it >= 0 },
+                availableStorageBytes = context.filesDir.usableSpace.takeIf { it > 0 },
             )
         val enginesBySystem = GameSystem.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }
         val requirements =
