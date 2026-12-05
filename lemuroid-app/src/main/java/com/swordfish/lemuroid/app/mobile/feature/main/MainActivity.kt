@@ -655,19 +655,23 @@ class MainActivity :
                         )
                     }
                     composable(MainRoute.SAFESAVE) {
-                        com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                            games =
-                                retrogradeDb
-                                    .gameDao()
-                                    .selectShelfGames()
-                                    .collectAsState(emptyList())
-                                    .value,
-                            binding = cartridgeSaveBinding,
-                            modifier = Modifier.padding(padding),
-                            onBrowseSaveFiles = {
-                                navController.navigate("files/${FileManagerEntry.SAFESAVE_FILES.name}")
-                            },
-                        )
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                        ) {
+                            com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
+                                games =
+                                    retrogradeDb
+                                        .gameDao()
+                                        .selectShelfGames()
+                                        .collectAsState(emptyList())
+                                        .value,
+                                binding = cartridgeSaveBinding,
+                                modifier = Modifier.padding(padding),
+                                onBrowseSaveFiles = {
+                                    navController.navigate("files/${FileManagerEntry.SAFESAVE_FILES.name}")
+                                },
+                            )
+                        }
                     }
                     composable(MainRoute.CARTMOD) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
@@ -973,17 +977,21 @@ class MainActivity :
                         )
                     }
                     composable(MainRoute.FILE_MANAGER) { entry ->
-                        val fileEntry =
-                            runCatching {
-                                FileManagerEntry.valueOf(entry.arguments?.getString("entry").orEmpty())
-                            }.getOrDefault(FileManagerEntry.HOME)
-                        FileManagerDestination(
-                            entry = fileEntry,
-                            biosManager = biosManager,
-                            games = gemRoster,
-                            binding = cartridgeSaveBinding,
-                            modifier = Modifier.padding(padding),
-                        )
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                        ) {
+                            val fileEntry =
+                                runCatching {
+                                    FileManagerEntry.valueOf(entry.arguments?.getString("entry").orEmpty())
+                                }.getOrDefault(FileManagerEntry.HOME)
+                            FileManagerDestination(
+                                entry = fileEntry,
+                                biosManager = biosManager,
+                                games = gemRoster,
+                                binding = cartridgeSaveBinding,
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
                     }
                     composable(MainRoute.JUNIOR_PLAYROOM) {
                         JuniorPlayroomDestination(
