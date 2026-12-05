@@ -194,7 +194,7 @@ class FileManagerScreenCore {
                 val browse = state.browse ?: return state
                 state.copy(browse = browse.copy(selection = emptySet()))
             }
-            is FileManagerIntent.ShowDetail -> state.copy(detail = intent.node)
+            is FileManagerIntent.ShowDetail -> state.copy(detail = intent.node, detailRecognition = null)
             FileManagerIntent.DismissDetail -> state.copy(detail = null, detailRecognition = null)
             is FileManagerIntent.BeginTransfer ->
                 if (state.browse?.selectedNodes.isNullOrEmpty()) {
