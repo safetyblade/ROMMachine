@@ -26,6 +26,7 @@ class UnifiedSetupStore(
             .edit()
             .putString(KEY_RECORD, UnifiedSetupCodec.encodeRecord(record))
             .remove(KEY_DRAFT)
+            .remove(KEY_SKIPPED)
             .apply()
     }
 
@@ -33,12 +34,20 @@ class UnifiedSetupStore(
         preferences.edit().remove(KEY_DRAFT).apply()
     }
 
+    fun skipSetup() {
+        preferences.edit().putBoolean(KEY_SKIPPED, true).apply()
+    }
+
+    val shouldOfferSetup: Boolean
+        get() = !isCompleted && !preferences.getBoolean(KEY_SKIPPED, false)
+
     val isCompleted: Boolean
         get() = loadRecord() != null
 
     companion object {
         private const val KEY_DRAFT = "unified_setup_draft"
         private const val KEY_RECORD = "unified_setup_record"
+        private const val KEY_SKIPPED = "unified_setup_skipped"
 
         fun open(context: Context): UnifiedSetupStore =
             UnifiedSetupStore(context.getSharedPreferences("cartdeck_unified_setup", Context.MODE_PRIVATE))
