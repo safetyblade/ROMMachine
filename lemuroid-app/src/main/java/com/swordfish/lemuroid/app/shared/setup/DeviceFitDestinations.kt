@@ -89,33 +89,29 @@ internal fun DeviceFitDestination(
             }.toMap(),
         )
     }
-    Column(
-        modifier.verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        DeviceFitWelcomeContent(report, reassess)
-        TextButton(
-            enabled = !firmwareBusy,
-            onClick = {
-                firmwareBusy = true
-                scope.launch {
-                    try {
-                        if (authoriseFirmware()) {
-                            onOpenFirmware()
-                        } else {
-                            notice = "Manager authorisation required to manage firmware."
-                        }
-                    } finally {
-                        firmwareBusy = false
+    DeviceFitProductSurface(
+        report = report,
+        choices = choices,
+        onReassess = reassess,
+        firmwareBusy = firmwareBusy,
+        notice = notice,
+        modifier = modifier,
+        onOpenFirmware = {
+            firmwareBusy = true
+            scope.launch {
+                try {
+                    if (authoriseFirmware()) {
+                        onOpenFirmware()
+                    } else {
+                        notice = "Manager authorisation required to manage firmware."
                     }
+                } finally {
+                    firmwareBusy = false
                 }
-            },
-        ) { Text("Manage BIOS / firmware") }
-        if (notice.isNotBlank()) Text(notice)
-        TextButton(
-            enabled = report.isFresh(System.currentTimeMillis()),
-            onClick = {
-                if (!report.isFresh(System.currentTimeMillis())) return@TextButton
+            }
+        },
+        onShare = {
+            if (report.isFresh(System.currentTimeMillis())) {
                 val export =
                     Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -123,10 +119,9 @@ internal fun DeviceFitDestination(
                         putExtra(Intent.EXTRA_TEXT, DeviceFit.diagnosticSummary(report))
                     }
                 context.startActivity(Intent.createChooser(export, "Share DeviceFit assessment"))
-            },
-        ) { Text("Share assessment") }
-        Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
-        DeviceFitStepContent(report, choices) { systemId, engineId ->
+            }
+        },
+        onManualChoice = { systemId, engineId ->
             if (engineId == null) {
                 store.clearManualChoice(systemId)
                 choices = choices - systemId
@@ -134,7 +129,37 @@ internal fun DeviceFitDestination(
                 store.saveManualChoice(systemId, engineId)
                 choices = choices + (systemId to engineId)
             }
+        },
+    )
+}
+
+@Composable
+internal fun DeviceFitProductSurface(
+    report: DeviceFitReport,
+    choices: Map<String, String>,
+    onReassess: () -> Unit,
+    onOpenFirmware: () -> Unit,
+    onShare: () -> Unit,
+    onManualChoice: (String, String?) -> Unit,
+    modifier: Modifier = Modifier,
+    firmwareBusy: Boolean = false,
+    notice: String = "",
+) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DeviceFitWelcomeContent(report, onReassess)
+        TextButton(enabled = !firmwareBusy, onClick = onOpenFirmware) {
+            Text("Manage BIOS / firmware")
         }
+        if (notice.isNotBlank()) Text(notice)
+        TextButton(
+            enabled = report.isFresh(System.currentTimeMillis()),
+            onClick = onShare,
+        ) { Text("Share assessment") }
+        Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
+        DeviceFitStepContent(report, choices, onManualChoice)
     }
 }
 
