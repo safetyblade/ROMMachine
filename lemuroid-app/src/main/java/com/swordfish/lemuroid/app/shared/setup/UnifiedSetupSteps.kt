@@ -158,12 +158,15 @@ private fun labelFor(kind: VolumeKind): String =
 // presents UnifiedSetupScreen at startup whenever
 // UnifiedSetupStore.open(context).isCompleted is false, behind a modal scrim;
 // onFinished and onCancelled both return to the normal navigation graph.
+enum class SetupGuidanceSection { PROFILE, SYSTEMS, VISUALS, CONTROLS, SOURCES, FIRMWARE }
+
 @Composable
 fun UnifiedSetupScreen(
     onFinished: (SetupRecord) -> Unit,
     onCancelled: () -> Unit,
     authoriseFinish: suspend () -> Boolean = { false },
     onOpenFirmware: () -> Unit = {},
+    onOpenGuidance: (SetupGuidanceSection) -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember(context) { UnifiedSetupStore.open(context) }
@@ -173,6 +176,7 @@ fun UnifiedSetupScreen(
     val scope = rememberCoroutineScope()
     var finishing by remember { mutableStateOf(false) }
     var welcome by rememberSaveable { mutableStateOf(true) }
+    var guided by rememberSaveable { mutableStateOf(false) }
     fun currentDraft(): SetupDraft {
         val record = store.loadRecord()
         val exclusions = exclusionStore.load()
@@ -225,36 +229,77 @@ fun UnifiedSetupScreen(
         excluded = coordinator.excludedSystems
     }
 
-    val now = System.currentTimeMillis()
-    val recommendedIds =
-        DeviceFit.suggestedSystems(report, SystemSelectionPreset.COMFORTABLE_AND_VARIABLE, now).orEmpty()
+    fun openGuidance(section: SetupGuidanceSection) {
+        if (finishing) return
+        finishing = true
+        scope.launch {
+            try {
+                if (authoriseFinish()) {
+                    if (section == SetupGuidanceSection.FIRMWARE) {
+                        onOpenFirmware()
+                    } else {
+                        onOpenGuidance(section)
+                    }
+                } else {
+                    error = "Manager authorisation required to change device preferences."
+                }
+            } finally {
+                finishing = false
+            }
+        }
+    }
+
     UnifiedSetupPanel(
         welcome = welcome,
-        recommendedAvailable = recommendedIds.isNotEmpty(),
+        guided = guided,
+        recommendedAvailable = report.isFresh(System.currentTimeMillis()),
         onRecommended = {
             if (report.isFresh(System.currentTimeMillis())) {
-                if (coordinator.currentStep == SetupStep.CONSOLES && coordinator.selectedConsoles.isEmpty()) {
-                    consoleOptions.filter { it.consoleId in recommendedIds }.forEach { coordinator.toggleConsole(it) }
-                }
-                refresh()
+                guided = true
                 welcome = false
             }
         },
-        onCustom = { welcome = false },
+        onCustom = {
+            guided = false
+            welcome = false
+        },
         welcomeContent = {
-            Text(
-                "See what your device can handle. CARTDECK will guide you through any setup you need.",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            if (coordinator.resumedFromDraft) {
-                androidx.compose.material3.TextButton(onClick = { welcome = false }) { Text("Resume saved setup") }
+            if (guided) {
+                Text("Only configure what you need. You can change these settings later.")
+                DeviceFitWelcomeContent(report, reassess)
+                val tasks =
+                    listOf(
+                        SetupGuidanceSection.PROFILE to "Choose or manage your player",
+                        SetupGuidanceSection.SYSTEMS to "Choose systems to show or discover",
+                        SetupGuidanceSection.FIRMWARE to "Check optional BIOS / firmware",
+                        SetupGuidanceSection.VISUALS to "Choose visual preferences",
+                        SetupGuidanceSection.CONTROLS to "Configure controllers",
+                        SetupGuidanceSection.SOURCES to "Add your game folders",
+                    )
+                tasks.forEach { (section, title) ->
+                    androidx.compose.material3.TextButton(onClick = { openGuidance(section) }) { Text(title) }
+                }
+                Text("Nothing is changed automatically. Finish to go to Shelf.")
+            } else {
+                Text(
+                    "See what your device can handle. CARTDECK will guide you through any setup you need.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (coordinator.resumedFromDraft) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { welcome = false },
+                    ) { Text("Resume saved setup") }
+                }
+                DeviceFitWelcomeContent(report, reassess)
             }
-            DeviceFitWelcomeContent(report, reassess)
         },
         draft = draft,
         error = error,
         onContinue = {
-            if (!finishing) {
+            if (guided && !finishing) {
+                store.finishGuidance()
+                onCancelled()
+            } else if (!finishing) {
                 finishing = true
                 scope.launch {
                     try {
@@ -302,6 +347,7 @@ fun UnifiedSetupScreen(
                 coordinator.restart()
                 refresh()
                 welcome = true
+                guided = false
             }
         },
         busy = finishing,
