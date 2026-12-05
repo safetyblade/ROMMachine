@@ -50,6 +50,9 @@ class BoundSaveRestore(context: Context) {
             val entries =
                 replacements.mapIndexed { index, replacement ->
                     val target = target(replacement.destination.path)
+                    if (PlayFolderCards.isPrivateCardPath(stores.getSavesDirectory(), target)) {
+                        require(replacement.artifact.saveKind == CartSaveArchive.Kind.MEMORY_CARD)
+                    }
                     if (Armsx2FileCards.isPrivateCardPath(filesDir, target)) {
                         require(replacement.artifact.saveKind == CartSaveArchive.Kind.MEMORY_CARD)
                         require(Armsx2FileCards.isFormattedCard(replacement.source))
@@ -197,7 +200,8 @@ class BoundSaveRestore(context: Context) {
         val managed = roots.any { file.path.startsWith(File(it.canonicalFile, "cartridges").path + File.separator) }
         require(
             managed || Armsx2FileCards.isPrivateCardPath(filesDir, file) ||
-                ProfileSaveStorage.isPrivateArtifact(filesDir, file),
+                ProfileSaveStorage.isPrivateArtifact(filesDir, file) ||
+                PlayFolderCards.isPrivateCardPath(stores.getSavesDirectory(), file),
         )
         require(file.parentFile?.isDirectory == true && (!file.exists() || file.isFile))
         return file
