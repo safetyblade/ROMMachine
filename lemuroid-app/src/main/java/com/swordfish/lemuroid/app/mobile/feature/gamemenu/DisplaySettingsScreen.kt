@@ -146,10 +146,10 @@ fun DisplaySettingsScreen(
                                         "Saved. Visible when the supported gameplay surface updates."
                                     effectsAvailable &&
                                         field in
-                                            setOf(
-                                                "imageQuality", "quality", "crtStrength", "lcdStrength",
-                                                "displayEffectStrength",
-                                            ) ->
+                                        setOf(
+                                            "imageQuality", "quality", "crtStrength", "lcdStrength",
+                                            "displayEffectStrength",
+                                        ) ->
                                         "Saved. Live shader update supported; return to gameplay to verify."
                                     else -> "Saved. Reopen the game if the change is not visible."
                                 }
