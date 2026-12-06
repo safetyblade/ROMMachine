@@ -99,6 +99,16 @@ class CartdeckViewportPolicyTest {
         )
     }
 
+    @Test fun integerScalingFitsWholePixelsAndRetainsUnsupportedGeometry() {
+        val bounds = CartdeckViewportPolicy.NormalizedRect(0f, 0f, 1f, 1f)
+        val fit = CartdeckViewportPolicy.integerAperture(SystemID.GBA, 1000f, 700f, bounds)
+        assertEquals(960f, (fit.right - fit.left) * 1000f, 0.001f)
+        assertEquals(640f, (fit.bottom - fit.top) * 700f, 0.001f)
+        assertEquals(20f, fit.left * 1000f, 0.001f)
+        assertEquals(bounds, CartdeckViewportPolicy.integerAperture(SystemID.NDS, 1000f, 700f, bounds))
+        assertEquals(bounds, CartdeckViewportPolicy.integerAperture(SystemID.GBA, 100f, 100f, bounds))
+    }
+
     @Test fun everyConfiguredSystemHasASafeMode() {
         for (system in SystemID.entries) {
             assertTrue(

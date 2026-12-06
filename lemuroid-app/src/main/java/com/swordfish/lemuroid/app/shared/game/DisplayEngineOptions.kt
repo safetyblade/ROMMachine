@@ -21,6 +21,13 @@ class DisplayEngineOptions(private val context: Context) {
         val labels: List<String>,
     )
 
+    enum class GraphicsCategory(val title: String, val detail: String) {
+        RESOLUTION("HD 3D", "Internal rendering resolution"),
+        TEXTURES("HD Textures", "Texture scaling and enhancement"),
+        EDGES("Edge Quality", "Anti-aliasing"),
+        FILTERING("Texture Clarity", "Texture filtering"),
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun file(namespace: String): File {
@@ -80,10 +87,37 @@ class DisplayEngineOptions(private val context: Context) {
             config: SystemCoreConfig,
         ) = "$system:${config.coreID.name}"
 
+        fun graphicsCategory(key: String): GraphicsCategory? {
+            val normalized = key.lowercase()
+            return when {
+                normalized in setOf("dolphin_efb_scale", "citra_resolution_factor", "play_res_multi") ||
+                    listOf("internal_resolution", "rendering_resolution", "render_resolution").any { it in normalized } ->
+                    GraphicsCategory.RESOLUTION
+                listOf("texture_scaling", "texture_upscale").any { it in normalized } ->
+                    GraphicsCategory.TEXTURES
+                listOf("anti_aliasing", "antialiasing", "msaa", "ssaa").any { it in normalized } ->
+                    GraphicsCategory.EDGES
+                listOf("texture_filter", "anisotropic", "bilinear_filtering").any { it in normalized } ->
+                    GraphicsCategory.FILTERING
+                else -> null
+            }
+        }
+
+        /** Layout options remain core-owned, including touch-screen geometry. */
+        fun isPresentationKey(key: String): Boolean =
+            listOf(
+                "screen_layout", "screens_layout", "layout_option", "aspect_ratio", "widescreen",
+                "screen_gap", "screen_position", "overscan", "integer_scale", "integer_scaling",
+            ).any { it in key.lowercase() }
+
         fun isDisplayKey(key: String): Boolean =
+            graphicsCategory(key) != null ||
             listOf(
                 "screen_layout", "screens_layout", "layout_option", "aspect_ratio", "widescreen",
                 "screen_gap", "screen_position", "video_filter", "colorization", "colourization", "palette",
+                "internal_resolution", "rendering_resolution", "render_resolution", "texture_filter",
+                "texture_scaling", "texture_upscale", "anisotropic", "anti_aliasing", "antialiasing",
+                "integer_scale", "integer_scaling", "overscan", "brightness", "contrast", "saturation", "gamma",
             ).any { it in key.lowercase() }
     }
 }

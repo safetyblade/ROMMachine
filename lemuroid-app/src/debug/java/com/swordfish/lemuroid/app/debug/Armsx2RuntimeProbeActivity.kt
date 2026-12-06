@@ -56,6 +56,7 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
+import com.swordfish.lemuroid.app.shared.game.NativeSmartVisual
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -375,13 +376,6 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         }
                                     }
                                 }
-                                GameMenuLink("Renderer on next launch: switch Vulkan / OpenGL") {
-                                    val prefs = getSharedPreferences("armsx2-runtime", MODE_PRIVATE)
-                                    val next =
-                                        if (prefs.getString("renderer", "Vulkan") == "Vulkan") "OpenGL" else "Vulkan"
-                                    prefs.edit().putString("renderer", next).apply()
-                                    message = "$next selected for next launch. Uses the stock system driver."
-                                }
                                 GameMenuLink(
                                     "Import user-owned PS2 BIOS after a failed launch",
                                 ) { importBios.launch(arrayOf("*/*")) }
@@ -498,8 +492,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     job.ensureActive()
                     NativeApp.setCustomVulkanDriver("", "", "", "")
                     NativeApp.setAffinityMode(0) // Let the Samsung scheduler place threads; no Adreno assumptions.
-                    val renderer = getSharedPreferences("armsx2-runtime", MODE_PRIVATE).getString("renderer", "Vulkan")
+                    val renderer = NativeSmartVisual.armsx2Renderer(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
                     if (renderer == "OpenGL") NativeApp.renderOpenGL() else NativeApp.renderVulkan()
+                    NativeSmartVisual.saved(
+                        this@Armsx2RuntimeProbeActivity,
+                        game?.cartridgeId,
+                        NativeSmartVisual.armsx2Resolution,
+                    )?.toFloatOrNull()?.let { multiplier ->
+                        try {
+                            NativeApp.renderUpscalemultiplier(multiplier)
+                        } catch (_: UnsatisfiedLinkError) {
+                            // Retain the native default on older rollback hosts.
+                        }
+                    }
                     ready = true
                 }
                 if (biosSetupMode) {

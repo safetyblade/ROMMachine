@@ -6,6 +6,7 @@ import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.libretrodroid.Variable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -14,6 +15,34 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class DisplayEngineOptionsTest {
+    @Test fun graphicsCategoriesRecogniseConfiguredCoreKeysWithoutInventingCapabilities() {
+        val category = DisplayEngineOptions.GraphicsCategory.RESOLUTION
+        val resolutionKeys =
+            listOf(
+                "ppsspp_internal_resolution",
+                "reicast_internal_resolution",
+                "dolphin_efb_scale",
+                "citra_resolution_factor",
+                "play_res_multi",
+            )
+        for (key in resolutionKeys) {
+            assertEquals(category, DisplayEngineOptions.graphicsCategory(key))
+        }
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.TEXTURES,
+            DisplayEngineOptions.graphicsCategory("ppsspp_texture_scaling_level"),
+        )
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.EDGES,
+            DisplayEngineOptions.graphicsCategory("renderer_msaa"),
+        )
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.FILTERING,
+            DisplayEngineOptions.graphicsCategory("play_bilinear_filtering"),
+        )
+        assertEquals(null, DisplayEngineOptions.graphicsCategory("dolphin_cpu_core"))
+    }
+
     @Test fun catalogueContainsOnlyActuallyReportedAndExposedDisplayChoices() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val config = GameSystem.findById("nds").systemCoreConfigs.first()
@@ -34,5 +63,8 @@ class DisplayEngineOptionsTest {
         assertEquals(entries, catalogue.read(namespace))
         assertEquals(emptyList<DisplayEngineOptions.Option>(), catalogue.read("another:core"))
         assertFalse(DisplayEngineOptions.isDisplayKey("melonds_jit_enable"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("ppsspp_internal_resolution"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("renderer_texture_filter"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("renderer_anisotropic_filtering"))
     }
 }

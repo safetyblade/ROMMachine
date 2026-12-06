@@ -44,6 +44,14 @@ class DisplaySettingsStore(
         val quality: Int? = null,
         val engineOptions: Map<String, String> = emptyMap(),
         val imageQuality: ImageQuality? = null,
+        val pixelPerfect: Boolean? = null,
+        val crtStrength: Int? = null,
+        val lcdStrength: Int? = null,
+        val displayEffectStrength: Int? = null,
+        val screenScale: Int? = null,
+        val colourTreatment: String? = null,
+        val colourStrength: Int? = null,
+        val surroundArt: String? = null,
     ) {
         fun hasLegacyQualityOverride() = filter != null || hd != null || quality != null
 
@@ -57,6 +65,14 @@ class DisplaySettingsStore(
                 quality ?: parent.quality,
                 parent.engineOptions + engineOptions,
                 imageQuality ?: parent.imageQuality.takeUnless { hasLegacyQualityOverride() },
+                pixelPerfect ?: parent.pixelPerfect,
+                crtStrength ?: parent.crtStrength,
+                lcdStrength ?: parent.lcdStrength,
+                displayEffectStrength ?: parent.displayEffectStrength,
+                screenScale ?: parent.screenScale,
+                colourTreatment ?: parent.colourTreatment,
+                colourStrength ?: parent.colourStrength,
+                surroundArt ?: parent.surroundArt,
             )
 
         fun border(landscape: Boolean): Border =
@@ -135,10 +151,17 @@ class DisplaySettingsStore(
         val allowed =
             when (field) {
                 "landscapeBorder", "portraitBorder" -> value == null || value in Border.entries.map { it.name }
+                "surroundArt" -> value == null || value in setOf("hardware", "arcade") ||
+                    value.matches(Regex("[a-f0-9]{64}"))
+                "colourTreatment" -> value == null || ColourTreatment.entries.any { it.name == value }
+                "colourStrength" -> value == null || value.toIntOrNull() in 1..3
+                "screenScale" -> value == null || value.toIntOrNull() in setOf(75, 90, 100)
                 "alignment" -> value == null || value in listOf("top", "center", "bottom")
                 "imageQuality" -> value == null || ImageQuality.entries.any { it.name == value }
-                "hd" -> value == null || value in listOf("true", "false")
+                "hd", "pixelPerfect" -> value == null || value in listOf("true", "false")
                 "quality" -> value == null || value.toIntOrNull()?.let { it in 0..2 } == true
+                "crtStrength", "lcdStrength", "displayEffectStrength" ->
+                    value == null || value.toIntOrNull()?.let { it in 1..3 } == true
                 "filter" -> value == null || value.matches(Regex("[a-zA-Z0-9_-]{1,80}"))
                 else -> false
             }
@@ -148,8 +171,9 @@ class DisplaySettingsStore(
         next[field] =
             when {
                 value == null -> JsonNull
-                field == "hd" -> JsonPrimitive(value.toBooleanStrict())
-                field == "quality" -> JsonPrimitive(value.toInt())
+                field in setOf("hd", "pixelPerfect") -> JsonPrimitive(value.toBooleanStrict())
+                field in setOf("quality", "crtStrength", "lcdStrength", "displayEffectStrength", "screenScale", "colourStrength") ->
+                    JsonPrimitive(value.toInt())
                 else -> JsonPrimitive(value)
             }
         val target = AtomicFile(file(cartridge))

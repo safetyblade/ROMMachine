@@ -97,6 +97,11 @@ jobs:
             --tests '*MappingProfileTemplatesTest' \
             --tests '*MappingProfileLibraryTest' \
             --tests '*ControllerMappingEditorModelTest' \
+            --tests '*SmartVisualTest' \
+            --tests '*CartdeckViewportPolicyTest' \
+            --tests '*DisplaySettingsScreenTest' \
+            --tests '*DisplayEngineOptionsTest' \
+            --tests '*DisplaySettingsStoreTest' \
             --tests '*ProductSurfacesTest' \
             --no-daemon --no-configuration-cache --max-workers=2
       - name: Verify app Kotlin source formatting
@@ -109,7 +114,7 @@ jobs:
       - name: Require expected product images
         run: |
           set -euo pipefail
-          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme system-management-portrait controller-mapping-portrait controller-mapping-full-portrait controller-mapping-full-landscape; do
+          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme system-management-portrait controller-mapping-portrait controller-mapping-full-portrait controller-mapping-full-landscape smartvisual-narrow-portrait smartvisual-landscape smartvisual-quality smartvisual-authentic smartvisual-precision smartvisual-display-effects smartvisual-palettes smartvisual-display-research smartvisual-artistic smartvisual-graphics smartvisual-presentation smartvisual-surrounds; do
             test -s "lemuroid-app/build/reports/product-screens/$name.png"
           done
           git rev-parse HEAD > lemuroid-app/build/reports/product-screens/source-sha.txt

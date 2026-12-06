@@ -849,6 +849,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 )
             }
 
+            if (showBorder) {
+                SmartVisualSurround(display.effective.surroundArt, viewPos, fullPos)
+            }
+
             // PivotArc supplies discrete controller rectangles, unlike
             // Standard's composite AB/ABXY controls. Feed the physical-seat
             // renderer the measured solver bounds so the shared hardware
@@ -936,7 +940,16 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             }
 
-            LaunchedEffect(fullPos, viewPos, portraitMode, fullscreenWithGamepad, hardwareBorder) {
+            LaunchedEffect(
+                fullPos,
+                viewPos,
+                portraitMode,
+                fullscreenWithGamepad,
+                hardwareBorder,
+                display.effective.pixelPerfect,
+                display.effective.screenScale,
+                display.effective.alignment,
+            ) {
                 val gameView = viewModel.retroGameView.retroGameViewFlow()
                 if (fullPos == null || viewPos == null) return@LaunchedEffect
                 // Fit the COMPLETE rendered frame just inside its measured
@@ -961,7 +974,28 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         viewPos.bottom - fullPos.top,
                         guard,
                     )
-                gameView.viewport = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
+                val scaled =
+                    if (portraitMode == CartdeckViewportPolicy.PortraitMode.STANDARD) {
+                        CartdeckViewportPolicy.scaledAperture(
+                            bounds,
+                            display.effective.screenScale,
+                            display.effective.alignment,
+                        )
+                    } else {
+                        bounds
+                    }
+                val fitted =
+                    if (display.effective.pixelPerfect == true) {
+                        CartdeckViewportPolicy.integerAperture(
+                            viewModel.systemId,
+                            fullPos.width,
+                            fullPos.height,
+                            scaled,
+                        )
+                    } else {
+                        scaled
+                    }
+                gameView.viewport = RectF(fitted.left, fitted.top, fitted.right, fitted.bottom)
             }
 
             // With a physical pad, take all landscape space rather than

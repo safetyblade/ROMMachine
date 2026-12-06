@@ -28,10 +28,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerMappingVisual
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
+import com.swordfish.lemuroid.app.mobile.feature.main.SmartVisualDestination
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.ImageQuality
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
@@ -352,6 +355,76 @@ class ProductSetupScreensTest {
         assertEquals(KeyEvent.KEYCODE_BUTTON_R2, selected)
         compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
         assertEquals(1, back)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h720dp-port")
+    fun smartVisualUsesCanonicalDisplayPreferencesAtNarrowWidth() {
+        val store = DisplaySettingsStore(compose.activity.applicationContext)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SmartVisualDestination(onSupport = {})
+            }
+        }
+        compose.onNodeWithText("SmartVisual").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Enhanced", substring = false))
+        compose.onNodeWithText("Enhanced").assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5000) {
+            store.readSafely(null).own.imageQuality == ImageQuality.ENHANCED
+        }
+        capture("smartvisual-narrow-portrait")
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h360dp-land")
+    fun smartVisualLandscapeComparisonKeepsCanonicalSelection() {
+        val store = DisplaySettingsStore(compose.activity.applicationContext)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SmartVisualDestination(onSupport = {})
+            }
+        }
+        compose.onNodeWithText("SmartVisual").assertIsDisplayed()
+        capture("smartvisual-landscape")
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("Sharp Pixels", substring = false))
+        compose.onNodeWithText("Sharp Pixels").assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5000) {
+            store.readSafely(null).own.imageQuality == ImageQuality.SHARP_PIXELS
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-port")
+    fun smartVisualCatalogueSectionsAreScrollableAndRendered() {
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SmartVisualDestination(onSupport = {})
+            }
+        }
+        val sections =
+            listOf(
+                "Image Quality" to "smartvisual-quality",
+                "Authentic displays" to "smartvisual-authentic",
+                "Precision scaling" to "smartvisual-precision",
+                "More authentic displays" to "smartvisual-display-effects",
+                "Authentic palettes" to "smartvisual-palettes",
+                "Artistic treatments" to "smartvisual-artistic",
+                "Modern graphics" to "smartvisual-graphics",
+                "Colour correction and accessibility" to "smartvisual-colour",
+                "Red-green colour distinction" to "smartvisual-accessibility",
+                "Screen position" to "smartvisual-position",
+                "Aspect ratio and layout" to "smartvisual-presentation",
+                "Surround artwork" to "smartvisual-artwork",
+                "Renderer compatibility" to "smartvisual-compatibility",
+                "Screen fit and surrounds" to "smartvisual-surrounds",
+            )
+        val scroll = compose.onNode(hasScrollAction())
+        for ((heading, image) in sections) {
+            scroll.performScrollToNode(hasText(heading, substring = false))
+            compose.onNodeWithText(heading).assertIsDisplayed()
+            capture(image)
+        }
     }
 
     private fun verifyWelcome(name: String) {

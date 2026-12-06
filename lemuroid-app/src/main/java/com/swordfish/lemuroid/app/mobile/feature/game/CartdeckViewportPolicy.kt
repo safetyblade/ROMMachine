@@ -82,6 +82,62 @@ object CartdeckViewportPolicy {
         return NormalizedRect(x1, y1, x2, y2)
     }
 
+    /** Fixed square-pixel handheld modes only. Other systems may change geometry at runtime. */
+    fun supportsPixelPerfect(system: SystemID): Boolean = system in setOf(SystemID.GB, SystemID.GBC, SystemID.GBA)
+
+    /** Fit whole source pixels inside the measured aperture; otherwise preserve proportional fit. */
+    fun integerAperture(
+        system: SystemID,
+        parentWidth: Float,
+        parentHeight: Float,
+        bounds: NormalizedRect,
+    ): NormalizedRect {
+        val source =
+            when (system) {
+                SystemID.GB, SystemID.GBC -> 160 to 144
+                SystemID.GBA -> 240 to 160
+                else -> return bounds
+            }
+        if (!parentWidth.isFinite() || !parentHeight.isFinite() || parentWidth <= 0f || parentHeight <= 0f) {
+            return bounds
+        }
+        val left = kotlin.math.ceil(bounds.left * parentWidth)
+        val top = kotlin.math.ceil(bounds.top * parentHeight)
+        val right = kotlin.math.floor(bounds.right * parentWidth)
+        val bottom = kotlin.math.floor(bounds.bottom * parentHeight)
+        val scale = kotlin.math.floor(minOf((right - left) / source.first, (bottom - top) / source.second))
+        if (!scale.isFinite() || scale < 1f) return bounds
+        val width = source.first * scale
+        val height = source.second * scale
+        val x = left + kotlin.math.floor((right - left - width) / 2f)
+        val y = top + kotlin.math.floor((bottom - top - height) / 2f)
+        return NormalizedRect(x / parentWidth, y / parentHeight, (x + width) / parentWidth, (y + height) / parentHeight)
+    }
+
+    /** Insets only: preserve source proportions, never crop or enlarge beyond measured glass. */
+    fun scaledAperture(
+        bounds: NormalizedRect,
+        percent: Int?,
+        alignment: String?,
+    ): NormalizedRect {
+        val scale = (percent?.takeIf { it in setOf(75, 90, 100) } ?: 100) / 100f
+        if (scale == 1f) return bounds
+        val dx = (bounds.right - bounds.left) * (1f - scale)
+        val dy = (bounds.bottom - bounds.top) * (1f - scale)
+        val topInset =
+            when (alignment) {
+                "top" -> 0f
+                "bottom" -> dy
+                else -> dy / 2f
+            }
+        return NormalizedRect(
+            bounds.left + dx / 2f,
+            bounds.top + topInset,
+            bounds.right - dx / 2f,
+            bounds.bottom - (dy - topInset),
+        )
+    }
+
     data class FittedSize(val width: Float, val height: Float)
 
     /** Geometry contract for a standard aperture; never stretches game pixels. */
