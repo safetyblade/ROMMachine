@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -117,7 +118,10 @@ internal fun GameMenuPanel(
     // Nested routes start with a reachable Back control. Home keeps its
     // separate first-action focus, so opening a menu selects Resume.
     LaunchedEffect(page, canGoBack) {
-        if (canGoBack) backFocus.requestFocus()
+        if (canGoBack) {
+            withFrameNanos { }
+            backFocus.requestFocus()
+        }
     }
     BackHandler(onBack = onBack)
     BoxWithConstraints(
