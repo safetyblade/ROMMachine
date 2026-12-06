@@ -262,6 +262,42 @@ class ProductSetupScreensTest {
         capture("controller-mapping-portrait")
         compose.onNodeWithContentDescription("A maps to Circle, pressed").assertIsDisplayed().performClick()
         assertEquals(south, selected)
+        compose.onNodeWithContentDescription("LT maps to Unassigned").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun fullControllerArtworkShowsDetectedButtonsAndAuthenticFamilyLabels() {
+        val keys =
+            setOf(
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            )
+        var selected: Int? = null
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ControllerMappingVisual(
+                    family = ControllerHardwareProfile.Family.PLAYSTATION,
+                    available = keys,
+                    held = setOf(KeyEvent.KEYCODE_BUTTON_R2),
+                    bindings = keys.associateWith { it },
+                    targetName = { "Action $it" },
+                    enabled = true,
+                    onSelect = { selected = it },
+                )
+            }
+        }
+        capture("controller-mapping-full-portrait")
+        compose.onNodeWithContentDescription("R2 maps to Action ${KeyEvent.KEYCODE_BUTTON_R2}, pressed")
+            .assertIsDisplayed().performClick()
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, selected)
+        compose.onNodeWithContentDescription("Cross maps to Action ${KeyEvent.KEYCODE_BUTTON_A}").assertIsDisplayed()
     }
 
     private fun verifyWelcome(name: String) {
