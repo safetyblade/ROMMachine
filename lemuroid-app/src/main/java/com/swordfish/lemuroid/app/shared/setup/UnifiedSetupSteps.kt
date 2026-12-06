@@ -12,8 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -177,6 +177,7 @@ fun UnifiedSetupScreen(
     var finishing by remember { mutableStateOf(false) }
     var welcome by rememberSaveable { mutableStateOf(true) }
     var guided by rememberSaveable { mutableStateOf(false) }
+
     fun currentDraft(): SetupDraft {
         val record = store.loadRecord()
         val exclusions = exclusionStore.load()
