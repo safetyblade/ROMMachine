@@ -110,7 +110,7 @@ object DeviceFitAssessment {
                     systemId = id,
                     engine = if (live) engine else latest?.localEngine,
                     localSessions = recorded.size + if (live) 1 else 0,
-                    currentBuildSessions = recorded.count { it.localBuild == build } + if (live) 1 else 0,
+                    currentBuildSessions = recorded.count { it.localBuild == build },
                     historySessions = receipts.size,
                 )
             }
