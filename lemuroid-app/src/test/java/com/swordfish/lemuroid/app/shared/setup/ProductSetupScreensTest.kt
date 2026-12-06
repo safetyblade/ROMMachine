@@ -394,6 +394,33 @@ class ProductSetupScreensTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-port")
+    fun smartVisualCatalogueSectionsAreScrollableAndRendered() {
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SmartVisualDestination(onSupport = {})
+            }
+        }
+        val sections =
+            listOf(
+                "Image Quality" to "smartvisual-quality",
+                "Authentic displays" to "smartvisual-authentic",
+                "Precision scaling" to "smartvisual-precision",
+                "More authentic displays" to "smartvisual-display-effects",
+                "Artistic treatments" to "smartvisual-artistic",
+                "Modern graphics" to "smartvisual-graphics",
+                "More screen presentation" to "smartvisual-presentation",
+                "Screen fit and surrounds" to "smartvisual-surrounds",
+            )
+        val scroll = compose.onNode(hasScrollAction())
+        for ((heading, image) in sections) {
+            scroll.performScrollToNode(hasText(heading, substring = false))
+            compose.onNodeWithText(heading).assertIsDisplayed()
+            capture(image)
+        }
+    }
+
     private fun verifyWelcome(name: String) {
         var recommended = 0
         var custom = 0
