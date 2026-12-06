@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
@@ -37,29 +41,62 @@ fun DeviceFitWelcomeContent(
     var showDetails by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("What your device can play", style = MaterialTheme.typography.titleLarge)
-        Text("These are playability estimates, not a game benchmark. Actual results vary by game.")
+        Text("Hardware capability and setup readiness are assessed separately. Actual results vary by game.")
         if (!fresh) {
             Text("Checking your device, or assessment unavailable. You can still customise or skip.")
         } else {
-            DeviceFit.Estimate.entries.forEach { estimate ->
-                val systems = report.systems.filter { DeviceFit.estimate(report, it, now) == estimate }
-                val label =
-                    when (estimate) {
-                        DeviceFit.Estimate.COMFORTABLE -> "Likely comfortable"
-                        DeviceFit.Estimate.VARIABLE -> "May vary by game"
-                        DeviceFit.Estimate.DEMANDING -> "Demanding — game dependent"
-                        DeviceFit.Estimate.INELIGIBLE -> "Current hardware requirements not met"
-                        DeviceFit.Estimate.NOT_VERIFIED -> "Hardware assessment unavailable"
+            val overall = DeviceFitScoring.overall(report.snapshot)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("DeviceFit", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        overall?.let { "${it.value} / 100" } ?: "Not scored",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text("Resource headroom · provisional estimate", style = MaterialTheme.typography.bodySmall)
+                    Text("CPU cores and RAM against reference targets. GPU speed is not measured.")
+                }
+            }
+            report.systems.forEach { fit ->
+                val score = DeviceFitScoring.console(report, fit, now)
+                val evidence = report.gameplay.firstOrNull { it.systemId == fit.systemId }
+                var expanded by remember(fit.systemId) { mutableStateOf(false) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(names[fit.systemId] ?: fit.systemId, modifier = Modifier.weight(1f))
+                            Text(score?.let { "${it.value}/100" } ?: "—")
+                            Text(if (expanded) "  −" else "  +")
+                        }
                     }
-                Text("$label · ${systems.size}", style = MaterialTheme.typography.titleMedium)
-                if (systems.isEmpty()) Text("None", style = MaterialTheme.typography.bodyMedium)
-                systems.forEach { fit ->
-                    Text(names[fit.systemId] ?: fit.systemId, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         readinessLabel(DeviceFit.readiness(report, fit, now)),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (evidence?.currentLocalSession == true) {
+                        Text("Local gameplay observed", style = MaterialTheme.typography.bodySmall)
+                    } else if (evidence != null && evidence.historySessions > 0) {
+                        Text("Play history recorded · device not verified", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (expanded) {
+                        score?.target?.let { target ->
+                            Text("Reference: ${target.cores} cores · ${target.ramGiB} GiB RAM")
+                        }
+                        fit.reasons.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        fit.readiness.forEach { item ->
+                            Text("${item.engineId}: ${item.runtime}", style = MaterialTheme.typography.bodySmall)
+                            item.firmware.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                    HorizontalDivider()
                 }
             }
         }
