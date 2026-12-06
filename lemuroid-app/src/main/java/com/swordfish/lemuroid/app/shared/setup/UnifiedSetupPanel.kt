@@ -46,7 +46,10 @@ fun UnifiedSetupPanel(
     welcomeContent: @Composable () -> Unit = {},
     stepContent: @Composable (SetupStep) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         val compact = maxHeight < 480.dp && maxWidth >= 480.dp
         val scroll = remember(welcome, guided, draft.currentStep) { ScrollState(0) }
         Surface(
