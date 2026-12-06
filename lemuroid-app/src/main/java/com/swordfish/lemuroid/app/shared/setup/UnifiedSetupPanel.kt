@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.shared.setup
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -47,16 +47,15 @@ fun UnifiedSetupPanel(
     stepContent: @Composable (SetupStep) -> Unit,
 ) {
     BoxWithConstraints(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxHeight < 480.dp && maxWidth >= 480.dp
         val scroll = remember(welcome, guided, draft.currentStep) { ScrollState(0) }
         Surface(
             modifier = Modifier.widthIn(max = if (compact) 960.dp else 560.dp).fillMaxSize(),
-            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
