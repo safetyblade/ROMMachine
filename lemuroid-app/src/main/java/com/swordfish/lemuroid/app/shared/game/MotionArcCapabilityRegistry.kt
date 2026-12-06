@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.shared.game
 
 import android.view.KeyEvent
+import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -13,6 +14,19 @@ internal object MotionArcCapabilityRegistry {
             CoreID.DOLPHIN_MODERN -> Host.DOLPHIN_LIBRETRO
             CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN -> Host.PCSX_REARMED
             CoreID.PLAY_MODERN -> Host.PLAY_LIBRETRO
+            else -> null
+        }
+
+    /** Resolve the same native host at settings entry points as the gameplay adapter. */
+    fun nativeHost(
+        host: NativeEngineRegistry.Host?,
+        wiiuPro: Boolean,
+    ): Host? =
+        when (host) {
+            NativeEngineRegistry.Host.HAKUX_SDL3 -> Host.HAKUX
+            NativeEngineRegistry.Host.ARMSX2_ANDROID -> Host.ARMSX2
+            NativeEngineRegistry.Host.XENIA_ANDROID -> Host.XENIA
+            NativeEngineRegistry.Host.CEMU_VULKAN -> cemuHost(wiiuPro)
             else -> null
         }
 
