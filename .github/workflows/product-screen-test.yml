@@ -88,6 +88,8 @@ jobs:
             --tests '*UnifiedSetupTest' \
             --tests '*UnifiedSetupScreenStateTest' \
             --tests '*DeviceFitTest' \
+            --tests '*GemActivityBackupTest' \
+            --tests '*CartdeckSurfaceDesignTest' \
             --tests '*SystemManagementTest' \
             --tests '*ProductSurfacesTest' \
             --no-daemon --no-configuration-cache --max-workers=2
@@ -101,7 +103,7 @@ jobs:
       - name: Require expected product images
         run: |
           set -euo pipefail
-          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait; do
+          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme; do
             test -s "lemuroid-app/build/reports/product-screens/$name.png"
           done
           git rev-parse HEAD > lemuroid-app/build/reports/product-screens/source-sha.txt
