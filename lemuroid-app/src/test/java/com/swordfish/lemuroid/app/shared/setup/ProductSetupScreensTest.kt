@@ -375,6 +375,25 @@ class ProductSetupScreensTest {
         capture("smartvisual-narrow-portrait")
     }
 
+    @Test
+    @Config(qualifiers = "w720dp-h360dp-land")
+    fun smartVisualLandscapeComparisonKeepsCanonicalSelection() {
+        val store = DisplaySettingsStore(compose.activity.applicationContext)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SmartVisualDestination(onSupport = {})
+            }
+        }
+        compose.onNodeWithText("SmartVisual").assertIsDisplayed()
+        capture("smartvisual-landscape")
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("Sharp Pixels", substring = false))
+        compose.onNodeWithText("Sharp Pixels").assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5000) {
+            store.readSafely(null).own.imageQuality == ImageQuality.SHARP_PIXELS
+        }
+    }
+
     private fun verifyWelcome(name: String) {
         var recommended = 0
         var custom = 0
