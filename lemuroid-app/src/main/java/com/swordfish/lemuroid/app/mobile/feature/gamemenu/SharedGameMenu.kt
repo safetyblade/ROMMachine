@@ -152,7 +152,12 @@ internal fun GameMenuPanel(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
                 .clickable(onClick = onResume),
         )
-        val panelWidth = if (fullScreen) maxWidth else minOf(if (maxWidth < 480.dp) maxWidth else maxWidth * 0.8f, 400.dp)
+        val panelWidth =
+            if (fullScreen) {
+                maxWidth
+            } else {
+                minOf(if (maxWidth < 480.dp) maxWidth else maxWidth * 0.8f, 400.dp)
+            }
         Surface(
             modifier =
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth)
