@@ -52,10 +52,10 @@ class DisplaySettingsScreenTest {
         compose.runOnIdle { nativeRoute.value = true }
         compose.onNodeWithText("Image Quality is controlled by this game's native renderer.").assertExists()
         compose.onNodeWithText("Enhanced").assertDoesNotExist()
-        compose.onNodeWithText("Pixel Refined").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Pixel Perfect").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Widescreen", substring = true).assertDoesNotExist()
         compose.onNodeWithText("HD scaling:", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Help").assertIsDisplayed()
+        compose.onNodeWithText("Help").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Hardware · selected")[0].performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use Global Default").performScrollTo().assertIsDisplayed()
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(game.cartridgeId).effective.border(true))

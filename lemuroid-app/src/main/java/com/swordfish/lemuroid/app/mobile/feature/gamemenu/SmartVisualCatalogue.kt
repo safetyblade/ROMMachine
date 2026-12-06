@@ -25,7 +25,6 @@ internal fun SmartVisualFutureCatalogue() {
         listOf(
             "Precision scaling" to listOf(
                 "Pixel Perfect" to "Integer scaling and original pixel proportions.",
-                "Pixel Refined" to "Crisp interiors with controlled interpolation at pixel boundaries.",
             ),
             "More authentic displays" to listOf(
                 "Analogue Composite" to "Composite colour blending and dithering.",
