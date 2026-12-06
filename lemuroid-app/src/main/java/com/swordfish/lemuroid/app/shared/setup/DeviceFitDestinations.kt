@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.swordfish.lemuroid.lib.library.GameSystem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -171,7 +170,7 @@ internal fun SystemManagementDestination(
     val context = LocalContext.current
     val store = remember(context) { SystemExclusionStore.open(context) }
     var state by remember(store) { mutableStateOf(store.load()) }
-    val systems = remember { GameSystem.all().map { it.id.dbname } }
+    val systems = remember { DeviceFitSystemCatalogue.all().map { it.id.dbname } }
     val (report, reassess) = rememberLiveDeviceFitReport()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
