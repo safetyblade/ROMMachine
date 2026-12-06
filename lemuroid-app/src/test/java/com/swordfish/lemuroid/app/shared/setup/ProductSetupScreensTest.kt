@@ -23,10 +23,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerMappingVisual
+import com.swordfish.lemuroid.app.mobile.feature.main.SmartVisualDestination
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.ImageQuality
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
@@ -298,6 +301,24 @@ class ProductSetupScreensTest {
             .assertIsDisplayed().performClick()
         assertEquals(KeyEvent.KEYCODE_BUTTON_R2, selected)
         compose.onNodeWithContentDescription("Cross maps to Action ${KeyEvent.KEYCODE_BUTTON_A}").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h720dp-port")
+    fun smartVisualUsesCanonicalDisplayPreferencesAtNarrowWidth() {
+        val store = DisplaySettingsStore(compose.activity.applicationContext)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SmartVisualDestination(onSupport = {})
+            }
+        }
+        compose.onNodeWithText("SmartVisual").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Enhanced", substring = false))
+        compose.onNodeWithText("Enhanced").assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5000) {
+            store.readSafely(null).own.imageQuality == ImageQuality.ENHANCED
+        }
+        capture("smartvisual-narrow-portrait")
     }
 
     private fun verifyWelcome(name: String) {
