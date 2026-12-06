@@ -475,6 +475,57 @@ fun DisplaySettingsScreen(
             }
         }
         if (!scaleAvailable) Text("Screen size is managed by this renderer or dual-screen layout.")
+        if (libretro && scaleAvailable) {
+            Text("Screen position", style = MaterialTheme.typography.titleMedium)
+            for ((position, label) in listOf("top" to "Top", "center" to "Centre", "bottom" to "Bottom")) {
+                val active = (snapshot.effective.alignment ?: "center") == position
+                GameMenuLink(label + if (active) " · selected" else "", enabled = editable) {
+                    save("alignment", position)
+                }
+            }
+        }
+        Text("Aspect ratio and layout", style = MaterialTheme.typography.titleMedium)
+        Text("Original proportions are the default. Only verified renderer options are shown.")
+        val presentationOptions = engineOptions.filter { DisplayEngineOptions.isPresentationKey(it.key) }
+        if (libretro && namespace != null && game != null) {
+            if (presentationOptions.isEmpty()) {
+                Text("No additional layout or overscan controls reported by this core.")
+            }
+            for (option in presentationOptions) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(option.title, style = MaterialTheme.typography.titleSmall)
+                        val current =
+                            snapshot.effective.engineOptions["$namespace:${option.key}"]
+                                ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
+                        for ((index, value) in option.values.withIndex()) {
+                            val label = option.labels.getOrElse(index) { value }
+                            GameMenuLink(label + if (current == value) " · saved" else "", enabled = editable) {
+                                scope.launch {
+                                    message =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                store.setEngineOption(
+                                                    cartridge,
+                                                    namespace,
+                                                    option.key,
+                                                    value,
+                                                    option.values.toSet(),
+                                                )
+                                            }.fold(
+                                                { "Saved. Return to gameplay or reopen to apply." },
+                                                { "Layout option was not saved." },
+                                            )
+                                        }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Text("Additional layout controls depend on the selected game and renderer.")
+        }
         for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
             Text(if (landscape) "Landscape border" else "Portrait border", style = MaterialTheme.typography.titleMedium)
             val options =
@@ -517,7 +568,11 @@ fun DisplaySettingsScreen(
             Text("Verified renderer options", style = MaterialTheme.typography.titleMedium)
             Text("Application timing varies by core. Reopen the game if needed.")
             if (engineOptions.isEmpty()) Text("Launch this core once to verify its console-specific display options.")
-            val optionsToRender = engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == null }
+            val optionsToRender =
+                engineOptions.filter {
+                    DisplayEngineOptions.graphicsCategory(it.key) == null &&
+                        !DisplayEngineOptions.isPresentationKey(it.key)
+                }
             optionsToRender.forEach { option ->
                 val legacy =
                     SharedPreferencesHelper.getSharedPreferences(context).all[
@@ -560,15 +615,6 @@ fun DisplaySettingsScreen(
             (if (cartridge == null) snapshot.effective else snapshot.own).hasLegacyQualityOverride()
         ) {
             GameMenuLink("Use previous image preference", enabled = editable) { save("imageQuality", null) }
-        }
-        if (libretro) {
-            val alignments = listOf("top", "center", "bottom")
-            GameMenuLink("Position: ${snapshot.effective.alignment ?: "center"}", enabled = editable) {
-                save(
-                    "alignment",
-                    alignments[(alignments.indexOf(snapshot.effective.alignment).coerceAtLeast(0) + 1) % 3],
-                )
-            }
         }
         message?.let { Text(it) }
     }

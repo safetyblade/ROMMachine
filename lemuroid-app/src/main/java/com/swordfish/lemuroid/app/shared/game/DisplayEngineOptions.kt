@@ -103,6 +103,13 @@ class DisplayEngineOptions(private val context: Context) {
             }
         }
 
+        /** Layout options remain core-owned, including touch-screen geometry. */
+        fun isPresentationKey(key: String): Boolean =
+            listOf(
+                "screen_layout", "screens_layout", "layout_option", "aspect_ratio", "widescreen",
+                "screen_gap", "screen_position", "overscan", "integer_scale", "integer_scaling",
+            ).any { it in key.lowercase() }
+
         fun isDisplayKey(key: String): Boolean =
             graphicsCategory(key) != null ||
             listOf(
