@@ -66,8 +66,9 @@ class ControllerSettingsActivity : ComponentActivity() {
                 GameMenuPanel(
                     title = game?.displayName() ?: "CARTDECK",
                     console = "Controller configuration",
-                    page = "Controls",
+                    page = if (intent.getBooleanExtra("cartdeck.mapping_only", false)) "Controller mapping" else "Controls",
                     canGoBack = true,
+                    fullScreen = intent.getBooleanExtra("cartdeck.mapping_only", false),
                     onBack = ::finish,
                     onResume = ::finish,
                 ) {
