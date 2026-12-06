@@ -66,6 +66,7 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckDecalLayer
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
@@ -76,7 +77,7 @@ import java.util.Locale
 
 @Composable
 fun CartridgeLibraryTheme(
-    appearance: ShelfAppearance = ShelfAppearance(),
+    appearance: ShelfAppearance = CartdeckCuratedDesigns.defaultAppearance(),
     content: @Composable () -> Unit,
 ) {
     val materials = shelfMaterials(appearance)
