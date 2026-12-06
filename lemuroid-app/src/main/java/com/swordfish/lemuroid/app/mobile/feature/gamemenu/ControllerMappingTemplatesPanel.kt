@@ -78,15 +78,19 @@ internal fun ControllerMappingTemplatesPanel(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val snapshot = MappingProfileTemplates.snapshot(saved, available, targets)
+                val unique = snapshot.map { it.consoleControl }.distinct().size == snapshot.size
                 TextButton(
-                    enabled = enabled && name.isNotBlank() && snapshot.isNotEmpty(),
+                    enabled = enabled && name.isNotBlank() && snapshot.isNotEmpty() && unique,
                     onClick = { change { it.create(name, scope, snapshot) } },
                 ) { Text("Save current mapping as template") }
                 state.profiles.forEach { profile ->
                     val proposal = MappingProfileTemplates.preview(profile, scope, current, available, targets)
                     Text(profile.name, style = MaterialTheme.typography.titleSmall)
                     if (proposal == null) {
-                        Text("No compatible mapping for this scope and controller.", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "No compatible mapping for this scope and controller.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                     TextButton(
                         enabled = enabled && proposal != null,
