@@ -184,13 +184,13 @@ enum class MainRoute(
     // them is a dock root and none replaces a working baseline destination.
     DEVICE_FIT(
         route = "cartvault/devicefit",
-        titleId = R.string.cartdeck_cartvault_title,
+        titleId = R.string.cartdeck_device_fit_title,
         parent = CARTVAULT,
         showBottomNavigation = false,
     ),
     DEVICE_SETUP(
         route = "cartvault/setup",
-        titleId = R.string.cartdeck_cartvault_title,
+        titleId = R.string.cartdeck_device_setup_title,
         parent = CARTVAULT,
         showBottomNavigation = false,
     ),
