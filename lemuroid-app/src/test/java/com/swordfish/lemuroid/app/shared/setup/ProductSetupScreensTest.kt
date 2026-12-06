@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -188,6 +190,47 @@ class ProductSetupScreensTest {
         }
         compose.onNodeWithText("67 / 100").assertIsDisplayed()
         capture("setup-welcome-player-theme", expectedSurface)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun systemManagementKeepsVisibilityAndDiscoveryIndependent() {
+        val state = mutableStateOf(SystemExclusionState())
+        val name = DeviceFitSystemCatalogue.all().first { it.id.dbname == "wii" }.libretroFullName
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SystemManagementProductSurface(
+                    systems = listOf("wii"),
+                    state = state.value,
+                    report = ProductSetupFixtures.report(),
+                    busy = false,
+                    notice = "",
+                    onReassess = {},
+                    onExclude = { state.value = state.value.copy(excluded = setOf(it)) },
+                    onRestore = { state.value = state.value.copy(excluded = emptySet()) },
+                    onRestoreAll = { state.value = SystemManagement.restoreAll(state.value) },
+                    onDiscoveryChange = { id, admitted ->
+                        state.value = state.value.copy(
+                            automaticImportExcluded = if (admitted) emptySet() else setOf(id),
+                        )
+                    },
+                    onRestoreDiscovery = { state.value = state.value.copy(automaticImportExcluded = emptySet()) },
+                    onPreset = { _, _ -> },
+                )
+            }
+        }
+        capture("system-management-portrait")
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText(name))
+        compose.onNodeWithContentDescription("$name visibility").performClick()
+        assertEquals(setOf("wii"), state.value.excluded)
+        assertTrue(state.value.automaticImportExcluded.isEmpty())
+        compose.onNodeWithContentDescription("$name automatic discovery").performClick()
+        assertEquals(setOf("wii"), state.value.automaticImportExcluded)
+        scroll.performScrollToNode(hasText("Restore all systems"))
+        compose.onNodeWithText("Restore all systems").performClick()
+        assertTrue(state.value.excluded.isEmpty())
+        assertEquals(setOf("wii"), state.value.automaticImportExcluded)
     }
 
     private fun verifyWelcome(name: String) {
