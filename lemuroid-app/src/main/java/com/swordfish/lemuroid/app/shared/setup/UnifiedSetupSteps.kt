@@ -285,7 +285,7 @@ fun UnifiedSetupScreen(
                 val now = System.currentTimeMillis()
                 val score = DeviceFitScoring.overall(report.snapshot).takeIf { report.isFresh(now) }
                 Text(
-                    score?.let { "DeviceFit · ${it.value}/100 resource headroom" } ?: "DeviceFit · assessment pending",
+                    score?.let { "DeckFit · ${it.value}/100 estimated capability" } ?: "DeckFit · assessment pending",
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.titleMedium,
                 )
