@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,8 +86,11 @@ fun DeviceFitWelcomeContent(
                     )
                     if (evidence != null && evidence.localSessions > 0) {
                         Text(
-                            if (evidence.currentBuildSessions > 0) "Local gameplay observed · current build"
-                            else "Local gameplay observed · earlier software",
+                            if (evidence.currentBuildSessions > 0) {
+                                "Local gameplay observed · current build"
+                            } else {
+                                "Local gameplay observed · earlier software"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                         )
                         evidence.engine?.let {
