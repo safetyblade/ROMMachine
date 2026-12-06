@@ -166,12 +166,13 @@ fun UnifiedSetupScreen(
     authoriseFinish: suspend () -> Boolean = { false },
     onOpenFirmware: () -> Unit = {},
     onOpenGuidance: (SetupGuidanceSection) -> Unit = {},
+    assessmentProvider: @Composable () -> Pair<DeviceFitReport, () -> Unit> = { rememberLiveDeviceFitReport() },
 ) {
     val context = LocalContext.current
     val store = remember(context) { UnifiedSetupStore.open(context) }
     val exclusionStore = remember(context) { SystemExclusionStore.open(context) }
     val choiceStore = remember(context) { DeviceFitChoiceStore.open(context) }
-    val (report, reassess) = rememberLiveDeviceFitReport()
+    val (report, reassess) = assessmentProvider()
     val scope = rememberCoroutineScope()
     var finishing by remember { mutableStateOf(false) }
     var welcome by rememberSaveable { mutableStateOf(true) }
@@ -265,7 +266,6 @@ fun UnifiedSetupScreen(
         welcomeContent = {
             if (guided) {
                 Text("Only configure what you need. You can change these settings later.")
-                DeviceFitWelcomeContent(report, reassess)
                 val tasks =
                     listOf(
                         SetupGuidanceSection.PROFILE to "Choose or manage your player",
@@ -279,6 +279,7 @@ fun UnifiedSetupScreen(
                     androidx.compose.material3.TextButton(onClick = { openGuidance(section) }) { Text(title) }
                 }
                 Text("Nothing is changed automatically. Finish to go to Shelf.")
+                DeviceFitWelcomeContent(report, reassess)
             } else {
                 Text(
                     "See what your device can handle. CARTDECK will guide you through any setup you need.",
