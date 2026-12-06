@@ -376,7 +376,6 @@ internal fun PhysicalControllerMappingPanel(
                 )
             }
             Text("Press a physical button to see its mapped output. Select a mapping to change it.")
-
         }
         if (testing) {
             val extra =
