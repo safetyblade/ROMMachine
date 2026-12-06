@@ -104,10 +104,10 @@ internal fun GameMenuPanel(
     console: String,
     page: String,
     canGoBack: Boolean,
-    fullScreen: Boolean = false,
     onBack: () -> Unit,
     onResume: () -> Unit,
     statusMessage: String? = null,
+    fullScreen: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val backFocus = remember { FocusRequester() }
