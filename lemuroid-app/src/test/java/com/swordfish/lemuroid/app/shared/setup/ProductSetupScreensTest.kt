@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -112,6 +113,54 @@ class ProductSetupScreensTest {
         compose.onNodeWithText("Share assessment").assertIsEnabled().performClick()
         assertEquals(1, refreshed)
         assertEquals(1, shared)
+    }
+
+    @Test
+    fun catalogueCoversEveryRecognisedConsoleExactlyOnce() {
+        val ids = DeviceFitSystemCatalogue.all().map { it.id }
+        assertEquals(SystemID.entries.toSet(), ids.toSet())
+        assertEquals(ids.size, ids.distinct().size)
+    }
+
+    @Test
+    fun liveAssessmentIncludesNativeConsoleEvidence() {
+        val context = compose.activity.applicationContext
+        val report = DeviceFitAssessment.report(context)
+        assertEquals(DeviceFitSystemCatalogue.all().map { it.id.dbname }.toSet(), report.systems.map { it.systemId }.toSet())
+        assertTrue(report.isFresh(System.currentTimeMillis()))
+        assertTrue(!report.assessmentRevision.isNullOrBlank())
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun productionSetupRecommendedFlowOpensGuidanceAndCompletes() {
+        val context = compose.activity.applicationContext
+        val fixture = ProductSetupFixtures.report()
+        val visited = mutableListOf<SetupGuidanceSection>()
+        var closed = 0
+        compose.setContent {
+            CartridgeLibraryTheme {
+                UnifiedSetupScreen(
+                    onFinished = {},
+                    onCancelled = { closed++ },
+                    authoriseFinish = { true },
+                    onOpenGuidance = { visited += it },
+                    assessmentProvider = { fixture to {} },
+                )
+            }
+        }
+        compose.onNodeWithText("Recommended setup").assertIsEnabled().performClick()
+        compose.onNodeWithText("Get ready to play").assertIsDisplayed()
+        compose.onNodeWithText("Finish setup").assertIsDisplayed()
+        capture("setup-guided-portrait")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Choose systems to show or discover"))
+        compose.onNodeWithText("Choose systems to show or discover").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(SetupGuidanceSection.SYSTEMS), visited)
+        compose.onNodeWithText("Finish setup").performClick()
+        compose.waitForIdle()
+        assertEquals(1, closed)
+        assertTrue(!UnifiedSetupStore.open(context).shouldOfferSetup)
     }
 
     private fun verifyWelcome(name: String) {
