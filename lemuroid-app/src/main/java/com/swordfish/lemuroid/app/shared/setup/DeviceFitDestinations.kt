@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -285,6 +286,7 @@ internal fun SystemManagementProductSurface(
 ) {
     var preset by remember { mutableStateOf(SystemSelectionPreset.ALL) }
     var discovery by remember { mutableStateOf(false) }
+    var quickSelectionOpen by remember { mutableStateOf(false) }
     val selected =
         if (preset == SystemSelectionPreset.ALL) {
             systems.toSet()
@@ -297,14 +299,17 @@ internal fun SystemManagementProductSurface(
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
-            Modifier.fillMaxSize()
+            Modifier
+                .fillMaxSize()
                 .testTag("system-management-scroll")
-                .verticalScroll(rememberScrollState()).padding(16.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Make your collection yours", style = MaterialTheme.typography.headlineSmall)
             Text("Choose what appears on your Shelf and what CARTDECK discovers next.")
             Surface(
+                modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.medium,
             ) {
@@ -312,39 +317,46 @@ internal fun SystemManagementProductSurface(
                     Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("Quick selection", style = MaterialTheme.typography.titleMedium)
-                    SystemSelectionPreset.entries.forEach { option ->
-                        val label =
-                            when (option) {
-                                SystemSelectionPreset.ALL -> "All consoles"
-                                SystemSelectionPreset.COMFORTABLE -> "Estimated comfortable"
-                                SystemSelectionPreset.COMFORTABLE_AND_VARIABLE -> "Comfortable and variable"
-                            }
+                    TextButton(
+                        onClick = { quickSelectionOpen = !quickSelectionOpen },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (quickSelectionOpen) "Quick selection · Hide" else "Quick selection · Choose a preset")
+                    }
+                    if (quickSelectionOpen) {
+                        SystemSelectionPreset.entries.forEach { option ->
+                            val label =
+                                when (option) {
+                                    SystemSelectionPreset.ALL -> "All consoles"
+                                    SystemSelectionPreset.COMFORTABLE -> "Estimated comfortable"
+                                    SystemSelectionPreset.COMFORTABLE_AND_VARIABLE -> "Comfortable and variable"
+                                }
+                            FilterChip(
+                                selected = preset == option,
+                                onClick = { preset = option },
+                                label = { Text(label) },
+                                enabled = !busy,
+                            )
+                        }
+                        Text(selected?.let { "${it.size} selected" } ?: "Reassess DeckFit to use recommendations")
                         FilterChip(
-                            selected = preset == option,
-                            onClick = { preset = option },
-                            label = { Text(label) },
+                            selected = !discovery,
+                            onClick = { discovery = false },
+                            label = { Text("Shelf and GEM visibility") },
                             enabled = !busy,
                         )
+                        FilterChip(
+                            selected = discovery,
+                            onClick = { discovery = true },
+                            label = { Text("Automatic discovery") },
+                            enabled = !busy,
+                        )
+                        TextButton(
+                            enabled = !busy && !selected.isNullOrEmpty(),
+                            onClick = { selected?.let { onPreset(it, discovery) } },
+                        ) { Text("Apply selection") }
+                        TextButton(onClick = onReassess, enabled = !busy) { Text("Refresh DeckFit") }
                     }
-                    Text(selected?.let { "${it.size} consoles selected" } ?: "Reassess DeckFit to use recommendations")
-                    FilterChip(
-                        selected = !discovery,
-                        onClick = { discovery = false },
-                        label = { Text("Shelf and GEM visibility") },
-                        enabled = !busy,
-                    )
-                    FilterChip(
-                        selected = discovery,
-                        onClick = { discovery = true },
-                        label = { Text("Automatic discovery") },
-                        enabled = !busy,
-                    )
-                    TextButton(
-                        enabled = !busy && !selected.isNullOrEmpty(),
-                        onClick = { selected?.let { onPreset(it, discovery) } },
-                    ) { Text("Apply selection") }
-                    TextButton(onClick = onReassess, enabled = !busy) { Text("Refresh DeckFit") }
                 }
             }
             if (notice.isNotBlank()) Text(notice, style = MaterialTheme.typography.bodyMedium)
