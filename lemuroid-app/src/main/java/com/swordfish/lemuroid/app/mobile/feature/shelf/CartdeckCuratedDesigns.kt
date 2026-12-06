@@ -183,6 +183,8 @@ object CartdeckCuratedDesigns {
             ),
         )
 
+    fun defaultAppearance(): ShelfAppearance = apply(ShelfAppearance(), SIGNATURE_ID)
+
     fun byId(id: String?): CartdeckCuratedDesign? = designs.firstOrNull { it.id == id }
 
     fun apply(
