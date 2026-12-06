@@ -262,7 +262,9 @@ fun DisplaySettingsScreen(
                 }
             }
             Text("Choose one look; styles replace enhancement rather than stacking filters.")
-            Text(if (game == null) "Saved for supported games" else "Live update supported; return to gameplay to verify.")
+            Text(
+                if (game == null) "Saved for supported games" else "Live update supported; return to gameplay to verify.",
+            )
             if (game == null) Text("Applies to supported renderers.")
         } else if (libretro) {
             Text("Image effects are disabled for this console to preserve gameplay compatibility.")
