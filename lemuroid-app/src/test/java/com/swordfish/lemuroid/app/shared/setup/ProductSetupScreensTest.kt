@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
@@ -21,10 +22,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerMappingVisual
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -235,6 +238,30 @@ class ProductSetupScreensTest {
         compose.onNodeWithText("Restore all systems").performClick()
         assertTrue(state.value.excluded.isEmpty())
         assertEquals(setOf("wii"), state.value.automaticImportExcluded)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun physicalMappingSchematicUsesReportedInputsAndOpensTheSelectedSource() {
+        var selected: Int? = null
+        val south = KeyEvent.KEYCODE_BUTTON_A
+        val east = KeyEvent.KEYCODE_BUTTON_B
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ControllerMappingVisual(
+                    family = ControllerHardwareProfile.Family.XBOX,
+                    available = setOf(south, east, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X),
+                    held = setOf(south),
+                    bindings = mapOf(south to east, east to south),
+                    targetName = { if (it == east) "Circle" else "Cross" },
+                    enabled = true,
+                    onSelect = { selected = it },
+                )
+            }
+        }
+        capture("controller-mapping-portrait")
+        compose.onNodeWithContentDescription("A maps to Circle, pressed").assertIsDisplayed().performClick()
+        assertEquals(south, selected)
     }
 
     private fun verifyWelcome(name: String) {
