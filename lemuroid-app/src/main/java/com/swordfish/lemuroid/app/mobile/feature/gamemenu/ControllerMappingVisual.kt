@@ -67,6 +67,10 @@ internal fun ControllerMappingVisual(
                 val left = boardWidth * 0.24f
                 val right = boardWidth * 0.76f
                 val middle = boardWidth / 2
+                val shoulderLeft = left - 26.dp
+                val shoulderRight = right + 26.dp
+                val triggerLeft = left + 22.dp
+                val triggerRight = right - 22.dp
                 val offsetSticks =
                     family == ControllerHardwareProfile.Family.XBOX ||
                         family == ControllerHardwareProfile.Family.SWITCH
@@ -119,10 +123,10 @@ internal fun ControllerMappingVisual(
                             }
                         }
                     val xbox = family == ControllerHardwareProfile.Family.XBOX
-                    key(KeyEvent.KEYCODE_BUTTON_L2, if (xbox) "LT" else "L2", left, 24.dp)
-                    key(KeyEvent.KEYCODE_BUTTON_R2, if (xbox) "RT" else "R2", right, 24.dp)
-                    key(KeyEvent.KEYCODE_BUTTON_L1, if (xbox) "LB" else "L1", left, 72.dp)
-                    key(KeyEvent.KEYCODE_BUTTON_R1, if (xbox) "RB" else "R1", right, 72.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_L2, if (xbox) "LT" else "L2", triggerLeft, 24.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_R2, if (xbox) "RT" else "R2", triggerRight, 24.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_L1, if (xbox) "LB" else "L1", shoulderLeft, 48.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_R1, if (xbox) "RB" else "R1", shoulderRight, 48.dp)
                     key(KeyEvent.KEYCODE_DPAD_UP, "↑", dpadX, dpadY - spread)
                     key(KeyEvent.KEYCODE_DPAD_LEFT, "←", dpadX - spread, dpadY)
                     key(KeyEvent.KEYCODE_DPAD_RIGHT, "→", dpadX + spread, dpadY)
