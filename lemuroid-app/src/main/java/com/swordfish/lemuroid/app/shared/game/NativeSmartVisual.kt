@@ -35,6 +35,13 @@ internal object NativeSmartVisual {
         val values: Map<String, String>,
     )
 
+    val cemuResolution = StartupOption(
+        "native:cemu",
+        "cemu_internal_resolution",
+        "HD 3D (internal resolution)",
+        linkedMapOf("native" to "Native", "0.75x" to "0.75×", "1.5x" to "1.5×", "2x" to "2×"),
+    )
+
     val xeniaFiltering = StartupOption(
         XENIA_NAMESPACE,
         "anisotropic_override",

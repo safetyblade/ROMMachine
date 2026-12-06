@@ -182,6 +182,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
 
     private external fun nativeSurface(surface: Surface?)
 
+    private external fun nativeResolution(choice: Int)
+
     private external fun nativePrepare()
 
     private external fun nativeGameplayAudio(
@@ -678,6 +680,17 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         gameplayAudio = audioSettings.read(SystemID.WII_U, game?.cartridgeId)
         nativePrepare()
+        val resolution =
+            com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.saved(
+                this,
+                game?.cartridgeId,
+                com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.cemuResolution,
+            )
+        val resolutionChoice = listOf("native", "0.75x", "1.5x", "2x").indexOf(resolution).coerceAtLeast(0)
+        if (resolutionChoice != 0) {
+            // Older rollback hosts may lack this additive JNI entry point.
+            runCatching { nativeResolution(resolutionChoice) }
+        }
         audioControlAvailable =
             try {
                 nativeGameplayAudio(audioSession, 0, begin = true)

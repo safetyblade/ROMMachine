@@ -357,6 +357,7 @@ fun DisplaySettingsScreen(
         val startupOptions =
             when (selectedEngine?.host) {
                 NativeEngineRegistry.Host.XENIA_ANDROID -> listOf(NativeSmartVisual.xeniaFiltering)
+                NativeEngineRegistry.Host.CEMU_VULKAN -> listOf(NativeSmartVisual.cemuResolution)
                 NativeEngineRegistry.Host.HAKUX_SDL3 -> listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
                 else -> emptyList()
             }

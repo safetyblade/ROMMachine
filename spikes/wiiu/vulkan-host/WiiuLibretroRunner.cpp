@@ -163,6 +163,16 @@ struct WiiuSession {
 };
 
 WiiuSession* active = nullptr;
+// Set before the VM thread starts; atomic enum avoids cross-thread string lifetime.
+static std::atomic<int> requested_resolution{0};
+static const char* resolutionValue(int choice) {
+    switch (choice) {
+        case 1: return "0.75x";
+        case 2: return "1.5x";
+        case 3: return "2x";
+        default: return "native";
+    }
+}
 
 bool environment(unsigned command, void* data) {
     auto* s = active;
@@ -190,6 +200,16 @@ bool environment(unsigned command, void* data) {
             if (!options->definitions) return false;
             for (const auto* opt = options->definitions; opt && opt->key; ++opt) {
                 if (opt->default_value) s->options[opt->key] = opt->default_value;
+                if (std::string(opt->key) == "cemu_internal_resolution" && requested_resolution.load() != 0) {
+                    const char* requested = resolutionValue(requested_resolution.load());
+                    for (const auto& value : opt->values) {
+                        if (!value.value) break;
+                        if (std::string(value.value) == requested) {
+                            s->options[opt->key] = requested;
+                            break;
+                        }
+                    }
+                }
             }
             s->options["cemu_gpu_api"] = "Vulkan";
             s->options["cemu_next_screen_layout_button"] = "Tab";
@@ -587,6 +607,12 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeGamep
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeResolution(
+    JNIEnv*, jobject, jint choice) {
+    if (choice >= 0 && choice <= 3) requested_resolution.store(choice);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepare(
     JNIEnv*, jobject) {
     // UI prepares before starting the VM thread. A subsequent stop must never
@@ -594,6 +620,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     input_latch.clear();
     for (auto& axis : axes) axis.store(0);
     pointer_down.store(false);
+    requested_resolution.store(0);
     session_control.prepare();
     stop_requested.store(false);
     frontend_paused.store(false);
