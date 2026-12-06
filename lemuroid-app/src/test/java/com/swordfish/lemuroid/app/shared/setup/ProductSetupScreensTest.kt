@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -92,8 +95,11 @@ class ProductSetupScreensTest {
     fun deviceFitProductionSurfaceRendersAndSharesAssessment() {
         var shared = 0
         var refreshed = 0
+        var expectedSurface = 0
         compose.setContent {
             CartridgeLibraryTheme {
+                val color = MaterialTheme.colorScheme.surface.toArgb()
+                SideEffect { expectedSurface = color }
                 DeviceFitProductSurface(
                     report = ProductSetupFixtures.report(),
                     choices = emptyMap(),
@@ -105,7 +111,7 @@ class ProductSetupScreensTest {
             }
         }
         compose.onNodeWithText("What your device can play").assertIsDisplayed()
-        capture("devicefit-portrait")
+        capture("devicefit-portrait", expectedSurface)
         val scroll = compose.onNode(hasScrollAction())
         scroll.performScrollToNode(hasText("Reassess device"))
         compose.onNodeWithText("Reassess device").performClick()
@@ -171,20 +177,25 @@ class ProductSetupScreensTest {
         var custom = 0
         var skipped = 0
         var reassess = 0
+        var expectedSurface = 0
         compose.setContent {
-            ProductSetupWelcomeFixture(
-                report = ProductSetupFixtures.report(),
-                onRecommended = { recommended++ },
-                onCustom = { custom++ },
-                onSkip = { skipped++ },
-                onReassess = { reassess++ },
-            )
+            CartridgeLibraryTheme {
+                val color = MaterialTheme.colorScheme.surface.toArgb()
+                SideEffect { expectedSurface = color }
+                ProductSetupWelcomeFixture(
+                    report = ProductSetupFixtures.report(),
+                    onRecommended = { recommended++ },
+                    onCustom = { custom++ },
+                    onSkip = { skipped++ },
+                    onReassess = { reassess++ },
+                )
+            }
         }
         compose.onNodeWithText("Your CARTDECK").assertIsDisplayed()
         compose.onNodeWithText("Recommended setup").assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText("Custom setup").assertIsDisplayed()
         compose.onNodeWithText("Skip to Shelf").assertIsDisplayed()
-        capture(name)
+        capture(name, expectedSurface)
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Reassess device"))
         compose.onNodeWithText("Reassess device").assertIsDisplayed().performClick()
         compose.onNodeWithText("Recommended setup").performClick()
@@ -196,7 +207,10 @@ class ProductSetupScreensTest {
         assertEquals(1, reassess)
     }
 
-    private fun capture(name: String) {
+    private fun capture(
+        name: String,
+        expectedSurface: Int? = null,
+    ) {
         compose.runOnIdle {
             val view = compose.activity.window.decorView
             assertTrue(view.width > 0 && view.height > 0)
@@ -206,6 +220,18 @@ class ProductSetupScreensTest {
                 val image = File("build/reports/product-screens", "$name.png")
                 check(image.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
                 image.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                if (expectedSurface != null) {
+                    val corners =
+                        listOf(
+                            0 to 0,
+                            bitmap.width - 1 to 0,
+                            0 to bitmap.height - 1,
+                            bitmap.width - 1 to bitmap.height - 1,
+                        )
+                    corners.forEach { (x, y) ->
+                        assertEquals("Unpainted screen corner at $x,$y", expectedSurface, bitmap.getPixel(x, y))
+                    }
+                }
                 val reference = File("src/test/resources/product-screen-goldens", "$name.png")
                 if (reference.isFile) {
                     val golden = requireNotNull(BitmapFactory.decodeFile(reference.path))
