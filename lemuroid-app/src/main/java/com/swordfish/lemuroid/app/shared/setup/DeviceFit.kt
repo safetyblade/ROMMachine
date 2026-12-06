@@ -18,6 +18,7 @@ data class DeviceCapabilitySnapshot(
     val totalMemoryBytes: Long? = null,
     val availableMemoryBytes: Long? = null,
     val availableStorageBytes: Long? = null,
+    val connectedGamepads: Int? = null,
 )
 
 /** One engine's minimum requirements, as declared by the engine registry. */
@@ -60,12 +61,15 @@ data class EngineReadinessEvidence(
     val firmware: List<String>,
     val version: String?,
     val prerequisitesReady: Boolean? = null,
+    val presentationAdvice: String? = null,
+    val controlsAdvice: String? = null,
 )
 
 data class DeviceFitReport(
     val snapshot: DeviceCapabilitySnapshot,
     val systems: List<SystemFit>,
     val observedAtMillis: Long? = null,
+    val assessmentRevision: String? = null,
 ) {
     fun fitFor(systemId: String): SystemFit? = systems.firstOrNull { it.systemId == systemId }
 
@@ -89,6 +93,8 @@ object DeviceFit {
             appendLine("OpenGL ES: ${report.snapshot.glesVersion}; Vulkan: ${report.snapshot.vulkanVersion}")
             appendLine("Processor count: ${report.snapshot.processorCount ?: "unknown"}")
             appendLine("Total RAM bytes: ${report.snapshot.totalMemoryBytes ?: "unknown"}")
+            appendLine("Connected gamepads: ${report.snapshot.connectedGamepads ?: "unknown"}")
+            appendLine("Graphics driver and live renderer require runtime verification.")
             appendLine("Assessment timestamp: ${report.observedAtMillis ?: "unavailable"}")
             report.systems.sortedBy { it.systemId }.forEach { fit ->
                 appendLine("${fit.systemId}: ${fit.level}; eligible: ${fit.eligibleEngineIds.joinToString()}")
