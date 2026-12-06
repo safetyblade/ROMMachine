@@ -88,7 +88,8 @@ data class DeviceFitReport(
 data class DeviceFitGameplayEvidence(
     val systemId: String,
     val engine: String?,
-    val currentLocalSession: Boolean,
+    val localSessions: Int,
+    val currentBuildSessions: Int,
     val historySessions: Int,
 )
 
