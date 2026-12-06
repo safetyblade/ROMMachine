@@ -5,12 +5,16 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.view.InputDevice
+import com.swordfish.lemuroid.app.gemrating.GemActivityStats
+import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.SmartVisual
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
+import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import java.io.File
@@ -80,7 +84,28 @@ object DeviceFitAssessment {
             systems = systems,
             observedAtMillis = System.currentTimeMillis(),
             assessmentRevision = revision,
+            gameplay = gameplayEvidence(context),
         )
+    }
+
+    /** Existing receipt history is scoped to the active legacy player and may contain imported records. */
+    private fun gameplayEvidence(context: Context): List<DeviceFitGameplayEvidence> {
+        if (PlayerProfile.MULTI_PLAYER_ENABLED) return emptyList()
+        return runCatching {
+            val player = GemRatingLocalStore.open(context).session.profileId
+            val records = GemActivityStats(context).receipts(player)
+            val journal = GameSessionCheckpoint(context).read()
+            val session = journal?.getProperty("session")
+            val system = journal?.getProperty("system")
+            val engine = journal?.getProperty("actualEngine")?.takeIf { it.isNotBlank() && it != "NOT_CAPTURED" }
+            records.groupBy { it.system }.map { (id, receipts) ->
+                val local =
+                    id == system && engine != null &&
+                        journal?.getProperty("statsPlayer") == player &&
+                        receipts.any { it.session == session && it.millis > 0 }
+                DeviceFitGameplayEvidence(id, engine.takeIf { local }, local, receipts.size)
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun connectedGamepads(): Int =
