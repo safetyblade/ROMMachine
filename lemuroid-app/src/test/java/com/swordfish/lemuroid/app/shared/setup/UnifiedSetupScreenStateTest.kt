@@ -167,6 +167,7 @@ class UnifiedSetupScreenStateTest {
     fun incompleteEditsAndManualChoicesSurviveReopen() {
         val store = MemoryDraftStore()
         val initial = setupInitialDraft(null, emptySet(), baseRevision = "revision-1")
+
         fun open() =
             UnifiedSetupScreenState(
                 loadDraftText = { store.text },
