@@ -132,6 +132,24 @@ class DeviceFitTest {
     }
 
     @Test
+    fun publishedSiliconReferenceDifferentiatesSameRamAndCoreCount() {
+        val snapshot = strongDevice.copy(processorCount = 8, totalMemoryBytes = 8L * 1024 * 1024 * 1024)
+        val budget = snapshot.copy(socModel = "s5e8835")
+        val flagship = snapshot.copy(socModel = "s5e9945")
+        val unknown = snapshot.copy(socModel = "unrecognised")
+        assertEquals(16, DeviceFitScoring.overall(budget)?.value)
+        assertEquals(78, DeviceFitScoring.overall(flagship)?.value)
+        assertTrue(DeviceFitScoring.overall(flagship)?.reference != null)
+        assertNull(DeviceFitScoring.overall(unknown)?.reference)
+        assertNull(DeviceFitScoring.overall(flagship.copy(vulkanVersion = 0))?.reference)
+        val fit = DeviceFit.assessSystem("wiiu", listOf(engine("cemu")), flagship)
+        val report = DeviceFitReport(flagship, listOf(fit), observedAtMillis = 1000L)
+        assertEquals(100, DeviceFitScoring.console(report, fit, 1000L)?.value)
+        val smaller = report.copy(snapshot = budget)
+        assertEquals(21, DeviceFitScoring.console(smaller, fit, 1000L)?.value)
+    }
+
+    @Test
     fun numericalConsoleScoreIgnoresFirmwareAndRequiresFreshHardwareEvidence() {
         val now = 1000L
         val snapshot = strongDevice.copy(processorCount = 8, totalMemoryBytes = 8L * 1024 * 1024 * 1024)
