@@ -56,8 +56,11 @@ internal class GemActivityStats(
         val engine = journal?.getProperty("actualEngine")?.takeIf(::validLocalEvidence)
         val version = journal?.getProperty("selectedEngineVersion")?.takeIf(::validLocalEvidence)
         val attributed =
-            journal != null && journal.getProperty("session") == session && journal.getProperty("statsPlayer") == player &&
-                journal.getProperty("cartridgeId") == cartridge && journal.getProperty("system") == system &&
+            journal != null &&
+                journal.getProperty("session") == session &&
+                journal.getProperty("statsPlayer") == player &&
+                journal.getProperty("cartridgeId") == cartridge &&
+                journal.getProperty("system") == system &&
                 engine != null
         write(
             file,
