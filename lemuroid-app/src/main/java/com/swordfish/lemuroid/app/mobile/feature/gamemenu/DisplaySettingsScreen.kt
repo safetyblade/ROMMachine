@@ -111,7 +111,8 @@ fun DisplaySettingsScreen(
                                     field.endsWith("Border") || field == "pixelPerfect" ->
                                         "Saved. Visible when the supported gameplay surface updates."
                                     effectsAvailable && field in setOf(
-                                        "imageQuality", "quality", "crtStrength", "lcdStrength", "displayEffectStrength",
+                                        "imageQuality", "quality", "crtStrength", "lcdStrength",
+                                        "displayEffectStrength",
                                     ) ->
                                         "Saved. Live shader update supported; return to gameplay to verify."
                                     else -> "Saved. Reopen the game if the change is not visible."
@@ -175,7 +176,13 @@ fun DisplaySettingsScreen(
             val glEs = remember(context) { context.getGLSLVersion() }
             if (system != null) {
                 val expected = SmartVisual.resolve(snapshot.effective, system, true, glEs)
-                Text("Expected on next open: ${SmartVisual.describe(expected)}")
+                val description =
+                    if (expected.shader == SmartVisual.Shader.AUTHENTIC && !AuthenticDisplayBridge.available) {
+                        "Original output (saved effect requires compatible renderer)"
+                    } else {
+                        SmartVisual.describe(expected)
+                    }
+                Text("Expected on gameplay return: $description")
             }
             Text(
                 "For pixel-art games, try Sharp Pixels before Enhanced or Enhanced+.",
@@ -270,7 +277,10 @@ fun DisplaySettingsScreen(
                             }
                         }
                         if (!supported) {
-                            Text("Requires compatible SmartVisual renderer", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                "Requires compatible SmartVisual renderer",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         }
                         if (active) {
                             Text(

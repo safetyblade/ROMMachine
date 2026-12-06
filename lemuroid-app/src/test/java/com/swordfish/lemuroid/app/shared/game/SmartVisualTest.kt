@@ -56,7 +56,10 @@ class SmartVisualTest {
             val expected = AuthenticDisplayBridge.config(treatment, 3) ?: ShaderConfig.Default
             assertEquals(expected, ShaderChooser.getShaderForSystem(3, choices, gba))
         }
-        assertEquals(ShaderConfig.CRT, ShaderChooser.getShaderForSystem(3, Choices(imageQuality = ImageQuality.CRT), gba))
+        assertEquals(
+            ShaderConfig.CRT,
+            ShaderChooser.getShaderForSystem(3, Choices(imageQuality = ImageQuality.CRT), gba),
+        )
     }
 
     @Test fun conservativeDefaultsUseLCDForHandheldsSharpForPixelsAndPassThroughFor3d() {

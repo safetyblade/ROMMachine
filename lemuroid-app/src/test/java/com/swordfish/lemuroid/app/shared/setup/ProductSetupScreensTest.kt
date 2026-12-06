@@ -408,6 +408,8 @@ class ProductSetupScreensTest {
                 "Authentic displays" to "smartvisual-authentic",
                 "Precision scaling" to "smartvisual-precision",
                 "More authentic displays" to "smartvisual-display-effects",
+                "Authentic palettes" to "smartvisual-palettes",
+                "Display research" to "smartvisual-display-research",
                 "Artistic treatments" to "smartvisual-artistic",
                 "Modern graphics" to "smartvisual-graphics",
                 "More screen presentation" to "smartvisual-presentation",
