@@ -59,8 +59,21 @@ fun DeviceFitWelcomeContent(
                         style = MaterialTheme.typography.displaySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Text("Resource headroom · provisional estimate", style = MaterialTheme.typography.bodySmall)
-                    Text("CPU cores and RAM against reference targets. GPU speed is not measured.")
+                    Text(
+                        if (overall?.reference != null) {
+                            "Reference-backed hardware estimate"
+                        } else {
+                            "Resource headroom · provisional estimate"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        if (overall?.reference != null) {
+                            "Published CPU and GPU reference measurements; actual game performance varies."
+                        } else {
+                            "CPU cores and RAM against reference targets. GPU speed is not measured."
+                        },
+                    )
                 }
             }
             val ranked = report.systems.sortedByDescending { DeviceFitScoring.console(report, it, now)?.value ?: -1 }
@@ -101,7 +114,12 @@ fun DeviceFitWelcomeContent(
                     }
                     if (expanded) {
                         score?.target?.let { target ->
-                            Text("Reference: ${target.cores} cores · ${target.ramGiB} GiB RAM")
+                            if (score.reference != null) {
+                                Text(score.reference)
+                                Text("CPU target ${target.cpuReference} · GPU target ${target.gpuReference}")
+                            } else {
+                                Text("Reference: ${target.cores} cores · ${target.ramGiB} GiB RAM")
+                            }
                         }
                         fit.reasons.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                         fit.readiness.forEach { item ->
