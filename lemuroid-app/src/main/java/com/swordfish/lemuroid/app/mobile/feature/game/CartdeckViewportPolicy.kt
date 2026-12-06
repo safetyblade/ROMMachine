@@ -114,6 +114,30 @@ object CartdeckViewportPolicy {
         return NormalizedRect(x / parentWidth, y / parentHeight, (x + width) / parentWidth, (y + height) / parentHeight)
     }
 
+    /** Insets only: preserve source proportions, never crop or enlarge beyond measured glass. */
+    fun scaledAperture(
+        bounds: NormalizedRect,
+        percent: Int?,
+        alignment: String?,
+    ): NormalizedRect {
+        val scale = (percent?.takeIf { it in setOf(75, 90, 100) } ?: 100) / 100f
+        if (scale == 1f) return bounds
+        val dx = (bounds.right - bounds.left) * (1f - scale)
+        val dy = (bounds.bottom - bounds.top) * (1f - scale)
+        val topInset =
+            when (alignment) {
+                "top" -> 0f
+                "bottom" -> dy
+                else -> dy / 2f
+            }
+        return NormalizedRect(
+            bounds.left + dx / 2f,
+            bounds.top + topInset,
+            bounds.right - dx / 2f,
+            bounds.bottom - (dy - topInset),
+        )
+    }
+
     data class FittedSize(val width: Float, val height: Float)
 
     /** Geometry contract for a standard aperture; never stretches game pixels. */

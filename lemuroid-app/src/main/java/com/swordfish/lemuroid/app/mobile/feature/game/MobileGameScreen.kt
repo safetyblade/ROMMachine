@@ -943,6 +943,8 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 fullscreenWithGamepad,
                 hardwareBorder,
                 display.effective.pixelPerfect,
+                display.effective.screenScale,
+                display.effective.alignment,
             ) {
                 val gameView = viewModel.retroGameView.retroGameViewFlow()
                 if (fullPos == null || viewPos == null) return@LaunchedEffect
@@ -968,16 +970,26 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         viewPos.bottom - fullPos.top,
                         guard,
                     )
+                val scaled =
+                    if (portraitMode == CartdeckViewportPolicy.PortraitMode.STANDARD) {
+                        CartdeckViewportPolicy.scaledAperture(
+                            bounds,
+                            display.effective.screenScale,
+                            display.effective.alignment,
+                        )
+                    } else {
+                        bounds
+                    }
                 val fitted =
                     if (display.effective.pixelPerfect == true) {
                         CartdeckViewportPolicy.integerAperture(
                             viewModel.systemId,
                             fullPos.width,
                             fullPos.height,
-                            bounds,
+                            scaled,
                         )
                     } else {
-                        bounds
+                        scaled
                     }
                 gameView.viewport = RectF(fitted.left, fitted.top, fitted.right, fitted.bottom)
             }

@@ -109,7 +109,7 @@ fun DisplaySettingsScreen(
                             {
                                 when {
                                     game == null -> "Saved as global default."
-                                    field.endsWith("Border") || field == "pixelPerfect" ->
+                                    field.endsWith("Border") || field in setOf("pixelPerfect", "screenScale") ->
                                         "Saved. Visible when the supported gameplay surface updates."
                                     effectsAvailable &&
                                         field in setOf("imageQuality", "quality", "crtStrength", "lcdStrength",
@@ -461,6 +461,20 @@ fun DisplaySettingsScreen(
         }
         SmartVisualFutureCatalogue()
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
+        Text("Original proportions are preserved. Screen size does not change internal resolution.")
+        val scaleAvailable =
+            libretro && (system == null || CartdeckViewportPolicy.portraitMode(system) ==
+                CartdeckViewportPolicy.PortraitMode.STANDARD)
+        for ((percent, label) in listOf(100 to "Fit screen", 90 to "Compact", 75 to "Small")) {
+            val active = (snapshot.effective.screenScale ?: 100) == percent
+            GameMenuLink(
+                "$label · $percent%" + if (active) " · selected" else "",
+                enabled = editable && scaleAvailable,
+            ) {
+                save("screenScale", percent.toString())
+            }
+        }
+        if (!scaleAvailable) Text("Screen size is managed by this renderer or dual-screen layout.")
         for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
             Text(if (landscape) "Landscape border" else "Portrait border", style = MaterialTheme.typography.titleMedium)
             val options =

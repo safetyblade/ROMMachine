@@ -48,6 +48,7 @@ class DisplaySettingsStore(
         val crtStrength: Int? = null,
         val lcdStrength: Int? = null,
         val displayEffectStrength: Int? = null,
+        val screenScale: Int? = null,
     ) {
         fun hasLegacyQualityOverride() = filter != null || hd != null || quality != null
 
@@ -65,6 +66,7 @@ class DisplaySettingsStore(
                 crtStrength ?: parent.crtStrength,
                 lcdStrength ?: parent.lcdStrength,
                 displayEffectStrength ?: parent.displayEffectStrength,
+                screenScale ?: parent.screenScale,
             )
 
         fun border(landscape: Boolean): Border =
@@ -143,6 +145,7 @@ class DisplaySettingsStore(
         val allowed =
             when (field) {
                 "landscapeBorder", "portraitBorder" -> value == null || value in Border.entries.map { it.name }
+                "screenScale" -> value == null || value.toIntOrNull() in setOf(75, 90, 100)
                 "alignment" -> value == null || value in listOf("top", "center", "bottom")
                 "imageQuality" -> value == null || ImageQuality.entries.any { it.name == value }
                 "hd", "pixelPerfect" -> value == null || value in listOf("true", "false")
@@ -159,7 +162,7 @@ class DisplaySettingsStore(
             when {
                 value == null -> JsonNull
                 field in setOf("hd", "pixelPerfect") -> JsonPrimitive(value.toBooleanStrict())
-                field in setOf("quality", "crtStrength", "lcdStrength", "displayEffectStrength") ->
+                field in setOf("quality", "crtStrength", "lcdStrength", "displayEffectStrength", "screenScale") ->
                     JsonPrimitive(value.toInt())
                 else -> JsonPrimitive(value)
             }

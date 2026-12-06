@@ -29,7 +29,7 @@ internal fun SmartVisualFutureCatalogue() {
                 ),
             "More screen presentation" to
                 listOf(
-                    "Aspect ratio and scaling" to "Original, widescreen, proportional and custom fit.",
+                    "Additional aspect ratio modes" to "Widescreen and custom aspect require renderer support.",
                     "Position and dual-screen layout" to "Alignment, relative size, gap and arrangement.",
                     "Arcade and custom surrounds" to "Cabinet framing and validated player artwork.",
                     "Overscan" to "Supported cropping and restoration.",
