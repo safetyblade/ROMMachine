@@ -498,11 +498,30 @@ fun DisplaySettingsScreen(
         Text("Choose one colour treatment. It replaces the current look until switched off.")
         if (!colourAvailable) Text("Colour treatments require a compatible Libretro renderer.")
         for (treatment in ColourTreatment.entries) {
-            GameMenuLink(
-                treatment.label + if (colour == treatment) " · selected" else "",
-                enabled = editable && (colourAvailable || treatment == ColourTreatment.OFF),
+            val active = colour == treatment
+            Card(
+                Modifier.fillMaxWidth().semantics { selected = active },
+                colors = CardDefaults.cardColors(
+                    containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                ),
             ) {
-                save("colourTreatment", treatment.name)
+                Row(
+                    Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ColourLookGuide(treatment)
+                    Column(Modifier.weight(1f)) {
+                        GameMenuLink(
+                            treatment.label,
+                            enabled = editable && (colourAvailable || treatment == ColourTreatment.OFF),
+                        ) {
+                            save("colourTreatment", treatment.name)
+                        }
+                        if (active) Text("SAVED TREATMENT", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
         if (colour != ColourTreatment.OFF) {
@@ -517,14 +536,26 @@ fun DisplaySettingsScreen(
             }
         }
         Text("Colour distinction treatments are visual aids; individual results vary.")
-        SmartVisualFutureCatalogue()
+        if (colour != ColourTreatment.OFF) {
+            Text("Active colour treatment takes priority over the saved image look.")
+        }
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
         Text("Surround artwork", style = MaterialTheme.typography.titleMedium)
         Text("Artwork decorates the screen trim, not gameplay pixels. Enable a border to see it.")
         for ((id, label) in listOf("hardware" to "CARTDECK hardware", "arcade" to "Arcade trim")) {
             val active = (snapshot.effective.surroundArt ?: "hardware") == id
-            GameMenuLink(label + if (active) " · selected" else "", enabled = editable) {
-                save("surroundArt", id)
+            Card(Modifier.fillMaxWidth().semantics { selected = active }) {
+                Row(
+                    Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SurroundLookGuide(id == "arcade")
+                    Column(Modifier.weight(1f)) {
+                        GameMenuLink(label, enabled = editable) { save("surroundArt", id) }
+                        if (active) Text("SELECTED", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
         GameMenuLink("Import surround artwork", enabled = editable) { artworkPicker.launch("image/*") }
@@ -714,6 +745,7 @@ fun DisplaySettingsScreen(
         ) {
             GameMenuLink("Use previous image preference", enabled = editable) { save("imageQuality", null) }
         }
+        SmartVisualFutureCatalogue()
         message?.let { Text(it) }
     }
     deleteArtwork?.let { id ->

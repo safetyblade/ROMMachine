@@ -1,91 +1,86 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.shared.game.ColourTreatment
+import kotlin.math.pow
 
-/** Read-only research catalogue. An entry becomes selectable only after real renderer integration. */
+/** Deferred work is informational, not a competing set of unavailable controls. */
 @Composable
 internal fun SmartVisualFutureCatalogue() {
-    val groups =
-        listOf(
-            "Display research" to
-                listOf(
-                    "Advanced CRT and LCD geometry" to "Curvature, tint and configurable display grids.",
-                ),
-            "More screen presentation" to
-                listOf(
-                    "Texture packs" to "Renderer-specific texture replacement requires a verified loading path.",
-                ),
-        )
-    Text("Explore visual treatments", style = MaterialTheme.typography.titleMedium)
-    Text("Illustrative concepts. Not available until renderer support is verified.")
-    for ((group, items) in groups) {
-        Text(group, style = MaterialTheme.typography.titleMedium)
-        for ((index, item) in items.withIndex()) {
-            Card(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CatalogueArtwork(group, index)
-                    Column(Modifier.weight(1f)) {
-                        Text(item.first, style = MaterialTheme.typography.titleSmall)
-                        Text(item.second, style = MaterialTheme.typography.bodySmall)
-                        Text("IN DEVELOPMENT", style = MaterialTheme.typography.labelSmall)
+    Text("Renderer compatibility", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Texture packs and advanced display geometry are not available in this release.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** Illustrative palette guide using the same bounded colour operations as the shader. */
+@Composable
+internal fun ColourLookGuide(treatment: ColourTreatment) {
+    Canvas(Modifier.size(width = 84.dp, height = 56.dp)) {
+        fun transformed(colour: Color): Color {
+            val r = colour.red
+            val g = colour.green
+            val b = colour.blue
+            val y = 0.299f * r + 0.587f * g + 0.114f * b
+            val values =
+                when (treatment) {
+                    ColourTreatment.OFF -> listOf(r, g, b)
+                    ColourTreatment.BRIGHTER -> listOf(r + 0.10f, g + 0.10f, b + 0.10f)
+                    ColourTreatment.DIMMER -> listOf(r * 0.82f, g * 0.82f, b * 0.82f)
+                    ColourTreatment.HIGH_CONTRAST -> listOf(r, g, b).map { (it - 0.5f) * 1.4f + 0.5f }
+                    ColourTreatment.SOFT_CONTRAST -> listOf(r, g, b).map { (it - 0.5f) * 0.78f + 0.5f }
+                    ColourTreatment.RICH_COLOUR -> listOf(r, g, b).map { y + (it - y) * 1.3f }
+                    ColourTreatment.LOW_SATURATION -> listOf(r, g, b).map { it + (y - it) * 0.45f }
+                    ColourTreatment.LIFT_SHADOWS -> listOf(r, g, b).map { it.pow(1f / 1.4f) }
+                    ColourTreatment.DARKEN_SHADOWS -> listOf(r, g, b).map { it.pow(1.4f) }
+                    ColourTreatment.RED_GREEN -> listOf(r, g, b + 0.35f * (r - g))
+                    ColourTreatment.BLUE_YELLOW -> {
+                        val d = b - 0.5f * (r + g)
+                        listOf(r + 0.28f * d, g - 0.28f * d, b)
                     }
+                    ColourTreatment.GREYSCALE -> listOf(r, g, b).map { it + (y - it) * (2f / 3f) }
                 }
-            }
+            return Color(values[0].coerceIn(0f, 1f), values[1].coerceIn(0f, 1f), values[2].coerceIn(0f, 1f))
         }
+        val palette = listOf(Color(0xFF9DBDCE), Color(0xFF527B45), Color(0xFFD5A344), Color(0xFFB64C49))
+        drawRect(transformed(palette[0]))
+        drawRect(
+            transformed(palette[1]),
+            Offset(0f, size.height * 0.66f),
+            Size(size.width, size.height * 0.34f),
+        )
+        drawCircle(transformed(palette[2]), size.height * 0.15f, Offset(size.width * 0.78f, size.height * 0.24f))
+        drawRect(
+            transformed(palette[3]),
+            Offset(size.width * 0.40f, size.height * 0.38f),
+            Size(size.width * 0.20f, size.height * 0.42f),
+        )
     }
 }
 
 @Composable
-private fun CatalogueArtwork(
-    group: String,
-    index: Int,
-) {
+internal fun SurroundLookGuide(arcade: Boolean) {
     Canvas(Modifier.size(width = 84.dp, height = 56.dp)) {
-        val palette =
-            when (group) {
-                "Artistic treatments" -> listOf(0xFFBDAA73, 0xFFBD795A, 0xFF769DAD, 0xFFB6899D)
-                "Modern graphics" -> listOf(0xFF799EB8, 0xFF9BAC82, 0xFF829AB8, 0xFFBB9E75)
-                "Display research" -> listOf(0xFF9D9A76, 0xFF779E89, 0xFF97AF77)
-                else -> listOf(0xFF91B7AA, 0xFF9BA9C1)
-            }
-        val color = Color(palette[index % palette.size])
-        drawRect(color)
+        drawRect(if (arcade) Color(0xFF243C76) else Color(0xFF41464C))
+        val trim = size.height * 0.15f
+        if (arcade) {
+            drawRect(Color(0xFFBF3838), size = Size(size.width, trim))
+            drawRect(Color(0xFFBF3838), Offset(0f, size.height - trim), Size(size.width, trim))
+        }
         drawRect(
-            Color(0xFF364E49),
-            Offset(0f, size.height * 0.72f),
-            Size(size.width, size.height * 0.28f),
+            Color(0xFF12181E),
+            Offset(trim, trim),
+            Size(size.width - trim * 2f, size.height - trim * 2f),
         )
-        val unit = size.width / 12f
-        if (group == "Artistic treatments" && index > 0) {
-            drawCircle(Color(0xFFE5B66C), unit * 2.5f, Offset(size.width / 2, size.height / 2))
-        } else {
-            drawRect(Color(0xFFE5B66C), Offset(unit * 4, unit), Size(unit * 4, unit * 5))
-        }
-        drawRect(Color(0xFF34443D), Offset(unit * 5, unit * 2), Size(unit, unit))
-        if (group == "Display research") {
-            for (line in 0..8) {
-                drawRect(Color.Black.copy(alpha = 0.16f), Offset(0f, line * unit), Size(size.width, unit / 3))
-            }
-        }
     }
 }

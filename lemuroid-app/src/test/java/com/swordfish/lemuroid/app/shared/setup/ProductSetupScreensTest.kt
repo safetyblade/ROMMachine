@@ -409,10 +409,14 @@ class ProductSetupScreensTest {
                 "Precision scaling" to "smartvisual-precision",
                 "More authentic displays" to "smartvisual-display-effects",
                 "Authentic palettes" to "smartvisual-palettes",
-                "Display research" to "smartvisual-display-research",
                 "Artistic treatments" to "smartvisual-artistic",
                 "Modern graphics" to "smartvisual-graphics",
-                "More screen presentation" to "smartvisual-presentation",
+                "Colour correction and accessibility" to "smartvisual-colour",
+                "Red-green colour distinction" to "smartvisual-accessibility",
+                "Screen position" to "smartvisual-position",
+                "Aspect ratio and layout" to "smartvisual-presentation",
+                "Surround artwork" to "smartvisual-artwork",
+                "Renderer compatibility" to "smartvisual-compatibility",
                 "Screen fit and surrounds" to "smartvisual-surrounds",
             )
         val scroll = compose.onNode(hasScrollAction())
