@@ -25,23 +25,16 @@ internal fun SmartVisualFutureCatalogue() {
         listOf(
             "Display research" to
                 listOf(
-                "Advanced CRT and LCD geometry" to "Curvature, tint and configurable display grids.",
-                ),
-            "Modern graphics" to
-                listOf(
-                "HD 3D" to "Internal rendering resolution.",
-                "HD Textures" to "Texture enhancement and replacement packs.",
-                "Edge Quality" to "Supported anti-aliasing.",
-                "Texture Clarity" to "Supported anisotropic filtering.",
+                    "Advanced CRT and LCD geometry" to "Curvature, tint and configurable display grids.",
                 ),
             "More screen presentation" to
                 listOf(
-                "Aspect ratio and scaling" to "Original, widescreen, proportional and custom fit.",
-                "Position and dual-screen layout" to "Alignment, relative size, gap and arrangement.",
-                "Arcade and custom surrounds" to "Cabinet framing and validated player artwork.",
-                "Overscan" to "Supported cropping and restoration.",
-                "Colour correction" to "Brightness, contrast, saturation and gamma.",
-                "Accessibility treatments" to "High contrast and colour-vision options.",
+                    "Aspect ratio and scaling" to "Original, widescreen, proportional and custom fit.",
+                    "Position and dual-screen layout" to "Alignment, relative size, gap and arrangement.",
+                    "Arcade and custom surrounds" to "Cabinet framing and validated player artwork.",
+                    "Overscan" to "Supported cropping and restoration.",
+                    "Colour correction" to "Brightness, contrast, saturation and gamma.",
+                    "Accessibility treatments" to "High contrast and colour-vision options.",
                 ),
         )
     Text("Explore visual treatments", style = MaterialTheme.typography.titleMedium)

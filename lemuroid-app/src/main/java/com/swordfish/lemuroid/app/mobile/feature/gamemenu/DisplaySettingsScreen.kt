@@ -352,6 +352,59 @@ fun DisplaySettingsScreen(
         }
         if (!integerAvailable) Text("Integer scaling is not yet supported by this renderer or console.")
         Text("Uses proportional fit if the screen is too small. Image quality remains independent.")
+        Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
+        Text("Improve the rendered game itself. Available choices depend on the installed renderer.")
+        for (category in DisplayEngineOptions.GraphicsCategory.entries) {
+            val matching =
+                engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == category }
+                    .takeIf { libretro && game != null && namespace != null }.orEmpty()
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(category.title, style = MaterialTheme.typography.titleMedium)
+                    Text(category.detail, style = MaterialTheme.typography.bodySmall)
+                    if (matching.isEmpty()) {
+                        Text(
+                            if (game == null) "Choose a cartridge to see its supported options."
+                            else if (!libretro) "Native renderer integration required."
+                            else if (engineOptions.isEmpty()) "Launch the selected core to discover available options."
+                            else "Not reported by this core.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    for (option in matching) {
+                        val saved = snapshot.effective.engineOptions["$namespace:${option.key}"]
+                        val label = saved?.let { option.labels.getOrNull(option.values.indexOf(it)) ?: it }
+                        Text("${option.title}: ${label ?: "Core default"}")
+                        for ((index, value) in option.values.withIndex()) {
+                            val choice = option.labels.getOrElse(index) { value }
+                            GameMenuLink(
+                                choice + if (saved == value) " · selected" else "",
+                                enabled = editable,
+                            ) {
+                                scope.launch {
+                                    message =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                store.setEngineOption(
+                                                    cartridge,
+                                                    requireNotNull(namespace),
+                                                    option.key,
+                                                    value,
+                                                    option.values.toSet(),
+                                                )
+                                            }.fold(
+                                                { "Saved. Applies on gameplay return or may require reopening." },
+                                                { "Display option was not saved. Existing values retained." },
+                                            )
+                                        }
+                                }
+                            }
+                        }
+                        Text("Reopen the game if the change is not visible.")
+                    }
+                }
+            }
+        }
         SmartVisualFutureCatalogue()
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
         for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
@@ -396,7 +449,8 @@ fun DisplaySettingsScreen(
             Text("Verified renderer options", style = MaterialTheme.typography.titleMedium)
             Text("Application timing varies by core. Reopen the game if needed.")
             if (engineOptions.isEmpty()) Text("Launch this core once to verify its console-specific display options.")
-            engineOptions.forEach { option ->
+            val optionsToRender = engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == null }
+            optionsToRender.forEach { option ->
                 val legacy =
                     SharedPreferencesHelper.getSharedPreferences(context).all[
                         CoreVariablesManager.computeSharedPreferenceKey(option.key, game.systemId),
