@@ -9,10 +9,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInRoot
@@ -37,9 +42,15 @@ internal fun CartdeckMaximisedFrame(
     showBorder: Boolean = true,
     lighting: CartdeckLighting = CartdeckLighting(),
     highContrast: Boolean = false,
+    surroundArt: String? = null,
 ) {
     val trim = if (showBorder) 6.dp else 0.dp
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    var root by remember { mutableStateOf<Rect?>(null) }
+    var video by remember { mutableStateOf<Rect?>(null) }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .onGloballyPositioned { root = it.boundsInRoot() },
+    ) {
         val density = LocalDensity.current
         val safeMargin = if (isTv) 32.dp else trim
         val availableWidth = (maxWidth - safeMargin * 2).coerceAtLeast(0.dp)
@@ -77,6 +88,7 @@ internal fun CartdeckMaximisedFrame(
                 )
             }
         }
+        if (showBorder) SmartVisualSurround(surroundArt, video, root)
         if (fit.width > 0f && fit.height > 0f) {
             Box(
                 Modifier
@@ -84,6 +96,7 @@ internal fun CartdeckMaximisedFrame(
                     .size(fit.width.dp, fit.height.dp)
                     .onGloballyPositioned { coordinates ->
                         val bounds = coordinates.boundsInRoot()
+                        video = bounds
                         NativeViewportPolicy.inwardPixels(
                             bounds.left,
                             bounds.top,

@@ -57,6 +57,13 @@ internal class SurroundArtworkStore(private val context: Context) {
         }.getOrNull()
     }
 
+    /** A deleted selection resolves to the hardware surround, including inherited selections. */
+    fun delete(id: String) {
+        require(id.matches(Regex("[a-f0-9]{64}")))
+        AtomicFile(File(directory, "$id.png")).delete()
+        check(!File(directory, "$id.png").exists())
+    }
+
     fun available(): List<String> =
         directory.listFiles().orEmpty().mapNotNull { file ->
             file.nameWithoutExtension.takeIf {

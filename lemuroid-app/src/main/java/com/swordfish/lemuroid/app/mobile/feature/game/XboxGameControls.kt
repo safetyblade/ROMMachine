@@ -99,6 +99,7 @@ internal fun XboxGameControls(
                 border != DisplaySettingsStore.Border.OFF,
                 lighting = resolved.lighting,
                 highContrast = appearance.highContrast,
+                surroundArt = display.effective.surroundArt,
             )
             return@BoxWithConstraints
         }

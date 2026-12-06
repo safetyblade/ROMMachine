@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -85,6 +89,7 @@ fun DisplaySettingsScreen(
     var advancedOpen by remember { mutableStateOf(false) }
     val artworkStore = remember(context) { SurroundArtworkStore(context) }
     var artworkRefresh by remember { mutableStateOf(0) }
+    var deleteArtwork by remember { mutableStateOf<String?>(null) }
     val artworkIds = produceState(emptyList<String>(), artworkRefresh) {
         value = withContext(Dispatchers.IO) { artworkStore.available() }
     }.value
@@ -525,8 +530,33 @@ fun DisplaySettingsScreen(
         GameMenuLink("Import surround artwork", enabled = editable) { artworkPicker.launch("image/*") }
         for ((index, id) in artworkIds.withIndex()) {
             val active = snapshot.effective.surroundArt == id
-            GameMenuLink("Custom artwork ${index + 1}" + if (active) " · selected" else "", enabled = editable) {
-                save("surroundArt", id)
+            val preview by produceState<ImageBitmap?>(null, id, artworkRefresh) {
+                value = withContext(Dispatchers.IO) { artworkStore.load(id)?.asImageBitmap() }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    preview?.let {
+                        Image(
+                            bitmap = it,
+                            contentDescription = "Imported surround artwork",
+                            modifier = Modifier.size(84.dp, 56.dp),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        GameMenuLink(
+                            "Custom artwork ${index + 1}" + if (active) " · selected" else "",
+                            enabled = editable && preview != null,
+                        ) {
+                            save("surroundArt", id)
+                        }
+                        TextButton(onClick = { deleteArtwork = id }, enabled = editable) { Text("Delete artwork") }
+                    }
+                }
             }
         }
         Text("Original proportions are preserved. Screen size does not change internal resolution.")
@@ -685,6 +715,34 @@ fun DisplaySettingsScreen(
             GameMenuLink("Use previous image preference", enabled = editable) { save("imageQuality", null) }
         }
         message?.let { Text(it) }
+    }
+    deleteArtwork?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleteArtwork = null },
+            title = { Text("Delete surround artwork?") },
+            text = { Text("All games using this artwork will return to the hardware surround. Original files are unchanged.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteArtwork = null
+                    scope.launch {
+                        message =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    artworkStore.delete(id)
+                                    if (snapshot.effective.surroundArt == id) {
+                                        store.set(cartridge, "surroundArt", "hardware")
+                                    }
+                                }.fold(
+                                    { "Artwork deleted." },
+                                    { "Could not remove artwork or reset its selection." },
+                                )
+                            }
+                        artworkRefresh += 1
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleteArtwork = null }) { Text("Cancel") } },
+        )
     }
     if (helpOpen) {
         AlertDialog(

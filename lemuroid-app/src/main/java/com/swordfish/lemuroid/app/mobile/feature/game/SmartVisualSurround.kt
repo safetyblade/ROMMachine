@@ -30,6 +30,7 @@ internal fun SmartVisualSurround(
     if (selection == null || selection == "hardware" || video == null || root == null) return
     val context = LocalContext.current.applicationContext
     val art by produceState<ImageBitmap?>(null, selection) {
+        value = null
         value = withContext(Dispatchers.IO) {
             SurroundArtworkStore(context).load(selection)?.asImageBitmap()
         }
