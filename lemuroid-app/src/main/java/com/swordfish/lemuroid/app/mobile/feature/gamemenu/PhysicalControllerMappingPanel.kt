@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
 import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.input.MappingScope
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.input.ShortcutBindingUpdater
 import com.swordfish.lemuroid.app.shared.settings.GameShortcutType
@@ -573,6 +574,17 @@ internal fun PhysicalControllerMappingPanel(
             }
         }
         Text("Profile tools", style = MaterialTheme.typography.titleMedium)
+        if (draft != null) {
+            ControllerMappingTemplatesPanel(
+                scope = if (perCartridge) MappingScope.CARTRIDGE_OVERRIDE else MappingScope.PHYSICAL_DEVICE_DEFAULT,
+                saved = draft.savedBindings,
+                current = bindings,
+                available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),
+                targets = mappingKeys.map { it.keyCode }.toSet(),
+                enabled = !editing && draft.conflict == null,
+                onPreview = onReset,
+            )
+        }
         GameMenuLink("Preview automatic mapping", enabled = !capturing && draft?.conflict == null) {
             val proposal =
                 defaults.filter { (source, target) ->
