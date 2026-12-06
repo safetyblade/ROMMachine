@@ -108,6 +108,7 @@ class DeviceFitTest {
                         )
                     },
             )
+
         fun estimate(
             id: String,
             now: Long = 1000L,
@@ -133,7 +134,11 @@ class DeviceFitTest {
                             readiness =
                                 listOf(
                                     EngineReadinessEvidence(
-                                        "play", "/private/runtime", listOf("/private/bios"), "private-version", true,
+                                        "play",
+                                        "/private/runtime",
+                                        listOf("/private/bios"),
+                                        "private-version",
+                                        true,
                                     ),
                                 ),
                         )
