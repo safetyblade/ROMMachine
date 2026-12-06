@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerLabels
@@ -74,7 +75,7 @@ internal fun ControllerMappingVisual(
                 val faceY = 132.dp
                 Box(Modifier.fillMaxWidth().height(boardHeight)) {
                     ControllerBodyArtwork(family, Modifier.matchParentSize())
-                    val key: @Composable (Int, String, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit =
+                    val key: @Composable (Int, String, Dp, Dp) -> Unit =
                         { code, glyph, x, y ->
                             if (code in available) {
                                 val source = ControllerLabels.input(code, family)
