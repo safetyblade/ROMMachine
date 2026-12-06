@@ -19,6 +19,7 @@ data class DeviceCapabilitySnapshot(
     val availableMemoryBytes: Long? = null,
     val availableStorageBytes: Long? = null,
     val connectedGamepads: Int? = null,
+    val socModel: String? = null,
 )
 
 /** One engine's minimum requirements, as declared by the engine registry. */
