@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -167,6 +170,7 @@ fun UnifiedSetupScreen(
     onOpenFirmware: () -> Unit = {},
     onOpenGuidance: (SetupGuidanceSection) -> Unit = {},
     assessmentProvider: @Composable () -> Pair<DeviceFitReport, () -> Unit> = { rememberLiveDeviceFitReport() },
+    guidanceStatus: Map<SetupGuidanceSection, String> = emptyMap(),
 ) {
     val context = LocalContext.current
     val store = remember(context) { UnifiedSetupStore.open(context) }
@@ -177,6 +181,7 @@ fun UnifiedSetupScreen(
     var finishing by remember { mutableStateOf(false) }
     var welcome by rememberSaveable { mutableStateOf(true) }
     var guided by rememberSaveable { mutableStateOf(false) }
+    var openedGuidance by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
 
     fun currentDraft(): SetupDraft {
         val record = store.loadRecord()
@@ -236,6 +241,7 @@ fun UnifiedSetupScreen(
         scope.launch {
             try {
                 if (authoriseFinish()) {
+                    openedGuidance = ArrayList((openedGuidance + section.name).distinct())
                     if (section == SetupGuidanceSection.FIRMWARE) {
                         onOpenFirmware()
                     } else {
@@ -276,11 +282,56 @@ fun UnifiedSetupScreen(
                         SetupGuidanceSection.CONTROLS to "Configure controllers",
                         SetupGuidanceSection.SOURCES to "Add your game folders",
                     )
-                tasks.forEach { (section, title) ->
-                    androidx.compose.material3.TextButton(onClick = { openGuidance(section) }) { Text(title) }
+                val now = System.currentTimeMillis()
+                val score = DeviceFitScoring.overall(report.snapshot).takeIf { report.isFresh(now) }
+                Text(
+                    score?.let { "DeviceFit · ${it.value}/100 resource headroom" } ?: "DeviceFit · assessment pending",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    "${openedGuidance.size} of ${tasks.size} sections opened · all optional",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                tasks.forEachIndexed { index, (section, title) ->
+                    val actual =
+                        when (section) {
+                            SetupGuidanceSection.FIRMWARE -> "Optional · check requirements for your games"
+                            SetupGuidanceSection.CONTROLS ->
+                                report.snapshot.connectedGamepads?.let { "$it physical gamepads detected" }
+                            SetupGuidanceSection.SYSTEMS -> "${exclusionStore.load().excluded.size} systems excluded"
+                            else -> null
+                        }
+                    val status = guidanceStatus[section] ?: actual ?: "Review if needed"
+                    Surface(
+                        onClick = { openGuidance(section) },
+                        enabled = !finishing,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Row(
+                            Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                (index + 1).toString().padStart(2, '0'),
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleSmall)
+                                Text(status, style = MaterialTheme.typography.bodySmall)
+                                if (section.name in openedGuidance) {
+                                    Text("Opened", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Text("›", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
                 }
                 Text("Nothing is changed automatically. Finish to go to Shelf.")
-                DeviceFitWelcomeContent(report, reassess)
             } else {
                 Text(
                     "See what your device can handle. CARTDECK will guide you through any setup you need.",
