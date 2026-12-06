@@ -107,7 +107,8 @@ fun DeviceFitStepContent(
         report.systems.forEach { fit ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "${names[fit.systemId] ?: fit.systemId} · ${if (fresh) labelFor(fit.level) else "Not currently assessed"}",
+                    "${names[fit.systemId] ?: fit.systemId} · " +
+                        if (fresh) labelFor(fit.level) else "Not currently assessed",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 fit.reasons.forEach { reason -> Text(reason, style = MaterialTheme.typography.bodySmall) }
@@ -143,7 +144,9 @@ fun DeviceFitStepContent(
                             FilterChip(
                                 selected = manual == engineId,
                                 onClick = {
-                                    if (report.isFresh(System.currentTimeMillis())) onManualChoice(fit.systemId, engineId)
+                                    if (report.isFresh(System.currentTimeMillis())) {
+                                        onManualChoice(fit.systemId, engineId)
+                                    }
                                 },
                                 label = { Text(engineId) },
                             )
