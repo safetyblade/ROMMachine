@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.ImageQuality
+import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.SmartVisual
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
@@ -76,6 +77,8 @@ fun DisplaySettingsScreen(
             game?.let { runCatching { EngineSelectionPreferences(context).select(it, null).engine }.getOrNull() }
         }
     val libretro = libretroHost ?: (game == null || selectedEngine?.host == NativeEngineRegistry.Host.LIBRETRO)
+    val system = game?.let { GameSystem.findById(it.systemId).id }
+    val effectsAvailable = libretro && (system == null || ShaderChooser.usesLiveShaderUpdates(system))
     val selectedConfig = coreConfig ?: selectedEngine?.config
     val namespace =
         game?.let {
@@ -108,12 +111,16 @@ fun DisplaySettingsScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (game == null) "Display defaults" else "Display · ${game.displayName()}",
+                "SmartVisual",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
             )
             TextButton(onClick = { helpOpen = true }) { Text("Help") }
         }
+        Text(
+            if (game == null) "Your global gameplay appearance" else game.displayName(),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         snapshot.error?.let { Text(it) }
         if (game != null && cartridge == null) {
             Text(
@@ -134,14 +141,13 @@ fun DisplaySettingsScreen(
                 }
             }
         }
-        Text("SmartVisual", style = MaterialTheme.typography.headlineSmall)
         Text("Image Quality", style = MaterialTheme.typography.titleMedium)
         Text(
             "Choose how gameplay looks. SmartVisual changes image processing, not game resolution or screen fit.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (libretro) {
+        if (effectsAvailable) {
             val legacy = SmartVisual.usesLegacyQuality(snapshot.effective)
             val current = snapshot.effective.imageQuality ?: ImageQuality.AUTOMATIC.takeUnless { legacy }
             if (legacy) {
@@ -150,17 +156,21 @@ fun DisplaySettingsScreen(
                 Text("Custom · existing preference ($detail)")
             }
             val glEs = remember(context) { context.getGLSLVersion() }
-            val system = game?.let { GameSystem.findById(it.systemId).id }
             if (system != null) {
                 val expected = SmartVisual.resolve(snapshot.effective, system, true, glEs)
                 Text("Expected on next open: ${SmartVisual.describe(expected)}")
             }
+            Text(
+                "For pixel-art games, try Sharp Pixels before Enhanced or Enhanced+.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             val qualityLooks =
                 listOf(
                     Triple(
                         ImageQuality.AUTOMATIC,
                         "Automatic (recommended)",
-                        "CARTDECK picks a safe console-aware finish.",
+                        "Chooses a console-aware finish. Does not increase game resolution.",
                     ),
                     Triple(
                         ImageQuality.ORIGINAL,
@@ -168,27 +178,27 @@ fun DisplaySettingsScreen(
                         "The unfiltered picture, just as the renderer outputs it.",
                     ),
                     Triple(
+                        ImageQuality.SHARP_PIXELS,
+                        "Sharp Pixels",
+                        "Preserves crisp sprite outlines and pixel-art detail without edge smoothing.",
+                    ),
+                    Triple(
                         ImageQuality.ENHANCED,
                         "Enhanced",
-                        "Balanced edge refinement. Existing advanced quality preferences are retained.",
+                        "Smooths jagged edges. Can soften pixel-art sprites and text.",
                     ),
                     Triple(
                         ImageQuality.ENHANCED_PLUS,
                         "Enhanced+",
                         if (glEs >= 3) {
-                            "Stronger multi-pass enhancement; may require more GPU power."
+                            "Stronger edge smoothing. Can make pixel art look painted."
                         } else {
-                            "Falls back to balanced enhancement on this device."
+                            "Uses balanced smoothing on this device; fine sprite detail may soften."
                         },
                     ),
                 )
             val styles =
                 listOf(
-                    Triple(
-                        ImageQuality.SHARP_PIXELS,
-                        "Sharp Pixels",
-                        "Defined pixel edges without enhancement smoothing.",
-                    ),
                     Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
                     Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
                 )
@@ -234,6 +244,8 @@ fun DisplaySettingsScreen(
             Text("Choose one look; styles replace enhancement rather than stacking filters.")
             Text("Applies when the game is opened again.")
             if (game == null) Text("Applies to supported renderers.")
+        } else if (libretro) {
+            Text("Image effects are disabled for this console to preserve gameplay compatibility.")
         } else {
             Text("Image Quality is controlled by this game's native renderer.")
         }
@@ -267,7 +279,7 @@ fun DisplaySettingsScreen(
                 if (advancedOpen) "Hide advanced display" else "Advanced display",
             ) { advancedOpen = !advancedOpen }
         }
-        if (libretro && advancedOpen && snapshot.effective.imageQuality == ImageQuality.ENHANCED) {
+        if (effectsAvailable && advancedOpen && snapshot.effective.imageQuality == ImageQuality.ENHANCED) {
             val tier = snapshot.effective.quality ?: 0
             Text("Enhanced processing strength", style = MaterialTheme.typography.titleMedium)
             for ((index, label) in listOf("Balanced", "Advanced", "Maximum").withIndex()) {
@@ -316,7 +328,7 @@ fun DisplaySettingsScreen(
                 }
             }
         }
-        if (libretro && advancedOpen && snapshot.effective.imageQuality != null &&
+        if (effectsAvailable && advancedOpen && snapshot.effective.imageQuality != null &&
             (if (cartridge == null) snapshot.effective else snapshot.own).hasLegacyQualityOverride()
         ) {
             GameMenuLink("Use previous image preference", enabled = editable) { save("imageQuality", null) }

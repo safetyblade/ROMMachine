@@ -26,6 +26,7 @@ import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.PlayerActivityService
 import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultConsoleScreen
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultConsoleScreenCore
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultManager
@@ -48,11 +49,8 @@ import com.swordfish.lemuroid.app.shared.library.SafWriteAccessState
 import com.swordfish.lemuroid.app.shared.library.WriteUpgradeCardCore
 import com.swordfish.lemuroid.app.shared.library.WriteUpgradeLauncher
 import com.swordfish.lemuroid.app.shared.presentation.GamePresentationProfileStore
+import com.swordfish.lemuroid.app.shared.presentation.PresentationProfileChoices
 import com.swordfish.lemuroid.app.shared.presentation.PresentationProfileLoad
-import com.swordfish.lemuroid.app.shared.presentation.PresentationScope
-import com.swordfish.lemuroid.app.shared.presentation.PresentationScopeKind
-import com.swordfish.lemuroid.app.shared.presentation.SmartVisualSettingsCore
-import com.swordfish.lemuroid.app.shared.presentation.SmartVisualSettingsScreen
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroom
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreen
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreenCore
@@ -369,47 +367,32 @@ internal fun JuniorPlayroomDestination(
     }
 }
 
-/** B3-05b host: SmartVisual settings over [GamePresentationProfileStore]. */
+/** SmartVisual uses the same live display preference authority as cartridge setup and pause. */
 @Composable
 internal fun SmartVisualDestination(
     onSupport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val store = remember(context) { GamePresentationProfileStore.open(context) }
-    val load = remember(store) { store.load() }
-    val core =
-        remember(store, load) {
-            when (load) {
-                is PresentationProfileLoad.Loaded -> SmartVisualSettingsCore(load.profiles, recovered = false)
-                is PresentationProfileLoad.Recovered -> SmartVisualSettingsCore(load.profiles, recovered = true)
+    val storedDrafts = remember(context) { GamePresentationProfileStore.open(context).load() }
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        DisplaySettingsScreen(scrollable = false)
+        when (storedDrafts) {
+            is PresentationProfileLoad.Recovered -> {
+                Text("Earlier presentation choices could not be read. They have been retained.")
+                TextButton(onClick = onSupport) { Text("Get support") }
+            }
+            is PresentationProfileLoad.Loaded -> {
+                val profiles = storedDrafts.profiles
+                if (
+                    profiles.global != PresentationProfileChoices() ||
+                    profiles.perSystem.isNotEmpty() || profiles.perGame.isNotEmpty()
+                ) {
+                    Text("Earlier presentation profiles are retained separately and have not been applied.")
+                    TextButton(onClick = onSupport) { Text("Get support with earlier profiles") }
+                }
             }
         }
-    var scopeKind by remember { mutableStateOf(PresentationScopeKind.GLOBAL) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var revision by remember(core) { mutableStateOf(0) }
-    val scope = PresentationScope(scopeKind)
-    val model = remember(core, revision, scope) { core.model(scope) }
-
-    Column(modifier) {
-        SmartVisualSettingsScreen(
-            model = model,
-            error = error,
-            onScopeSelected = { scopeKind = it },
-            onChoicesChanged = { choices ->
-                core.update(scope, choices)
-                revision++
-            },
-            onSave = {
-                error = if (core.save(store::save)) null else "Choices could not be saved."
-            },
-            onResetToDefaults = {
-                core.resetToDefaults()
-                error = if (core.save(store::save)) null else "Choices could not be saved."
-                revision++
-            },
-            onSupport = onSupport,
-        )
     }
 }
 
