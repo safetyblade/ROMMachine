@@ -87,8 +87,10 @@ object DeviceFitAssessment {
         InputDevice.getDeviceIds().count { id ->
             InputDevice.getDevice(id)?.let { device ->
                 !device.isVirtual &&
-                    (device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
-                        device.supportsSource(InputDevice.SOURCE_JOYSTICK))
+                    (
+                        device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
+                            device.supportsSource(InputDevice.SOURCE_JOYSTICK)
+                    )
             } == true
         }
 
