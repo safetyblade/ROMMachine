@@ -102,7 +102,7 @@ internal fun CartridgeSetupSheet(
                             game,
                             scrollable = false,
                         )
-                    "Controls" -> CartridgeControlChoices(game, system)
+                    "Controls" -> CartridgeControlChoices(game)
                     "Manage Saves / PS3 users" -> com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management()
                     "Cartridge artwork" -> {
                         if (onUseOnlineCover != null) {
@@ -143,10 +143,7 @@ internal fun CartridgeSetupSheet(
 }
 
 @Composable
-private fun CartridgeControlChoices(
-    game: Game,
-    system: GameSystem,
-) {
+private fun CartridgeControlChoices(game: Game) {
     val context = LocalContext.current
     val preferences = EngineSelectionPreferences(context)
     val selected = runCatching { preferences.select(game, null).engine }.getOrNull()
