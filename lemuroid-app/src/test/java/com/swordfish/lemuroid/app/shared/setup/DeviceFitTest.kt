@@ -123,6 +123,42 @@ class DeviceFitTest {
     }
 
     @Test
+    fun numericalIndexDistinguishesResourceHeadroomAndDoesNotGuessMissingValues() {
+        val smaller = strongDevice.copy(processorCount = 4, totalMemoryBytes = 4L * 1024 * 1024 * 1024)
+        val larger = strongDevice.copy(processorCount = 8, totalMemoryBytes = 12L * 1024 * 1024 * 1024)
+        assertEquals(33, DeviceFitScoring.overall(smaller)?.value)
+        assertEquals(100, DeviceFitScoring.overall(larger)?.value)
+        assertNull(DeviceFitScoring.overall(strongDevice))
+    }
+
+    @Test
+    fun numericalConsoleScoreIgnoresFirmwareAndRequiresFreshHardwareEvidence() {
+        val now = 1000L
+        val snapshot = strongDevice.copy(processorCount = 8, totalMemoryBytes = 8L * 1024 * 1024 * 1024)
+        val fit = DeviceFit.assessSystem("wiiu", listOf(engine("cemu")), snapshot)
+        val report = DeviceFitReport(snapshot, listOf(fit), observedAtMillis = now)
+        val absent =
+            fit.copy(
+                readiness =
+                    listOf(
+                        EngineReadinessEvidence(
+                            "cemu",
+                            "fixture",
+                            emptyList(),
+                            null,
+                            runtimeEligible = true,
+                            cartridgeSpecific = true,
+                        ),
+                    ),
+            )
+        assertEquals(67, DeviceFitScoring.console(report, fit, now)?.value)
+        assertEquals(DeviceFitScoring.console(report, fit, now), DeviceFitScoring.console(report, absent, now))
+        assertNull(DeviceFitScoring.console(report, fit, now + DeviceFitReport.MAX_AGE_MILLIS))
+        val ineligible = fit.copy(level = FitLevel.NOT_RECOMMENDED, eligibleEngineIds = emptyList())
+        assertEquals(0, DeviceFitScoring.console(report, ineligible, now)?.value)
+    }
+
+    @Test
     fun wiiUCartridgeKeysDoNotInvalidateHardwareSuitability() {
         val now = 1000L
         val fit =
