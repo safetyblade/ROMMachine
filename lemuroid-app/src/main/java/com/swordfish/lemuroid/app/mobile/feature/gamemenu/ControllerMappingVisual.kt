@@ -92,7 +92,7 @@ internal fun ControllerMappingVisual(
                     key(KeyEvent.KEYCODE_DPAD_UP, "↑")
                     Row {
                         key(KeyEvent.KEYCODE_DPAD_LEFT, "←")
-                        Spacer(Modifier.size(48.dp))
+                        Spacer(Modifier.size(24.dp))
                         key(KeyEvent.KEYCODE_DPAD_RIGHT, "→")
                     }
                     key(KeyEvent.KEYCODE_DPAD_DOWN, "↓")
@@ -103,14 +103,14 @@ internal fun ControllerMappingVisual(
                     key(KeyEvent.KEYCODE_BUTTON_Y, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_Y))
                     Row {
                         key(KeyEvent.KEYCODE_BUTTON_X, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_X))
-                        Spacer(Modifier.size(48.dp))
+                        Spacer(Modifier.size(24.dp))
                         key(KeyEvent.KEYCODE_BUTTON_B, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_B))
                     }
                     key(KeyEvent.KEYCODE_BUTTON_A, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_A))
                 }
             }
             BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
-                val wide = maxWidth >= 296.dp
+                val wide = maxWidth >= 272.dp
                 if (wide) {
                     ControllerBodyArtwork(family, Modifier.matchParentSize())
                 }
