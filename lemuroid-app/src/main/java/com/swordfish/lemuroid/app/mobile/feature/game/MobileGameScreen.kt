@@ -849,6 +849,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 )
             }
 
+            if (showBorder) {
+                SmartVisualSurround(display.effective.surroundArt, viewPos, fullPos)
+            }
+
             // PivotArc supplies discrete controller rectangles, unlike
             // Standard's composite AB/ABXY controls. Feed the physical-seat
             // renderer the measured solver bounds so the shared hardware

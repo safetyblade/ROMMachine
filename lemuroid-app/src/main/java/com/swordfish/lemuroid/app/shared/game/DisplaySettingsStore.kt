@@ -51,6 +51,7 @@ class DisplaySettingsStore(
         val screenScale: Int? = null,
         val colourTreatment: String? = null,
         val colourStrength: Int? = null,
+        val surroundArt: String? = null,
     ) {
         fun hasLegacyQualityOverride() = filter != null || hd != null || quality != null
 
@@ -71,6 +72,7 @@ class DisplaySettingsStore(
                 screenScale ?: parent.screenScale,
                 colourTreatment ?: parent.colourTreatment,
                 colourStrength ?: parent.colourStrength,
+                surroundArt ?: parent.surroundArt,
             )
 
         fun border(landscape: Boolean): Border =
@@ -149,6 +151,8 @@ class DisplaySettingsStore(
         val allowed =
             when (field) {
                 "landscapeBorder", "portraitBorder" -> value == null || value in Border.entries.map { it.name }
+                "surroundArt" -> value == null || value in setOf("hardware", "arcade") ||
+                    value.matches(Regex("[a-f0-9]{64}"))
                 "colourTreatment" -> value == null || ColourTreatment.entries.any { it.name == value }
                 "colourStrength" -> value == null || value.toIntOrNull() in 1..3
                 "screenScale" -> value == null || value.toIntOrNull() in setOf(75, 90, 100)

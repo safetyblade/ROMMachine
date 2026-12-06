@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,7 @@ import com.swordfish.lemuroid.app.shared.game.ImageQuality
 import com.swordfish.lemuroid.app.shared.game.NativeSmartVisual
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.SmartVisual
+import com.swordfish.lemuroid.app.shared.game.SurroundArtworkStore
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.utils.android.getGLSLVersion
@@ -80,6 +83,29 @@ fun DisplaySettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
+    val artworkStore = remember(context) { SurroundArtworkStore(context) }
+    var artworkRefresh by remember { mutableStateOf(0) }
+    val artworkIds = produceState(emptyList<String>(), artworkRefresh) {
+        value = withContext(Dispatchers.IO) { artworkStore.available() }
+    }.value
+    val artworkPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null && (game == null || cartridge != null)) {
+                scope.launch {
+                    message =
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                val id = artworkStore.import(uri)
+                                store.set(cartridge, "surroundArt", id)
+                            }.fold(
+                                { "Artwork imported and selected." },
+                                { "Artwork could not be imported. Existing selection retained." },
+                            )
+                        }
+                    artworkRefresh += 1
+                }
+            }
+        }
     val selectedEngine =
         remember(game, libretroHost, coreConfig) {
             game?.let { runCatching { EngineSelectionPreferences(context).select(it, null).engine }.getOrNull() }
@@ -488,6 +514,21 @@ fun DisplaySettingsScreen(
         Text("Colour distinction treatments are visual aids; individual results vary.")
         SmartVisualFutureCatalogue()
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
+        Text("Surround artwork", style = MaterialTheme.typography.titleMedium)
+        Text("Artwork decorates the screen trim, not gameplay pixels. Enable a border to see it.")
+        for ((id, label) in listOf("hardware" to "CARTDECK hardware", "arcade" to "Arcade trim")) {
+            val active = (snapshot.effective.surroundArt ?: "hardware") == id
+            GameMenuLink(label + if (active) " · selected" else "", enabled = editable) {
+                save("surroundArt", id)
+            }
+        }
+        GameMenuLink("Import surround artwork", enabled = editable) { artworkPicker.launch("image/*") }
+        for ((index, id) in artworkIds.withIndex()) {
+            val active = snapshot.effective.surroundArt == id
+            GameMenuLink("Custom artwork ${index + 1}" + if (active) " · selected" else "", enabled = editable) {
+                save("surroundArt", id)
+            }
+        }
         Text("Original proportions are preserved. Screen size does not change internal resolution.")
         val scaleAvailable =
             libretro && (system == null || CartdeckViewportPolicy.portraitMode(system) ==

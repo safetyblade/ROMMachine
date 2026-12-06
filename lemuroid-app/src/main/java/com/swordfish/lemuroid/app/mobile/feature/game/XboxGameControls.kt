@@ -405,6 +405,9 @@ internal fun XboxGameControls(
                     mountedPivotDeck = activePivot,
                 )
             }
+            if (border != DisplaySettingsStore.Border.OFF) {
+                SmartVisualSurround(display.effective.surroundArt, video.value, root.value)
+            }
             if (standalone && hardwareBorder && placement != null) {
                 StandaloneGripArcHardware(placement, tokens, landscape, showGrip = gripChassis)
             }

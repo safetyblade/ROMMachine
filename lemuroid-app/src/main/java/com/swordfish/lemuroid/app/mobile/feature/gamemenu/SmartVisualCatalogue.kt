@@ -29,7 +29,7 @@ internal fun SmartVisualFutureCatalogue() {
                 ),
             "More screen presentation" to
                 listOf(
-                    "Arcade and custom surrounds" to "Cabinet framing and validated player artwork.",
+                    "Texture packs" to "Renderer-specific texture replacement requires a verified loading path.",
                 ),
         )
     Text("Explore visual treatments", style = MaterialTheme.typography.titleMedium)
