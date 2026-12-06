@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -211,9 +212,10 @@ class ProductSetupScreensTest {
                     onRestore = { state.value = state.value.copy(excluded = emptySet()) },
                     onRestoreAll = { state.value = SystemManagement.restoreAll(state.value) },
                     onDiscoveryChange = { id, admitted ->
-                        state.value = state.value.copy(
-                            automaticImportExcluded = if (admitted) emptySet() else setOf(id),
-                        )
+                        state.value =
+                            state.value.copy(
+                                automaticImportExcluded = if (admitted) emptySet() else setOf(id),
+                            )
                     },
                     onRestoreDiscovery = { state.value = state.value.copy(automaticImportExcluded = emptySet()) },
                     onPreset = { _, _ -> },
@@ -221,7 +223,7 @@ class ProductSetupScreensTest {
             }
         }
         capture("system-management-portrait")
-        val scroll = compose.onNode(hasScrollAction())
+        val scroll = compose.onNodeWithTag("system-management-scroll")
         scroll.performScrollToNode(hasContentDescription("$name visibility"))
         compose.onNodeWithContentDescription("$name visibility").performClick()
         assertEquals(setOf("wii"), state.value.excluded)
