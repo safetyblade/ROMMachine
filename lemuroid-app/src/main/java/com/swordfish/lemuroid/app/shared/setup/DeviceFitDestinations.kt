@@ -7,10 +7,13 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,7 +85,9 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
         val listener =
             object : InputManager.InputDeviceListener {
                 override fun onInputDeviceAdded(deviceId: Int) = changed()
+
                 override fun onInputDeviceRemoved(deviceId: Int) = changed()
+
                 override fun onInputDeviceChanged(deviceId: Int) = changed()
 
                 private fun changed() {
@@ -174,21 +179,27 @@ internal fun DeviceFitProductSurface(
     firmwareBusy: Boolean = false,
     notice: String = "",
 ) {
-    Column(
-        modifier.verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        DeviceFitWelcomeContent(report, onReassess)
-        TextButton(enabled = !firmwareBusy, onClick = onOpenFirmware) {
-            Text("Manage BIOS / firmware")
+        Column(
+            modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DeviceFitWelcomeContent(report, onReassess)
+            TextButton(enabled = !firmwareBusy, onClick = onOpenFirmware) {
+                Text("Manage BIOS / firmware")
+            }
+            if (notice.isNotBlank()) Text(notice)
+            TextButton(
+                enabled = report.isFresh(System.currentTimeMillis()),
+                onClick = onShare,
+            ) { Text("Share assessment") }
+            Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
+            DeviceFitStepContent(report, choices, onManualChoice)
         }
-        if (notice.isNotBlank()) Text(notice)
-        TextButton(
-            enabled = report.isFresh(System.currentTimeMillis()),
-            onClick = onShare,
-        ) { Text("Share assessment") }
-        Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
-        DeviceFitStepContent(report, choices, onManualChoice)
     }
 }
 
