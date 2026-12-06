@@ -28,12 +28,21 @@ internal object NativeSmartVisual {
     ) {
         DisplaySettingsStore(context).setEngineOption(cartridge, ARMSX2_NAMESPACE, RENDERER, renderer, renderers)
     }
+
     data class StartupOption(
         val namespace: String,
         val key: String,
         val title: String,
         val values: Map<String, String>,
     )
+
+    val armsx2Resolution =
+        StartupOption(
+            ARMSX2_NAMESPACE,
+            "internal_resolution",
+            "HD 3D (internal resolution)",
+            linkedMapOf("1.0" to "Native", "1.5" to "1.5×", "2.0" to "2×"),
+        )
 
     val cemuResolution = StartupOption(
         "native:cemu",

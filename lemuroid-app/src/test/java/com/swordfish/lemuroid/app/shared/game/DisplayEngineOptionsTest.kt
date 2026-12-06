@@ -17,15 +17,25 @@ import org.robolectric.annotation.Config
 class DisplayEngineOptionsTest {
     @Test fun graphicsCategoriesRecogniseConfiguredCoreKeysWithoutInventingCapabilities() {
         val category = DisplayEngineOptions.GraphicsCategory.RESOLUTION
-        for (key in listOf("ppsspp_internal_resolution", "reicast_internal_resolution", "dolphin_efb_scale",
-            "citra_resolution_factor", "play_res_multi")) {
+        val resolutionKeys =
+            listOf(
+                "ppsspp_internal_resolution",
+                "reicast_internal_resolution",
+                "dolphin_efb_scale",
+                "citra_resolution_factor",
+                "play_res_multi",
+            )
+        for (key in resolutionKeys) {
             assertEquals(category, DisplayEngineOptions.graphicsCategory(key))
         }
         assertEquals(
             DisplayEngineOptions.GraphicsCategory.TEXTURES,
             DisplayEngineOptions.graphicsCategory("ppsspp_texture_scaling_level"),
         )
-        assertEquals(DisplayEngineOptions.GraphicsCategory.EDGES, DisplayEngineOptions.graphicsCategory("renderer_msaa"))
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.EDGES,
+            DisplayEngineOptions.graphicsCategory("renderer_msaa"),
+        )
         assertEquals(
             DisplayEngineOptions.GraphicsCategory.FILTERING,
             DisplayEngineOptions.graphicsCategory("play_bilinear_filtering"),

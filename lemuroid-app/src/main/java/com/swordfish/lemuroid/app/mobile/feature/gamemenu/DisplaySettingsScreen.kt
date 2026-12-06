@@ -358,6 +358,7 @@ fun DisplaySettingsScreen(
             when (selectedEngine?.host) {
                 NativeEngineRegistry.Host.XENIA_ANDROID -> listOf(NativeSmartVisual.xeniaFiltering)
                 NativeEngineRegistry.Host.CEMU_VULKAN -> listOf(NativeSmartVisual.cemuResolution)
+                NativeEngineRegistry.Host.ARMSX2_ANDROID -> listOf(NativeSmartVisual.armsx2Resolution)
                 NativeEngineRegistry.Host.HAKUX_SDL3 -> listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
                 else -> emptyList()
             }
