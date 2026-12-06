@@ -2,6 +2,8 @@ package com.swordfish.lemuroid.app.shared.setup
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 
 /** Representative, explicitly synthetic evidence for previews and host-side screen tests. */
@@ -49,8 +51,9 @@ internal fun ProductSetupWelcomeFixture(
     onCustom: () -> Unit = {},
     onSkip: () -> Unit = {},
     onReassess: () -> Unit = {},
+    appearance: ShelfAppearance = CartdeckCuratedDesigns.defaultAppearance(),
 ) {
-    CartridgeLibraryTheme {
+    CartridgeLibraryTheme(appearance = appearance) {
         UnifiedSetupPanel(
             draft = SetupDraft(),
             error = null,
