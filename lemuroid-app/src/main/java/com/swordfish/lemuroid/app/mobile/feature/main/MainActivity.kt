@@ -74,8 +74,8 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSetting
 import com.swordfish.lemuroid.app.mobile.feature.settings.savesync.SaveSyncSettingsScreen
 import com.swordfish.lemuroid.app.mobile.feature.settings.savesync.SaveSyncSettingsViewModel
 import com.swordfish.lemuroid.app.mobile.feature.settings.supported.SupportedGamesScreen
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.SectionEditor
-import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearanceEditor
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfArrangeMode
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfEditToolsDialog
@@ -326,7 +326,7 @@ class MainActivity :
             }.collectAsState(com.swordfish.lemuroid.app.shared.setup.SystemExclusionState()).value
         val removeCandidate = remember { mutableStateOf<Game?>(null) }
         val deleteCandidate = remember { mutableStateOf<Game?>(null) }
-        val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
+        val shelfAppearance = shelfState.layout?.appearance ?: CartdeckCuratedDesigns.defaultAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val navBackStackEntry = navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry.value?.destination
