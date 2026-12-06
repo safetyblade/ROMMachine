@@ -44,13 +44,21 @@ fun InputDevicesSettingsScreen(
     LemuroidSettingsPage(modifier = modifier.fillMaxSize()) {
         val context = LocalContext.current
         LemuroidSettingsMenuLink(
-            title = { Text("Set up and map controllers") },
+            title = { Text("Controller layouts and MotionARC") },
             onClick = {
                 context.startActivity(
                     Intent(
                         context,
                         ControllerSettingsActivity::class.java,
                     ),
+                )
+            },
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("Map and test physical controllers") },
+            onClick = {
+                context.startActivity(
+                    Intent(context, ControllerSettingsActivity::class.java).putExtra("cartdeck.mapping_only", true),
                 )
             },
         )

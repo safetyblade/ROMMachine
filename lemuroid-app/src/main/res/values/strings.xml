@@ -266,6 +266,7 @@
     <string name="cartdeck_cartvault_title">CARTVAULT</string>
     <string name="cartdeck_device_fit_title">DeviceFit</string>
     <string name="cartdeck_device_setup_title">Device Setup</string>
+    <string name="cartdeck_system_management_title">System Management</string>
     <string name="cartdeck_cartmod_installation">Manage installation</string>
     <string name="cartdeck_manage_pc_installation">Manage installation in CARTVAULT</string>
 </resources>

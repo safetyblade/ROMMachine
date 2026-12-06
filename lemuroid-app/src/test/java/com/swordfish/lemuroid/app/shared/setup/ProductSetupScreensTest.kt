@@ -4,23 +4,35 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerMappingVisual
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -188,6 +200,158 @@ class ProductSetupScreensTest {
         }
         compose.onNodeWithText("67 / 100").assertIsDisplayed()
         capture("setup-welcome-player-theme", expectedSurface)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun systemManagementKeepsVisibilityAndDiscoveryIndependent() {
+        val state = mutableStateOf(SystemExclusionState())
+        val name = DeviceFitSystemCatalogue.all().first { it.id.dbname == "wii" }.libretroFullName
+        compose.setContent {
+            CartridgeLibraryTheme {
+                SystemManagementProductSurface(
+                    systems = listOf("wii"),
+                    state = state.value,
+                    report = ProductSetupFixtures.report(),
+                    busy = false,
+                    notice = "",
+                    onReassess = {},
+                    onExclude = { state.value = state.value.copy(excluded = setOf(it)) },
+                    onRestore = { state.value = state.value.copy(excluded = emptySet()) },
+                    onRestoreAll = { state.value = SystemManagement.restoreAll(state.value) },
+                    onDiscoveryChange = { id, admitted ->
+                        state.value =
+                            state.value.copy(
+                                automaticImportExcluded = if (admitted) emptySet() else setOf(id),
+                            )
+                    },
+                    onRestoreDiscovery = { state.value = state.value.copy(automaticImportExcluded = emptySet()) },
+                    onPreset = { _, _ -> },
+                )
+            }
+        }
+        capture("system-management-portrait")
+        val scroll = compose.onNodeWithTag("system-management-scroll")
+        scroll.performScrollToNode(hasContentDescription("$name visibility"))
+        compose.onNodeWithContentDescription("$name visibility").performClick()
+        assertEquals(setOf("wii"), state.value.excluded)
+        assertTrue(state.value.automaticImportExcluded.isEmpty())
+        scroll.performScrollToNode(hasContentDescription("$name automatic discovery"))
+        compose.onNodeWithContentDescription("$name automatic discovery").performClick()
+        assertEquals(setOf("wii"), state.value.automaticImportExcluded)
+        scroll.performScrollToNode(hasText("Restore all systems"))
+        compose.onNodeWithText("Restore all systems").performClick()
+        assertTrue(state.value.excluded.isEmpty())
+        assertEquals(setOf("wii"), state.value.automaticImportExcluded)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun physicalMappingSchematicUsesReportedInputsAndOpensTheSelectedSource() {
+        var selected: Int? = null
+        val south = KeyEvent.KEYCODE_BUTTON_A
+        val east = KeyEvent.KEYCODE_BUTTON_B
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ControllerMappingVisual(
+                    family = ControllerHardwareProfile.Family.XBOX,
+                    available = setOf(south, east, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X),
+                    held = setOf(south),
+                    bindings = mapOf(south to east, east to south),
+                    targetName = { if (it == east) "Circle" else "Cross" },
+                    enabled = true,
+                    onSelect = { selected = it },
+                )
+            }
+        }
+        capture("controller-mapping-portrait")
+        compose.onNodeWithContentDescription("A maps to Circle, pressed").assertIsDisplayed().performClick()
+        assertEquals(south, selected)
+        compose.onNodeWithContentDescription("LT maps to Unassigned").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun fullControllerArtworkShowsDetectedButtonsAndAuthenticFamilyLabels() {
+        val keys =
+            setOf(
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            )
+        var selected: Int? = null
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ControllerMappingVisual(
+                    family = ControllerHardwareProfile.Family.PLAYSTATION,
+                    available = keys,
+                    held = setOf(KeyEvent.KEYCODE_BUTTON_R2),
+                    bindings = keys.associateWith { it },
+                    targetName = { "Action $it" },
+                    enabled = true,
+                    onSelect = { selected = it },
+                )
+            }
+        }
+        capture("controller-mapping-full-portrait")
+        compose.onNodeWithContentDescription("R2 maps to Action ${KeyEvent.KEYCODE_BUTTON_R2}, pressed")
+            .assertIsDisplayed().performClick()
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, selected)
+        compose.onNodeWithContentDescription("Cross maps to Action ${KeyEvent.KEYCODE_BUTTON_A}").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h360dp-land")
+    fun fullScreenControllerArtworkUsesLandscapeAndKeepsLiveMapping() {
+        val keys =
+            setOf(
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            )
+        var selected: Int? = null
+        var back = 0
+        compose.setContent {
+            CartridgeLibraryTheme {
+                GameMenuPanel(
+                    title = "CARTDECK",
+                    console = "Controller configuration",
+                    page = "Controller mapping",
+                    canGoBack = true,
+                    onBack = { back++ },
+                    onResume = {},
+                    fullScreen = true,
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ControllerMappingVisual(
+                            family = ControllerHardwareProfile.Family.PLAYSTATION,
+                            available = keys,
+                            held = setOf(KeyEvent.KEYCODE_BUTTON_R2),
+                            bindings = keys.associateWith { it },
+                            targetName = { "Action $it" },
+                            enabled = true,
+                            onSelect = { selected = it },
+                        )
+                    }
+                }
+            }
+        }
+        capture("controller-mapping-full-landscape")
+        compose.onNodeWithContentDescription("R2 maps to Action ${KeyEvent.KEYCODE_BUTTON_R2}, pressed")
+            .assertIsDisplayed().performClick()
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, selected)
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        assertEquals(1, back)
     }
 
     private fun verifyWelcome(name: String) {

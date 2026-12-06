@@ -5,8 +5,6 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +25,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -37,6 +34,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
 import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.input.MappingScope
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.input.ShortcutBindingUpdater
 import com.swordfish.lemuroid.app.shared.settings.GameShortcutType
@@ -331,6 +329,15 @@ internal fun PhysicalControllerMappingPanel(
             remember(selected.id, selected.descriptor) {
                 PhysicalControllerInput.hardware(selected)
             }
+        ControllerMappingVisual(
+            family = hardware.family,
+            available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),
+            held = held,
+            bindings = bindings,
+            targetName = ::targetName,
+            enabled = draft != null && !capturing && draft.conflict == null,
+            onSelect = { sourceToEdit = it },
+        )
         GameMenuLink(if (testing) "Close input tester" else "Test buttons, sticks and triggers") { testing = !testing }
         if (testing) {
             GameMenuLink(if (showDiagnostics) "Hide raw input details" else "Advanced input details") {
@@ -369,31 +376,6 @@ internal fun PhysicalControllerMappingPanel(
                 )
             }
             Text("Press a physical button to see its mapped output. Select a mapping to change it.")
-            val face: @Composable (Int, String, Modifier) -> Unit = { source, name, modifier ->
-                val target = bindings[source]
-                val reported = source in hardware.keys || source in observed
-                GameMenuLink(
-                    "$name ${if (source in held) "●" else ""} → ${target?.let(::targetName) ?: "Unavailable"}",
-                    modifier = modifier,
-                    enabled = reported && draft != null && !capturing,
-                ) { sourceToEdit = source }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row {
-                    Spacer(Modifier.weight(1f))
-                    face(KeyEvent.KEYCODE_BUTTON_Y, physicalName(KeyEvent.KEYCODE_BUTTON_Y), Modifier.weight(1f))
-                    Spacer(Modifier.weight(1f))
-                }
-                Row {
-                    face(KeyEvent.KEYCODE_BUTTON_X, physicalName(KeyEvent.KEYCODE_BUTTON_X), Modifier.weight(1f))
-                    face(KeyEvent.KEYCODE_BUTTON_B, physicalName(KeyEvent.KEYCODE_BUTTON_B), Modifier.weight(1f))
-                }
-                Row {
-                    Spacer(Modifier.weight(1f))
-                    face(KeyEvent.KEYCODE_BUTTON_A, physicalName(KeyEvent.KEYCODE_BUTTON_A), Modifier.weight(1f))
-                    Spacer(Modifier.weight(1f))
-                }
-            }
         }
         if (testing) {
             val extra =
@@ -415,7 +397,7 @@ internal fun PhysicalControllerMappingPanel(
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         for (key in mappingKeys) {
                             GameMenuLink(targetName(key.keyCode)) {
-                                draft?.assign(source, key.keyCode)
+                                draft?.requestAssignment(source, key.keyCode)
                                 sourceToEdit = null
                                 onDraftChanged()
                             }
@@ -591,6 +573,17 @@ internal fun PhysicalControllerMappingPanel(
             }
         }
         Text("Profile tools", style = MaterialTheme.typography.titleMedium)
+        if (draft != null) {
+            ControllerMappingTemplatesPanel(
+                scope = if (perCartridge) MappingScope.CARTRIDGE_OVERRIDE else MappingScope.PHYSICAL_DEVICE_DEFAULT,
+                saved = draft.savedBindings,
+                current = bindings,
+                available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),
+                targets = mappingKeys.map { it.keyCode }.toSet(),
+                enabled = !editing && draft.conflict == null,
+                onPreview = onReset,
+            )
+        }
         GameMenuLink("Preview automatic mapping", enabled = !capturing && draft?.conflict == null) {
             val proposal =
                 defaults.filter { (source, target) ->

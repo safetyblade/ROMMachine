@@ -196,7 +196,7 @@ enum class MainRoute(
     ),
     SYSTEM_MANAGEMENT(
         route = "cartvault/systems",
-        titleId = R.string.cartdeck_cartvault_title,
+        titleId = R.string.cartdeck_system_management_title,
         parent = CARTVAULT,
         showBottomNavigation = false,
     ),

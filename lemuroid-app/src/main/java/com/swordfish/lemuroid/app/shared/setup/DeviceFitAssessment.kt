@@ -51,6 +51,7 @@ object DeviceFitAssessment {
                 availableMemoryBytes = memory.availMem.takeIf { memoryKnown && it >= 0 },
                 availableStorageBytes = context.filesDir.usableSpace.takeIf { it > 0 },
                 connectedGamepads = gamepads,
+                socModel = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else null,
             )
         val enginesBySystem =
             DeviceFitSystemCatalogue.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }

@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -236,62 +238,138 @@ internal fun SystemManagementDestination(
         }
     }
 
-    Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-        Text("Hide systems from Shelf and GEM discovery without removing games, saves or identity.")
-        SystemManagementPanel(
-            allSystems = systems,
-            state = state,
-            onExclude = { id -> update { it.copy(excluded = it.excluded + id) } },
-            onRestore = { id -> update { it.copy(excluded = it.excluded - id) } },
-            onRestoreAll = { update(SystemManagement::restoreAll) },
-        )
-        Text("Automatic discovery is independent of visibility. Existing cartridges and saves stay untouched.")
-        Text("Changes require fresh manager authorisation.")
-        if (notice.isNotBlank()) Text(notice)
-        TextButton(onClick = reassess) { Text("Refresh DeviceFit estimates") }
-        SystemSelectionPreset.entries.forEach { preset ->
-            val selected =
-                if (preset == SystemSelectionPreset.ALL) {
-                    systems.toSet()
+    SystemManagementProductSurface(
+        systems = systems,
+        state = state,
+        report = report,
+        busy = busy,
+        notice = notice,
+        onReassess = reassess,
+        onExclude = { id -> update { it.copy(excluded = it.excluded + id) } },
+        onRestore = { id -> update { it.copy(excluded = it.excluded - id) } },
+        onRestoreAll = { update(SystemManagement::restoreAll) },
+        onDiscoveryChange = { id, admitted ->
+            update {
+                val next = if (admitted) it.automaticImportExcluded - id else it.automaticImportExcluded + id
+                it.copy(automaticImportExcluded = next)
+            }
+        },
+        onRestoreDiscovery = { update { it.copy(automaticImportExcluded = emptySet()) } },
+        onPreset = { ids, discovery ->
+            update {
+                if (discovery) {
+                    it.copy(automaticImportExcluded = systems.toSet() - ids)
                 } else {
-                    DeviceFit.suggestedSystems(report, preset, System.currentTimeMillis())
+                    it.copy(excluded = systems.toSet() - ids)
                 }
-            val label =
-                when (preset) {
-                    SystemSelectionPreset.ALL -> "All systems"
-                    SystemSelectionPreset.COMFORTABLE -> "Estimated comfortable systems"
-                    SystemSelectionPreset.COMFORTABLE_AND_VARIABLE -> "Estimated comfortable and variable systems"
-                }
-            Text(label)
-            Text(selected?.sorted()?.joinToString().orEmpty().ifBlank { "No current matching systems" })
-            TextButton(
-                enabled = !busy && !selected.isNullOrEmpty(),
-                onClick = {
-                    val ids = selected ?: return@TextButton
-                    update { it.copy(excluded = systems.toSet() - ids) }
-                },
-            ) { Text("Apply to Shelf / GEM visibility") }
-            TextButton(
-                enabled = !busy && selected != null,
-                onClick = {
-                    val ids = selected ?: return@TextButton
-                    update { it.copy(automaticImportExcluded = systems.toSet() - ids) }
-                },
-            ) { Text("Apply to automatic discovery") }
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun SystemManagementProductSurface(
+    systems: List<String>,
+    state: SystemExclusionState,
+    report: DeviceFitReport,
+    busy: Boolean,
+    notice: String,
+    onReassess: () -> Unit,
+    onExclude: (String) -> Unit,
+    onRestore: (String) -> Unit,
+    onRestoreAll: () -> Unit,
+    onDiscoveryChange: (String, Boolean) -> Unit,
+    onRestoreDiscovery: () -> Unit,
+    onPreset: (Set<String>, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var preset by remember { mutableStateOf(SystemSelectionPreset.ALL) }
+    var discovery by remember { mutableStateOf(false) }
+    var quickSelectionOpen by remember { mutableStateOf(false) }
+    val selected =
+        if (preset == SystemSelectionPreset.ALL) {
+            systems.toSet()
+        } else {
+            DeviceFit.suggestedSystems(report, preset, System.currentTimeMillis())
         }
-        systems.sorted().forEach { system ->
-            val admitted = system !in state.automaticImportExcluded
-            FilterChip(
-                selected = admitted,
-                enabled = !busy,
-                onClick = {
-                    update {
-                        val excluded = it.automaticImportExcluded
-                        val next = if (system in excluded) excluded - system else excluded + system
-                        it.copy(automaticImportExcluded = next)
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .testTag("system-management-scroll")
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Make your collection yours", style = MaterialTheme.typography.headlineSmall)
+            Text("Choose what appears on your Shelf and what CARTDECK discovers next.")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(
+                        onClick = { quickSelectionOpen = !quickSelectionOpen },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (quickSelectionOpen) "Quick selection · Hide" else "Quick selection · Choose a preset")
                     }
-                },
-                label = { Text("$system · ${if (admitted) "Discover" else "Skip new discoveries"}") },
+                    if (quickSelectionOpen) {
+                        SystemSelectionPreset.entries.forEach { option ->
+                            val label =
+                                when (option) {
+                                    SystemSelectionPreset.ALL -> "All consoles"
+                                    SystemSelectionPreset.COMFORTABLE -> "Estimated comfortable"
+                                    SystemSelectionPreset.COMFORTABLE_AND_VARIABLE -> "Comfortable and variable"
+                                }
+                            FilterChip(
+                                selected = preset == option,
+                                onClick = { preset = option },
+                                label = { Text(label) },
+                                enabled = !busy,
+                            )
+                        }
+                        Text(selected?.let { "${it.size} selected" } ?: "Reassess DeckFit to use recommendations")
+                        FilterChip(
+                            selected = !discovery,
+                            onClick = { discovery = false },
+                            label = { Text("Shelf and GEM visibility") },
+                            enabled = !busy,
+                        )
+                        FilterChip(
+                            selected = discovery,
+                            onClick = { discovery = true },
+                            label = { Text("Automatic discovery") },
+                            enabled = !busy,
+                        )
+                        TextButton(
+                            enabled = !busy && !selected.isNullOrEmpty(),
+                            onClick = { selected?.let { onPreset(it, discovery) } },
+                        ) { Text("Apply selection") }
+                        TextButton(onClick = onReassess, enabled = !busy) { Text("Refresh DeckFit") }
+                    }
+                }
+            }
+            if (notice.isNotBlank()) Text(notice, style = MaterialTheme.typography.bodyMedium)
+            SystemManagementPanel(
+                allSystems = systems,
+                state = state,
+                onExclude = onExclude,
+                onRestore = onRestore,
+                onRestoreAll = onRestoreAll,
+                onDiscoveryChange = onDiscoveryChange,
+                onRestoreDiscovery = onRestoreDiscovery,
+                report = report,
+                busy = busy,
             )
         }
     }

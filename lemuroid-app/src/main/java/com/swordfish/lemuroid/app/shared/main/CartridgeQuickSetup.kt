@@ -24,7 +24,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcSoloProfiles
 import com.swordfish.lemuroid.app.mobile.feature.game.supportsStandaloneGripActions
-import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
@@ -33,11 +33,14 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
+import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.touchinput.radial.settings.TouchControllerID
+import dagger.Lazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +80,7 @@ internal class CartridgeQuickSetup {
         var genre by mutableStateOf("General")
         var layout by mutableStateOf("Standard")
         var useReducedTouchTriggers by mutableStateOf(false)
-        var appearance by mutableStateOf(ShelfAppearance())
+        var appearance by mutableStateOf(CartdeckCuratedDesigns.defaultAppearance())
         var message by mutableStateOf<String?>(null)
         var genreEdited by mutableStateOf(false)
         var layoutEdited = false
@@ -253,7 +256,7 @@ internal class CartridgeQuickSetup {
         return true
     }
 
-    private fun motionRoute(
+    private suspend fun motionRoute(
         context: Context,
         game: Game,
     ): MotionArcCapabilityRegistry.Capability? {
@@ -274,8 +277,11 @@ internal class CartridgeQuickSetup {
                 }
                 NativeEngineRegistry.Host.LIBRETRO -> {
                     val host = MotionArcCapabilityRegistry.libretroHost(engine.config?.coreID) ?: return null
+                    val config = engine.config ?: return null
+                    val manager =
+                        ControllerConfigsManager(Lazy { SharedPreferencesHelper.getSharedPreferences(context) })
                     val controller =
-                        engine.config?.controllerConfigs?.get(0)?.singleOrNull()?.touchControllerID ?: return null
+                        manager.getControllerConfigs(system, config, game)[0]?.touchControllerID ?: return null
                     host to controller
                 }
                 else -> return null
