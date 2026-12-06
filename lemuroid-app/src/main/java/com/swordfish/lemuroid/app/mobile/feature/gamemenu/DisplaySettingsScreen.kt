@@ -37,6 +37,7 @@ import com.swordfish.lemuroid.app.shared.game.AuthenticDisplayBridge
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.ImageQuality
+import com.swordfish.lemuroid.app.shared.game.NativeSmartVisual
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.SmartVisual
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -353,6 +354,27 @@ fun DisplaySettingsScreen(
         if (!integerAvailable) Text("Integer scaling is not yet supported by this renderer or console.")
         Text("Uses proportional fit if the screen is too small. Image quality remains independent.")
         Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
+        if (!libretro && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID && cartridge != null) {
+            val selected = snapshot.effective.engineOptions[
+                "${NativeSmartVisual.ARMSX2_NAMESPACE}:${NativeSmartVisual.RENDERER}",
+            ] ?: NativeSmartVisual.armsx2Renderer(context, cartridge)
+            Text("Graphics backend", style = MaterialTheme.typography.titleMedium)
+            Text("Requires reopening the game. Uses the stock system driver.")
+            for (renderer in NativeSmartVisual.renderers) {
+                GameMenuLink(renderer + if (selected == renderer) " · saved" else "", enabled = editable) {
+                    scope.launch {
+                        message =
+                            withContext(Dispatchers.IO) {
+                                runCatching { NativeSmartVisual.setArmsx2Renderer(context, cartridge, renderer) }
+                                    .fold(
+                                        { "Saved. Reopen the game to apply $renderer." },
+                                        { "Renderer preference was not saved." },
+                                    )
+                            }
+                    }
+                }
+            }
+        }
         Text("Improve the rendered game itself. Available choices depend on the installed renderer.")
         for (category in DisplayEngineOptions.GraphicsCategory.entries) {
             val matching =
