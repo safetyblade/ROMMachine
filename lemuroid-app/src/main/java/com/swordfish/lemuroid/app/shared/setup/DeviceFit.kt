@@ -72,6 +72,7 @@ data class DeviceFitReport(
     val systems: List<SystemFit>,
     val observedAtMillis: Long? = null,
     val assessmentRevision: String? = null,
+    val gameplay: List<DeviceFitGameplayEvidence> = emptyList(),
 ) {
     fun fitFor(systemId: String): SystemFit? = systems.firstOrNull { it.systemId == systemId }
 
@@ -82,6 +83,14 @@ data class DeviceFitReport(
         const val MAX_AGE_MILLIS = 5 * 60 * 1000L
     }
 }
+
+/** Only a matching local journal proves device/engine attribution; restored history is not proof. */
+data class DeviceFitGameplayEvidence(
+    val systemId: String,
+    val engine: String?,
+    val currentLocalSession: Boolean,
+    val historySessions: Int,
+)
 
 enum class SystemSelectionPreset { ALL, COMFORTABLE, COMFORTABLE_AND_VARIABLE }
 
