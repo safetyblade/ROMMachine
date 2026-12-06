@@ -3,6 +3,10 @@ package com.swordfish.lemuroid.app.shared.setup
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.view.InputDevice
+import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.SmartVisual
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.lib.library.GameSystem
@@ -10,6 +14,7 @@ import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import java.io.File
+import java.security.MessageDigest
 
 /** Include recognised native consoles without changing scanner or launch eligibility. */
 internal object DeviceFitSystemCatalogue {
@@ -24,6 +29,8 @@ internal object DeviceFitSystemCatalogue {
 object DeviceFitAssessment {
     fun report(context: Context): DeviceFitReport {
         val hardware = NativeEngineRegistry.hardware(context)
+        val display = DisplaySettingsStore(context).readSafely(null)
+        val gamepads = connectedGamepads()
         val memory = ActivityManager.MemoryInfo()
         val memoryKnown =
             runCatching {
@@ -39,6 +46,7 @@ object DeviceFitAssessment {
                 totalMemoryBytes = memory.totalMem.takeIf { memoryKnown && it > 0 },
                 availableMemoryBytes = memory.availMem.takeIf { memoryKnown && it >= 0 },
                 availableStorageBytes = context.filesDir.usableSpace.takeIf { it > 0 },
+                connectedGamepads = gamepads,
             )
         val enginesBySystem = DeviceFitSystemCatalogue.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }
         val requirements =
@@ -56,22 +64,49 @@ object DeviceFitAssessment {
             }
         val directory = DirectoriesManager(context).getSystemDirectory()
         val fit = DeviceFit.assess(snapshot, requirements)
+        val systems =
+            fit.systems.map { system ->
+                system.copy(
+                    readiness =
+                        enginesBySystem[system.systemId].orEmpty().map { engine ->
+                            readiness(context, directory, engine, display, hardware.gles ushr 16)
+                        },
+                )
+            }
+        // Fingerprint only the assessment inputs; never expose raw platform or settings data.
+        val revision = contextRevision(hardware, display, gamepads, systems)
         return fit.copy(
-            systems =
-                fit.systems.map { system ->
-                    system.copy(
-                        readiness =
-                            enginesBySystem[system.systemId].orEmpty().map { readiness(context, directory, it) },
-                    )
-                },
+            systems = systems,
             observedAtMillis = System.currentTimeMillis(),
+            assessmentRevision = revision,
         )
+    }
+
+    private fun connectedGamepads(): Int =
+        InputDevice.getDeviceIds().count { id ->
+            InputDevice.getDevice(id)?.let { device ->
+                !device.isVirtual &&
+                    (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))
+            } == true
+        }
+
+    private fun contextRevision(
+        hardware: NativeEngineRegistry.Hardware,
+        display: DisplaySettingsStore.Snapshot,
+        gamepads: Int,
+        systems: List<SystemFit>,
+    ): String {
+        val inputs = listOf(Build.FINGERPRINT, hardware, display, gamepads, systems).joinToString("\n")
+        return MessageDigest.getInstance("SHA-256").digest(inputs.toByteArray())
+            .joinToString("") { "%02x".format(it) }
     }
 
     private fun readiness(
         context: Context,
         directory: File,
         engine: NativeEngineRegistry.Engine,
+        display: DisplaySettingsStore.Snapshot,
+        glEsMajor: Int,
     ): EngineReadinessEvidence {
         val availability = runCatching { NativeEngineRegistry.eligibility(context, engine) }.getOrNull()
         val runtime =
@@ -126,6 +161,17 @@ object DeviceFitAssessment {
             firmware = firmware,
             version = NativeEngineRegistry.version(context, engine),
             prerequisitesReady = if (availability?.eligible != true) false else firmwareReady,
+            presentationAdvice =
+                if (display.error != null) {
+                    "Display preferences need review."
+                } else if (availability?.eligible == true) {
+                    SmartVisual.describe(
+                        SmartVisual.resolve(display.effective, engine.system, engine.host == NativeEngineRegistry.Host.LIBRETRO, glEsMajor),
+                    ) + " (selected global preference; actual renderer checked at launch)"
+                } else {
+                    null
+                },
+            controlsAdvice = engine.controllers.takeIf { availability?.eligible == true },
         )
     }
 }
