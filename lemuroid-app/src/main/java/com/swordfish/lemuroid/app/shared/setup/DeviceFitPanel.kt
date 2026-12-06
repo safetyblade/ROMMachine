@@ -49,13 +49,18 @@ fun DeviceFitWelcomeContent(
                         DeviceFit.Estimate.VARIABLE -> "May vary by game"
                         DeviceFit.Estimate.DEMANDING -> "Demanding — game dependent"
                         DeviceFit.Estimate.INELIGIBLE -> "Current hardware requirements not met"
-                        DeviceFit.Estimate.NOT_VERIFIED -> "Not verified / prerequisites missing"
+                        DeviceFit.Estimate.NOT_VERIFIED -> "Hardware assessment unavailable"
                     }
                 Text("$label · ${systems.size}", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    systems.joinToString { names[it.systemId] ?: it.systemId }.ifBlank { "None" },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                if (systems.isEmpty()) Text("None", style = MaterialTheme.typography.bodyMedium)
+                systems.forEach { fit ->
+                    Text(names[fit.systemId] ?: fit.systemId, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        readinessLabel(DeviceFit.readiness(report, fit, now)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         TextButton(onClick = { showDetails = !showDetails }) {
@@ -111,6 +116,10 @@ fun DeviceFitStepContent(
                         if (fresh) labelFor(fit.level) else "Not currently assessed",
                     style = MaterialTheme.typography.titleMedium,
                 )
+                Text(
+                    readinessLabel(DeviceFit.readiness(report, fit, System.currentTimeMillis())),
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 fit.reasons.forEach { reason -> Text(reason, style = MaterialTheme.typography.bodySmall) }
                 fit.readiness.forEach { evidence ->
                     Text("${evidence.engineId}: ${evidence.runtime}", style = MaterialTheme.typography.bodySmall)
@@ -160,8 +169,18 @@ fun DeviceFitStepContent(
 
 private fun labelFor(level: FitLevel): String =
     when (level) {
-        FitLevel.RECOMMENDED -> "Recommended on this device"
-        FitLevel.SUPPORTED -> "Supported on this device"
-        FitLevel.NOT_RECOMMENDED -> "Not recommended on this device"
+        FitLevel.RECOMMENDED -> "Hardware requirements met"
+        FitLevel.SUPPORTED -> "Some engine hardware requirements met"
+        FitLevel.NOT_RECOMMENDED -> "Hardware requirements not met"
         FitLevel.UNKNOWN -> "Not assessed"
+    }
+
+private fun readinessLabel(readiness: DeviceFit.Readiness): String =
+    when (readiness) {
+        DeviceFit.Readiness.READY -> "Setup prerequisites met"
+        DeviceFit.Readiness.CARTRIDGE_CHECK -> "Runtime eligible · check individual cartridge requirements"
+        DeviceFit.Readiness.SETUP_REQUIRED -> "Setup required · review BIOS or firmware"
+        DeviceFit.Readiness.RUNTIME_UNAVAILABLE -> "Runtime unavailable in this build or configuration"
+        DeviceFit.Readiness.NOT_VERIFIED -> "Readiness not verified"
+        DeviceFit.Readiness.INELIGIBLE -> "Hardware requirements not met"
     }
