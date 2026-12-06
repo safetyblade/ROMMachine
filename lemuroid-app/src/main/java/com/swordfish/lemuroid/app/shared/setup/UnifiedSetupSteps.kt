@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.cartvault.VolumeKind
-import com.swordfish.lemuroid.lib.library.GameSystem
 import kotlinx.coroutines.launch
 
 /**
@@ -181,7 +180,7 @@ fun UnifiedSetupScreen(
         val record = store.loadRecord()
         val exclusions = exclusionStore.load()
         val manual =
-            GameSystem.all().mapNotNull { system ->
+            DeviceFitSystemCatalogue.all().mapNotNull { system ->
                 val id = system.id.dbname
                 choiceStore.manualChoice(id)?.let { id to it }
             }.toMap()
@@ -216,11 +215,11 @@ fun UnifiedSetupScreen(
     var excluded by remember { mutableStateOf(coordinator.excludedSystems) }
     val consoleOptions =
         remember {
-            GameSystem.all().map { system ->
+            DeviceFitSystemCatalogue.all().map { system ->
                 UnifiedSetupConsoleDefaults.option(system.id.dbname, system.libretroFullName)
             }
         }
-    val allSystems = remember { GameSystem.all().map { system -> system.id.dbname } }
+    val allSystems = remember { DeviceFitSystemCatalogue.all().map { system -> system.id.dbname } }
 
     fun refresh() {
         draft = coordinator.draft
@@ -312,7 +311,7 @@ fun UnifiedSetupScreen(
                             coordinator.completedRecord?.let { record ->
                                 exclusionStore.save(exclusionStore.load().copy(excluded = record.excludedSystems))
                                 val manualChoices = coordinator.draft.manualChoices
-                                GameSystem.all().forEach { system ->
+                                DeviceFitSystemCatalogue.all().forEach { system ->
                                     val id = system.id.dbname
                                     val choice = manualChoices[id]
                                     if (choice != choiceStore.manualChoice(id)) {
