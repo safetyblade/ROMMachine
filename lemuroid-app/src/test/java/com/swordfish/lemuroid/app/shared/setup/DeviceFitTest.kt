@@ -118,8 +118,55 @@ class DeviceFitTest {
         assertEquals(DeviceFit.Estimate.VARIABLE, estimate("gba"))
         assertEquals(DeviceFit.Estimate.DEMANDING, estimate("ps2"))
         assertEquals(DeviceFit.Estimate.INELIGIBLE, estimate("ps3"))
-        assertEquals(DeviceFit.Estimate.NOT_VERIFIED, estimate("wii"))
+        assertEquals(DeviceFit.Estimate.DEMANDING, estimate("wii"))
         assertEquals(DeviceFit.Estimate.NOT_VERIFIED, estimate("gb", 1000L + DeviceFitReport.MAX_AGE_MILLIS))
+    }
+
+    @Test
+    fun wiiUCartridgeKeysDoNotInvalidateHardwareSuitability() {
+        val now = 1000L
+        val fit =
+            DeviceFit.assessSystem(
+                "wiiu",
+                listOf(engine("cemu", architectures = setOf("arm64-v8a"), minimumVulkan = 0x00401000)),
+                strongDevice,
+            ).copy(
+                readiness =
+                    listOf(
+                        EngineReadinessEvidence(
+                            engineId = "cemu",
+                            runtime = "Packaged runtime eligible",
+                            firmware = listOf("Cartridge-specific keys"),
+                            version = "fixture",
+                            runtimeEligible = true,
+                            cartridgeSpecific = true,
+                        ),
+                    ),
+            )
+        val report = DeviceFitReport(strongDevice, listOf(fit), observedAtMillis = now)
+
+        assertEquals(DeviceFit.Estimate.DEMANDING, DeviceFit.estimate(report, fit, now))
+        assertEquals(DeviceFit.Readiness.CARTRIDGE_CHECK, DeviceFit.readiness(report, fit, now))
+    }
+
+    @Test
+    fun softwareReadinessNeverChangesHardwareClassification() {
+        val now = 1000L
+        val fit = DeviceFit.assessSystem("ps2", listOf(engine("armsx2")), strongDevice)
+        val base = EngineReadinessEvidence("armsx2", "fixture", emptyList(), null)
+        val variants =
+            listOf(
+                base.copy(runtimeEligible = false) to DeviceFit.Readiness.RUNTIME_UNAVAILABLE,
+                base.copy(runtimeEligible = true, prerequisitesReady = false) to DeviceFit.Readiness.SETUP_REQUIRED,
+                base.copy(runtimeEligible = true, prerequisitesReady = true) to DeviceFit.Readiness.READY,
+                base to DeviceFit.Readiness.NOT_VERIFIED,
+            )
+        variants.forEach { (evidence, expected) ->
+            val observed = fit.copy(readiness = listOf(evidence))
+            val report = DeviceFitReport(strongDevice, listOf(observed), observedAtMillis = now)
+            assertEquals(DeviceFit.Estimate.DEMANDING, DeviceFit.estimate(report, observed, now))
+            assertEquals(expected, DeviceFit.readiness(report, observed, now))
+        }
     }
 
     @Test
