@@ -17,6 +17,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
@@ -170,6 +173,21 @@ class ProductSetupScreensTest {
         compose.waitForIdle()
         assertEquals(1, closed)
         assertTrue(!UnifiedSetupStore.open(context).shouldOfferSetup)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun setupRendersSelectedPlayerAppearanceAndScore() {
+        val appearance = CartdeckCuratedDesigns.apply(ShelfAppearance(), CartdeckCuratedDesigns.ARCANA_GILDED_ID)
+        val expectedSurface = shelfMaterials(appearance).shelfBackboard.toArgb()
+        compose.setContent {
+            ProductSetupWelcomeFixture(
+                report = ProductSetupFixtures.report(),
+                appearance = appearance,
+            )
+        }
+        compose.onNodeWithText("67 / 100").assertIsDisplayed()
+        capture("setup-welcome-player-theme", expectedSurface)
     }
 
     private fun verifyWelcome(name: String) {
