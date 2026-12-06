@@ -354,6 +354,36 @@ fun DisplaySettingsScreen(
         if (!integerAvailable) Text("Integer scaling is not yet supported by this renderer or console.")
         Text("Uses proportional fit if the screen is too small. Image quality remains independent.")
         Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
+        val startupOptions =
+            when (selectedEngine?.host) {
+                NativeEngineRegistry.Host.XENIA_ANDROID -> listOf(NativeSmartVisual.xeniaFiltering)
+                NativeEngineRegistry.Host.HAKUX_SDL3 -> listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
+                else -> emptyList()
+            }
+        if (!libretro && cartridge != null) {
+            for (option in startupOptions) {
+                Text(option.title, style = MaterialTheme.typography.titleMedium)
+                Text("Requires reopening the game. Engine default is retained until explicitly selected.")
+                val saved = snapshot.effective.engineOptions["${option.namespace}:${option.key}"]
+                for ((value, label) in option.values) {
+                    GameMenuLink(label + if (saved == value) " · saved" else "", enabled = editable) {
+                        scope.launch {
+                            message =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        store.setEngineOption(
+                                            cartridge, option.namespace, option.key, value, option.values.keys,
+                                        )
+                                    }.fold(
+                                        { "Saved. Reopen the game to apply." },
+                                        { "Display option was not saved." },
+                                    )
+                                }
+                        }
+                    }
+                }
+            }
+        }
         if (!libretro && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID && cartridge != null) {
             val selected = snapshot.effective.engineOptions[
                 "${NativeSmartVisual.ARMSX2_NAMESPACE}:${NativeSmartVisual.RENDERER}",
