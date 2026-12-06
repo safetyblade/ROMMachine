@@ -81,8 +81,13 @@ fun DeviceFitWelcomeContent(
                         readinessLabel(DeviceFit.readiness(report, fit, now)),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    if (evidence?.currentLocalSession == true) {
-                        Text("Local gameplay observed", style = MaterialTheme.typography.bodySmall)
+                    if (evidence != null && evidence.localSessions > 0) {
+                        Text(
+                            if (evidence.currentBuildSessions > 0) "Local gameplay observed · current build"
+                            else "Local gameplay observed · earlier software",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        evidence.engine?.let { Text("Observed engine: $it", style = MaterialTheme.typography.bodySmall) }
                     } else if (evidence != null && evidence.historySessions > 0) {
                         Text("Play history recorded · device not verified", style = MaterialTheme.typography.bodySmall)
                     }
