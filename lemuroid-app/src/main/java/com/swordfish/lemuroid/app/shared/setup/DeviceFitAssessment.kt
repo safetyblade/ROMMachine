@@ -6,9 +6,15 @@ import android.content.SharedPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import java.io.File
+
+/** Include recognised native consoles without changing scanner or launch eligibility. */
+internal object DeviceFitSystemCatalogue {
+    fun all(): List<GameSystem> = (GameSystem.all() + NativeGameSystems.configurations()).distinctBy { it.id }
+}
 
 /**
  * Android adapter for B2-02 DeviceFit: builds the capability snapshot and the
@@ -34,7 +40,7 @@ object DeviceFitAssessment {
                 availableMemoryBytes = memory.availMem.takeIf { memoryKnown && it >= 0 },
                 availableStorageBytes = context.filesDir.usableSpace.takeIf { it > 0 },
             )
-        val enginesBySystem = GameSystem.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }
+        val enginesBySystem = DeviceFitSystemCatalogue.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }
         val requirements =
             enginesBySystem.mapValues { (_, engines) ->
                 engines.map { engine ->
