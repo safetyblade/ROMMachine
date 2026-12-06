@@ -81,6 +81,7 @@ class ControllerSettingsActivity : ComponentActivity() {
                                 libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
                                 nativeMotionArcHost = nativeMotionHost,
                                 physical = { session.Panel() },
+                                onSavedController = session::updateController,
                                 advanced = {
                                     PivotArcSettingsScreen(
                                         Modifier.heightIn(max = 360.dp),
