@@ -126,7 +126,10 @@ class ProductSetupScreensTest {
     fun liveAssessmentIncludesNativeConsoleEvidence() {
         val context = compose.activity.applicationContext
         val report = DeviceFitAssessment.report(context)
-        assertEquals(DeviceFitSystemCatalogue.all().map { it.id.dbname }.toSet(), report.systems.map { it.systemId }.toSet())
+        assertEquals(
+            DeviceFitSystemCatalogue.all().map { it.id.dbname }.toSet(),
+            report.systems.map { it.systemId }.toSet(),
+        )
         assertTrue(report.isFresh(System.currentTimeMillis()))
         assertTrue(!report.assessmentRevision.isNullOrBlank())
     }
