@@ -91,6 +91,13 @@ jobs:
             --tests '*SystemManagementTest' \
             --tests '*ProductSurfacesTest' \
             --no-daemon --no-configuration-cache --max-workers=2
+      - name: Verify app Kotlin source formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" \
+            :lemuroid-app:ktlintMainSourceSetCheck :lemuroid-app:ktlintTestSourceSetCheck \
+            --no-daemon --no-configuration-cache --max-workers=2
       - name: Require expected product images
         run: |
           set -euo pipefail
@@ -107,5 +114,6 @@ jobs:
             lemuroid-app/build/reports/gc01-menu-screens/
             lemuroid-app/build/test-results/testFreeBundleDebugUnitTest/
             lemuroid-app/build/reports/tests/testFreeBundleDebugUnitTest/
+            lemuroid-app/build/reports/ktlint/
           if-no-files-found: error
           retention-days: 14
