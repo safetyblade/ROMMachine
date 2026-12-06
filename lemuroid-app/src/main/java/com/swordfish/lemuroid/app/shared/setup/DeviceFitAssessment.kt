@@ -98,12 +98,21 @@ object DeviceFitAssessment {
             val session = journal?.getProperty("session")
             val system = journal?.getProperty("system")
             val engine = journal?.getProperty("actualEngine")?.takeIf { it.isNotBlank() && it != "NOT_CAPTURED" }
+            val build = GemActivityStats.currentLocalBuild()
             records.groupBy { it.system }.map { (id, receipts) ->
-                val local =
+                val recorded = receipts.filter { it.localEngine != null && it.localBuild != null }
+                val live =
                     id == system && engine != null &&
                         journal?.getProperty("statsPlayer") == player &&
-                        receipts.any { it.session == session && it.millis > 0 }
-                DeviceFitGameplayEvidence(id, engine.takeIf { local }, local, receipts.size)
+                        receipts.any { it.session == session && it.millis > 0 && it.localEngine == null }
+                val latest = recorded.maxByOrNull { it.lastPlayed }
+                DeviceFitGameplayEvidence(
+                    systemId = id,
+                    engine = if (live) engine else latest?.localEngine,
+                    localSessions = recorded.size + if (live) 1 else 0,
+                    currentBuildSessions = recorded.count { it.localBuild == build } + if (live) 1 else 0,
+                    historySessions = receipts.size,
+                )
             }
         }.getOrDefault(emptyList())
     }
