@@ -61,19 +61,20 @@ class ControllerSettingsActivity : ComponentActivity() {
                 getSharedPreferences("wiiu-runtime", MODE_PRIVATE)
                     .getBoolean("pro.${game?.cartridgeId}", false),
             )
+        val mappingOnly = intent.getBooleanExtra("cartdeck.mapping_only", false)
         setContent {
             GameMenuTheme {
                 GameMenuPanel(
                     title = game?.displayName() ?: "CARTDECK",
                     console = "Controller configuration",
-                    page = if (intent.getBooleanExtra("cartdeck.mapping_only", false)) "Controller mapping" else "Controls",
+                    page = if (mappingOnly) "Controller mapping" else "Controls",
                     canGoBack = true,
-                    fullScreen = intent.getBooleanExtra("cartdeck.mapping_only", false),
+                    fullScreen = mappingOnly,
                     onBack = ::finish,
                     onResume = ::finish,
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (intent.getBooleanExtra("cartdeck.mapping_only", false)) {
+                        if (mappingOnly) {
                             session.Panel()
                         } else {
                             UniversalControls(
