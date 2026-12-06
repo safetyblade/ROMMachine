@@ -78,7 +78,7 @@ class ControllerSettingsActivity : ComponentActivity() {
                             UniversalControls(
                                 game,
                                 core = config,
-                                libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
+                                libretroMotionArc = game == null || engine?.host == NativeEngineRegistry.Host.LIBRETRO,
                                 nativeMotionArcHost = nativeMotionHost,
                                 physical = { session.Panel() },
                                 onSavedController = session::updateController,
