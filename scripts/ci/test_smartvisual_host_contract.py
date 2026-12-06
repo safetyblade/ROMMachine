@@ -12,7 +12,7 @@ source = r'''
 using M = libretrodroid::ShaderManager;
 int main() {
     auto original = M::getShader({M::Type::SHADER_DEFAULT, {}});
-    for (int mode = 0; mode <= 6; ++mode) {
+    for (int mode = 0; mode <= 8; ++mode) {
         for (int strength = 1; strength <= 3; ++strength) {
             auto effect = M::getShader({M::Type::SHADER_AUTHENTIC_DISPLAY,
                 {{"CARTDECK_MODE", std::to_string(mode)}, {"CARTDECK_STRENGTH", std::to_string(strength)}}});
@@ -24,7 +24,7 @@ int main() {
     }
     assert(M::getShader({M::Type::SHADER_AUTHENTIC_DISPLAY, {}}) == original);
     assert(M::getShader({M::Type::SHADER_AUTHENTIC_DISPLAY,
-        {{"CARTDECK_MODE", "7"}, {"CARTDECK_STRENGTH", "2"}}}) == original);
+        {{"CARTDECK_MODE", "9"}, {"CARTDECK_STRENGTH", "2"}}}) == original);
     assert(M::getShader({M::Type::SHADER_AUTHENTIC_DISPLAY,
         {{"CARTDECK_MODE", "0"}, {"CARTDECK_STRENGTH", "99"}}}) == original);
     assert(M::getShader({M::Type::SHADER_CRT, {}}) != original);

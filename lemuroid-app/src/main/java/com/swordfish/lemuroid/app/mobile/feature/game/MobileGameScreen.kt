@@ -937,7 +937,12 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
 
             LaunchedEffect(
-                fullPos, viewPos, portraitMode, fullscreenWithGamepad, hardwareBorder, display.effective.pixelPerfect,
+                fullPos,
+                viewPos,
+                portraitMode,
+                fullscreenWithGamepad,
+                hardwareBorder,
+                display.effective.pixelPerfect,
             ) {
                 val gameView = viewModel.retroGameView.retroGameViewFlow()
                 if (fullPos == null || viewPos == null) return@LaunchedEffect
@@ -966,7 +971,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 val fitted =
                     if (display.effective.pixelPerfect == true) {
                         CartdeckViewportPolicy.integerAperture(
-                            viewModel.systemId, fullPos.width, fullPos.height, bounds,
+                            viewModel.systemId,
+                            fullPos.width,
+                            fullPos.height,
+                            bounds,
                         )
                     } else {
                         bounds

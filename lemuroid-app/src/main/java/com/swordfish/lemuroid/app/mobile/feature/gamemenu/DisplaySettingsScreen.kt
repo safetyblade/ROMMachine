@@ -110,10 +110,9 @@ fun DisplaySettingsScreen(
                                     game == null -> "Saved as global default."
                                     field.endsWith("Border") || field == "pixelPerfect" ->
                                         "Saved. Visible when the supported gameplay surface updates."
-                                    effectsAvailable && field in setOf(
-                                        "imageQuality", "quality", "crtStrength", "lcdStrength",
-                                        "displayEffectStrength",
-                                    ) ->
+                                    effectsAvailable &&
+                                        field in setOf("imageQuality", "quality", "crtStrength", "lcdStrength",
+                                            "displayEffectStrength") ->
                                         "Saved. Live shader update supported; return to gameplay to verify."
                                     else -> "Saved. Reopen the game if the change is not visible."
                                 }
@@ -230,6 +229,8 @@ fun DisplaySettingsScreen(
                     Triple(ImageQuality.MONOCHROME_GREEN, "Monochrome · Green", "Green handheld-inspired palette."),
                     Triple(ImageQuality.MONOCHROME_AMBER, "Monochrome · Amber", "Warm amber display palette."),
                     Triple(ImageQuality.MONOCHROME_GREY, "Monochrome · Greyscale", "Luminance without colour."),
+                    Triple(ImageQuality.CEL_SHADED, "Cel Shaded", "Screen-space outlines and simplified colours."),
+                    Triple(ImageQuality.CINEMATIC, "Cinematic", "Warm highlights and richer tonal contrast."),
                 )
             val activeStyle = styles.firstOrNull { it.first == current }
             if (activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
@@ -243,6 +244,16 @@ fun DisplaySettingsScreen(
                 }
                 if (quality == ImageQuality.MONOCHROME_GREEN) {
                     Text("Authentic palettes", style = MaterialTheme.typography.titleMedium)
+                }
+                if (quality == ImageQuality.CEL_SHADED) {
+                    Text("Artistic treatments", style = MaterialTheme.typography.titleMedium)
+                    Text("Illustrated uses the existing Enhanced processing.")
+                    GameMenuLink("Illustrated · Enhanced", enabled = editable) {
+                        save("imageQuality", ImageQuality.ENHANCED.name)
+                    }
+                    GameMenuLink("Illustrated · Enhanced+", enabled = editable) {
+                        save("imageQuality", ImageQuality.ENHANCED_PLUS.name)
+                    }
                 }
                 val extended = AuthenticDisplayBridge.forQuality(quality) != null
                 val supported = !extended || (AuthenticDisplayBridge.available && (glEs >= 2 || game == null))
@@ -483,6 +494,8 @@ private fun SmartVisualLookGuide(quality: ImageQuality) {
                 ImageQuality.MONOCHROME_GREEN -> listOf(0xFF92AD54, 0xFF465A29, 0xFFD2E28C, 0xFF26361B)
                 ImageQuality.MONOCHROME_AMBER -> listOf(0xFFB77B39, 0xFF754A22, 0xFFFFD28B, 0xFF41290F)
                 ImageQuality.MONOCHROME_GREY -> listOf(0xFFAAAAAA, 0xFF666666, 0xFFDDDDDD, 0xFF333333)
+                ImageQuality.CEL_SHADED -> listOf(0xFF79B6D9, 0xFF315A49, 0xFFFFCA52, 0xFF17242A)
+                ImageQuality.CINEMATIC -> listOf(0xFFB99D83, 0xFF344D48, 0xFFE6B06B, 0xFF2D333B)
                 else -> listOf(0xFF91B7AA, 0xFF466C55, 0xFFE4B555, 0xFF393D36)
             }
         val sky = Color(palette[0])

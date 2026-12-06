@@ -48,7 +48,7 @@ class SmartVisualTest {
     @Test fun authenticTreatmentsHaveDistinctIdsAndSafeHostFallback() {
         val gba = GameSystem.findById(SystemID.GBA.dbname)
         val treatments = AuthenticDisplayBridge.Treatment.entries
-        assertEquals(7, treatments.map { it.nativeId }.toSet().size)
+        assertEquals(9, treatments.map { it.nativeId }.toSet().size)
         for (mode in ImageQuality.entries) {
             val treatment = AuthenticDisplayBridge.forQuality(mode) ?: continue
             val choices = Choices(imageQuality = mode, displayEffectStrength = 3)

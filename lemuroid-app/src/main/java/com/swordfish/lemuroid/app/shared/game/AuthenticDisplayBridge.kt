@@ -12,6 +12,8 @@ internal object AuthenticDisplayBridge {
         GREY(4, "Monochrome greyscale"),
         COMPOSITE(5, "Analogue composite"),
         ARCADE(6, "Arcade monitor"),
+        CEL(7, "Cel Shaded"),
+        CINEMATIC(8, "Cinematic"),
     }
 
     private val constructor by lazy {
@@ -31,6 +33,8 @@ internal object AuthenticDisplayBridge {
             ImageQuality.MONOCHROME_GREY -> Treatment.GREY
             ImageQuality.ANALOGUE_COMPOSITE -> Treatment.COMPOSITE
             ImageQuality.ARCADE_MONITOR -> Treatment.ARCADE
+            ImageQuality.CEL_SHADED -> Treatment.CEL
+            ImageQuality.CINEMATIC -> Treatment.CINEMATIC
             else -> null
         }
 

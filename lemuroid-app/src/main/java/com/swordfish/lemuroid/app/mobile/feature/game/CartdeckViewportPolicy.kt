@@ -83,8 +83,7 @@ object CartdeckViewportPolicy {
     }
 
     /** Fixed square-pixel handheld modes only. Other systems may change geometry at runtime. */
-    fun supportsPixelPerfect(system: SystemID): Boolean =
-        system in setOf(SystemID.GB, SystemID.GBC, SystemID.GBA)
+    fun supportsPixelPerfect(system: SystemID): Boolean = system in setOf(SystemID.GB, SystemID.GBC, SystemID.GBA)
 
     /** Fit whole source pixels inside the measured aperture; otherwise preserve proportional fit. */
     fun integerAperture(

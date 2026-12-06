@@ -10,7 +10,7 @@ diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/ShaderConfi
 +
 +    data class AuthenticDisplay(val mode: Int, val strength: Int) : ShaderConfig {
 +        init {
-+            require(mode in 0..6 && strength in 1..3)
++            require(mode in 0..8 && strength in 1..3)
 +        }
 +    }
  
@@ -71,7 +71,7 @@ diff --git a/libretrodroid/src/main/cpp/shadermanager.h b/libretrodroid/src/main
 diff --git a/libretrodroid/src/main/cpp/shadermanager.cpp b/libretrodroid/src/main/cpp/shadermanager.cpp
 --- a/libretrodroid/src/main/cpp/shadermanager.cpp
 +++ b/libretrodroid/src/main/cpp/shadermanager.cpp
-@@ -150,7 +150,72 @@
+@@ -150,7 +150,88 @@
      "  gl_FragColor = vec4(tex.rgb, 1.0);\n"
      "}\n";
  
@@ -136,6 +136,22 @@ diff --git a/libretrodroid/src/main/cpp/shadermanager.cpp b/libretrodroid/src/ma
 +        : (stripe < 2.0 ? vec3(0.65, 1.0, 0.65) : vec3(0.65, 0.65, 1.0));
 +    float scan = 0.78 + 0.22 * (1.0 - abs(fract(screenCoords.y) * 2.0 - 1.0));
 +    result = mix(src, src * phosphor * scan, min(amount * screenMaskStrength, 1.0));
++#elif CARTDECK_MODE == 7
++    vec2 d = 1.0 / textureSize;
++    vec2 halfTexel = d * 0.5;
++    float l = luminance(texture2D(texture, clamp(coords - vec2(d.x, 0.0), halfTexel, 1.0 - halfTexel)).rgb);
++    float r = luminance(texture2D(texture, clamp(coords + vec2(d.x, 0.0), halfTexel, 1.0 - halfTexel)).rgb);
++    float t = luminance(texture2D(texture, clamp(coords - vec2(0.0, d.y), halfTexel, 1.0 - halfTexel)).rgb);
++    float b = luminance(texture2D(texture, clamp(coords + vec2(0.0, d.y), halfTexel, 1.0 - halfTexel)).rgb);
++    float edge = smoothstep(0.10, 0.35, abs(l - r) + abs(t - b));
++    vec3 poster = floor(src * 6.0 + 0.5) / 6.0;
++    result = mix(src, poster * (1.0 - 0.65 * edge), float(CARTDECK_STRENGTH) / 3.0);
++#elif CARTDECK_MODE == 8
++    float y = luminance(src);
++    vec3 graded = mix(vec3(y), src, 1.12);
++    graded = (graded - 0.5) * 1.12 + 0.5;
++    graded += vec3(0.04, 0.012, -0.035) * smoothstep(0.25, 0.85, y);
++    result = mix(src, graded, float(CARTDECK_STRENGTH) / 3.0);
 +#endif
 +    gl_FragColor = vec4(clamp(result, 0.0, 1.0), 1.0);
 +}
@@ -145,7 +161,7 @@ diff --git a/libretrodroid/src/main/cpp/shadermanager.cpp b/libretrodroid/src/ma
      { "USE_DYNAMIC_BLEND", "1" },
      { "BLEND_MIN_CONTRAST_EDGE", "0.25" },
      { "BLEND_MAX_CONTRAST_EDGE", "0.75" },
-@@ -1545,7 +1610,20 @@
+@@ -1545,7 +1626,20 @@
          return { { { defaultShaderVertex, defaultSharpFragment, true, 1.0 } }, true };
      }
  
@@ -154,7 +170,7 @@ diff --git a/libretrodroid/src/main/cpp/shadermanager.cpp b/libretrodroid/src/ma
 +        auto mode = config.params.find("CARTDECK_MODE");
 +        auto strength = config.params.find("CARTDECK_STRENGTH");
 +        if (mode == config.params.end() || strength == config.params.end() ||
-+            mode->second.size() != 1 || mode->second[0] < '0' || mode->second[0] > '6' ||
++            mode->second.size() != 1 || mode->second[0] < '0' || mode->second[0] > '8' ||
 +            strength->second.size() != 1 || strength->second[0] < '1' || strength->second[0] > '3') {
 +            return { { { defaultShaderVertex, defaultShaderFragment, true, 1.0 } }, true };
 +        }

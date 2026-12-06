@@ -4,8 +4,20 @@ import com.swordfish.lemuroid.app.shared.settings.HDModeQuality
 import com.swordfish.lemuroid.lib.library.SystemID
 
 enum class ImageQuality {
-    AUTOMATIC, ORIGINAL, ENHANCED, ENHANCED_PLUS, SHARP_PIXELS, CRT, LCD,
-    MONOCHROME_GREEN, MONOCHROME_AMBER, MONOCHROME_GREY, ANALOGUE_COMPOSITE, ARCADE_MONITOR,
+    AUTOMATIC,
+    ORIGINAL,
+    ENHANCED,
+    ENHANCED_PLUS,
+    SHARP_PIXELS,
+    CRT,
+    LCD,
+    MONOCHROME_GREEN,
+    MONOCHROME_AMBER,
+    MONOCHROME_GREY,
+    ANALOGUE_COMPOSITE,
+    ARCADE_MONITOR,
+    CEL_SHADED,
+    CINEMATIC,
 }
 
 /** Startup-only renderer policy. The core, viewport, timing and saved preferences are independent. */
@@ -53,7 +65,7 @@ internal object SmartVisual {
             ImageQuality.CRT -> return Selection(Shader.CRT)
             ImageQuality.LCD -> return Selection(Shader.LCD)
             ImageQuality.MONOCHROME_GREEN, ImageQuality.MONOCHROME_AMBER, ImageQuality.MONOCHROME_GREY,
-            ImageQuality.ANALOGUE_COMPOSITE, ImageQuality.ARCADE_MONITOR,
+            ImageQuality.ANALOGUE_COMPOSITE, ImageQuality.ARCADE_MONITOR, ImageQuality.CEL_SHADED, ImageQuality.CINEMATIC,
             -> return Selection(Shader.AUTHENTIC, treatment = AuthenticDisplayBridge.forQuality(choices.imageQuality))
             else -> Unit
         }
