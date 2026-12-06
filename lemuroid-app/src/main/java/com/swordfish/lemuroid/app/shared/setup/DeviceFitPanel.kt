@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.lib.library.GameSystem
 import java.text.DateFormat
 import java.util.Date
 
@@ -34,7 +33,7 @@ fun DeviceFitWelcomeContent(
 ) {
     val now = System.currentTimeMillis()
     val fresh = report.isFresh(now)
-    val names = remember { GameSystem.all().associate { it.id.dbname to it.libretroFullName } }
+    val names = remember { DeviceFitSystemCatalogue.all().associate { it.id.dbname to it.libretroFullName } }
     var showDetails by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("What your device can play", style = MaterialTheme.typography.titleLarge)
