@@ -48,7 +48,8 @@ object DeviceFitAssessment {
                 availableStorageBytes = context.filesDir.usableSpace.takeIf { it > 0 },
                 connectedGamepads = gamepads,
             )
-        val enginesBySystem = DeviceFitSystemCatalogue.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }
+        val enginesBySystem =
+            DeviceFitSystemCatalogue.all().associate { it.id.dbname to NativeEngineRegistry.engines(it) }
         val requirements =
             enginesBySystem.mapValues { (_, engines) ->
                 engines.map { engine ->
@@ -86,7 +87,8 @@ object DeviceFitAssessment {
         InputDevice.getDeviceIds().count { id ->
             InputDevice.getDevice(id)?.let { device ->
                 !device.isVirtual &&
-                    (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))
+                    (device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
+                        device.supportsSource(InputDevice.SOURCE_JOYSTICK))
             } == true
         }
 
@@ -97,7 +99,8 @@ object DeviceFitAssessment {
         systems: List<SystemFit>,
     ): String {
         val inputs = listOf(Build.FINGERPRINT, hardware, display, gamepads, systems).joinToString("\n")
-        return MessageDigest.getInstance("SHA-256").digest(inputs.toByteArray())
+        return MessageDigest.getInstance("SHA-256")
+            .digest(inputs.toByteArray())
             .joinToString("") { "%02x".format(it) }
     }
 
@@ -166,7 +169,12 @@ object DeviceFitAssessment {
                     "Display preferences need review."
                 } else if (availability?.eligible == true) {
                     SmartVisual.describe(
-                        SmartVisual.resolve(display.effective, engine.system, engine.host == NativeEngineRegistry.Host.LIBRETRO, glEsMajor),
+                        SmartVisual.resolve(
+                            display.effective,
+                            engine.system,
+                            engine.host == NativeEngineRegistry.Host.LIBRETRO,
+                            glEsMajor,
+                        ),
                     ) + " (selected global preference; actual renderer checked at launch)"
                 } else {
                     null
