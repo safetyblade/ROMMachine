@@ -163,7 +163,8 @@ class UnifiedSetupScreenState(
                 ConsoleSetupChoice(
                     console = ConsoleIdentity(systemId, persistentId, displayName),
                     volumeKinds =
-                        currentInitialDraft().consoles.firstOrNull { it.console.consoleId == systemId }?.volumeKinds.orEmpty(),
+                        currentInitialDraft().consoles
+                            .firstOrNull { it.console.consoleId == systemId }?.volumeKinds.orEmpty(),
                 )
         }
         persistWorkingState()
