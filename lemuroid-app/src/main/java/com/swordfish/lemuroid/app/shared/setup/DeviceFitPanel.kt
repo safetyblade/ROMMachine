@@ -67,6 +67,8 @@ fun DeviceFitWelcomeContent(
             snapshot.processorCount?.let { Text("$it logical CPU cores") }
             snapshot.totalMemoryBytes?.let { Text("${it / (1024L * 1024L)} MB total RAM") }
             snapshot.availableStorageBytes?.let { Text("${it / (1024L * 1024L * 1024L)} GB free app storage") }
+            snapshot.connectedGamepads?.let { Text("Connected gamepads: $it") }
+            Text("Graphics driver and active renderer are verified during gameplay, not by this estimate.")
             Text("OpenGL ES ${snapshot.glesVersion ushr 16}.${snapshot.glesVersion and 0xffff}")
             Text(
                 if (snapshot.vulkanVersion == 0) {
@@ -101,10 +103,11 @@ fun DeviceFitStepContent(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        val names = remember { DeviceFitSystemCatalogue.all().associate { it.id.dbname to it.libretroFullName } }
         report.systems.forEach { fit ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "${fit.systemId} · ${if (fresh) labelFor(fit.level) else "Not currently assessed"}",
+                    "${names[fit.systemId] ?: fit.systemId} · ${if (fresh) labelFor(fit.level) else "Not currently assessed"}",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 fit.reasons.forEach { reason -> Text(reason, style = MaterialTheme.typography.bodySmall) }
@@ -114,13 +117,15 @@ fun DeviceFitStepContent(
                         Text("Engine evidence: ${version.take(80)}", style = MaterialTheme.typography.bodySmall)
                     }
                     evidence.firmware.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    evidence.presentationAdvice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    evidence.controlsAdvice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
                 val manual = manualChoices[fit.systemId]
                 if (manual != null && (!fresh || manual !in fit.eligibleEngineIds)) {
                     Text(
-                    "Saved choice: $manual — current eligibility not confirmed.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                        "Saved choice: $manual — current eligibility not confirmed.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 if (fresh && (fit.totalEngines > 1 || manual != null)) {
                     Row(
