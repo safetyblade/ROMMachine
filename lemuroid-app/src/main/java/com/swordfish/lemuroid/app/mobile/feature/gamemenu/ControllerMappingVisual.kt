@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -173,15 +173,15 @@ private fun ControllerBodyArtwork(
         val body =
             Path().apply {
                 moveTo(x(0.13f), y(0.14f))
-                quadraticTo(x(0.22f), y(0.06f), x(0.38f), y(0.13f))
+                quadraticBezierTo(x(0.22f), y(0.06f), x(0.38f), y(0.13f))
                 lineTo(x(0.62f), y(0.13f))
-                quadraticTo(x(0.78f), y(0.06f), x(0.87f), y(0.14f))
+                quadraticBezierTo(x(0.78f), y(0.06f), x(0.87f), y(0.14f))
                 cubicTo(x(0.99f), y(0.23f), x(1.01f), y(0.60f), x(0.97f), y(0.85f))
-                quadraticTo(x(0.94f), y(0.99f), x(0.83f), y(0.96f))
-                quadraticTo(x(0.74f), y(0.93f), x(0.68f), y(if (angular) 0.85f else 0.79f))
-                quadraticTo(x(0.50f), y(0.72f), x(0.32f), y(if (angular) 0.85f else 0.79f))
-                quadraticTo(x(0.26f), y(0.93f), x(0.17f), y(0.96f))
-                quadraticTo(x(0.06f), y(0.99f), x(0.03f), y(0.85f))
+                quadraticBezierTo(x(0.94f), y(0.99f), x(0.83f), y(0.96f))
+                quadraticBezierTo(x(0.74f), y(0.93f), x(0.68f), y(if (angular) 0.85f else 0.79f))
+                quadraticBezierTo(x(0.50f), y(0.72f), x(0.32f), y(if (angular) 0.85f else 0.79f))
+                quadraticBezierTo(x(0.26f), y(0.93f), x(0.17f), y(0.96f))
+                quadraticBezierTo(x(0.06f), y(0.99f), x(0.03f), y(0.85f))
                 cubicTo(x(-0.01f), y(0.60f), x(0.01f), y(0.23f), x(0.13f), y(0.14f))
                 close()
             }
