@@ -10,6 +10,17 @@ import org.junit.Test
 /** Defensive proof that decorative art cannot occupy measured game or control pixels. */
 class CartdeckSurfaceDesignTest {
     @Test
+    fun newShelfStartsWithSignatureWithoutReplacingOtherPresets() {
+        val initial = ShelfLayout().appearance
+        assertEquals(CartdeckCuratedDesigns.SIGNATURE_ID, initial.curatedDesignId)
+        assertEquals(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.SIGNATURE_ID)?.colours, initial.custom)
+        val original = initial.choosePreset("original")
+        assertEquals("original", original.edition)
+        assertTrue(original.custom.isEmpty())
+        assertEquals(null, original.curatedDesignId)
+    }
+
+    @Test
     fun specialEditionsPreserveCompleteMaterialRolesAndSafeDefaults() {
         val baseline = requireNotNull(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.STEALTH_ACID_ID))
         val ids =
