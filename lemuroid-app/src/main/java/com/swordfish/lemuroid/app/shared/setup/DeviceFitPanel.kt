@@ -39,6 +39,7 @@ fun DeviceFitWelcomeContent(
     val fresh = report.isFresh(now)
     val names = remember { DeviceFitSystemCatalogue.all().associate { it.id.dbname to it.libretroFullName } }
     var showDetails by remember { mutableStateOf(false) }
+    var showAllSystems by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("What your device can play", style = MaterialTheme.typography.titleLarge)
         Text("Hardware capability and setup readiness are assessed separately. Actual results vary by game.")
@@ -62,7 +63,9 @@ fun DeviceFitWelcomeContent(
                     Text("CPU cores and RAM against reference targets. GPU speed is not measured.")
                 }
             }
-            report.systems.forEach { fit ->
+            val ranked = report.systems.sortedByDescending { DeviceFitScoring.console(report, it, now)?.value ?: -1 }
+            val visible = if (showAllSystems) ranked else ranked.take(4)
+            visible.forEach { fit ->
                 val score = DeviceFitScoring.console(report, fit, now)
                 val evidence = report.gameplay.firstOrNull { it.systemId == fit.systemId }
                 var expanded by remember(fit.systemId) { mutableStateOf(false) }
@@ -87,7 +90,9 @@ fun DeviceFitWelcomeContent(
                             else "Local gameplay observed · earlier software",
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        evidence.engine?.let { Text("Observed engine: $it", style = MaterialTheme.typography.bodySmall) }
+                        evidence.engine?.let {
+                            Text("Observed engine: $it", style = MaterialTheme.typography.bodySmall)
+                        }
                     } else if (evidence != null && evidence.historySessions > 0) {
                         Text("Play history recorded · device not verified", style = MaterialTheme.typography.bodySmall)
                     }
@@ -102,6 +107,11 @@ fun DeviceFitWelcomeContent(
                         }
                     }
                     HorizontalDivider()
+                }
+            }
+            if (ranked.size > 4) {
+                TextButton(onClick = { showAllSystems = !showAllSystems }) {
+                    Text(if (showAllSystems) "Show fewer consoles" else "View all ${ranked.size} consoles")
                 }
             }
         }
