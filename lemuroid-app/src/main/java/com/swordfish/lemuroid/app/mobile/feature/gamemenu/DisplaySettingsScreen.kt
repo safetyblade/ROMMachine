@@ -108,12 +108,16 @@ fun DisplaySettingsScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (game == null) "Display defaults" else "Display · ${game.displayName()}",
+                "SmartVisual",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
             )
             TextButton(onClick = { helpOpen = true }) { Text("Help") }
         }
+        Text(
+            if (game == null) "Your global gameplay appearance" else game.displayName(),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         snapshot.error?.let { Text(it) }
         if (game != null && cartridge == null) {
             Text(
@@ -134,7 +138,6 @@ fun DisplaySettingsScreen(
                 }
             }
         }
-        Text("SmartVisual", style = MaterialTheme.typography.headlineSmall)
         Text("Image Quality", style = MaterialTheme.typography.titleMedium)
         Text(
             "Choose how gameplay looks. SmartVisual changes image processing, not game resolution or screen fit.",
