@@ -1,10 +1,12 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,6 +25,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -204,6 +209,7 @@ fun DisplaySettingsScreen(
                 )
             val activeStyle = styles.firstOrNull { it.first == current }
             if (!stylesOpen && activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
+            Text("Illustrative look guides · not live game previews", style = MaterialTheme.typography.labelSmall)
             val looks = qualityLooks + if (stylesOpen) styles else emptyList()
             for ((quality, label, detail) in looks) {
                 val active = current == quality
@@ -220,14 +226,22 @@ fun DisplaySettingsScreen(
                         ),
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        GameMenuLink(label, enabled = editable) {
-                            save("imageQuality", quality.name)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SmartVisualLookGuide(quality)
+                            Column(Modifier.weight(1f)) {
+                                GameMenuLink(label, enabled = editable) {
+                                    save("imageQuality", quality.name)
+                                }
+                                Text(
+                                    detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        Text(
-                            detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         if (active) {
                             Text(
                                 "SAVED LOOK",
@@ -364,5 +378,47 @@ fun DisplaySettingsScreen(
             },
             confirmButton = { TextButton(onClick = { helpOpen = false }) { Text("Done") } },
         )
+    }
+}
+
+/** Synthetic reference illustration; never presented as a measured shader or gameplay capture. */
+@Composable
+private fun SmartVisualLookGuide(quality: ImageQuality) {
+    Canvas(Modifier.size(width = 84.dp, height = 56.dp)) {
+        val sx = size.width / 24f
+        val sy = size.height / 16f
+        fun pixel(
+            x: Int,
+            y: Int,
+            w: Int,
+            h: Int,
+            color: Color,
+        ) {
+            drawRect(color, Offset(x * sx, y * sy), Size(w * sx, h * sy))
+        }
+        val sky = Color(0xFF91B7AA)
+        val land = Color(0xFF466C55)
+        val gold = Color(0xFFE4B555)
+        val ink = Color(0xFF393D36)
+        drawRect(sky)
+        pixel(0, 12, 24, 4, land)
+        pixel(2, 6, 5, 6, land)
+        pixel(4, 3, 2, 3, land)
+        pixel(18, 7, 5, 5, land)
+        if (quality == ImageQuality.ENHANCED || quality == ImageQuality.ENHANCED_PLUS) {
+            drawCircle(gold, sx * 4f, Offset(sx * 12f, sy * 7f))
+            drawCircle(gold, sx * 3f, Offset(sx * 12f, sy * 11f))
+        } else {
+            pixel(9, 3, 6, 2, gold)
+            pixel(8, 5, 8, 5, gold)
+            pixel(9, 10, 6, 3, gold)
+        }
+        pixel(10, 6, 1, 1, ink)
+        pixel(13, 6, 1, 1, ink)
+        if (quality == ImageQuality.CRT || quality == ImageQuality.LCD) {
+            for (line in 0..15 step 2) {
+                pixel(0, line, 24, 1, ink.copy(alpha = 0.18f))
+            }
+        }
     }
 }
