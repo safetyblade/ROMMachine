@@ -6,9 +6,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -23,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerMappingVisual
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
@@ -298,6 +303,55 @@ class ProductSetupScreensTest {
             .assertIsDisplayed().performClick()
         assertEquals(KeyEvent.KEYCODE_BUTTON_R2, selected)
         compose.onNodeWithContentDescription("Cross maps to Action ${KeyEvent.KEYCODE_BUTTON_A}").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h360dp-land")
+    fun fullScreenControllerArtworkUsesLandscapeAndKeepsLiveMapping() {
+        val keys =
+            setOf(
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            )
+        var selected: Int? = null
+        var back = 0
+        compose.setContent {
+            CartridgeLibraryTheme {
+                GameMenuPanel(
+                    title = "CARTDECK",
+                    console = "Controller configuration",
+                    page = "Controller mapping",
+                    canGoBack = true,
+                    onBack = { back++ },
+                    onResume = {},
+                    fullScreen = true,
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ControllerMappingVisual(
+                            family = ControllerHardwareProfile.Family.PLAYSTATION,
+                            available = keys,
+                            held = setOf(KeyEvent.KEYCODE_BUTTON_R2),
+                            bindings = keys.associateWith { it },
+                            targetName = { "Action $it" },
+                            enabled = true,
+                            onSelect = { selected = it },
+                        )
+                    }
+                }
+            }
+        }
+        capture("controller-mapping-full-landscape")
+        compose.onNodeWithContentDescription("R2 maps to Action ${KeyEvent.KEYCODE_BUTTON_R2}, pressed")
+            .assertIsDisplayed().performClick()
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, selected)
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        assertEquals(1, back)
     }
 
     private fun verifyWelcome(name: String) {
