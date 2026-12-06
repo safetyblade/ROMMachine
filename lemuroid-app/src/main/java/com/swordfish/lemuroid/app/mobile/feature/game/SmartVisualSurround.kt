@@ -31,9 +31,10 @@ internal fun SmartVisualSurround(
     val context = LocalContext.current.applicationContext
     val art by produceState<ImageBitmap?>(null, selection) {
         value = null
-        value = withContext(Dispatchers.IO) {
-            SurroundArtworkStore(context).load(selection)?.asImageBitmap()
-        }
+        value =
+            withContext(Dispatchers.IO) {
+                SurroundArtworkStore(context).load(selection)?.asImageBitmap()
+            }
     }
     val image = art
     if (selection != "arcade" && image == null) return

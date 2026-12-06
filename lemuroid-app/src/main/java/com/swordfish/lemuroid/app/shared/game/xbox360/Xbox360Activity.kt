@@ -698,7 +698,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 listOfNotNull(
                                     pipelineABActive.launchOption,
                                     licenseOption,
-                                ) + com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.xeniaArgs(
+                                ) +
+                                com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.xeniaArgs(
                                     this@Xbox360Activity,
                                     arcadeProfileKey(),
                                 ),

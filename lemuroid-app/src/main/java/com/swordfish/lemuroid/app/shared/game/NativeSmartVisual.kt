@@ -14,10 +14,12 @@ internal object NativeSmartVisual {
         context: Context,
         cartridge: String?,
     ): String {
-        val saved = DisplaySettingsStore(context).readSafely(cartridge).effective
-            .engineOptions["$ARMSX2_NAMESPACE:$RENDERER"]
-        val legacy = context.getSharedPreferences("armsx2-runtime", Context.MODE_PRIVATE)
-            .getString("renderer", "Vulkan")
+        val saved =
+            DisplaySettingsStore(context).readSafely(cartridge).effective
+                .engineOptions["$ARMSX2_NAMESPACE:$RENDERER"]
+        val legacy =
+            context.getSharedPreferences("armsx2-runtime", Context.MODE_PRIVATE)
+                .getString("renderer", "Vulkan")
         return saved?.takeIf { it in renderers } ?: legacy?.takeIf { it in renderers } ?: "Vulkan"
     }
 
@@ -44,33 +46,37 @@ internal object NativeSmartVisual {
             linkedMapOf("1.0" to "Native", "1.5" to "1.5×", "2.0" to "2×"),
         )
 
-    val cemuResolution = StartupOption(
-        "native:cemu",
-        "cemu_internal_resolution",
-        "HD 3D (internal resolution)",
-        linkedMapOf("native" to "Native", "0.75x" to "0.75×", "1.5x" to "1.5×", "2x" to "2×"),
-    )
+    val cemuResolution =
+        StartupOption(
+            "native:cemu",
+            "cemu_internal_resolution",
+            "HD 3D (internal resolution)",
+            linkedMapOf("native" to "Native", "0.75x" to "0.75×", "1.5x" to "1.5×", "2x" to "2×"),
+        )
 
-    val xeniaFiltering = StartupOption(
-        XENIA_NAMESPACE,
-        "anisotropic_override",
-        "Texture Clarity",
-        linkedMapOf("-1" to "Engine default", "2" to "2×", "3" to "4×"),
-    )
+    val xeniaFiltering =
+        StartupOption(
+            XENIA_NAMESPACE,
+            "anisotropic_override",
+            "Texture Clarity",
+            linkedMapOf("-1" to "Engine default", "2" to "2×", "3" to "4×"),
+        )
 
-    val hakuxEdges = StartupOption(
-        HAKUX_NAMESPACE,
-        "fxaa",
-        "Edge Quality (FXAA)",
-        linkedMapOf("0" to "Off", "1" to "On"),
-    )
+    val hakuxEdges =
+        StartupOption(
+            HAKUX_NAMESPACE,
+            "fxaa",
+            "Edge Quality (FXAA)",
+            linkedMapOf("0" to "Off", "1" to "On"),
+        )
 
-    val hakuxUpscale = StartupOption(
-        HAKUX_NAMESPACE,
-        "upscale",
-        "Screen upscaling",
-        linkedMapOf("bilinear" to "Bilinear", "sgsr" to "SGSR"),
-    )
+    val hakuxUpscale =
+        StartupOption(
+            HAKUX_NAMESPACE,
+            "upscale",
+            "Screen upscaling",
+            linkedMapOf("bilinear" to "Bilinear", "sgsr" to "SGSR"),
+        )
 
     fun saved(
         context: Context,
@@ -83,8 +89,7 @@ internal object NativeSmartVisual {
     fun xeniaArgs(
         context: Context,
         cartridge: String?,
-    ): List<String> =
-        listOfNotNull(saved(context, cartridge, xeniaFiltering)?.let { "--anisotropic_override=$it" })
+    ): List<String> = listOfNotNull(saved(context, cartridge, xeniaFiltering)?.let { "--anisotropic_override=$it" })
 
     fun hakuxArgs(
         context: Context,

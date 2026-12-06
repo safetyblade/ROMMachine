@@ -151,8 +151,9 @@ class DisplaySettingsStore(
         val allowed =
             when (field) {
                 "landscapeBorder", "portraitBorder" -> value == null || value in Border.entries.map { it.name }
-                "surroundArt" -> value == null || value in setOf("hardware", "arcade") ||
-                    value.matches(Regex("[a-f0-9]{64}"))
+                "surroundArt" ->
+                    value == null || value in setOf("hardware", "arcade") ||
+                        value.matches(Regex("[a-f0-9]{64}"))
                 "colourTreatment" -> value == null || ColourTreatment.entries.any { it.name == value }
                 "colourStrength" -> value == null || value.toIntOrNull() in 1..3
                 "screenScale" -> value == null || value.toIntOrNull() in setOf(75, 90, 100)
@@ -172,7 +173,8 @@ class DisplaySettingsStore(
             when {
                 value == null -> JsonNull
                 field in setOf("hd", "pixelPerfect") -> JsonPrimitive(value.toBooleanStrict())
-                field in setOf("quality", "crtStrength", "lcdStrength", "displayEffectStrength", "screenScale", "colourStrength") ->
+                field in setOf("quality", "crtStrength", "lcdStrength", "displayEffectStrength") ||
+                    field in setOf("screenScale", "colourStrength") ->
                     JsonPrimitive(value.toInt())
                 else -> JsonPrimitive(value)
             }

@@ -90,9 +90,10 @@ fun DisplaySettingsScreen(
     val artworkStore = remember(context) { SurroundArtworkStore(context) }
     var artworkRefresh by remember { mutableStateOf(0) }
     var deleteArtwork by remember { mutableStateOf<String?>(null) }
-    val artworkIds = produceState(emptyList<String>(), artworkRefresh) {
-        value = withContext(Dispatchers.IO) { artworkStore.available() }
-    }.value
+    val artworkIds =
+        produceState(emptyList<String>(), artworkRefresh) {
+            value = withContext(Dispatchers.IO) { artworkStore.available() }
+        }.value
     val artworkPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null && (game == null || cartridge != null)) {
@@ -144,8 +145,11 @@ fun DisplaySettingsScreen(
                                     field.endsWith("Border") || field in setOf("pixelPerfect", "screenScale") ->
                                         "Saved. Visible when the supported gameplay surface updates."
                                     effectsAvailable &&
-                                        field in setOf("imageQuality", "quality", "crtStrength", "lcdStrength",
-                                            "displayEffectStrength") ->
+                                        field in
+                                            setOf(
+                                                "imageQuality", "quality", "crtStrength", "lcdStrength",
+                                                "displayEffectStrength",
+                                            ) ->
                                         "Saved. Live shader update supported; return to gameplay to verify."
                                     else -> "Saved. Reopen the game if the change is not visible."
                                 }
@@ -391,7 +395,8 @@ fun DisplaySettingsScreen(
                 NativeEngineRegistry.Host.XENIA_ANDROID -> listOf(NativeSmartVisual.xeniaFiltering)
                 NativeEngineRegistry.Host.CEMU_VULKAN -> listOf(NativeSmartVisual.cemuResolution)
                 NativeEngineRegistry.Host.ARMSX2_ANDROID -> listOf(NativeSmartVisual.armsx2Resolution)
-                NativeEngineRegistry.Host.HAKUX_SDL3 -> listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
+                NativeEngineRegistry.Host.HAKUX_SDL3 ->
+                    listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
                 else -> emptyList()
             }
         if (!libretro && cartridge != null) {
@@ -419,9 +424,10 @@ fun DisplaySettingsScreen(
             }
         }
         if (!libretro && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID && cartridge != null) {
-            val selected = snapshot.effective.engineOptions[
-                "${NativeSmartVisual.ARMSX2_NAMESPACE}:${NativeSmartVisual.RENDERER}",
-            ] ?: NativeSmartVisual.armsx2Renderer(context, cartridge)
+            val selected =
+                snapshot.effective.engineOptions[
+                    "${NativeSmartVisual.ARMSX2_NAMESPACE}:${NativeSmartVisual.RENDERER}",
+                ] ?: NativeSmartVisual.armsx2Renderer(context, cartridge)
             Text("Graphics backend", style = MaterialTheme.typography.titleMedium)
             Text("Requires reopening the game. Uses the stock system driver.")
             for (renderer in NativeSmartVisual.renderers) {
@@ -450,10 +456,12 @@ fun DisplaySettingsScreen(
                     Text(category.detail, style = MaterialTheme.typography.bodySmall)
                     if (matching.isEmpty()) {
                         Text(
-                            if (game == null) "Choose a cartridge to see its supported options."
-                            else if (!libretro) "Native renderer integration required."
-                            else if (engineOptions.isEmpty()) "Launch the selected core to discover available options."
-                            else "Not reported by this core.",
+                            when {
+                                game == null -> "Choose a cartridge to see its supported options."
+                                !libretro -> "Native renderer integration required."
+                                engineOptions.isEmpty() -> "Launch the selected core to discover available options."
+                                else -> "Not reported by this core."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -492,8 +500,9 @@ fun DisplaySettingsScreen(
             }
         }
         Text("Colour correction and accessibility", style = MaterialTheme.typography.titleMedium)
-        val colourAvailable = effectsAvailable && AuthenticDisplayBridge.colourAvailable &&
-            (game == null || context.getGLSLVersion() >= 2)
+        val colourAvailable =
+            effectsAvailable && AuthenticDisplayBridge.colourAvailable &&
+                (game == null || context.getGLSLVersion() >= 2)
         val colour = ColourTreatment.fromSaved(snapshot.effective.colourTreatment)
         Text("Choose one colour treatment. It replaces the current look until switched off.")
         if (!colourAvailable) Text("Colour treatments require a compatible Libretro renderer.")
@@ -501,10 +510,15 @@ fun DisplaySettingsScreen(
             val active = colour == treatment
             Card(
                 Modifier.fillMaxWidth().semantics { selected = active },
-                colors = CardDefaults.cardColors(
-                    containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                ),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor =
+                            if (active) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                            },
+                    ),
             ) {
                 Row(
                     Modifier.padding(12.dp),
@@ -592,8 +606,11 @@ fun DisplaySettingsScreen(
         }
         Text("Original proportions are preserved. Screen size does not change internal resolution.")
         val scaleAvailable =
-            libretro && (system == null || CartdeckViewportPolicy.portraitMode(system) ==
-                CartdeckViewportPolicy.PortraitMode.STANDARD)
+            libretro &&
+                (
+                    system == null ||
+                        CartdeckViewportPolicy.portraitMode(system) == CartdeckViewportPolicy.PortraitMode.STANDARD
+                )
         for ((percent, label) in listOf(100 to "Fit screen", 90 to "Compact", 75 to "Small")) {
             val active = (snapshot.effective.screenScale ?: 100) == percent
             GameMenuLink(
@@ -752,7 +769,9 @@ fun DisplaySettingsScreen(
         AlertDialog(
             onDismissRequest = { deleteArtwork = null },
             title = { Text("Delete surround artwork?") },
-            text = { Text("All games using this artwork will return to the hardware surround. Original files are unchanged.") },
+            text = {
+                Text("All games using this artwork will return to the hardware surround. Original files are unchanged.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     deleteArtwork = null

@@ -28,9 +28,10 @@ internal class SurroundArtworkStore(private val context: Context) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         require(bounds.outWidth in 1..4096 && bounds.outHeight in 1..4096) { "Invalid artwork dimensions" }
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = if (maxOf(bounds.outWidth, bounds.outHeight) > 2048) 2 else 1
-        }
+        val options =
+            BitmapFactory.Options().apply {
+                inSampleSize = if (maxOf(bounds.outWidth, bounds.outHeight) > 2048) 2 else 1
+            }
         val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
         try {
             val id = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

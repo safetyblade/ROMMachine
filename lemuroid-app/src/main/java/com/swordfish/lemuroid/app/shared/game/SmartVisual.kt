@@ -65,7 +65,8 @@ internal object SmartVisual {
             ImageQuality.CRT -> return Selection(Shader.CRT)
             ImageQuality.LCD -> return Selection(Shader.LCD)
             ImageQuality.MONOCHROME_GREEN, ImageQuality.MONOCHROME_AMBER, ImageQuality.MONOCHROME_GREY,
-            ImageQuality.ANALOGUE_COMPOSITE, ImageQuality.ARCADE_MONITOR, ImageQuality.CEL_SHADED, ImageQuality.CINEMATIC,
+            ImageQuality.ANALOGUE_COMPOSITE, ImageQuality.ARCADE_MONITOR,
+            ImageQuality.CEL_SHADED, ImageQuality.CINEMATIC,
             -> return Selection(Shader.AUTHENTIC, treatment = AuthenticDisplayBridge.forQuality(choices.imageQuality))
             else -> Unit
         }
