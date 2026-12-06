@@ -22,8 +22,13 @@ object ShaderChooser {
             // LibretroDroid's default fragment directly samples the source texture and outputs opaque RGB.
             SmartVisual.Shader.NATIVE, SmartVisual.Shader.UNFILTERED -> ShaderConfig.Default
             SmartVisual.Shader.SHARP -> ShaderConfig.Sharp
-            SmartVisual.Shader.LCD -> ShaderConfig.LCD
-            SmartVisual.Shader.CRT -> ShaderConfig.CRT
+            SmartVisual.Shader.LCD ->
+                adjustedDisplay(AuthenticDisplayBridge.Treatment.LCD, choices.lcdStrength, ShaderConfig.LCD)
+            SmartVisual.Shader.CRT ->
+                adjustedDisplay(AuthenticDisplayBridge.Treatment.CRT, choices.crtStrength, ShaderConfig.CRT)
+            SmartVisual.Shader.AUTHENTIC ->
+                selection.treatment?.let { AuthenticDisplayBridge.config(it, choices.displayEffectStrength) }
+                    ?: ShaderConfig.Default
             SmartVisual.Shader.CUT -> getHDShaderForSystem(system, selection.tier)
             SmartVisual.Shader.LEGACY_FILTER ->
                 when (choices.filter) {
@@ -35,6 +40,17 @@ object ShaderChooser {
                 }
         }
     }
+
+    private fun adjustedDisplay(
+        treatment: AuthenticDisplayBridge.Treatment,
+        strength: Int?,
+        original: ShaderConfig,
+    ): ShaderConfig =
+        if (strength == null || strength == 2) {
+            original
+        } else {
+            AuthenticDisplayBridge.config(treatment, strength) ?: original
+        }
 
     private fun getDefaultShaderForSystem(system: GameSystem): ShaderConfig {
         return when (system.id) {

@@ -17,6 +17,7 @@ PATCHES=(
     "$ROOT/scripts/ci/patches/libretrodroid-core-frame-signal.patch"
     "$ROOT/scripts/ci/patches/libretrodroid-play-vm-bridge.patch"
     "$ROOT/scripts/ci/patches/libretrodroid-gameplay-audio.patch"
+    "$ROOT/scripts/ci/patches/libretrodroid-smartvisual-authentic.patch"
 )
 for patch in "${PATCHES[@]}"; do
     [[ -f "$patch" ]] || { echo "Missing required host patch: $patch" >&2; exit 1; }
@@ -72,6 +73,7 @@ git -C "$SOURCE" submodule foreach --recursive 'test -z "$(git status --porcelai
 [[ "$(git -C "$SOURCE" rev-parse HEAD)" == "$REVISION" ]]
 # Exercise the actual patched portable host implementations before NDK compilation.
 python3 "$ROOT/scripts/ci/test_perf03_host_contract.py" "$SOURCE"
+python3 "$ROOT/scripts/ci/test_smartvisual_host_contract.py" "$SOURCE"
 # Use the installed app SDK while preserving upstream Kotlin/JNI/native source.
 cat > "$WORK/local-publication.gradle" <<GRADLE
 allprojects {

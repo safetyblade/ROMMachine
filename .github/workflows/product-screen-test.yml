@@ -101,6 +101,7 @@ jobs:
             --tests '*CartdeckViewportPolicyTest' \
             --tests '*DisplaySettingsScreenTest' \
             --tests '*DisplayEngineOptionsTest' \
+            --tests '*DisplaySettingsStoreTest' \
             --tests '*ProductSurfacesTest' \
             --no-daemon --no-configuration-cache --max-workers=2
       - name: Verify app Kotlin source formatting

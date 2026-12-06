@@ -52,6 +52,25 @@ class DisplaySettingsStoreTest {
         assertEquals(ImageQuality.ENHANCED_PLUS, reopened.read("one").effective.imageQuality)
     }
 
+    @Test fun authenticDisplayStrengthAndPixelPerfectInheritIndependently() {
+        val root = temporary.newFolder()
+        val store = DisplaySettingsStore(root)
+        store.set(null, "crtStrength", "3")
+        store.set(null, "pixelPerfect", "true")
+        store.set("one", "lcdStrength", "1")
+        store.set("one", "imageQuality", "MONOCHROME_AMBER")
+        val reopened = DisplaySettingsStore(root)
+        val choices = reopened.read("one").effective
+        assertEquals(3, choices.crtStrength)
+        assertEquals(1, choices.lcdStrength)
+        assertEquals(true, choices.pixelPerfect)
+        assertEquals(ImageQuality.MONOCHROME_AMBER, choices.imageQuality)
+        assertTrue(runCatching { store.set("one", "crtStrength", "4") }.isFailure)
+        reopened.useGlobal("one")
+        assertEquals(null, reopened.read("one").effective.lcdStrength)
+        assertEquals(3, reopened.read("one").effective.crtStrength)
+    }
+
     @Test fun defaultsOverridesAndResetSurviveReopenWithoutTouchingOtherCartridges() {
         val root = temporary.newFolder()
         val store = DisplaySettingsStore(root) { DisplaySettingsStore.Choices(filter = "auto", hd = true) }

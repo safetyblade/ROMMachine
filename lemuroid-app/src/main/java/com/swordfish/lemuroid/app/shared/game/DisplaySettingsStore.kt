@@ -45,6 +45,9 @@ class DisplaySettingsStore(
         val engineOptions: Map<String, String> = emptyMap(),
         val imageQuality: ImageQuality? = null,
         val pixelPerfect: Boolean? = null,
+        val crtStrength: Int? = null,
+        val lcdStrength: Int? = null,
+        val displayEffectStrength: Int? = null,
     ) {
         fun hasLegacyQualityOverride() = filter != null || hd != null || quality != null
 
@@ -59,6 +62,9 @@ class DisplaySettingsStore(
                 parent.engineOptions + engineOptions,
                 imageQuality ?: parent.imageQuality.takeUnless { hasLegacyQualityOverride() },
                 pixelPerfect ?: parent.pixelPerfect,
+                crtStrength ?: parent.crtStrength,
+                lcdStrength ?: parent.lcdStrength,
+                displayEffectStrength ?: parent.displayEffectStrength,
             )
 
         fun border(landscape: Boolean): Border =
@@ -141,6 +147,8 @@ class DisplaySettingsStore(
                 "imageQuality" -> value == null || ImageQuality.entries.any { it.name == value }
                 "hd", "pixelPerfect" -> value == null || value in listOf("true", "false")
                 "quality" -> value == null || value.toIntOrNull()?.let { it in 0..2 } == true
+                "crtStrength", "lcdStrength", "displayEffectStrength" ->
+                    value == null || value.toIntOrNull()?.let { it in 1..3 } == true
                 "filter" -> value == null || value.matches(Regex("[a-zA-Z0-9_-]{1,80}"))
                 else -> false
             }
@@ -151,7 +159,8 @@ class DisplaySettingsStore(
             when {
                 value == null -> JsonNull
                 field in setOf("hd", "pixelPerfect") -> JsonPrimitive(value.toBooleanStrict())
-                field == "quality" -> JsonPrimitive(value.toInt())
+                field in setOf("quality", "crtStrength", "lcdStrength", "displayEffectStrength") ->
+                    JsonPrimitive(value.toInt())
                 else -> JsonPrimitive(value)
             }
         val target = AtomicFile(file(cartridge))

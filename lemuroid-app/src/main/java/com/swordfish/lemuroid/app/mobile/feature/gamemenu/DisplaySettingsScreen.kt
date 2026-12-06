@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckViewportPolicy
+import com.swordfish.lemuroid.app.shared.game.AuthenticDisplayBridge
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.ImageQuality
@@ -109,7 +110,9 @@ fun DisplaySettingsScreen(
                                     game == null -> "Saved as global default."
                                     field.endsWith("Border") || field == "pixelPerfect" ->
                                         "Saved. Visible when the supported gameplay surface updates."
-                                    effectsAvailable && field in setOf("imageQuality", "quality") ->
+                                    effectsAvailable && field in setOf(
+                                        "imageQuality", "quality", "crtStrength", "lcdStrength", "displayEffectStrength",
+                                    ) ->
                                         "Saved. Live shader update supported; return to gameplay to verify."
                                     else -> "Saved. Reopen the game if the change is not visible."
                                 }
@@ -215,6 +218,11 @@ fun DisplaySettingsScreen(
                 listOf(
                     Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
                     Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
+                    Triple(ImageQuality.ANALOGUE_COMPOSITE, "Analogue Composite", "Softens colour transitions."),
+                    Triple(ImageQuality.ARCADE_MONITOR, "Arcade Monitor", "Phosphor stripes and scanline treatment."),
+                    Triple(ImageQuality.MONOCHROME_GREEN, "Monochrome · Green", "Green handheld-inspired palette."),
+                    Triple(ImageQuality.MONOCHROME_AMBER, "Monochrome · Amber", "Warm amber display palette."),
+                    Triple(ImageQuality.MONOCHROME_GREY, "Monochrome · Greyscale", "Luminance without colour."),
                 )
             val activeStyle = styles.firstOrNull { it.first == current }
             if (activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
@@ -223,6 +231,14 @@ fun DisplaySettingsScreen(
                 if (quality == ImageQuality.CRT) {
                     Text("Authentic displays", style = MaterialTheme.typography.titleMedium)
                 }
+                if (quality == ImageQuality.ANALOGUE_COMPOSITE) {
+                    Text("More authentic displays", style = MaterialTheme.typography.titleMedium)
+                }
+                if (quality == ImageQuality.MONOCHROME_GREEN) {
+                    Text("Authentic palettes", style = MaterialTheme.typography.titleMedium)
+                }
+                val extended = AuthenticDisplayBridge.forQuality(quality) != null
+                val supported = !extended || (AuthenticDisplayBridge.available && (glEs >= 2 || game == null))
                 val active = current == quality
                 Card(
                     modifier = Modifier.fillMaxWidth().semantics { selected = active },
@@ -243,7 +259,7 @@ fun DisplaySettingsScreen(
                         ) {
                             SmartVisualLookGuide(quality)
                             Column(Modifier.weight(1f)) {
-                                GameMenuLink(label, enabled = editable) {
+                                GameMenuLink(label, enabled = editable && supported) {
                                     save("imageQuality", quality.name)
                                 }
                                 Text(
@@ -253,19 +269,50 @@ fun DisplaySettingsScreen(
                                 )
                             }
                         }
+                        if (!supported) {
+                            Text("Requires compatible SmartVisual renderer", style = MaterialTheme.typography.labelSmall)
+                        }
                         if (active) {
                             Text(
-                                "SAVED LOOK",
+                                if (supported) "SAVED LOOK" else "SAVED LOOK · NOT AVAILABLE",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                        }
+                        val strengthField =
+                            when (quality) {
+                                ImageQuality.CRT -> "crtStrength"
+                                ImageQuality.LCD -> "lcdStrength"
+                                else -> if (extended && active) "displayEffectStrength" else null
+                            }
+                        if (strengthField != null) {
+                            val strength =
+                                when (strengthField) {
+                                    "crtStrength" -> snapshot.effective.crtStrength
+                                    "lcdStrength" -> snapshot.effective.lcdStrength
+                                    else -> snapshot.effective.displayEffectStrength
+                                } ?: 2
+                            val strengthLabel = listOf("Soft", "Standard", "Strong")[strength.coerceIn(1, 3) - 1]
+                            GameMenuLink(
+                                "Effect intensity: $strengthLabel",
+                                enabled = editable && AuthenticDisplayBridge.available && supported,
+                            ) {
+                                save(strengthField, (strength.coerceIn(1, 3) % 3 + 1).toString())
+                            }
+                            if (!AuthenticDisplayBridge.available) {
+                                Text("Adjustment requires compatible host", style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
             }
             Text("Choose one look; styles replace enhancement rather than stacking filters.")
             Text(
-                if (game == null) "Saved for supported games" else "Live update supported; return to gameplay to verify.",
+                if (game == null) {
+                    "Saved for supported games"
+                } else {
+                    "Live update supported; return to gameplay to verify."
+                },
             )
             if (game == null) Text("Applies to supported renderers.")
         } else if (libretro) {
@@ -421,10 +468,17 @@ private fun SmartVisualLookGuide(quality: ImageQuality) {
         ) {
             drawRect(color, Offset(x * sx, y * sy), Size(w * sx, h * sy))
         }
-        val sky = Color(0xFF91B7AA)
-        val land = Color(0xFF466C55)
-        val gold = Color(0xFFE4B555)
-        val ink = Color(0xFF393D36)
+        val palette =
+            when (quality) {
+                ImageQuality.MONOCHROME_GREEN -> listOf(0xFF92AD54, 0xFF465A29, 0xFFD2E28C, 0xFF26361B)
+                ImageQuality.MONOCHROME_AMBER -> listOf(0xFFB77B39, 0xFF754A22, 0xFFFFD28B, 0xFF41290F)
+                ImageQuality.MONOCHROME_GREY -> listOf(0xFFAAAAAA, 0xFF666666, 0xFFDDDDDD, 0xFF333333)
+                else -> listOf(0xFF91B7AA, 0xFF466C55, 0xFFE4B555, 0xFF393D36)
+            }
+        val sky = Color(palette[0])
+        val land = Color(palette[1])
+        val gold = Color(palette[2])
+        val ink = Color(palette[3])
         drawRect(sky)
         pixel(0, 12, 24, 4, land)
         pixel(2, 6, 5, 6, land)
@@ -440,7 +494,7 @@ private fun SmartVisualLookGuide(quality: ImageQuality) {
         }
         pixel(10, 6, 1, 1, ink)
         pixel(13, 6, 1, 1, ink)
-        if (quality == ImageQuality.CRT || quality == ImageQuality.LCD) {
+        if (quality in setOf(ImageQuality.CRT, ImageQuality.LCD, ImageQuality.ARCADE_MONITOR)) {
             for (line in 0..15 step 2) {
                 pixel(0, line, 24, 1, ink.copy(alpha = 0.18f))
             }

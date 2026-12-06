@@ -45,6 +45,20 @@ class SmartVisualTest {
         assertTrue(ShaderChooser.getShaderForSystem(3, explicit, gba) is ShaderConfig.CUT3)
     }
 
+    @Test fun authenticTreatmentsHaveDistinctIdsAndSafeHostFallback() {
+        val gba = GameSystem.findById(SystemID.GBA.dbname)
+        val treatments = AuthenticDisplayBridge.Treatment.entries
+        assertEquals(7, treatments.map { it.nativeId }.toSet().size)
+        for (mode in ImageQuality.entries) {
+            val treatment = AuthenticDisplayBridge.forQuality(mode) ?: continue
+            val choices = Choices(imageQuality = mode, displayEffectStrength = 3)
+            assertEquals(treatment, SmartVisual.resolve(choices, SystemID.GBA, true, 3).treatment)
+            val expected = AuthenticDisplayBridge.config(treatment, 3) ?: ShaderConfig.Default
+            assertEquals(expected, ShaderChooser.getShaderForSystem(3, choices, gba))
+        }
+        assertEquals(ShaderConfig.CRT, ShaderChooser.getShaderForSystem(3, Choices(imageQuality = ImageQuality.CRT), gba))
+    }
+
     @Test fun conservativeDefaultsUseLCDForHandheldsSharpForPixelsAndPassThroughFor3d() {
         for ((system, expected) in mapOf(
             SystemID.GB to Shader.LCD,

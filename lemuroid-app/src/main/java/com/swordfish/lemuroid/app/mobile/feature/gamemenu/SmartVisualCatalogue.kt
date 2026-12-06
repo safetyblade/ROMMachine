@@ -23,13 +23,10 @@ import androidx.compose.ui.unit.dp
 internal fun SmartVisualFutureCatalogue() {
     val groups =
         listOf(
-            "More authentic displays" to listOf(
-                "Analogue Composite" to "Composite colour blending and dithering.",
-                "Arcade Monitor" to "Arcade phosphor masks and display characteristics.",
-                "CRT and LCD controls" to "Scanline strength, curvature, tint and pixel grids.",
+            "Display research" to listOf(
+                "Advanced CRT and LCD geometry" to "Curvature, tint and configurable display grids.",
             ),
             "Artistic treatments" to listOf(
-                "Monochrome" to "Green, amber, greyscale and custom palettes.",
                 "Illustrated" to "A deliberately painted, edge-aware finish.",
                 "Cel Shaded" to "Stylised outlines and simplified shading.",
                 "Cinematic" to "Colour grading and tonal contrast.",
@@ -82,7 +79,7 @@ private fun CatalogueArtwork(
             when (group) {
                 "Artistic treatments" -> listOf(0xFFBDAA73, 0xFFBD795A, 0xFF769DAD, 0xFFB6899D)
                 "Modern graphics" -> listOf(0xFF799EB8, 0xFF9BAC82, 0xFF829AB8, 0xFFBB9E75)
-                "More authentic displays" -> listOf(0xFF9D9A76, 0xFF779E89, 0xFF97AF77)
+                "Display research" -> listOf(0xFF9D9A76, 0xFF779E89, 0xFF97AF77)
                 else -> listOf(0xFF91B7AA, 0xFF9BA9C1)
             }
         val color = Color(palette[index % palette.size])
@@ -99,7 +96,7 @@ private fun CatalogueArtwork(
             drawRect(Color(0xFFE5B66C), Offset(unit * 4, unit), Size(unit * 4, unit * 5))
         }
         drawRect(Color(0xFF34443D), Offset(unit * 5, unit * 2), Size(unit, unit))
-        if (group == "More authentic displays") {
+        if (group == "Display research") {
             for (line in 0..8) {
                 drawRect(Color.Black.copy(alpha = 0.16f), Offset(0f, line * unit), Size(size.width, unit / 3))
             }
