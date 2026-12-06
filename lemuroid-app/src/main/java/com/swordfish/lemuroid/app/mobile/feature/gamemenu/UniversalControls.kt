@@ -120,6 +120,7 @@ internal fun UniversalControls(
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     physical: @Composable () -> Unit = {},
     advanced: (@Composable () -> Unit)? = null,
+    onSavedController: ((TouchControllerID) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -215,6 +216,7 @@ internal fun UniversalControls(
                                         scope.launch {
                                             if (manager.selectController(system, config, 0, option.name, game)) {
                                                 nativeName = option.name
+                                                onSavedController?.invoke(option.touchControllerID)
                                                 feedback =
                                                     if (onLiveController != null) {
                                                         "Controller saved. Restart the game to apply."
