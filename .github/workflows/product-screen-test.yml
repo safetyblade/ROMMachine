@@ -90,6 +90,7 @@ jobs:
             --tests '*DeviceFitTest' \
             --tests '*GemActivityBackupTest' \
             --tests '*CartdeckSurfaceDesignTest' \
+            --tests '*CartdeckLightingTest' \
             --tests '*SystemManagementTest' \
             --tests '*ProductSurfacesTest' \
             --no-daemon --no-configuration-cache --max-workers=2
