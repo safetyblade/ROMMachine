@@ -63,6 +63,8 @@ data class EngineReadinessEvidence(
     val prerequisitesReady: Boolean? = null,
     val presentationAdvice: String? = null,
     val controlsAdvice: String? = null,
+    val runtimeEligible: Boolean? = null,
+    val cartridgeSpecific: Boolean = false,
 )
 
 data class DeviceFitReport(
@@ -100,11 +102,33 @@ object DeviceFit {
                 appendLine("${fit.systemId}: ${fit.level}; eligible: ${fit.eligibleEngineIds.joinToString()}")
                 fit.readiness.forEach { evidence ->
                     appendLine("  ${evidence.engineId}: prerequisites ready=${evidence.prerequisitesReady}")
+                    appendLine("    runtime eligible=${evidence.runtimeEligible}; cartridge check=${evidence.cartridgeSpecific}")
                 }
             }
         }.trimEnd()
 
     enum class Estimate { COMFORTABLE, VARIABLE, DEMANDING, INELIGIBLE, NOT_VERIFIED }
+
+    enum class Readiness { READY, CARTRIDGE_CHECK, SETUP_REQUIRED, RUNTIME_UNAVAILABLE, NOT_VERIFIED, INELIGIBLE }
+
+    private val light = setOf("gb", "gbc", "gg", "nes", "sms", "atari2600", "atari7800", "lynx", "ngp", "ws", "wsc", "pce")
+    private val standard = setOf("snes", "md", "scd", "gba", "psx", "fbneo", "mame2003plus", "dos")
+
+    /** Hardware suitability is independent of software installation and cartridge prerequisites. */
+    fun readiness(
+        report: DeviceFitReport,
+        fit: SystemFit,
+        nowMillis: Long,
+    ): Readiness {
+        if (!report.isFresh(nowMillis)) return Readiness.NOT_VERIFIED
+        if (fit.level == FitLevel.NOT_RECOMMENDED) return Readiness.INELIGIBLE
+        val evidence = fit.readiness.filter { it.engineId in fit.eligibleEngineIds }
+        if (evidence.any { it.runtimeEligible != false && it.prerequisitesReady == true }) return Readiness.READY
+        if (evidence.any { it.runtimeEligible == true && it.cartridgeSpecific }) return Readiness.CARTRIDGE_CHECK
+        if (evidence.any { it.runtimeEligible == true && it.prerequisitesReady == false }) return Readiness.SETUP_REQUIRED
+        if (evidence.isNotEmpty() && evidence.all { it.runtimeEligible == false }) return Readiness.RUNTIME_UNAVAILABLE
+        return Readiness.NOT_VERIFIED
+    }
 
     fun estimate(
         report: DeviceFitReport,
@@ -113,14 +137,10 @@ object DeviceFit {
     ): Estimate {
         if (!report.isFresh(nowMillis)) return Estimate.NOT_VERIFIED
         if (fit.level == FitLevel.NOT_RECOMMENDED) return Estimate.INELIGIBLE
-        if (fit.readiness.none { it.engineId in fit.eligibleEngineIds && it.prerequisitesReady == true }) {
-            return Estimate.NOT_VERIFIED
-        }
-        val comfortable = suggestedSystems(report, SystemSelectionPreset.COMFORTABLE, nowMillis).orEmpty()
-        val variable = suggestedSystems(report, SystemSelectionPreset.COMFORTABLE_AND_VARIABLE, nowMillis).orEmpty()
+        if (fit.eligibleEngineIds.isEmpty()) return Estimate.NOT_VERIFIED
         return when (fit.systemId) {
-            in comfortable -> Estimate.COMFORTABLE
-            in variable -> Estimate.VARIABLE
+            in light -> Estimate.COMFORTABLE
+            in standard -> Estimate.VARIABLE
             else -> Estimate.DEMANDING
         }
     }
@@ -133,8 +153,6 @@ object DeviceFit {
     ): Set<String>? {
         if (preset == SystemSelectionPreset.ALL) return report.systems.map { it.systemId }.toSet()
         if (!report.isFresh(nowMillis)) return null
-        val light = setOf("gb", "gbc", "gg", "nes", "sms", "atari2600", "atari7800", "lynx", "ngp", "ws", "wsc", "pce")
-        val standard = setOf("snes", "md", "scd", "gba", "psx", "fbneo", "mame2003plus", "dos")
         return report.systems
             .filter { fit ->
                 val ready = fit.readiness.any { it.engineId in fit.eligibleEngineIds && it.prerequisitesReady == true }
