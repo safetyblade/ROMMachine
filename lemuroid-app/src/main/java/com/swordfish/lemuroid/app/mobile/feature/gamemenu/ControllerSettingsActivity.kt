@@ -79,12 +79,11 @@ class ControllerSettingsActivity : ComponentActivity() {
             }
         }
         val nativeMotionHost =
-            when (engine?.host) {
-                NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
-                NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
-                NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
-                else -> null
-            }
+            MotionArcCapabilityRegistry.nativeHost(
+                engine?.host,
+                getSharedPreferences("wiiu-runtime", MODE_PRIVATE)
+                    .getBoolean("pro.${game?.cartridgeId}", false),
+            )
         setContent {
             GameMenuTheme {
                 GameMenuPanel(
