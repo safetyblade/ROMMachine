@@ -14,7 +14,8 @@ class MappingProfileTemplatesTest {
 
     @Test
     fun namedTemplatePreviewsIntoCanonicalDraftWithoutCommitting() {
-        val profile = MappingProfile("swap", "Swap", scope, MappingProfileTemplates.snapshot(swapped, available, targets))
+        val profile =
+            MappingProfile("swap", "Swap", scope, MappingProfileTemplates.snapshot(swapped, available, targets))
         val proposal = requireNotNull(MappingProfileTemplates.preview(profile, scope, original, available, targets))
         val transaction = ControllerMappingDraft(original)
         transaction.reset(proposal)
@@ -27,8 +28,11 @@ class MappingProfileTemplatesTest {
 
     @Test
     fun legacyStringsWrongScopeUnreportedInputsAndCollisionsCannotApply() {
-        val profile = MappingProfile("swap", "Swap", scope, MappingProfileTemplates.snapshot(swapped, available, targets))
-        assertNull(MappingProfileTemplates.preview(profile, MappingScope.CARTRIDGE_OVERRIDE, original, available, targets))
+        val profile =
+            MappingProfile("swap", "Swap", scope, MappingProfileTemplates.snapshot(swapped, available, targets))
+        assertNull(
+            MappingProfileTemplates.preview(profile, MappingScope.CARTRIDGE_OVERRIDE, original, available, targets),
+        )
         assertNull(MappingProfileTemplates.preview(profile, scope, original, setOf(96), targets))
         val legacy = profile.copy(assignments = listOf(InputAssignment("Cross", "A")))
         assertNull(MappingProfileTemplates.preview(legacy, scope, original, available, targets))
