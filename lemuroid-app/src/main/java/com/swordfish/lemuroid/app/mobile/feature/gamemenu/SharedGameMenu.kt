@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
@@ -74,7 +75,11 @@ internal fun GameMenuTheme(
     // palette is only loaded when the caller has no explicit appearance;
     // produceState's initialValue is not reapplied on key changes.
     val persisted =
-        produceState(initialValue = ShelfAppearance(), key1 = context, key2 = appearance == null) {
+        produceState(
+            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
+            key1 = context,
+            key2 = appearance == null,
+        ) {
             if (appearance == null) {
                 try {
                     value = ShelfStore(context).read().appearance
