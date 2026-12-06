@@ -936,7 +936,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             }
 
-            LaunchedEffect(fullPos, viewPos, portraitMode, fullscreenWithGamepad, hardwareBorder) {
+            LaunchedEffect(
+                fullPos, viewPos, portraitMode, fullscreenWithGamepad, hardwareBorder, display.effective.pixelPerfect,
+            ) {
                 val gameView = viewModel.retroGameView.retroGameViewFlow()
                 if (fullPos == null || viewPos == null) return@LaunchedEffect
                 // Fit the COMPLETE rendered frame just inside its measured
@@ -961,7 +963,15 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         viewPos.bottom - fullPos.top,
                         guard,
                     )
-                gameView.viewport = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
+                val fitted =
+                    if (display.effective.pixelPerfect == true) {
+                        CartdeckViewportPolicy.integerAperture(
+                            viewModel.systemId, fullPos.width, fullPos.height, bounds,
+                        )
+                    } else {
+                        bounds
+                    }
+                gameView.viewport = RectF(fitted.left, fitted.top, fitted.right, fitted.bottom)
             }
 
             // With a physical pad, take all landscape space rather than

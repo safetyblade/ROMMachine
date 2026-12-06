@@ -44,6 +44,7 @@ class DisplaySettingsStore(
         val quality: Int? = null,
         val engineOptions: Map<String, String> = emptyMap(),
         val imageQuality: ImageQuality? = null,
+        val pixelPerfect: Boolean? = null,
     ) {
         fun hasLegacyQualityOverride() = filter != null || hd != null || quality != null
 
@@ -57,6 +58,7 @@ class DisplaySettingsStore(
                 quality ?: parent.quality,
                 parent.engineOptions + engineOptions,
                 imageQuality ?: parent.imageQuality.takeUnless { hasLegacyQualityOverride() },
+                pixelPerfect ?: parent.pixelPerfect,
             )
 
         fun border(landscape: Boolean): Border =
@@ -137,7 +139,7 @@ class DisplaySettingsStore(
                 "landscapeBorder", "portraitBorder" -> value == null || value in Border.entries.map { it.name }
                 "alignment" -> value == null || value in listOf("top", "center", "bottom")
                 "imageQuality" -> value == null || ImageQuality.entries.any { it.name == value }
-                "hd" -> value == null || value in listOf("true", "false")
+                "hd", "pixelPerfect" -> value == null || value in listOf("true", "false")
                 "quality" -> value == null || value.toIntOrNull()?.let { it in 0..2 } == true
                 "filter" -> value == null || value.matches(Regex("[a-zA-Z0-9_-]{1,80}"))
                 else -> false
@@ -148,7 +150,7 @@ class DisplaySettingsStore(
         next[field] =
             when {
                 value == null -> JsonNull
-                field == "hd" -> JsonPrimitive(value.toBooleanStrict())
+                field in setOf("hd", "pixelPerfect") -> JsonPrimitive(value.toBooleanStrict())
                 field == "quality" -> JsonPrimitive(value.toInt())
                 else -> JsonPrimitive(value)
             }

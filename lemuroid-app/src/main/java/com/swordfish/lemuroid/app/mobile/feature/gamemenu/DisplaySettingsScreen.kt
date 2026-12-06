@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckViewportPolicy
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.ImageQuality
@@ -106,7 +107,8 @@ fun DisplaySettingsScreen(
                             {
                                 when {
                                     game == null -> "Saved as global default."
-                                    field.endsWith("Border") -> "Saved. Visible when the gameplay surface updates."
+                                    field.endsWith("Border") || field == "pixelPerfect" ->
+                                        "Saved. Visible when the supported gameplay surface updates."
                                     effectsAvailable && field in setOf("imageQuality", "quality") ->
                                         "Saved. Live shader update supported; return to gameplay to verify."
                                     else -> "Saved. Reopen the game if the change is not visible."
@@ -271,6 +273,17 @@ fun DisplaySettingsScreen(
         } else {
             Text("Image Quality is controlled by this game's native renderer.")
         }
+        Text("Precision scaling", style = MaterialTheme.typography.titleMedium)
+        val integerAvailable = libretro && (system == null || CartdeckViewportPolicy.supportsPixelPerfect(system))
+        Text("Pixel Perfect fits whole source pixels inside the screen. Supported handhelds only.")
+        GameMenuLink(
+            "Pixel Perfect" + if (snapshot.effective.pixelPerfect == true) " · selected" else "",
+            enabled = editable && integerAvailable,
+        ) {
+            save("pixelPerfect", (snapshot.effective.pixelPerfect != true).toString())
+        }
+        if (!integerAvailable) Text("Integer scaling is not yet supported by this renderer or console.")
+        Text("Uses proportional fit if the screen is too small. Image quality remains independent.")
         SmartVisualFutureCatalogue()
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
         for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {

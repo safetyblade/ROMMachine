@@ -98,6 +98,7 @@ jobs:
             --tests '*MappingProfileLibraryTest' \
             --tests '*ControllerMappingEditorModelTest' \
             --tests '*SmartVisualTest' \
+            --tests '*CartdeckViewportPolicyTest' \
             --tests '*DisplaySettingsScreenTest' \
             --tests '*DisplayEngineOptionsTest' \
             --tests '*ProductSurfacesTest' \

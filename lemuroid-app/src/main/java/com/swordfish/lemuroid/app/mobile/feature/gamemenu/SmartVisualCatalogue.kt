@@ -23,9 +23,6 @@ import androidx.compose.ui.unit.dp
 internal fun SmartVisualFutureCatalogue() {
     val groups =
         listOf(
-            "Precision scaling" to listOf(
-                "Pixel Perfect" to "Integer scaling and original pixel proportions.",
-            ),
             "More authentic displays" to listOf(
                 "Analogue Composite" to "Composite colour blending and dithering.",
                 "Arcade Monitor" to "Arcade phosphor masks and display characteristics.",
