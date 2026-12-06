@@ -278,8 +278,10 @@ internal class CartridgeQuickSetup {
                 NativeEngineRegistry.Host.LIBRETRO -> {
                     val host = MotionArcCapabilityRegistry.libretroHost(engine.config?.coreID) ?: return null
                     val config = engine.config ?: return null
-                    val manager = ControllerConfigsManager(Lazy { SharedPreferencesHelper.getSharedPreferences(context) })
-                    val controller = manager.getControllerConfigs(system, config, game)[0]?.touchControllerID ?: return null
+                    val manager =
+                        ControllerConfigsManager(Lazy { SharedPreferencesHelper.getSharedPreferences(context) })
+                    val controller =
+                        manager.getControllerConfigs(system, config, game)[0]?.touchControllerID ?: return null
                     host to controller
                 }
                 else -> return null
