@@ -165,7 +165,11 @@ object DeviceFitAssessment {
             runtime = runtime,
             firmware = firmware,
             version = NativeEngineRegistry.version(context, engine),
-            prerequisitesReady = if (availability?.eligible != true) false else firmwareReady,
+            prerequisitesReady = if (availability?.eligible == true) firmwareReady else null,
+            runtimeEligible = availability?.eligible,
+            cartridgeSpecific =
+                engine.host == NativeEngineRegistry.Host.CEMU_VULKAN ||
+                    (config?.regionalBIOSFiles?.isNotEmpty() == true && firmwareReady == null),
             presentationAdvice =
                 if (display.error != null) {
                     "Display preferences need review."
