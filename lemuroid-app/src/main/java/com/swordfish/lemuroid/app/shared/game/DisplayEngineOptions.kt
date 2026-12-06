@@ -84,6 +84,9 @@ class DisplayEngineOptions(private val context: Context) {
             listOf(
                 "screen_layout", "screens_layout", "layout_option", "aspect_ratio", "widescreen",
                 "screen_gap", "screen_position", "video_filter", "colorization", "colourization", "palette",
+                "internal_resolution", "rendering_resolution", "render_resolution", "texture_filter",
+                "texture_scaling", "texture_upscale", "anisotropic", "anti_aliasing", "antialiasing",
+                "integer_scale", "integer_scaling", "overscan", "brightness", "contrast", "saturation", "gamma",
             ).any { it in key.lowercase() }
     }
 }

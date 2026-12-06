@@ -6,6 +6,7 @@ import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.libretrodroid.Variable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,5 +35,8 @@ class DisplayEngineOptionsTest {
         assertEquals(entries, catalogue.read(namespace))
         assertEquals(emptyList<DisplayEngineOptions.Option>(), catalogue.read("another:core"))
         assertFalse(DisplayEngineOptions.isDisplayKey("melonds_jit_enable"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("ppsspp_internal_resolution"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("renderer_texture_filter"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("renderer_anisotropic_filtering"))
     }
 }

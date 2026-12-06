@@ -76,7 +76,6 @@ fun DisplaySettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
-    var stylesOpen by remember { mutableStateOf(false) }
     val selectedEngine =
         remember(game, libretroHost, coreConfig) {
             game?.let { runCatching { EngineSelectionPreferences(context).select(it, null).engine }.getOrNull() }
@@ -104,7 +103,15 @@ fun DisplaySettingsScreen(
                 withContext(Dispatchers.IO) {
                     runCatching { store.set(cartridge, field, value) }
                         .fold(
-                            { "Saved. Border changes apply immediately; renderer options apply on next launch." },
+                            {
+                                when {
+                                    game == null -> "Saved as global default."
+                                    field.endsWith("Border") -> "Saved. Visible when the gameplay surface updates."
+                                    effectsAvailable && field in setOf("imageQuality", "quality") ->
+                                        "Saved. Live shader update supported; return to gameplay to verify."
+                                    else -> "Saved. Reopen the game if the change is not visible."
+                                }
+                            },
                             { "Could not save display preferences. Existing values were retained." },
                         )
                 }
@@ -208,10 +215,12 @@ fun DisplaySettingsScreen(
                     Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
                 )
             val activeStyle = styles.firstOrNull { it.first == current }
-            if (!stylesOpen && activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
+            if (activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
             Text("Illustrative look guides · not live game previews", style = MaterialTheme.typography.labelSmall)
-            val looks = qualityLooks + if (stylesOpen) styles else emptyList()
-            for ((quality, label, detail) in looks) {
+            for ((quality, label, detail) in qualityLooks + styles) {
+                if (quality == ImageQuality.CRT) {
+                    Text("Authentic displays", style = MaterialTheme.typography.titleMedium)
+                }
                 val active = current == quality
                 Card(
                     modifier = Modifier.fillMaxWidth().semantics { selected = active },
@@ -252,17 +261,15 @@ fun DisplaySettingsScreen(
                     }
                 }
             }
-            GameMenuLink(if (stylesOpen) "Hide visual styles" else "Visual styles") {
-                stylesOpen = !stylesOpen
-            }
             Text("Choose one look; styles replace enhancement rather than stacking filters.")
-            Text("Applies when the game is opened again.")
+            Text(if (game == null) "Saved for supported games" else "Live update supported; return to gameplay to verify.")
             if (game == null) Text("Applies to supported renderers.")
         } else if (libretro) {
             Text("Image effects are disabled for this console to preserve gameplay compatibility.")
         } else {
             Text("Image Quality is controlled by this game's native renderer.")
         }
+        SmartVisualFutureCatalogue()
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
         for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
             Text(if (landscape) "Landscape border" else "Portrait border", style = MaterialTheme.typography.titleMedium)
@@ -302,7 +309,9 @@ fun DisplaySettingsScreen(
                 }
             }
         }
-        if (libretro && advancedOpen && namespace != null && game != null) {
+        if (libretro && namespace != null && game != null) {
+            Text("Verified renderer options", style = MaterialTheme.typography.titleMedium)
+            Text("Application timing varies by core. Reopen the game if needed.")
             if (engineOptions.isEmpty()) Text("Launch this core once to verify its console-specific display options.")
             engineOptions.forEach { option ->
                 val legacy =
@@ -372,7 +381,7 @@ fun DisplaySettingsScreen(
                     Text("Original is unenhanced. Enhanced and Enhanced+ use supported display shaders.")
                     Text("Widescreen and other engine options appear only when supported.")
                     Text("Native renderers control their own scaling and positioning.")
-                    Text("Border changes apply immediately. Renderer changes may require reopening the game.")
+                    Text("Supported shaders update live. Core options may require reopening the game.")
                     Text("Games never restart automatically.")
                 }
             },
@@ -387,6 +396,7 @@ private fun SmartVisualLookGuide(quality: ImageQuality) {
     Canvas(Modifier.size(width = 84.dp, height = 56.dp)) {
         val sx = size.width / 24f
         val sy = size.height / 16f
+
         fun pixel(
             x: Int,
             y: Int,

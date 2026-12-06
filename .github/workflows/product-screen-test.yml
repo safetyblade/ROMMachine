@@ -99,6 +99,7 @@ jobs:
             --tests '*ControllerMappingEditorModelTest' \
             --tests '*SmartVisualTest' \
             --tests '*DisplaySettingsScreenTest' \
+            --tests '*DisplayEngineOptionsTest' \
             --tests '*ProductSurfacesTest' \
             --no-daemon --no-configuration-cache --max-workers=2
       - name: Verify app Kotlin source formatting

@@ -44,16 +44,15 @@ class DisplaySettingsScreenTest {
         assertEquals(DisplaySettingsStore.Border.OFF, store.read(game.cartridgeId).effective.border(true))
         compose.onNodeWithText("Enhanced+").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.imageQuality == ImageQuality.ENHANCED_PLUS }
-        compose.onNodeWithText("Visual styles").performScrollTo().performClick()
         compose.onNodeWithText("CRT").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.imageQuality == ImageQuality.CRT }
-        compose.onNodeWithText("Hide visual styles").performScrollTo().performClick()
         compose.onNodeWithText("Saved visual style: CRT").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use Global Default").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.landscapeBorder == null }
         compose.runOnIdle { nativeRoute.value = true }
         compose.onNodeWithText("Image Quality is controlled by this game's native renderer.").assertExists()
-        compose.onNodeWithText("Enhanced", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Enhanced").assertDoesNotExist()
+        compose.onNodeWithText("Pixel Refined").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Widescreen", substring = true).assertDoesNotExist()
         compose.onNodeWithText("HD scaling:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Help").assertIsDisplayed()
