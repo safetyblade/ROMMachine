@@ -102,7 +102,8 @@ object DeviceFit {
                 appendLine("${fit.systemId}: ${fit.level}; eligible: ${fit.eligibleEngineIds.joinToString()}")
                 fit.readiness.forEach { evidence ->
                     appendLine("  ${evidence.engineId}: prerequisites ready=${evidence.prerequisitesReady}")
-                    appendLine("    runtime eligible=${evidence.runtimeEligible}; cartridge check=${evidence.cartridgeSpecific}")
+                    appendLine("    runtime eligible=${evidence.runtimeEligible}")
+                    appendLine("    cartridge check=${evidence.cartridgeSpecific}")
                 }
             }
         }.trimEnd()
@@ -111,7 +112,8 @@ object DeviceFit {
 
     enum class Readiness { READY, CARTRIDGE_CHECK, SETUP_REQUIRED, RUNTIME_UNAVAILABLE, NOT_VERIFIED, INELIGIBLE }
 
-    private val light = setOf("gb", "gbc", "gg", "nes", "sms", "atari2600", "atari7800", "lynx", "ngp", "ws", "wsc", "pce")
+    private val light =
+        setOf("gb", "gbc", "gg", "nes", "sms", "atari2600", "atari7800", "lynx", "ngp", "ws", "wsc", "pce")
     private val standard = setOf("snes", "md", "scd", "gba", "psx", "fbneo", "mame2003plus", "dos")
 
     /** Hardware suitability is independent of software installation and cartridge prerequisites. */
@@ -125,7 +127,9 @@ object DeviceFit {
         val evidence = fit.readiness.filter { it.engineId in fit.eligibleEngineIds }
         if (evidence.any { it.runtimeEligible != false && it.prerequisitesReady == true }) return Readiness.READY
         if (evidence.any { it.runtimeEligible == true && it.cartridgeSpecific }) return Readiness.CARTRIDGE_CHECK
-        if (evidence.any { it.runtimeEligible == true && it.prerequisitesReady == false }) return Readiness.SETUP_REQUIRED
+        if (evidence.any { it.runtimeEligible == true && it.prerequisitesReady == false }) {
+            return Readiness.SETUP_REQUIRED
+        }
         if (evidence.isNotEmpty() && evidence.all { it.runtimeEligible == false }) return Readiness.RUNTIME_UNAVAILABLE
         return Readiness.NOT_VERIFIED
     }
