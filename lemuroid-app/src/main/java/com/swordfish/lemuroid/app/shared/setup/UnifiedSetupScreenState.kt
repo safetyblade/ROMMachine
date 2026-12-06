@@ -129,7 +129,10 @@ class UnifiedSetupScreenState(
     val excludedSystems: Set<String>
         get() = excluded.toSet()
 
-    fun setManualChoice(systemId: String, engineId: String?) {
+    fun setManualChoice(
+        systemId: String,
+        engineId: String?,
+    ) {
         if (cancelled) return
         val choices = draft.manualChoices
         val updated = if (engineId == null) choices - systemId else choices + (systemId to engineId)
