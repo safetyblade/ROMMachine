@@ -16,6 +16,7 @@ internal object ProductSetupFixtures {
                 processorCount = 8,
                 totalMemoryBytes = 8L * 1024 * 1024 * 1024,
             )
+
         fun fit(
             systemId: String,
             engineId: String,
