@@ -723,6 +723,15 @@ class MainActivity :
                                     )
                                 },
                                 onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
+                                guidanceStatus =
+                                    mapOf(
+                                        SetupGuidanceSection.PROFILE to
+                                            if (profileHost.activeProfile != null) {
+                                                "Active player selected"
+                                            } else {
+                                                "Choose a player if needed"
+                                            },
+                                    ),
                                 onOpenGuidance = { section ->
                                     val route =
                                         when (section) {
