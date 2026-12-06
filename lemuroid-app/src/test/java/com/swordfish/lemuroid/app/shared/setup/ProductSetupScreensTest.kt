@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -221,10 +222,11 @@ class ProductSetupScreensTest {
         }
         capture("system-management-portrait")
         val scroll = compose.onNode(hasScrollAction())
-        scroll.performScrollToNode(hasText(name))
+        scroll.performScrollToNode(hasContentDescription("$name visibility"))
         compose.onNodeWithContentDescription("$name visibility").performClick()
         assertEquals(setOf("wii"), state.value.excluded)
         assertTrue(state.value.automaticImportExcluded.isEmpty())
+        scroll.performScrollToNode(hasContentDescription("$name automatic discovery"))
         compose.onNodeWithContentDescription("$name automatic discovery").performClick()
         assertEquals(setOf("wii"), state.value.automaticImportExcluded)
         scroll.performScrollToNode(hasText("Restore all systems"))
