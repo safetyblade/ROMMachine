@@ -7,10 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -58,95 +57,83 @@ internal fun ControllerMappingVisual(
         ) {
             Text("Controller map", style = MaterialTheme.typography.titleMedium)
             Text("Select a detected button to change its action.", style = MaterialTheme.typography.bodySmall)
-            val key: @Composable (Int, String) -> Unit = { code, glyph ->
-                if (code !in available) {
-                    Spacer(Modifier.size(48.dp))
-                } else {
-                    val source = ControllerLabels.input(code, family)
-                    val output = bindings[code]?.let(targetName) ?: "Unassigned"
-                    val pressed = code in held
-                    Surface(
-                        onClick = { onSelect(code) },
-                        enabled = enabled,
-                        modifier =
-                            Modifier.size(48.dp).semantics {
-                                contentDescription = "$source maps to $output${if (pressed) ", pressed" else ""}"
-                            },
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        color =
-                            if (pressed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        contentColor =
-                            if (pressed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(glyph, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-            val leftLabel = if (family == ControllerHardwareProfile.Family.XBOX) "LT" else "L2"
-            val rightLabel = if (family == ControllerHardwareProfile.Family.XBOX) "RT" else "R2"
-            val dpad: @Composable () -> Unit = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    key(KeyEvent.KEYCODE_DPAD_UP, "↑")
-                    Row {
-                        key(KeyEvent.KEYCODE_DPAD_LEFT, "←")
-                        Spacer(Modifier.size(24.dp))
-                        key(KeyEvent.KEYCODE_DPAD_RIGHT, "→")
-                    }
-                    key(KeyEvent.KEYCODE_DPAD_DOWN, "↓")
-                }
-            }
-            val faces: @Composable () -> Unit = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    key(KeyEvent.KEYCODE_BUTTON_Y, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_Y))
-                    Row {
-                        key(KeyEvent.KEYCODE_BUTTON_X, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_X))
-                        Spacer(Modifier.size(24.dp))
-                        key(KeyEvent.KEYCODE_BUTTON_B, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_B))
-                    }
-                    key(KeyEvent.KEYCODE_BUTTON_A, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_A))
-                }
-            }
-            BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
-                val wide = maxWidth >= 272.dp
-                if (wide) {
+            BoxWithConstraints(Modifier.widthIn(max = 540.dp).fillMaxWidth()) {
+                val boardWidth = maxWidth
+                val boardHeight = 300.dp
+                val target = 48.dp
+                val reach = target / 2
+                val spread = 36.dp
+                val left = boardWidth * 0.24f
+                val right = boardWidth * 0.76f
+                val middle = boardWidth / 2
+                val offsetSticks =
+                    family == ControllerHardwareProfile.Family.XBOX ||
+                        family == ControllerHardwareProfile.Family.SWITCH
+                val dpadX = if (offsetSticks) boardWidth * 0.34f else left
+                val dpadY = if (offsetSticks) 207.dp else 132.dp
+                val faceY = 132.dp
+                Box(Modifier.fillMaxWidth().height(boardHeight)) {
                     ControllerBodyArtwork(family, Modifier.matchParentSize())
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        key(KeyEvent.KEYCODE_BUTTON_L2, leftLabel)
-                        key(KeyEvent.KEYCODE_BUTTON_R2, rightLabel)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        key(
-                            KeyEvent.KEYCODE_BUTTON_L1,
-                            if (family == ControllerHardwareProfile.Family.XBOX) "LB" else "L1",
-                        )
-                        key(
-                            KeyEvent.KEYCODE_BUTTON_R1,
-                            if (family == ControllerHardwareProfile.Family.XBOX) "RB" else "R1",
-                        )
-                    }
-                    if (wide) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            dpad()
-                            faces()
+                    val key: @Composable (Int, String, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit =
+                        { code, glyph, x, y ->
+                            if (code in available) {
+                                val source = ControllerLabels.input(code, family)
+                                val output = bindings[code]?.let(targetName) ?: "Unassigned"
+                                val pressed = code in held
+                                Box(
+                                    Modifier.offset(
+                                        x = (x - reach).coerceIn(0.dp, (boardWidth - target).coerceAtLeast(0.dp)),
+                                        y = y - reach,
+                                    ).size(target),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Surface(
+                                        onClick = { onSelect(code) },
+                                        enabled = enabled,
+                                        modifier =
+                                            Modifier.size(target).semantics {
+                                                contentDescription =
+                                                    "$source maps to $output${if (pressed) ", pressed" else ""}"
+                                            },
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        color =
+                                            if (pressed) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.surface
+                                            },
+                                        contentColor =
+                                            if (pressed) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(glyph, style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            dpad()
-                            faces()
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        key(KeyEvent.KEYCODE_BUTTON_THUMBL, "L3")
-                        key(KeyEvent.KEYCODE_BUTTON_SELECT, "−")
-                        key(KeyEvent.KEYCODE_BUTTON_START, "+")
-                        key(KeyEvent.KEYCODE_BUTTON_THUMBR, "R3")
-                    }
-                    if (wide) Spacer(Modifier.height(12.dp))
+                    val xbox = family == ControllerHardwareProfile.Family.XBOX
+                    key(KeyEvent.KEYCODE_BUTTON_L2, if (xbox) "LT" else "L2", left, 24.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_R2, if (xbox) "RT" else "R2", right, 24.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_L1, if (xbox) "LB" else "L1", left, 72.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_R1, if (xbox) "RB" else "R1", right, 72.dp)
+                    key(KeyEvent.KEYCODE_DPAD_UP, "↑", dpadX, dpadY - spread)
+                    key(KeyEvent.KEYCODE_DPAD_LEFT, "←", dpadX - spread, dpadY)
+                    key(KeyEvent.KEYCODE_DPAD_RIGHT, "→", dpadX + spread, dpadY)
+                    key(KeyEvent.KEYCODE_DPAD_DOWN, "↓", dpadX, dpadY + spread)
+                    key(KeyEvent.KEYCODE_BUTTON_Y, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_Y), right, faceY - spread)
+                    key(KeyEvent.KEYCODE_BUTTON_X, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_X), right - spread, faceY)
+                    key(KeyEvent.KEYCODE_BUTTON_B, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_B), right + spread, faceY)
+                    key(KeyEvent.KEYCODE_BUTTON_A, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_A), right, faceY + spread)
+                    key(KeyEvent.KEYCODE_BUTTON_SELECT, "−", middle - 25.dp, 72.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_START, "+", middle + 25.dp, 72.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_THUMBL, "L3", left, if (offsetSticks) 132.dp else 218.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_THUMBR, "R3", boardWidth * 0.66f, 218.dp)
                 }
             }
             Text("Detected inputs only · family illustration", style = MaterialTheme.typography.labelSmall)
@@ -187,8 +174,14 @@ private fun ControllerBodyArtwork(
             }
         drawPath(body, shell)
         drawPath(body, edge, style = Stroke(1.5.dp.toPx()))
-        drawCircle(inset, radius = x(0.20f), center = Offset(x(0.23f), y(0.55f)))
-        drawCircle(inset, radius = x(0.20f), center = Offset(x(0.77f), y(0.55f)))
+        val offsetSticks = family == ControllerHardwareProfile.Family.XBOX || angular
+        val clusterRadius = 54.dp.toPx()
+        drawCircle(
+            inset,
+            radius = clusterRadius,
+            center = Offset(x(if (offsetSticks) 0.34f else 0.24f), y(if (offsetSticks) 0.69f else 0.44f)),
+        )
+        drawCircle(inset, radius = clusterRadius, center = Offset(x(0.76f), y(0.44f)))
         drawLine(accent.copy(alpha = 0.65f), Offset(x(0.43f), y(0.31f)), Offset(x(0.57f), y(0.31f)), 2.dp.toPx())
     }
 }
