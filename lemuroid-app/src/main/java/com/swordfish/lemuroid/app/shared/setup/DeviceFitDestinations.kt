@@ -1,6 +1,10 @@
 package com.swordfish.lemuroid.app.shared.setup
 
+import android.content.Context
 import android.content.Intent
+import android.hardware.input.InputManager
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -10,6 +14,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,9 +27,11 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,6 +70,28 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
                 delay(DeviceFitReport.MAX_AGE_MILLIS)
             }
         }
+    }
+    LaunchedEffect(context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            DisplaySettingsStore(context).observe(null).drop(1).collect { refresh() }
+        }
+    }
+    DisposableEffect(context, lifecycle) {
+        val manager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+        val listener =
+            object : InputManager.InputDeviceListener {
+                override fun onInputDeviceAdded(deviceId: Int) = changed()
+                override fun onInputDeviceRemoved(deviceId: Int) = changed()
+                override fun onInputDeviceChanged(deviceId: Int) = changed()
+
+                private fun changed() {
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        scope.launch { refresh() }
+                    }
+                }
+            }
+        manager?.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { manager?.unregisterInputDeviceListener(listener) }
     }
     val reassess: () -> Unit = { scope.launch { refresh() } }
     return report to reassess
