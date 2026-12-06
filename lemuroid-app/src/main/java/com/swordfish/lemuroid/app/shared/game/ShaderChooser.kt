@@ -16,6 +16,12 @@ object ShaderChooser {
         system: GameSystem,
     ): ShaderConfig {
         if (!usesLiveShaderUpdates(system.id)) return ShaderConfig.Default
+        if (glEsMajor >= 2) {
+            AuthenticDisplayBridge.colourConfig(
+                ColourTreatment.fromSaved(choices.colourTreatment),
+                choices.colourStrength,
+            )?.let { return it }
+        }
         val selection = SmartVisual.resolve(choices, system.id, libretro = true, glEsMajor = glEsMajor)
         Timber.i("SmartVisual: ${system.id} uses $selection")
         return when (selection.shader) {

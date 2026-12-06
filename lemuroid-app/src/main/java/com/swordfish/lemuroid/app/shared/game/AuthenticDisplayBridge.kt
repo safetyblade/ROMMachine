@@ -38,6 +38,22 @@ internal object AuthenticDisplayBridge {
             else -> null
         }
 
+    // The new host validates modes 9..19; old hosts reject them and retain the previous look.
+    fun colourConfig(
+        treatment: ColourTreatment,
+        strength: Int?,
+    ): ShaderConfig? =
+        if (treatment == ColourTreatment.OFF) {
+            null
+        } else {
+            runCatching {
+                constructor?.newInstance(treatment.mode, (strength ?: 2).coerceIn(1, 3)) as? ShaderConfig
+            }.getOrNull()
+        }
+
+    val colourAvailable: Boolean
+        get() = colourConfig(ColourTreatment.BRIGHTER, 2) != null
+
     fun config(
         treatment: Treatment,
         strength: Int?,

@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckViewportPolicy
 import com.swordfish.lemuroid.app.shared.game.AuthenticDisplayBridge
+import com.swordfish.lemuroid.app.shared.game.ColourTreatment
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.ImageQuality
@@ -459,6 +460,32 @@ fun DisplaySettingsScreen(
                 }
             }
         }
+        Text("Colour correction and accessibility", style = MaterialTheme.typography.titleMedium)
+        val colourAvailable = effectsAvailable && AuthenticDisplayBridge.colourAvailable &&
+            (game == null || context.getGLSLVersion() >= 2)
+        val colour = ColourTreatment.fromSaved(snapshot.effective.colourTreatment)
+        Text("Choose one colour treatment. It replaces the current look until switched off.")
+        if (!colourAvailable) Text("Colour treatments require a compatible Libretro renderer.")
+        for (treatment in ColourTreatment.entries) {
+            GameMenuLink(
+                treatment.label + if (colour == treatment) " · selected" else "",
+                enabled = editable && (colourAvailable || treatment == ColourTreatment.OFF),
+            ) {
+                save("colourTreatment", treatment.name)
+            }
+        }
+        if (colour != ColourTreatment.OFF) {
+            for ((index, label) in listOf("Soft", "Standard", "Strong").withIndex()) {
+                val strength = index + 1
+                GameMenuLink(
+                    label + if ((snapshot.effective.colourStrength ?: 2) == strength) " · selected" else "",
+                    enabled = editable && colourAvailable,
+                ) {
+                    save("colourStrength", strength.toString())
+                }
+            }
+        }
+        Text("Colour distinction treatments are visual aids; individual results vary.")
         SmartVisualFutureCatalogue()
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
         Text("Original proportions are preserved. Screen size does not change internal resolution.")

@@ -30,8 +30,6 @@ internal fun SmartVisualFutureCatalogue() {
             "More screen presentation" to
                 listOf(
                     "Arcade and custom surrounds" to "Cabinet framing and validated player artwork.",
-                    "Colour correction" to "Brightness, contrast, saturation and gamma.",
-                    "Accessibility treatments" to "High contrast and colour-vision options.",
                 ),
         )
     Text("Explore visual treatments", style = MaterialTheme.typography.titleMedium)
