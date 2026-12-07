@@ -14,30 +14,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * B3-05f: thin Compose renderer for the JUNIOR Playroom screen, in the B2
- * panel pattern. It draws exactly what [JuniorPlayroomScreenCore] derived
- * from the B2-11 surface: the curated shelf, Recently Played and Favourites.
- *
- * Manager affordances render ONLY when the model says they are visible. The
- * session limit, when present, is plain information text — there is no
- * countdown and nothing here can block play (enforcement is on owner-policy
- * hold). A non-Junior profile gets the surface's own truthful unavailable
- * message, not an empty shelf.
- *
- * // NAV HOOK — WIRED as a destination on integration/wave3-consolidated
- * (Phase B): MainRoute.JUNIOR_PLAYROOM ("junior/playroom", parent HOME)
- * renders this screen via Wave3Hosts.JuniorPlayroomDestination, reached
- * from the Profile Manager. NOT mounted as the literal home surface: the
- * missing piece is ProfileSessionCoordinator's activation policy, which is
- * deliberately { false } in-tree — no new session can be activated until
- * per-profile storage and all launch guards exist. Junior content
- * approvals also have no store yet, so the policy config runs empty and
- * default-denies, as PREP-08 designed.
+ * Stage 3C.03 / B3-05f: Compose renderer for the JUNIOR Playroom screen.
+ * Presents one approved cartridge at a time (touch + D-pad/controller Prev/Next
+ * navigation), keeps session-limit enforcement disabled per register, and surfaces
+ * Manager exit only when authorised by the model.
  */
 @Composable
 fun JuniorPlayroomScreen(
@@ -46,6 +35,14 @@ fun JuniorPlayroomScreen(
     onOpenManagerSettings: () -> Unit,
     onDismissFirstUseNote: () -> Unit,
 ) {
+    val allItems =
+        remember(model.shelf, model.recentlyPlayed, model.favourites) {
+            (model.shelf + model.recentlyPlayed + model.favourites).distinctBy { it.cartridgeId }
+        }
+    var currentIndex by remember(allItems) { mutableIntStateOf(0) }
+    val safeIndex = if (allItems.isEmpty()) 0 else currentIndex.coerceIn(0, allItems.lastIndex)
+    val focusedItem = allItems.getOrNull(safeIndex)
+
     Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
         Surface(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
@@ -53,7 +50,7 @@ fun JuniorPlayroomScreen(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     "Playroom",
                     style = MaterialTheme.typography.titleLarge,
@@ -64,16 +61,67 @@ fun JuniorPlayroomScreen(
                 } else {
                     model.firstUseNote?.let { note ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(note, style = MaterialTheme.typography.bodySmall)
+                            Text(note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             TextButton(onClick = onDismissFirstUseNote) { Text("Got it") }
                         }
                     }
                     model.sessionLimitText?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall)
                     }
-                    PlayroomSection(title = "Shelf", items = model.shelf, onPlay = onPlay)
-                    PlayroomSection(title = "Recently Played", items = model.recentlyPlayed, onPlay = onPlay)
-                    PlayroomSection(title = "Favourites", items = model.favourites, onPlay = onPlay)
+                    if (focusedItem == null) {
+                        Text(
+                            "No approved cartridges yet. Ask a Manager to approve cartridges in Profile Manager.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            tonalElevation = 6.dp,
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    "Cartridge ${safeIndex + 1} of ${allItems.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    focusedItem.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Button(
+                                    onClick = { onPlay(focusedItem.cartridgeId) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Play")
+                                }
+                                if (allItems.size > 1) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                currentIndex =
+                                                    if (safeIndex > 0) safeIndex - 1 else allItems.lastIndex
+                                            },
+                                        ) { Text("Previous") }
+                                        TextButton(
+                                            onClick = {
+                                                currentIndex =
+                                                    if (safeIndex < allItems.lastIndex) safeIndex + 1 else 0
+                                            },
+                                        ) { Text("Next") }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (model.showManagerAffordances) {
                         Button(onClick = onOpenManagerSettings, modifier = Modifier.fillMaxWidth()) {
                             Text("Manager settings")
@@ -81,22 +129,6 @@ fun JuniorPlayroomScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlayroomSection(
-    title: String,
-    items: List<PlayroomItemModel>,
-    onPlay: (String) -> Unit,
-) {
-    if (items.isEmpty()) return
-    Text(title, style = MaterialTheme.typography.bodyMedium)
-    items.forEach { item ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(item.title, style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { onPlay(item.cartridgeId) }) { Text("Play") }
         }
     }
 }

@@ -47,6 +47,7 @@ internal fun GemManagementScreen(
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<GemCatalogueVersions.Status?>(null) }
     var qualityCount by remember { mutableStateOf<Int?>(null) }
+    var evidenceStatus by remember { mutableStateOf<String?>(null) }
     var candidate by remember { mutableStateOf<GemCatalogueVersions.Candidate?>(null) }
     var backup by remember { mutableStateOf<GemProfileBackup.Preview?>(null) }
     var activityBackup by remember { mutableStateOf<GemProfileBackup.Activity?>(null) }
@@ -79,9 +80,43 @@ internal fun GemManagementScreen(
 
     LaunchedEffect(refresh) {
         status = withContext(Dispatchers.IO) { runCatching { versions.status() }.getOrNull() }
+        val loadedCatalogue = withContext(Dispatchers.IO) { runCatching { versions.load() }.getOrNull() }
         qualityCount =
             withContext(Dispatchers.IO) {
-                runCatching { GemQualityOverlay.load(context, versions.load()).size }.getOrNull()
+                loadedCatalogue?.let { cat -> runCatching { GemQualityOverlay.load(context, cat).size }.getOrNull() }
+            }
+        evidenceStatus =
+            withContext(Dispatchers.IO) {
+                val dir = java.io.File(context.filesDir, "cartdeck/gem-evidence-package")
+                val manifestFile =
+                    java.io.File(
+                        dir,
+                        com.swordfish.lemuroid.app.gemrating.GemEvidencePackageAdapter.MANIFEST_FILE,
+                    )
+                if (!dir.isDirectory || !manifestFile.isFile) {
+                    "Not installed · games stay discoverable via catalogue and personal ratings"
+                } else {
+                    val knownReleases =
+                        loadedCatalogue?.manifest?.releases
+                            ?.map { it.releaseId to it.systemId }
+                            ?.toSet()
+                            .orEmpty()
+                    val index =
+                        com.swordfish.lemuroid.app.gemrating.GemReleaseIdentityIndex { releaseId, systemId ->
+                            (releaseId to systemId) in knownReleases
+                        }
+                    val source =
+                        com.swordfish.lemuroid.app.gemrating.GemEvidencePackageSource { name ->
+                            val file = java.io.File(dir, name)
+                            if (file.isFile) file.readBytes() else null
+                        }
+                    runCatching {
+                        val pkg = com.swordfish.lemuroid.app.gemrating.GemEvidencePackageAdapter.load(source, index)
+                        "Verified ${pkg.packageVersion} · ${pkg.evidence.size} critic records"
+                    }.getOrElse { error ->
+                        "Package refused (${error.message ?: "integrity check failed"})"
+                    }
+                }
             }
         achievementPrefs =
             withContext(Dispatchers.IO) {
@@ -261,6 +296,12 @@ internal fun GemManagementScreen(
             },
             style = MaterialTheme.typography.bodySmall,
         )
+        evidenceStatus?.let { ev ->
+            Text(
+                "Evidence package: $ev",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Text("Disc identity database", style = MaterialTheme.typography.titleMedium)
         Text(
             installedIdentity?.let { "Installed · $it" } ?: "Not installed",
