@@ -103,6 +103,10 @@ jobs:
             --tests '*DisplayEngineOptionsTest' \
             --tests '*DisplaySettingsStoreTest' \
             --tests '*ProductSurfacesTest' \
+            --tests '*Stage3BTo3DVerificationTest' \
+            --tests '*SafeSaveCommissionVerificationTest' \
+            --tests '*GemDiscoveryCommissionVerificationTest' \
+            --tests '*PcFinalCommissionVerificationTest' \
             --no-daemon --no-configuration-cache --max-workers=2
       - name: Verify app Kotlin source formatting
         shell: bash
@@ -114,7 +118,7 @@ jobs:
       - name: Require expected product images
         run: |
           set -euo pipefail
-          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme system-management-portrait controller-mapping-portrait controller-mapping-full-portrait controller-mapping-full-landscape smartvisual-narrow-portrait smartvisual-landscape smartvisual-quality smartvisual-authentic smartvisual-precision smartvisual-display-effects smartvisual-palettes smartvisual-artistic smartvisual-graphics smartvisual-psx-modern-graphics smartvisual-colour smartvisual-accessibility smartvisual-position smartvisual-presentation smartvisual-compatibility smartvisual-surrounds; do
+          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme system-management-portrait controller-mapping-portrait controller-mapping-full-portrait controller-mapping-full-landscape smartvisual-narrow-portrait smartvisual-landscape smartvisual-quality smartvisual-authentic smartvisual-precision smartvisual-display-effects smartvisual-palettes smartvisual-artistic smartvisual-graphics smartvisual-psx-modern-graphics smartvisual-colour smartvisual-accessibility smartvisual-position smartvisual-presentation smartvisual-compatibility smartvisual-surrounds stage3b-cartvault-consoles stage3b-profile-manager stage3b-safesave-library stage3b-file-manager stage3c-junior-playroom stage3d-maker-studio safesave-centre-purple-gold safesave-centre-receipt-finalfire safesave-centre-light-theme safesave-native-storage gem-picks-initial gem-picks-reroll gem-shelf-finds gem-hidden-gems gem-deckfit pc-add-game-folder-first pc-add-game-shandalar-confirm; do
             test -s "lemuroid-app/build/reports/product-screens/$name.png"
           done
           git rev-parse HEAD > lemuroid-app/build/reports/product-screens/source-sha.txt

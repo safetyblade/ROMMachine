@@ -7,7 +7,7 @@ on:
       ps3_source_run_id:
         description: 'Successful PS3 source workflow run with both unexpired engine artifacts'
         type: string
-        default: '47613990486'
+        default: '47820776038'
         required: true
 
 permissions:
