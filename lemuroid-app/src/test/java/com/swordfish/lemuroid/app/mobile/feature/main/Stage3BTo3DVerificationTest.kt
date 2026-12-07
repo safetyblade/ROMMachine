@@ -340,11 +340,13 @@ class Stage3BTo3DVerificationTest {
             parentFile?.mkdirs()
             writeBytes(ByteArray(256) { 0x11 })
         }
-        var expectedSurface = 0
+        val expectedSurface =
+            com.swordfish.lemuroid.app.mobile.feature.product
+                .canonicalPurpleGoldCreamPalette()
+                .backdrop
+                .toArgb()
         compose.setContent {
             CartridgeLibraryTheme {
-                val color = MaterialTheme.colorScheme.surface.toArgb()
-                SideEffect { expectedSurface = color }
                 SafeSaveRecordedLibrary(
                     games = games,
                     binding = binding,

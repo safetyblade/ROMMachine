@@ -1,0 +1,406 @@
+package com.swordfish.lemuroid.app.mobile.feature.product
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
+import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
+
+/**
+ * Canonical CARTDECK brand palette for SafeSave and nested Save Centre screens.
+ *
+ * Uses the player's saved appearance theme whenever a custom or curated theme
+ * is selected, and defaults to CARTDECK's SIGNATURE amethyst purple, antique
+ * gold, and warm cream presentation instead of legacy electric-cyan / Material
+ * near-black overrides.
+ */
+internal data class SafeSavePalette(
+    val backdrop: Color,
+    val surface: Color,
+    val cardSurface: Color,
+    val elevatedSurface: Color,
+    val goldAccent: Color,
+    val onGoldAccent: Color,
+    val creamInk: Color,
+    val mutedInk: Color,
+    val border: Color,
+    val successAccent: Color,
+    val warningAccent: Color,
+    val errorAccent: Color,
+    val isLight: Boolean,
+)
+
+internal val LocalSafeSavePalette = staticCompositionLocalOf { canonicalPurpleGoldCreamPalette() }
+
+internal fun canonicalPurpleGoldCreamPalette(): SafeSavePalette {
+    val arcana = requireNotNull(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.ARCANA_GILDED_ID)).colours
+    val backdrop = Color(arcana.getValue("roomBackdrop")) // #17101F deep amethyst night
+    val surface = Color(arcana.getValue("shelfBackboard")) // #2B1C38 amethyst enamel
+    val cardSurface = Color(arcana.getValue("chassis")) // #362347 royal purple card
+    val elevatedSurface = Color(arcana.getValue("shelfDeck")) // #4B345E raised purple deck
+    val goldAccent = Color(arcana.getValue("interactionAccent")) // #E7C67F antique gold
+    val creamInk = Color(arcana.getValue("sectionText")) // #F3E8D5 warm cream
+    val mutedInk = Color(arcana.getValue("onChassis")).copy(alpha = 0.84f) // #F0E4D1 soft cream
+    val border = Color(arcana.getValue("edgeHighlight")).copy(alpha = 0.55f) // #BDA16F gilded trim
+    val onGold = readableColor(backdrop, listOf(goldAccent), 4.5f)
+    return SafeSavePalette(
+        backdrop = backdrop,
+        surface = surface,
+        cardSurface = cardSurface,
+        elevatedSurface = elevatedSurface,
+        goldAccent = goldAccent,
+        onGoldAccent = onGold,
+        creamInk = readableColor(creamInk, listOf(backdrop, surface, cardSurface), 4.5f),
+        mutedInk = readableColor(mutedInk, listOf(backdrop, surface, cardSurface), 4.5f),
+        border = border,
+        successAccent = Color(0xFFA8D88A),
+        warningAccent = Color(0xFFF3D28A),
+        errorAccent = Color(0xFFF29B9B),
+        isLight = false,
+    )
+}
+
+internal fun resolveSafeSavePalette(
+    appearance: ShelfAppearance,
+    materials: ShelfMaterials,
+): SafeSavePalette {
+    // Legacy SIGNATURE_ID ("signature-005") shipped with electric-cyan (#19F5DA) focus/accent.
+    // Whenever the player is on the default/legacy signature without custom colour overrides,
+    // use the canonical CARTDECK purple, gold, and cream brand palette.
+    val isLegacyTurquoiseDefault =
+        appearance.curatedDesignId == null ||
+            (
+                appearance.curatedDesignId == CartdeckCuratedDesigns.SIGNATURE_ID &&
+                    appearance.custom.isEmpty()
+            ) ||
+            (
+                appearance.curatedDesignId == CartdeckCuratedDesigns.SIGNATURE_ID &&
+                    appearance.custom["focus"] == 0xFF19F5DAL &&
+                    appearance.custom["chassis"] == 0xFF13131AL
+            )
+    if (isLegacyTurquoiseDefault) {
+        return canonicalPurpleGoldCreamPalette()
+    }
+    val effectiveAppearance =
+        if (appearance.custom.isEmpty()) {
+            val curated = CartdeckCuratedDesigns.byId(appearance.curatedDesignId)
+            if (curated != null) {
+                appearance.copy(edition = curated.baseEdition, custom = curated.colours)
+            } else {
+                appearance
+            }
+        } else {
+            appearance
+        }
+    val resolvedMaterials = shelfMaterials(effectiveAppearance)
+    val isLight = resolvedMaterials.roomBackdrop.luminance() > 0.5f
+    val accent =
+        readableColor(
+            resolvedMaterials.interactionAccent,
+            listOf(resolvedMaterials.roomBackdrop, resolvedMaterials.shelfBackboard),
+            4.5f,
+        )
+    val onAccent = readableColor(resolvedMaterials.roomBackdrop, listOf(accent), 4.5f)
+    val ink =
+        readableColor(
+            resolvedMaterials.sectionText,
+            listOf(resolvedMaterials.roomBackdrop, resolvedMaterials.shelfBackboard, resolvedMaterials.shelfDeck),
+            4.5f,
+        )
+    val muted =
+        readableColor(
+            ink.copy(alpha = 0.82f),
+            listOf(resolvedMaterials.roomBackdrop, resolvedMaterials.shelfBackboard),
+            4.5f,
+        )
+    return SafeSavePalette(
+        backdrop = resolvedMaterials.roomBackdrop,
+        surface = resolvedMaterials.shelfBackboard,
+        cardSurface = resolvedMaterials.vacantCell,
+        elevatedSurface = resolvedMaterials.shelfDeck,
+        goldAccent = accent,
+        onGoldAccent = onAccent,
+        creamInk = ink,
+        mutedInk = muted,
+        border = resolvedMaterials.edgeHighlight.copy(alpha = 0.52f),
+        successAccent = if (isLight) Color(0xFF1E6B3A) else Color(0xFFA8D88A),
+        warningAccent = if (isLight) Color(0xFF8A5A00) else Color(0xFFF3D28A),
+        errorAccent = if (isLight) Color(0xFFB3261E) else Color(0xFFF29B9B),
+        isLight = isLight,
+    )
+}
+
+@Composable
+internal fun CartdeckSafeSaveTheme(content: @Composable () -> Unit) {
+    val appearance = LocalShelfAppearance.current
+    val materials = LocalShelfMaterials.current
+    val palette = resolveSafeSavePalette(appearance, materials)
+    val baseScheme = if (palette.isLight) lightColorScheme() else darkColorScheme()
+    val scheme =
+        baseScheme.copy(
+            primary = palette.goldAccent,
+            onPrimary = palette.onGoldAccent,
+            primaryContainer = palette.elevatedSurface,
+            onPrimaryContainer = palette.creamInk,
+            secondary = palette.goldAccent,
+            onSecondary = palette.onGoldAccent,
+            secondaryContainer = palette.cardSurface,
+            onSecondaryContainer = palette.creamInk,
+            background = palette.backdrop,
+            onBackground = palette.creamInk,
+            surface = palette.surface,
+            onSurface = palette.creamInk,
+            surfaceVariant = palette.cardSurface,
+            onSurfaceVariant = palette.mutedInk,
+            outline = palette.border,
+            outlineVariant = palette.border.copy(alpha = 0.45f),
+            error = palette.errorAccent,
+        )
+    CompositionLocalProvider(LocalSafeSavePalette provides palette) {
+        MaterialTheme(colorScheme = scheme) {
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun SafeSaveBrandCard(
+    modifier: Modifier = Modifier,
+    elevated: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val palette = LocalSafeSavePalette.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = if (elevated) palette.elevatedSurface else palette.cardSurface,
+        contentColor = palette.creamInk,
+        border = BorderStroke(1.dp, palette.border),
+        tonalElevation = if (elevated) 2.dp else 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun SafeSavePrimaryButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val palette = LocalSafeSavePalette.current
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = palette.goldAccent,
+                contentColor = palette.onGoldAccent,
+                disabledContainerColor = palette.elevatedSurface.copy(alpha = 0.5f),
+                disabledContentColor = palette.mutedInk.copy(alpha = 0.55f),
+            ),
+    ) {
+        Text(label, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+internal fun SafeSaveSecondaryButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val palette = LocalSafeSavePalette.current
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, palette.goldAccent.copy(alpha = if (enabled) 0.75f else 0.3f)),
+        colors =
+            ButtonDefaults.outlinedButtonColors(
+                containerColor = palette.surface.copy(alpha = 0.65f),
+                contentColor = palette.goldAccent,
+                disabledContentColor = palette.mutedInk.copy(alpha = 0.5f),
+            ),
+    ) {
+        Text(label, fontWeight = FontWeight.Medium)
+    }
+}
+
+/**
+ * Unambiguous, player-facing save import / restore completion receipt (Stage 3B.04).
+ *
+ * Explicitly separates verified file storage from confirmed in-game recognition
+ * and always reports Game, Console, Profile, Save type, Outcome, Existing-progress
+ * disposition, and Next action.
+ */
+internal enum class SaveImportOutcome(val headline: String) {
+    IMPORTED_SUCCESSFULLY("Save imported successfully"),
+    AWAITING_GAME_ASSOCIATION("Save awaiting game association"),
+    FORMAT_INCOMPATIBLE("Save format incompatible"),
+    EXISTING_SAVE_PRESERVED("Existing save preserved"),
+    COULD_NOT_BE_COMPLETED("Import could not be completed"),
+}
+
+internal data class SaveImportReceipt(
+    val outcome: SaveImportOutcome,
+    val gameTitle: String,
+    val consoleLabel: String,
+    val profileLabel: String,
+    val saveType: String,
+    val existingProgressStatus: String,
+    val verificationDetail: String,
+    val readyToLoadNote: String,
+    val nextActionNote: String? = null,
+)
+
+@Composable
+internal fun SafeSaveReceiptCard(
+    receipt: SaveImportReceipt,
+    onDismiss: () -> Unit,
+    onOpenLibrary: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalSafeSavePalette.current
+    val accent =
+        when (receipt.outcome) {
+            SaveImportOutcome.IMPORTED_SUCCESSFULLY -> palette.successAccent
+            SaveImportOutcome.AWAITING_GAME_ASSOCIATION,
+            SaveImportOutcome.EXISTING_SAVE_PRESERVED,
+            -> palette.warningAccent
+            SaveImportOutcome.FORMAT_INCOMPATIBLE,
+            SaveImportOutcome.COULD_NOT_BE_COMPLETED,
+            -> palette.errorAccent
+        }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = palette.elevatedSurface,
+        contentColor = palette.creamInk,
+        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.85f)),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                receipt.outcome.headline,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+            )
+            ReceiptLine("Game", receipt.gameTitle)
+            ReceiptLine("Console", receipt.consoleLabel)
+            ReceiptLine("Profile", receipt.profileLabel)
+            ReceiptLine("Save type", receipt.saveType)
+            ReceiptLine("Existing progress", receipt.existingProgressStatus)
+            ReceiptLine("Verification", receipt.verificationDetail)
+            Text(
+                receipt.readyToLoadNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.creamInk,
+            )
+            receipt.nextActionNote?.let { next ->
+                Text(
+                    next,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.goldAccent,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (onOpenLibrary != null) {
+                    TextButton(onClick = onOpenLibrary) {
+                        Text("Backup library", color = palette.goldAccent)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Dismiss", color = palette.creamInk)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptLine(
+    label: String,
+    value: String,
+) {
+    val palette = LocalSafeSavePalette.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "$label:",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.goldAccent,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.creamInk,
+        )
+    }
+}
+
+@Composable
+internal fun SafeSaveStatusBanner(
+    text: String,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+) {
+    val palette = LocalSafeSavePalette.current
+    val borderColor = if (isError) palette.errorAccent else palette.goldAccent
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isError) palette.errorAccent else palette.creamInk,
+        )
+    }
+}
+
+internal fun safeSaveBackdropModifier(palette: SafeSavePalette): Modifier = Modifier.background(palette.backdrop)

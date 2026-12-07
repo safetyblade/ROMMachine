@@ -32,11 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
@@ -132,6 +130,9 @@ internal fun SafeSaveSurface(
     modifier: Modifier = Modifier,
     unassignedCount: Int = 0,
     onUnassigned: (() -> Unit)? = null,
+    latestReceipt: SaveImportReceipt? = null,
+    onDismissReceipt: (() -> Unit)? = null,
+    onOpenLibrary: (() -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var entryFocusRequested by rememberSaveable { mutableStateOf(false) }
@@ -139,40 +140,49 @@ internal fun SafeSaveSurface(
     val television =
         (LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
     val consoles = inventory.groupBy { it.system }.entries.sortedBy { cartridgeSystemLabel(it.key) }
-    val signature = requireNotNull(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.SIGNATURE_ID)).colours
-    val midnight = Color(signature.getValue("chassis"))
-    val electricCyan = Color(signature.getValue("focus"))
-    val readableInk = Color(signature.getValue("onChassis"))
-    MaterialTheme(
-        colorScheme =
-            MaterialTheme.colorScheme.copy(
-                primary = electricCyan,
-                onPrimary = midnight,
-                background = midnight,
-                onBackground = readableInk,
-                surface = midnight,
-                onSurface = readableInk,
-            ),
-    ) {
+    CartdeckSafeSaveTheme {
+        val palette = LocalSafeSavePalette.current
         LazyColumn(
-            modifier.fillMaxSize().background(midnight).padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier.fillMaxSize().background(palette.backdrop).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Save Centre", style = MaterialTheme.typography.headlineSmall)
-                    Text(playerName, style = MaterialTheme.typography.labelLarge)
+                Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        "CARTDECK · SAFESAVE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.goldAccent,
+                    )
+                    Text(
+                        "Save Centre",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = palette.creamInk,
+                    )
+                    Text(
+                        playerName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.mutedInk,
+                    )
+                }
+            }
+            if (latestReceipt != null && onDismissReceipt != null) {
+                item(key = "latest-import-receipt") {
+                    SafeSaveReceiptCard(
+                        receipt = latestReceipt,
+                        onDismiss = onDismissReceipt,
+                        onOpenLibrary = onOpenLibrary,
+                    )
                 }
             }
             item {
                 BoxWithConstraints {
                     if (maxWidth >= 420.dp) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             SafeSaveBackupButton(onBackUp, Modifier.weight(1f))
                             SafeSaveRestoreButton(onRestore, Modifier.weight(1f).focusRequester(restoreFocus))
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SafeSaveBackupButton(onBackUp, Modifier.fillMaxWidth())
                             SafeSaveRestoreButton(onRestore, Modifier.fillMaxWidth().focusRequester(restoreFocus))
                         }
@@ -188,21 +198,33 @@ internal fun SafeSaveSurface(
             item {
                 val metrics =
                     listOf(
-                        "Games with saves" to inventory.count { it.hasSaveProgress },
-                        "Manual states" to inventory.sumOf { it.manualStates },
-                        "Resume states" to inventory.sumOf { it.resumeStates },
-                        "Full cards" to inventory.sumOf { it.cards },
+                        "Games" to inventory.count { it.hasSaveProgress },
+                        "Manual" to inventory.sumOf { it.manualStates },
+                        "Resume" to inventory.sumOf { it.resumeStates },
+                        "Cards" to inventory.sumOf { it.cards },
                     )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    metrics.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { (label, value) ->
-                                ElevatedCard(Modifier.weight(1f)) {
-                                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                        Text(value.toString(), style = MaterialTheme.typography.titleLarge)
-                                        Text(label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
+                SafeSaveBrandCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        metrics.forEach { (label, value) ->
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    value.toString(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.goldAccent,
+                                )
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.mutedInk,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -210,38 +232,109 @@ internal fun SafeSaveSurface(
             }
             if (onUnassigned != null) {
                 item {
-                    TextButton(onUnassigned, Modifier.fillMaxWidth().gemFocusTarget()) {
-                        Text("Unassigned Backups", modifier = Modifier.weight(1f))
-                        Text(unassignedCount.toString())
+                    SafeSaveBrandCard {
+                        TextButton(onUnassigned, Modifier.fillMaxWidth().gemFocusTarget()) {
+                            Text(
+                                "Unassigned Backups",
+                                modifier = Modifier.weight(1f),
+                                color = palette.creamInk,
+                            )
+                            Text(unassignedCount.toString(), color = palette.goldAccent)
+                        }
                     }
                 }
             }
-            if (inventory.isEmpty()) item { Text("No managed saves found.") }
+            if (inventory.isEmpty()) {
+                item {
+                    SafeSaveBrandCard {
+                        Text(
+                            "No managed saves found yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.creamInk,
+                        )
+                        Text(
+                            "Play a cartridge or import a save below to track backups here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedInk,
+                        )
+                    }
+                }
+            }
             consoles.forEach { (system, saves) ->
                 item(key = "console-$system") {
-                    ElevatedCard(Modifier.fillMaxWidth()) {
+                    SafeSaveBrandCard(elevated = expanded == system) {
                         TextButton(
                             onClick = { expanded = if (expanded == system) null else system },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).gemFocusTarget(),
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(cartridgeSystemLabel(system), style = MaterialTheme.typography.titleSmall)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    cartridgeSystemLabel(system),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.goldAccent,
+                                )
                                 val games = saves.count { it.hasSaveProgress }
                                 val states = saves.sumOf { it.manualStates + it.resumeStates }
                                 val cards = saves.sumOf { it.cards }
-                                Text("Games $games · States $states · Cards $cards")
+                                Text(
+                                    "Games $games · States $states · Cards $cards",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.creamInk,
+                                )
                             }
+                            Text(
+                                if (expanded == system) "Hide" else "Show",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.goldAccent,
+                            )
                         }
                     }
                 }
                 if (expanded == system) {
                     items(saves, key = { it.id }) { save ->
-                        ProductActionCard(ProductAction(save.title, save.summary) { onDetails(save.id) })
+                        SafeSaveBrandCard {
+                            Text(save.title, style = MaterialTheme.typography.titleMedium, color = palette.creamInk)
+                            Text(save.summary, style = MaterialTheme.typography.bodySmall, color = palette.mutedInk)
+                            SafeSaveSecondaryButton(
+                                label = "Open",
+                                onClick = { onDetails(save.id) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }
+            if (availableActions.isNotEmpty()) {
+                item(key = "safesave-tools-heading") {
+                    Text(
+                        "Import, history & recovery",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.goldAccent,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
             items(availableActions, key = { it.label }) { action ->
-                TextButton(action.invoke, Modifier.heightIn(min = 48.dp).gemFocusTarget()) { Text(action.label) }
+                SafeSaveBrandCard {
+                    TextButton(
+                        onClick = action.invoke,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).gemFocusTarget(),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                action.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.creamInk,
+                            )
+                            Text(
+                                action.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedInk,
+                            )
+                        }
+                        Text("›", style = MaterialTheme.typography.titleMedium, color = palette.goldAccent)
+                    }
+                }
             }
         }
     }
@@ -252,11 +345,12 @@ private fun SafeSaveBackupButton(
     action: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    Button(onClick = {
-        action?.invoke()
-    }, enabled = action != null, modifier = modifier.heightIn(min = 48.dp).gemFocusTarget()) {
-        Text("Back Up Everything")
-    }
+    SafeSavePrimaryButton(
+        label = "Back Up Everything",
+        onClick = { action?.invoke() },
+        enabled = action != null,
+        modifier = modifier.gemFocusTarget(),
+    )
 }
 
 @Composable
@@ -264,11 +358,12 @@ private fun SafeSaveRestoreButton(
     action: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    OutlinedButton(onClick = {
-        action?.invoke()
-    }, enabled = action != null, modifier = modifier.heightIn(min = 48.dp).gemFocusTarget()) {
-        Text("Restore Backup")
-    }
+    SafeSaveSecondaryButton(
+        label = "Restore Backup",
+        onClick = { action?.invoke() },
+        enabled = action != null,
+        modifier = modifier.gemFocusTarget(),
+    )
 }
 
 internal data class PlayerChoice(val id: String, val nickname: String, val junior: Boolean)

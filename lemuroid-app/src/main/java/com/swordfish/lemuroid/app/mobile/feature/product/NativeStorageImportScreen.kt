@@ -117,123 +117,215 @@ internal fun NativeStorageImportScreen(
         result.onFailure { message = it.message ?: "Could not read native save storage" }
     }
 
-    val target = selected
-    val document = uri
-    if (target != null && document != null) {
-        AlertDialog(
-            onDismissRequest = {
-                selected = null
-                uri = null
-            },
-            title = { Text("Replace selected native save?") },
-            text = {
-                Column {
-                    Text(target.relativePath)
-                    Text(
-                        if (target.family.directory) {
-                            "Choose a ZIP of this exact existing group's complete file set, without a wrapper folder."
-                        } else {
-                            "Choose a native file for this exact existing storage slot and game."
-                        },
-                    )
-                    Text("Only use matching engine-native data. Shared cards may contain several games.")
-                    Text("Original files will be backed up. Other title groups are left untouched.")
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        val game = cartridge
-                        selected = null
-                        uri = null
-                        busy = true
-                        scope.launch {
-                            val result =
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        importExistingNative(context, binding, game, target, document)
-                                    }
-                                }
-                            message =
-                                result.fold(
-                                    { "Replaced $it native save files and verified bytes. Check in-game progress." },
-                                    { "Native save import refused: ${it.message ?: "invalid or busy storage"}" },
-                                )
-                            revision++
-                            busy = false
-                        }
-                    },
-                ) { Text("Import after backup") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
+    var latestReceipt by remember { mutableStateOf<SaveImportReceipt?>(null) }
+
+    CartdeckSafeSaveTheme {
+        val palette = LocalSafeSavePalette.current
+        val target = selected
+        val document = uri
+        if (target != null && document != null) {
+            AlertDialog(
+                onDismissRequest = {
                     selected = null
                     uri = null
-                }) { Text("Cancel") }
-            },
-        )
-    }
-
-    Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(enabled = !busy, onClick = ::back) { Text("Back") }
-        Text("Native console storage")
-        Text("Existing save groups only. Start the game and create native progress before importing.")
-        message?.let { Text(it) }
-        if (busy) {
-            Text("SafeSave operation in progress")
-            return@Column
-        }
-        val kind = family
-        when {
-            kind == null -> {
-                LazyColumn {
-                    items(NativeStorageImports.Family.entries) { option ->
-                        TextButton(onClick = {
-                            message = null
-                            family = option
-                        }) { Text(option.label) }
+                },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Replace selected native save?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Destination: ${target.relativePath}")
+                        Text("Console family: ${target.family.label}")
+                        cartridge?.let { Text("Game: ${it.title}") }
+                        Text("Profile: Manager (local)")
+                        Text(
+                            if (target.family.directory) {
+                                "Choose a ZIP of this exact existing group's complete file set, " +
+                                    "without a wrapper folder."
+                            } else {
+                                "Choose a native file for this exact existing storage slot and game."
+                            },
+                        )
+                        Text("Original files will be backed up before replacement. Other title groups stay untouched.")
                     }
-                }
-            }
-            kind.requiresCartridge && cartridge == null -> {
-                val system = if (kind == NativeStorageImports.Family.PC) SystemID.DOS else SystemID.WII_U
-                val candidates = games.filter { it.systemId == system.dbname }
-                LazyColumn {
-                    items(candidates, key = { it.cartridgeId }) { game ->
-                        TextButton(onClick = { cartridge = game }) { Text(game.title) }
-                    }
-                }
-                if (candidates.isEmpty()) Text("No matching cartridges available.")
-            }
-            else -> {
-                Text(kind.label)
-                cartridge?.let { Text(it.title) }
-                val available = targets
-                when {
-                    available == null -> Text("Finding existing native save targets…")
-                    available.isEmpty() -> Text("No recognised save targets. No new directory will be guessed.")
-                    else ->
-                        LazyColumn {
-                            items(available) { item ->
-                                TextButton(onClick = {
-                                    selected = item
-                                    if (initialDocument != null) {
-                                        uri = initialDocument
-                                    } else {
-                                        open.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            val game = cartridge
+                            selected = null
+                            uri = null
+                            busy = true
+                            scope.launch {
+                                val result =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            importExistingNative(context, binding, game, target, document)
+                                        }
                                     }
-                                }) {
-                                    val prefix = if (item.systemRoot) "Shared system VMU: " else ""
-                                    Text(prefix + item.relativePath)
+                                latestReceipt =
+                                    result.fold(
+                                        { count ->
+                                            SaveImportReceipt(
+                                                outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
+                                                gameTitle = game?.title ?: target.relativePath,
+                                                consoleLabel = target.family.label,
+                                                profileLabel = "Manager (local)",
+                                                saveType = "Native console storage",
+                                                existingProgressStatus =
+                                                    "Prior native save backed up before replacement",
+                                                verificationDetail =
+                                                    "$count native save file(s) committed and byte-verified",
+                                                readyToLoadNote =
+                                                    "File import succeeded. Launch the game to confirm in-game " +
+                                                        "recognition.",
+                                                nextActionNote =
+                                                    "If needed, roll back from SafeSave Backup Library -> " +
+                                                        "Import history.",
+                                            )
+                                        },
+                                        { error ->
+                                            SaveImportReceipt(
+                                                outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
+                                                gameTitle = game?.title ?: target.relativePath,
+                                                consoleLabel = target.family.label,
+                                                profileLabel = "Manager (local)",
+                                                saveType = "Native console storage",
+                                                existingProgressStatus = "Existing save preserved unchanged",
+                                                verificationDetail = error.message ?: "Invalid file or busy storage",
+                                                readyToLoadNote =
+                                                    "No live native save files were overwritten.",
+                                            )
+                                        },
+                                    )
+                                message = null
+                                revision++
+                                busy = false
+                            }
+                        },
+                    ) { Text("Import after backup") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        selected = null
+                        uri = null
+                    }) { Text("Cancel") }
+                },
+            )
+        }
+
+        androidx.compose.material3.Surface(
+            modifier = modifier,
+            color = palette.backdrop,
+            contentColor = palette.creamInk,
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(enabled = !busy, onClick = ::back) { Text("Back") }
+                Text(
+                    "CARTDECK · NATIVE CONSOLE STORAGE",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                    color = palette.goldAccent,
+                )
+                Text(
+                    "Native console storage",
+                    style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                    color = palette.creamInk,
+                )
+                Text(
+                    "Existing save groups only. Start the game and create native progress before importing.",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = palette.mutedInk,
+                )
+                latestReceipt?.let { receipt ->
+                    SafeSaveReceiptCard(
+                        receipt = receipt,
+                        onDismiss = { latestReceipt = null },
+                    )
+                }
+                message?.let { SafeSaveStatusBanner(it) }
+                if (busy) {
+                    SafeSaveStatusBanner("SafeSave operation in progress…")
+                    return@Column
+                }
+                val kind = family
+                when {
+                    kind == null -> {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(NativeStorageImports.Family.entries) { option ->
+                                SafeSaveBrandCard {
+                                    TextButton(onClick = {
+                                        message = null
+                                        latestReceipt = null
+                                        family = option
+                                    }) { Text(option.label) }
                                 }
-                                TextButton(onClick = {
-                                    exportTarget = item
-                                    val name = item.relativePath.substringAfterLast('/')
-                                    export.launch(if (item.family.directory) "$name.zip" else name)
-                                }) { Text("Export selected native target") }
                             }
                         }
+                    }
+                    kind.requiresCartridge && cartridge == null -> {
+                        val system = if (kind == NativeStorageImports.Family.PC) SystemID.DOS else SystemID.WII_U
+                        val candidates = games.filter { it.systemId == system.dbname }
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(candidates, key = { it.cartridgeId }) { game ->
+                                SafeSaveBrandCard {
+                                    TextButton(onClick = { cartridge = game }) { Text(game.title) }
+                                }
+                            }
+                        }
+                        if (candidates.isEmpty()) {
+                            SafeSaveBrandCard { Text("No matching cartridges available.") }
+                        }
+                    }
+                    else -> {
+                        Text(
+                            kind.label,
+                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                            color = palette.goldAccent,
+                        )
+                        cartridge?.let { Text(it.title, color = palette.creamInk) }
+                        val available = targets
+                        when {
+                            available == null -> Text("Finding existing native save targets…")
+                            available.isEmpty() ->
+                                SafeSaveBrandCard {
+                                    Text("No recognised save targets. No new directory will be guessed.")
+                                }
+                            else ->
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(available) { item ->
+                                        SafeSaveBrandCard {
+                                            val prefix = if (item.systemRoot) "Shared system VMU: " else ""
+                                            Text(prefix + item.relativePath, color = palette.creamInk)
+                                            androidx.compose.foundation.layout.Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                TextButton(onClick = {
+                                                    selected = item
+                                                    if (initialDocument != null) {
+                                                        uri = initialDocument
+                                                    } else {
+                                                        open.launch(
+                                                            arrayOf(
+                                                                "application/zip",
+                                                                "application/octet-stream",
+                                                                "*/*",
+                                                            ),
+                                                        )
+                                                    }
+                                                }) { Text("Import here") }
+                                                TextButton(onClick = {
+                                                    exportTarget = item
+                                                    val name = item.relativePath.substringAfterLast('/')
+                                                    export.launch(if (item.family.directory) "$name.zip" else name)
+                                                }) { Text("Export target") }
+                                            }
+                                        }
+                                    }
+                                }
+                        }
+                    }
                 }
             }
         }

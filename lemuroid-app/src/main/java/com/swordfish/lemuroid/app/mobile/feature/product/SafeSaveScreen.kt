@@ -71,12 +71,27 @@ internal fun SafeSaveScreen(
 ) {
     val context = LocalContext.current
     if (!LegacySafeSaveAccess.permitted(context)) {
-        Text("SafeSave is locked. Return to the local Manager profile.", modifier = modifier)
+        CartdeckSafeSaveTheme {
+            val palette = LocalSafeSavePalette.current
+            androidx.compose.material3.Surface(
+                modifier = modifier,
+                color = palette.backdrop,
+                contentColor = palette.creamInk,
+            ) {
+                SafeSaveBrandCard {
+                    Text(
+                        "SafeSave is locked. Return to the local Manager profile.",
+                        color = palette.creamInk,
+                    )
+                }
+            }
+        }
         return
     }
     val scope = rememberCoroutineScope()
     var inventory by remember { mutableStateOf<Map<String, List<CartridgeSaveBinding.BoundSaveGroup>>>(emptyMap()) }
     var message by remember { mutableStateOf<String?>(null) }
+    var latestReceipt by remember { mutableStateOf<SaveImportReceipt?>(null) }
     var selected by remember { mutableStateOf<Game?>(null) }
     var importPreview by remember { mutableStateOf<ImportPreview?>(null) }
     var unassigned by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -138,11 +153,36 @@ internal fun SafeSaveScreen(
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { previewDocument(context, binding, games, uri) } }
-            result.onSuccess { importPreview = it }.onFailure {
-                if (it is UnassignedBackup && !alreadyStored) {
-                    keepUnassigned = it
+            result.onSuccess { importPreview = it }.onFailure { err ->
+                if (err is UnassignedBackup && !alreadyStored) {
+                    keepUnassigned = err
                 } else {
-                    message = (it as? RestoreRefused)?.message ?: "The backup is invalid or unreadable."
+                    val reason = (err as? RestoreRefused)?.message
+                    latestReceipt =
+                        SaveImportReceipt(
+                            outcome =
+                                if (reason == null) {
+                                    SaveImportOutcome.FORMAT_INCOMPATIBLE
+                                } else {
+                                    SaveImportOutcome.COULD_NOT_BE_COMPLETED
+                                },
+                            gameTitle = "Selected backup file",
+                            consoleLabel = "SafeSave archive (.cartsave)",
+                            profileLabel = "Manager (local)",
+                            saveType = "SafeSave archive",
+                            existingProgressStatus = "Existing save preserved unchanged",
+                            verificationDetail =
+                                reason
+                                    ?: "Not a valid .cartsave archive. For raw .sav, .srm or memory card files, " +
+                                    "use Import native save below.",
+                            readyToLoadNote = "No live save files were modified.",
+                            nextActionNote =
+                                if (reason == null) {
+                                    "Tap 'Import native save' to inspect and assign a raw console save file."
+                                } else {
+                                    null
+                                },
+                        )
                 }
             }
             busy = false
@@ -179,544 +219,802 @@ internal fun SafeSaveScreen(
     var nativeTarget by remember { mutableStateOf(NativeSaveTarget.GBA) }
     var nativeUri by remember { mutableStateOf<Uri?>(null) }
     var nativeOwner by remember { mutableStateOf<String?>(null) }
+    var nativeInspection by remember { mutableStateOf<NativeSaveInspection?>(null) }
     val nativeOpen =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) nativeUri = uri else nativeGame = null
         }
-    if (nativeUri != null && nativeGame != null) {
-        AlertDialog(
-            onDismissRequest = {
-                nativeUri = null
-                nativeGame = null
-            },
-            title = { Text("Import ${nativeTarget.label}") },
-            text = {
-                Text(
-                    "Replace ${nativeTarget.label} for ${nativeGame?.title}? Existing progress will be backed up. " +
-                        "Use a save from the same emulator core. Save states are not replaced; " +
-                        "start without an old state.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val game = checkNotNull(nativeGame)
-                    val uri = checkNotNull(nativeUri)
-                    val owner = nativeOwner
-                    val target = nativeTarget
-                    nativeUri = null
-                    nativeGame = null
-                    busy = true
-                    scope.launch {
-                        val result =
-                            withContext(Dispatchers.IO) {
-                                runCatching { importNativeSave(context, binding, game, uri, owner, target) }
-                            }
-                        message =
-                            result.fold(
-                                { recorded ->
-                                    if (recorded) {
-                                        "Native save imported and recorded. Start without an old save state."
-                                    } else {
-                                        "Native save imported, but import history could not be recorded."
-                                    }
-                                },
-                                { "Native save refused: ${it.message ?: "invalid or busy storage"}" },
-                            )
-                        revision++
-                        busy = false
-                    }
-                }) { Text("Import after backup") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    nativeUri = null
-                    nativeGame = null
-                }) { Text("Cancel") }
-            },
-        )
-    }
-    var chooseNative by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.RAW) }
-    var compatibleTargets by remember { mutableStateOf<Set<NativeSaveTarget>?>(null) }
-    LaunchedEffect(activeSelection, chooseNative) {
-        compatibleTargets = null
-        val source = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW } ?: return@LaunchedEffect
-        if (!chooseNative) return@LaunchedEffect
-        compatibleTargets =
+
+    LaunchedEffect(nativeUri, nativeGame, nativeTarget) {
+        nativeInspection = null
+        val uri = nativeUri ?: return@LaunchedEffect
+        val game = nativeGame ?: return@LaunchedEffect
+        val inspection =
             withContext(Dispatchers.IO) {
-                runCatching { nativeImportCandidates(context, source.uri) }.getOrDefault(emptySet())
+                inspectNativeCandidate(context, binding, game, uri, nativeTarget)
             }
-    }
-    if (chooseNative) {
-        AlertDialog(
-            onDismissRequest = { chooseNative = false },
-            title = { Text("Choose cartridge and save destination") },
-            text = {
-                androidx.compose.foundation.lazy.LazyColumn {
-                    val supplied = activeSelection?.kind == SafeSaveFileKind.RAW
-                    val permitted = if (supplied) compatibleTargets.orEmpty() else NativeSaveTarget.entries.toSet()
-                    if (supplied && compatibleTargets == null) item { Text("Checking native save format…") }
-                    if (supplied && compatibleTargets?.isEmpty() == true) {
-                        item { Text("No compatible raw format detected. Use native storage or retain unassigned.") }
-                    }
-                    val candidates = games.filter { game -> permitted.any { it.systemId == game.systemId } }
-                    items(candidates.size) { index ->
-                        val game = candidates[index]
-                        Text(game.title)
-                        val options =
-                            NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }
-                        options.forEach { target ->
-                            TextButton(onClick = {
-                                chooseNative = false
-                                nativeGame = game
-                                nativeTarget = target
-                                nativeOwner = PlayerProfile.LEGACY_OWNER_ID
-                                val supplied = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
-                                if (supplied != null) nativeUri = supplied else nativeOpen.launch(arrayOf("*/*"))
-                            }) {
-                                val label =
-                                    if (target.requiresExistingSize) {
-                                        "${target.label} (matching existing size)"
-                                    } else {
-                                        target.label
-                                    }
-                                Text(label)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { chooseNative = false }) { Text("Cancel") } },
-        )
+        if (inspection.compatible) {
+            nativeInspection = inspection
+        } else {
+            nativeUri = null
+            nativeGame = null
+            latestReceipt =
+                SaveImportReceipt(
+                    outcome = SaveImportOutcome.FORMAT_INCOMPATIBLE,
+                    gameTitle = game.title,
+                    consoleLabel =
+                        com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(game.systemId),
+                    profileLabel = "Manager (local)",
+                    saveType = nativeTarget.label,
+                    existingProgressStatus = "Existing save preserved unchanged",
+                    verificationDetail = inspection.refusalReason ?: "Selected save format is not compatible.",
+                    readyToLoadNote = "No live save files were changed.",
+                    nextActionNote =
+                        if (inspection.requiresExistingSaveHint) {
+                            "Launch ${game.title} once and save in-game first, then retry import."
+                        } else {
+                            "Check that the file is an uncompressed ${nativeTarget.label} matching this console."
+                        },
+                )
+        }
     }
 
-    var playSlot by remember { mutableStateOf<Int?>(null) }
-    var playGroup by remember { mutableStateOf("") }
-    var playUri by remember { mutableStateOf<Uri?>(null) }
-    var choosePlaySlot by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.PLAY) }
-    val playOpen =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) playSlot = null else playUri = uri
-        }
-    if (choosePlaySlot) {
-        AlertDialog(
-            onDismissRequest = { choosePlaySlot = false },
-            title = { Text("Choose shared Play! memory card") },
-            text = {
-                Column {
-                    Text("Play! cards are shared across PS2 titles, not bound to one cartridge.")
-                    (0..1).forEach { slot ->
-                        TextButton(onClick = {
-                            choosePlaySlot = false
-                            playSlot = slot
-                            playGroup = ""
-                            val supplied = fileSelection?.takeIf { it.kind == SafeSaveFileKind.PLAY }?.uri
-                            if (supplied != null) {
-                                playUri = supplied
+    CartdeckSafeSaveTheme {
+        val palette = LocalSafeSavePalette.current
+        val inspected = nativeInspection
+        if (nativeUri != null && nativeGame != null && inspected != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    nativeUri = null
+                    nativeGame = null
+                    nativeInspection = null
+                },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Confirm ${nativeTarget.label} import") },
+                text = {
+                    Column {
+                        Text("Game: ${nativeGame?.title}")
+                        Text(
+                            "Console: " +
+                                com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(
+                                    nativeGame?.systemId.orEmpty(),
+                                ),
+                        )
+                        Text("Profile: Manager (local)")
+                        Text("Save type: ${nativeTarget.label} (${inspected.sourceBytes} bytes)")
+                        Text("Destination: ${inspected.destinationName}")
+                        Text(
+                            if (inspected.existingBytes != null) {
+                                "Conflict check: existing save (${inspected.existingBytes} bytes) will be backed up " +
+                                    "before replacement."
                             } else {
-                                playOpen.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                            }
-                        }) { Text("Card ${slot + 1} (mc$slot)") }
+                                "Conflict check: no existing save at destination; this will create the initial save."
+                            },
+                        )
+                        Text(
+                            "Save states are not replaced. After import, start the game without loading an older " +
+                                "save state.",
+                        )
                     }
-                }
-            },
-            confirmButton = { TextButton(onClick = { choosePlaySlot = false }) { Text("Cancel") } },
-        )
-    }
-    if (playSlot != null && playUri != null) {
-        AlertDialog(
-            onDismissRequest = {
-                playUri = null
-                playSlot = null
-            },
-            title = { Text("Import Play! save directory") },
-            text = {
-                Column {
-                    Text(
-                        "Card ${checkNotNull(playSlot) + 1}. ZIP the files inside one native save directory, " +
-                            "including icon.sys.",
-                    )
-                    OutlinedTextField(
-                        value = playGroup,
-                        onValueChange = { playGroup = it.take(32) },
-                        label = { Text("Exact original save directory name") },
-                        singleLine = true,
-                    )
-                    Text("Existing files in this group will be backed up. Other save groups are not replaced.")
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = playGroup.isNotBlank() && !busy,
-                    onClick = {
-                        val slot = checkNotNull(playSlot)
-                        val uri = checkNotNull(playUri)
-                        val group = playGroup
-                        playUri = null
-                        playSlot = null
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val game = checkNotNull(nativeGame)
+                        val uri = checkNotNull(nativeUri)
+                        val owner = nativeOwner
+                        val target = nativeTarget
+                        nativeUri = null
+                        nativeGame = null
+                        nativeInspection = null
                         busy = true
                         scope.launch {
                             val result =
                                 withContext(Dispatchers.IO) {
-                                    runCatching { importPlayGroup(context, uri, slot, group) }
+                                    runCatching { importNativeSave(context, binding, game, uri, owner, target) }
                                 }
-                            message =
+                            val consoleLabel =
+                                com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(game.systemId)
+                            latestReceipt =
                                 result.fold(
-                                    { count ->
-                                        "Play! save group imported ($count files verified). Check progress in the game."
+                                    { commit ->
+                                        SaveImportReceipt(
+                                            outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
+                                            gameTitle = game.title,
+                                            consoleLabel = consoleLabel,
+                                            profileLabel = "Manager (local)",
+                                            saveType = target.label,
+                                            existingProgressStatus =
+                                                if (commit.replacedExisting) {
+                                                    "Existing save backed up before replacement"
+                                                } else {
+                                                    "New save created (no prior save existed)"
+                                                },
+                                            verificationDetail =
+                                                "Written to ${commit.destinationName} and SHA-256 verified " +
+                                                    "(${commit.bytesWritten} bytes · ${commit.sha256.take(10)}…)" +
+                                                    if (!commit.historyRecorded) " · history log skipped" else "",
+                                            readyToLoadNote =
+                                                "File import confirmed. Launch ${game.title} without loading an old " +
+                                                    "save state to verify in-game save recognition.",
+                                            nextActionNote =
+                                                if (commit.historyRecorded) {
+                                                    "Rollback is available in Backup library -> Import history."
+                                                } else {
+                                                    null
+                                                },
+                                        )
                                     },
-                                    { "Play! import refused: ${it.message ?: "invalid or busy storage"}" },
+                                    { error ->
+                                        val detail = error.message ?: "Invalid file or busy storage"
+                                        val isFormat =
+                                            detail.contains("format", ignoreCase = true) ||
+                                                detail.contains("length", ignoreCase = true)
+                                        SaveImportReceipt(
+                                            outcome =
+                                                if (isFormat) {
+                                                    SaveImportOutcome.FORMAT_INCOMPATIBLE
+                                                } else {
+                                                    SaveImportOutcome.COULD_NOT_BE_COMPLETED
+                                                },
+                                            gameTitle = game.title,
+                                            consoleLabel = consoleLabel,
+                                            profileLabel = "Manager (local)",
+                                            saveType = target.label,
+                                            existingProgressStatus = "Existing save preserved unchanged",
+                                            verificationDetail = detail,
+                                            readyToLoadNote = "No live save files were replaced.",
+                                        )
+                                    },
                                 )
                             revision++
                             busy = false
                         }
-                    },
-                ) { Text("Import into shared card after backup") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    playUri = null
-                    playSlot = null
-                }) { Text("Cancel") }
-            },
-        )
-    }
-
-    fun requestExport(
-        gamesToExport: List<Game>,
-        exportScope: CartSaveArchive.Scope,
-    ) {
-        selected = null
-        pendingExport = ExportRequest(gamesToExport, exportScope)
-        save.launch("CARTDECK-${System.currentTimeMillis()}.cartsave")
-    }
-
-    val rows =
-        games.mapNotNull { game ->
-            val groups = inventory[game.cartridgeId].orEmpty()
-            if (groups.isEmpty()) return@mapNotNull null
-            val files = groups.flatMap { it.files }
-            val progress =
-                files.count {
-                    it.kind == CartSaveArchive.Kind.GAME_SAVE || it.kind == CartSaveArchive.Kind.MEMORY_CARD
-                }
-            val states =
-                files.count {
-                    it.kind == CartSaveArchive.Kind.MANUAL_STATE || it.kind == CartSaveArchive.Kind.AUTOSAVE
-                }
-            val bytes = files.sumOf { it.file.length() }
-            SaveInventoryRow(
-                game.cartridgeId,
-                game.title,
-                game.systemId,
-                files.count { it.kind == CartSaveArchive.Kind.GAME_SAVE },
-                files.count { it.kind == CartSaveArchive.Kind.MANUAL_STATE },
-                files.count { it.kind == CartSaveArchive.Kind.AUTOSAVE },
-                files.count { it.kind == CartSaveArchive.Kind.MEMORY_CARD },
-                "${game.systemId} · $progress saves or cards · $states states · $bytes bytes",
+                    }) { Text("Import after backup") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        nativeUri = null
+                        nativeGame = null
+                        nativeInspection = null
+                    }) { Text("Cancel") }
+                },
             )
         }
-    SafeSaveSurface(
-        playerName = "Current player",
-        inventory = rows,
-        onBackUp =
-            if (!busy && rows.isNotEmpty()) {
-                { showBackupCoverage = true }
-            } else {
-                null
-            },
-        onRestore =
-            if (!busy) {
-                { open.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
-            } else {
-                null
-            },
-        availableActions =
-            buildList {
-                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
-                    games.any { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
-                ) {
-                    add(
-                        ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {
-                            chooseNative = true
-                        },
-                    )
+        var chooseNative by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.RAW) }
+        var compatibleTargets by remember { mutableStateOf<Set<NativeSaveTarget>?>(null) }
+        LaunchedEffect(activeSelection, chooseNative) {
+            compatibleTargets = null
+            val source = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW } ?: return@LaunchedEffect
+            if (!chooseNative) return@LaunchedEffect
+            compatibleTargets =
+                withContext(Dispatchers.IO) {
+                    runCatching { nativeImportCandidates(context, source.uri) }.getOrDefault(emptySet())
                 }
-                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
-                    games.any { it.systemId == SystemID.PLAYSTATION_2.dbname }
-                ) {
-                    add(
-                        ProductAction("Import Play! save group", "Native folder ZIP into shared memory card") {
-                            choosePlaySlot = true
-                        },
-                    )
-                }
-                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED) {
-                    add(
-                        ProductAction("Native console storage", "Import engine-native cards, title and PC savedata") {
-                            nativeStorageOpen = true
-                        },
-                    )
-                }
-                val supplied = activeSelection
-                if (!busy && supplied != null && supplied.kind != SafeSaveFileKind.ARCHIVE) {
-                    add(
-                        ProductAction("Keep selected file unassigned", "Retain bytes without assigning a cartridge") {
-                            busy = true
-                            scope.launch {
-                                val result =
-                                    withContext(Dispatchers.IO) {
-                                        runCatching { UnassignedNativeSaves.retain(context, supplied) }
-                                    }
-                                message =
-                                    if (result.isSuccess) {
-                                        "File retained unassigned; no live save changed."
-                                    } else {
-                                        "Could not retain the selected file."
-                                    }
-                                revision++
-                                busy = false
-                            }
-                        },
-                    )
-                }
-                if (!busy) {
-                    add(
-                        ProductAction("Recovery", "Roll back an interrupted restore") {
-                            busy = true
-                            scope.launch {
-                                val result =
-                                    withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val lease = checkNotNull(SaveStorageLease.acquire(context))
-                                            lease.use {
-                                                LegacySafeSaveAccess.requireOwner(context)
-                                                val pending = BoundSaveRestore.recoveryPending(context)
-                                                if (pending) BoundSaveRestore(context).recover()
-                                                pending
-                                            }
+        }
+        if (chooseNative) {
+            AlertDialog(
+                onDismissRequest = { chooseNative = false },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Choose cartridge and save destination") },
+                text = {
+                    androidx.compose.foundation.lazy.LazyColumn {
+                        val supplied = activeSelection?.kind == SafeSaveFileKind.RAW
+                        val permitted = if (supplied) compatibleTargets.orEmpty() else NativeSaveTarget.entries.toSet()
+                        if (supplied && compatibleTargets == null) item { Text("Checking native save format…") }
+                        if (supplied && compatibleTargets?.isEmpty() == true) {
+                            item { Text("No compatible raw format detected. Use native storage or retain unassigned.") }
+                        }
+                        val candidates = games.filter { game -> permitted.any { it.systemId == game.systemId } }
+                        items(candidates.size) { index ->
+                            val game = candidates[index]
+                            Text(game.title)
+                            val options =
+                                NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }
+                            options.forEach { target ->
+                                TextButton(onClick = {
+                                    chooseNative = false
+                                    nativeGame = game
+                                    nativeTarget = target
+                                    nativeOwner = PlayerProfile.LEGACY_OWNER_ID
+                                    val supplied = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
+                                    if (supplied != null) nativeUri = supplied else nativeOpen.launch(arrayOf("*/*"))
+                                }) {
+                                    val label =
+                                        if (target.requiresExistingSize) {
+                                            "${target.label} (matching existing size)"
+                                        } else {
+                                            target.label
                                         }
-                                    }
-                                message =
-                                    result.fold(
-                                        { if (it) "Original saves recovered." else "No interrupted restore." },
-                                        { "Recovery could not finish. Original backup copies are retained." },
-                                    )
-                                revision++
-                                busy = false
-                            }
-                        },
-                    )
-                }
-                add(
-                    ProductAction("Backup coverage", "View the limits of this backup") {
-                        message = SAFESAVE_BACKUP_COVERAGE
-                    },
-                )
-                if (!com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.MULTI_PLAYER_ENABLED) {
-                    add(
-                        ProductAction("Backup library", "Review recorded SafeSave snapshots and import history") {
-                            if (!busy) {
-                                if (onOpenBackupLibrary == null) {
-                                    recordedLibraryOpen = true
-                                } else {
-                                    onOpenBackupLibrary()
+                                    Text(label)
                                 }
                             }
-                        },
-                    )
-                }
-                if (onBrowseSaveFiles != null) {
-                    add(
-                        ProductAction("Browse save files", "Open the File Manager at the save files entry") {
-                            onBrowseSaveFiles()
-                        },
-                    )
-                }
-            },
-        onDetails = { id -> if (!busy) selected = games.firstOrNull { it.cartridgeId == id } },
-        modifier = modifier,
-        unassignedCount = unassigned.size + unassignedNative.size,
-        onUnassigned = if (busy) null else ({ showUnassigned = true }),
-    )
-
-    if (showBackupCoverage) {
-        AlertDialog(
-            onDismissRequest = { showBackupCoverage = false },
-            title = { Text("Back Up Everything") },
-            text = {
-                Text(SAFESAVE_BACKUP_COVERAGE)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBackupCoverage = false
-                    requestExport(games, CartSaveArchive.Scope.PLAYER)
-                }) { Text("Choose Backup File") }
-            },
-            dismissButton = { TextButton(onClick = { showBackupCoverage = false }) { Text("Cancel") } },
-        )
-    }
-
-    selected?.let { game ->
-        val hasCard =
-            inventory[game.cartridgeId].orEmpty().any { group ->
-                group.files.any { it.kind == CartSaveArchive.Kind.MEMORY_CARD }
-            }
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            title = { Text(game.title) },
-            text = {
-                Column {
-                    Text(rows.firstOrNull { it.id == game.cartridgeId }?.summary.orEmpty())
-                    DiscIdentityLookup(game, allowAlternateMedia = false)
-                    if (hasCard) {
-                        Text("A full memory card can include progress from other games.")
-                        TextButton(onClick = { requestExport(listOf(game), CartSaveArchive.Scope.CARD_BANK) }) {
-                            Text("Export full memory card")
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { requestExport(listOf(game), CartSaveArchive.Scope.GAME) },
-                ) { Text("Export game") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    requestExport(games.filter { it.systemId == game.systemId }, CartSaveArchive.Scope.CONSOLE)
-                }) { Text("Export console") }
-            },
-        )
-    }
-    importPreview?.let { preview ->
-        val manifest = preview.manifest
-        val files = manifest.saveGroups.flatMap { it.artifacts }
-        val states =
-            files.count {
-                it.saveKind == CartSaveArchive.Kind.MANUAL_STATE || it.saveKind == CartSaveArchive.Kind.AUTOSAVE
+                },
+                confirmButton = { TextButton(onClick = { chooseNative = false }) { Text("Cancel") } },
+            )
+        }
+
+        var playSlot by remember { mutableStateOf<Int?>(null) }
+        var playGroup by remember { mutableStateOf("") }
+        var playUri by remember { mutableStateOf<Uri?>(null) }
+        var choosePlaySlot by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.PLAY) }
+        val playOpen =
+            rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri == null) playSlot = null else playUri = uri
             }
-        AlertDialog(
-            onDismissRequest = { importPreview = null },
-            title = { Text("Verified backup") },
-            text = {
-                val groupCount = manifest.saveGroups.size
-                val bytes = files.sumOf { it.byteLength }
-                val titles = preview.titles.take(3).joinToString()
-                val additional = (preview.titles.size - 3).coerceAtLeast(0)
-                val gamesSummary = if (additional > 0) "$titles and $additional more" else titles
-                Column {
-                    Text("$groupCount save groups · $states states · $bytes bytes")
-                    Text(gamesSummary)
-                    Text("${preview.existingFiles.size} existing files will be backed up before replacement.")
-                    if (files.any { it.saveKind == CartSaveArchive.Kind.MEMORY_CARD }) {
-                        Text("Restoring a full memory card can replace progress from other games.")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    importPreview = null
-                    busy = true
-                    scope.launch {
-                        val result =
-                            withContext(Dispatchers.IO) {
-                                runCatching { restoreDocument(context, binding, games, preview) }
-                            }
-                        message =
-                            result.fold(
-                                { "Backup restored. Open the game to verify progress." },
-                                { (it as? RestoreRefused)?.message ?: "Restore failed. Check Recovery." },
-                            )
-                        revision++
-                        busy = false
-                    }
-                }) { Text("Restore after backup") }
-            },
-            dismissButton = { TextButton(onClick = { importPreview = null }) { Text("Cancel") } },
-        )
-    }
-    keepUnassigned?.let { candidate ->
-        AlertDialog(
-            onDismissRequest = { keepUnassigned = null },
-            title = { Text("Keep unassigned backup?") },
-            text = { Text(candidate.message.orEmpty()) },
-            confirmButton = {
-                TextButton(onClick = {
-                    keepUnassigned = null
-                    busy = true
-                    scope.launch {
-                        val result =
-                            withContext(Dispatchers.IO) { runCatching { retainUnassigned(context, candidate) } }
-                        if (result.isSuccess) revision++
-                        message =
-                            if (result.isSuccess) "Backup kept in Unassigned Backups." else "Backup could not be kept."
-                        busy = false
-                    }
-                }) { Text("Keep Backup") }
-            },
-            dismissButton = { TextButton(onClick = { keepUnassigned = null }) { Text("Cancel") } },
-        )
-    }
-    if (showUnassigned) {
-        AlertDialog(
-            onDismissRequest = { showUnassigned = false },
-            title = { Text("Unassigned Backups") },
-            text = {
-                if (unassigned.isEmpty() && unassignedNative.isEmpty()) {
-                    Text("No unassigned backups.")
-                } else {
-                    androidx.compose.foundation.lazy.LazyColumn {
-                        items(unassigned.size) { index ->
-                            val archive = unassigned[index]
-                            val date = java.text.DateFormat.getDateTimeInstance().format(Date(archive.lastModified()))
+        if (choosePlaySlot) {
+            AlertDialog(
+                onDismissRequest = { choosePlaySlot = false },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Choose shared Play! memory card") },
+                text = {
+                    Column {
+                        Text("Play! cards are shared across PS2 titles, not bound to one cartridge.")
+                        (0..1).forEach { slot ->
                             TextButton(onClick = {
-                                showUnassigned = false
-                                review(Uri.fromFile(archive), alreadyStored = true)
-                            }, modifier = Modifier.gemFocusTarget()) { Text(date) }
+                                choosePlaySlot = false
+                                playSlot = slot
+                                playGroup = ""
+                                val supplied = fileSelection?.takeIf { it.kind == SafeSaveFileKind.PLAY }?.uri
+                                if (supplied != null) {
+                                    playUri = supplied
+                                } else {
+                                    playOpen.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                                }
+                            }) { Text("Card ${slot + 1} (mc$slot)") }
                         }
-                        items(unassignedNative.size) { index ->
-                            val file = unassignedNative[index]
-                            Text("Unassigned native file · ${file.name.take(12)} · ${file.length()} bytes")
-                            if (file.extension == "raw") {
-                                TextButton(onClick = {
-                                    showUnassigned = false
-                                    activeSelection =
-                                        SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.RAW, file.name)
-                                    chooseNative = true
-                                }) { Text("Choose cartridge") }
-                            }
-                            TextButton(onClick = {
-                                showUnassigned = false
-                                activeSelection =
-                                    SafeSaveFileSelection(
-                                        Uri.fromFile(file),
-                                        SafeSaveFileKind.NATIVE_STORAGE,
-                                        file.name,
+                    }
+                },
+                confirmButton = { TextButton(onClick = { choosePlaySlot = false }) { Text("Cancel") } },
+            )
+        }
+        if (playSlot != null && playUri != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    playUri = null
+                    playSlot = null
+                },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Import Play! save directory") },
+                text = {
+                    Column {
+                        Text(
+                            "Card ${checkNotNull(playSlot) + 1}. ZIP the files inside one native save directory, " +
+                                "including icon.sys.",
+                        )
+                        OutlinedTextField(
+                            value = playGroup,
+                            onValueChange = { playGroup = it.take(32) },
+                            label = { Text("Exact original save directory name") },
+                            singleLine = true,
+                        )
+                        Text("Existing files in this group will be backed up. Other save groups are not replaced.")
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = playGroup.isNotBlank() && !busy,
+                        onClick = {
+                            val slot = checkNotNull(playSlot)
+                            val uri = checkNotNull(playUri)
+                            val group = playGroup
+                            playUri = null
+                            playSlot = null
+                            busy = true
+                            scope.launch {
+                                val result =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching { importPlayGroup(context, uri, slot, group) }
+                                    }
+                                latestReceipt =
+                                    result.fold(
+                                        { count ->
+                                            SaveImportReceipt(
+                                                outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
+                                                gameTitle = "Play! save group '$group' (Card ${slot + 1})",
+                                                consoleLabel = "PlayStation 2 (Play!)",
+                                                profileLabel = "Manager (local)",
+                                                saveType = "Shared Play! memory card directory",
+                                                existingProgressStatus =
+                                                    "Prior files in '$group' backed up before replacement",
+                                                verificationDetail =
+                                                    "$count file(s) written and verified in mc$slot/$group",
+                                                readyToLoadNote =
+                                                    "File import confirmed. Launch the PS2 game to verify in-game " +
+                                                        "recognition.",
+                                            )
+                                        },
+                                        { error ->
+                                            SaveImportReceipt(
+                                                outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
+                                                gameTitle = "Play! save group '$group' (Card ${slot + 1})",
+                                                consoleLabel = "PlayStation 2 (Play!)",
+                                                profileLabel = "Manager (local)",
+                                                saveType = "Shared Play! memory card directory",
+                                                existingProgressStatus = "Existing card preserved unchanged",
+                                                verificationDetail = error.message ?: "Invalid archive or busy storage",
+                                                readyToLoadNote = "No files on the shared memory card were replaced.",
+                                            )
+                                        },
                                     )
+                                revision++
+                                busy = false
+                            }
+                        },
+                    ) { Text("Import into shared card after backup") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        playUri = null
+                        playSlot = null
+                    }) { Text("Cancel") }
+                },
+            )
+        }
+
+        fun requestExport(
+            gamesToExport: List<Game>,
+            exportScope: CartSaveArchive.Scope,
+        ) {
+            selected = null
+            pendingExport = ExportRequest(gamesToExport, exportScope)
+            save.launch("CARTDECK-${System.currentTimeMillis()}.cartsave")
+        }
+
+        val rows =
+            games.mapNotNull { game ->
+                val groups = inventory[game.cartridgeId].orEmpty()
+                if (groups.isEmpty()) return@mapNotNull null
+                val files = groups.flatMap { it.files }
+                val progress =
+                    files.count {
+                        it.kind == CartSaveArchive.Kind.GAME_SAVE || it.kind == CartSaveArchive.Kind.MEMORY_CARD
+                    }
+                val states =
+                    files.count {
+                        it.kind == CartSaveArchive.Kind.MANUAL_STATE || it.kind == CartSaveArchive.Kind.AUTOSAVE
+                    }
+                val bytes = files.sumOf { it.file.length() }
+                SaveInventoryRow(
+                    game.cartridgeId,
+                    game.title,
+                    game.systemId,
+                    files.count { it.kind == CartSaveArchive.Kind.GAME_SAVE },
+                    files.count { it.kind == CartSaveArchive.Kind.MANUAL_STATE },
+                    files.count { it.kind == CartSaveArchive.Kind.AUTOSAVE },
+                    files.count { it.kind == CartSaveArchive.Kind.MEMORY_CARD },
+                    "${game.systemId} · $progress saves or cards · $states states · $bytes bytes",
+                )
+            }
+        SafeSaveSurface(
+            playerName = "Current player",
+            inventory = rows,
+            onBackUp =
+                if (!busy && rows.isNotEmpty()) {
+                    { showBackupCoverage = true }
+                } else {
+                    null
+                },
+            onRestore =
+                if (!busy) {
+                    { open.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                } else {
+                    null
+                },
+            availableActions =
+                buildList {
+                    if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
+                        games.any { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
+                    ) {
+                        add(
+                            ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {
+                                chooseNative = true
+                            },
+                        )
+                    }
+                    if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
+                        games.any { it.systemId == SystemID.PLAYSTATION_2.dbname }
+                    ) {
+                        add(
+                            ProductAction("Import Play! save group", "Native folder ZIP into shared memory card") {
+                                choosePlaySlot = true
+                            },
+                        )
+                    }
+                    if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED) {
+                        add(
+                            ProductAction(
+                                "Native console storage",
+                                "Import engine-native cards, title and PC savedata",
+                            ) {
                                 nativeStorageOpen = true
-                            }) { Text("Choose native storage") }
-                            if (file.extension == "zip") {
-                                TextButton(onClick = {
-                                    showUnassigned = false
-                                    activeSelection =
-                                        SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.PLAY, file.name)
-                                    choosePlaySlot = true
-                                }) { Text("Choose Play! card") }
+                            },
+                        )
+                    }
+                    val supplied = activeSelection
+                    if (!busy && supplied != null && supplied.kind != SafeSaveFileKind.ARCHIVE) {
+                        add(
+                            ProductAction(
+                                "Keep selected file unassigned",
+                                "Retain bytes without assigning a cartridge",
+                            ) {
+                                busy = true
+                                scope.launch {
+                                    val result =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { UnassignedNativeSaves.retain(context, supplied) }
+                                        }
+                                    message =
+                                        if (result.isSuccess) {
+                                            "File retained unassigned; no live save changed."
+                                        } else {
+                                            "Could not retain the selected file."
+                                        }
+                                    revision++
+                                    busy = false
+                                }
+                            },
+                        )
+                    }
+                    if (!busy) {
+                        add(
+                            ProductAction("Recovery", "Roll back an interrupted restore") {
+                                busy = true
+                                scope.launch {
+                                    val result =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val lease = checkNotNull(SaveStorageLease.acquire(context))
+                                                lease.use {
+                                                    LegacySafeSaveAccess.requireOwner(context)
+                                                    val pending = BoundSaveRestore.recoveryPending(context)
+                                                    if (pending) BoundSaveRestore(context).recover()
+                                                    pending
+                                                }
+                                            }
+                                        }
+                                    message =
+                                        result.fold(
+                                            { if (it) "Original saves recovered." else "No interrupted restore." },
+                                            { "Recovery could not finish. Original backup copies are retained." },
+                                        )
+                                    revision++
+                                    busy = false
+                                }
+                            },
+                        )
+                    }
+                    add(
+                        ProductAction("Backup coverage", "View the limits of this backup") {
+                            message = SAFESAVE_BACKUP_COVERAGE
+                        },
+                    )
+                    if (!com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.MULTI_PLAYER_ENABLED) {
+                        add(
+                            ProductAction("Backup library", "Review recorded SafeSave snapshots and import history") {
+                                if (!busy) {
+                                    if (onOpenBackupLibrary == null) {
+                                        recordedLibraryOpen = true
+                                    } else {
+                                        onOpenBackupLibrary()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    if (onBrowseSaveFiles != null) {
+                        add(
+                            ProductAction("Browse save files", "Open the File Manager at the save files entry") {
+                                onBrowseSaveFiles()
+                            },
+                        )
+                    }
+                },
+            onDetails = { id -> if (!busy) selected = games.firstOrNull { it.cartridgeId == id } },
+            modifier = modifier,
+            unassignedCount = unassigned.size + unassignedNative.size,
+            onUnassigned = if (busy) null else ({ showUnassigned = true }),
+            latestReceipt = latestReceipt,
+            onDismissReceipt = { latestReceipt = null },
+            onOpenLibrary =
+                if (!com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.MULTI_PLAYER_ENABLED) {
+                    {
+                        if (!busy) {
+                            if (onOpenBackupLibrary == null) {
+                                recordedLibraryOpen = true
+                            } else {
+                                onOpenBackupLibrary()
                             }
                         }
                     }
+                } else {
+                    null
+                },
+        )
+
+        if (showBackupCoverage) {
+            AlertDialog(
+                onDismissRequest = { showBackupCoverage = false },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Back Up Everything") },
+                text = {
+                    Text(SAFESAVE_BACKUP_COVERAGE)
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showBackupCoverage = false
+                        requestExport(games, CartSaveArchive.Scope.PLAYER)
+                    }) { Text("Choose Backup File") }
+                },
+                dismissButton = { TextButton(onClick = { showBackupCoverage = false }) { Text("Cancel") } },
+            )
+        }
+
+        selected?.let { game ->
+            val hasCard =
+                inventory[game.cartridgeId].orEmpty().any { group ->
+                    group.files.any { it.kind == CartSaveArchive.Kind.MEMORY_CARD }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showUnassigned = false }) { Text("Done") } },
-        )
-    }
-    message?.let { info ->
-        AlertDialog(
-            onDismissRequest = { message = null },
-            title = { Text("SafeSave") },
-            text = { Text(info) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("Done") } },
-        )
+            AlertDialog(
+                onDismissRequest = { selected = null },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text(game.title) },
+                text = {
+                    Column {
+                        Text(rows.firstOrNull { it.id == game.cartridgeId }?.summary.orEmpty())
+                        DiscIdentityLookup(game, allowAlternateMedia = false)
+                        if (hasCard) {
+                            Text("A full memory card can include progress from other games.")
+                            TextButton(onClick = { requestExport(listOf(game), CartSaveArchive.Scope.CARD_BANK) }) {
+                                Text("Export full memory card")
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { requestExport(listOf(game), CartSaveArchive.Scope.GAME) },
+                    ) { Text("Export game") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        requestExport(games.filter { it.systemId == game.systemId }, CartSaveArchive.Scope.CONSOLE)
+                    }) { Text("Export console") }
+                },
+            )
+        }
+        importPreview?.let { preview ->
+            val manifest = preview.manifest
+            val files = manifest.saveGroups.flatMap { it.artifacts }
+            val states =
+                files.count {
+                    it.saveKind == CartSaveArchive.Kind.MANUAL_STATE || it.saveKind == CartSaveArchive.Kind.AUTOSAVE
+                }
+            AlertDialog(
+                onDismissRequest = { importPreview = null },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Verified backup") },
+                text = {
+                    val groupCount = manifest.saveGroups.size
+                    val bytes = files.sumOf { it.byteLength }
+                    val titles = preview.titles.take(3).joinToString()
+                    val additional = (preview.titles.size - 3).coerceAtLeast(0)
+                    val gamesSummary = if (additional > 0) "$titles and $additional more" else titles
+                    Column {
+                        Text("$groupCount save groups · $states states · $bytes bytes")
+                        Text("Games: $gamesSummary")
+                        Text("Profile: Manager (local)")
+                        Text("${preview.existingFiles.size} existing files will be backed up before replacement.")
+                        if (files.any { it.saveKind == CartSaveArchive.Kind.MEMORY_CARD }) {
+                            Text("Restoring a full memory card can replace progress from other games.")
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val chosen = preview
+                        importPreview = null
+                        busy = true
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { restoreDocument(context, binding, games, chosen) }
+                                }
+                            val systemsLabel =
+                                chosen.manifest.saveGroups.map {
+                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(
+                                        it.platformId,
+                                    )
+                                }.distinct().joinToString(", ")
+                            val gameSummary = chosen.titles.take(3).joinToString(", ").ifBlank { "Selected backup" }
+                            latestReceipt =
+                                result.fold(
+                                    {
+                                        SaveImportReceipt(
+                                            outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
+                                            gameTitle = gameSummary,
+                                            consoleLabel = systemsLabel.ifBlank { "SafeSave archive" },
+                                            profileLabel = "Manager (local)",
+                                            saveType = "SafeSave archive (.cartsave)",
+                                            existingProgressStatus =
+                                                if (chosen.existingFiles.isNotEmpty()) {
+                                                    "${chosen.existingFiles.size} existing file(s) backed up before " +
+                                                        "replacement"
+                                                } else {
+                                                    "No prior save existed at destination"
+                                                },
+                                            verificationDetail =
+                                                "${files.size} verified file(s) committed " +
+                                                    "(${files.sumOf { it.byteLength }} bytes)",
+                                            readyToLoadNote =
+                                                "Archive restore confirmed. Launch the game to verify " +
+                                                    "in-game progress.",
+                                        )
+                                    },
+                                    { error ->
+                                        SaveImportReceipt(
+                                            outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
+                                            gameTitle = gameSummary,
+                                            consoleLabel = systemsLabel.ifBlank { "SafeSave archive" },
+                                            profileLabel = "Manager (local)",
+                                            saveType = "SafeSave archive (.cartsave)",
+                                            existingProgressStatus = "Existing save preserved unchanged",
+                                            verificationDetail =
+                                                (error as? RestoreRefused)?.message
+                                                    ?: "Restore failed. Check Recovery.",
+                                            readyToLoadNote = "No unverified save files were committed.",
+                                        )
+                                    },
+                                )
+                            revision++
+                            busy = false
+                        }
+                    }) { Text("Restore after backup") }
+                },
+                dismissButton = { TextButton(onClick = { importPreview = null }) { Text("Cancel") } },
+            )
+        }
+        keepUnassigned?.let { candidate ->
+            AlertDialog(
+                onDismissRequest = { keepUnassigned = null },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Keep unassigned backup?") },
+                text = { Text(candidate.message.orEmpty()) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val chosen = candidate
+                        keepUnassigned = null
+                        busy = true
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) { runCatching { retainUnassigned(context, chosen) } }
+                            if (result.isSuccess) revision++
+                            latestReceipt =
+                                if (result.isSuccess) {
+                                    SaveImportReceipt(
+                                        outcome = SaveImportOutcome.AWAITING_GAME_ASSOCIATION,
+                                        gameTitle = "Unassigned backup",
+                                        consoleLabel =
+                                            chosen.manifest.saveGroups.map {
+                                                val systemLabel =
+                                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui
+                                                        .cartridgeSystemLabel(it.platformId)
+                                                systemLabel
+                                            }.distinct().joinToString(", ").ifBlank { "SafeSave archive" },
+                                        profileLabel = "Manager (local)",
+                                        saveType = "SafeSave archive (.cartsave)",
+                                        existingProgressStatus = "Existing saves preserved unchanged",
+                                        verificationDetail = "Retained safely in Unassigned Backups.",
+                                        readyToLoadNote =
+                                            "Add or link the matching cartridge, then reopen from " +
+                                                "Unassigned Backups.",
+                                    )
+                                } else {
+                                    SaveImportReceipt(
+                                        outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
+                                        gameTitle = "Unassigned backup",
+                                        consoleLabel = "SafeSave archive",
+                                        profileLabel = "Manager (local)",
+                                        saveType = "SafeSave archive (.cartsave)",
+                                        existingProgressStatus = "Existing saves preserved unchanged",
+                                        verificationDetail = "Backup could not be retained in Unassigned Backups.",
+                                        readyToLoadNote = "No live save files were modified.",
+                                    )
+                                }
+                            busy = false
+                        }
+                    }) { Text("Keep Backup") }
+                },
+                dismissButton = { TextButton(onClick = { keepUnassigned = null }) { Text("Cancel") } },
+            )
+        }
+        if (showUnassigned) {
+            AlertDialog(
+                onDismissRequest = { showUnassigned = false },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("Unassigned Backups") },
+                text = {
+                    if (unassigned.isEmpty() && unassignedNative.isEmpty()) {
+                        Text("No unassigned backups.")
+                    } else {
+                        androidx.compose.foundation.lazy.LazyColumn {
+                            items(unassigned.size) { index ->
+                                val archive = unassigned[index]
+                                val date =
+                                    java.text.DateFormat.getDateTimeInstance().format(
+                                        Date(archive.lastModified()),
+                                    )
+                                TextButton(onClick = {
+                                    showUnassigned = false
+                                    review(Uri.fromFile(archive), alreadyStored = true)
+                                }, modifier = Modifier.gemFocusTarget()) { Text(date) }
+                            }
+                            items(unassignedNative.size) { index ->
+                                val file = unassignedNative[index]
+                                Text("Unassigned native file · ${file.name.take(12)} · ${file.length()} bytes")
+                                if (file.extension == "raw") {
+                                    TextButton(onClick = {
+                                        showUnassigned = false
+                                        activeSelection =
+                                            SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.RAW, file.name)
+                                        chooseNative = true
+                                    }) { Text("Choose cartridge") }
+                                }
+                                TextButton(onClick = {
+                                    showUnassigned = false
+                                    activeSelection =
+                                        SafeSaveFileSelection(
+                                            Uri.fromFile(file),
+                                            SafeSaveFileKind.NATIVE_STORAGE,
+                                            file.name,
+                                        )
+                                    nativeStorageOpen = true
+                                }) { Text("Choose native storage") }
+                                if (file.extension == "zip") {
+                                    TextButton(onClick = {
+                                        showUnassigned = false
+                                        activeSelection =
+                                            SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.PLAY, file.name)
+                                        choosePlaySlot = true
+                                    }) { Text("Choose Play! card") }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showUnassigned = false }) { Text("Done") } },
+            )
+        }
+        message?.let { info ->
+            AlertDialog(
+                onDismissRequest = { message = null },
+                containerColor = palette.elevatedSurface,
+                titleContentColor = palette.goldAccent,
+                textContentColor = palette.creamInk,
+                title = { Text("SafeSave") },
+                text = { Text(info) },
+                confirmButton = { TextButton(onClick = { message = null }) { Text("Done") } },
+            )
+        }
     }
 }
 
@@ -1154,73 +1452,189 @@ internal enum class NativeSaveTarget(
     }
 }
 
-private suspend fun importNativeSave(
+internal data class NativeSaveInspection(
+    val compatible: Boolean,
+    val sourceBytes: Long,
+    val destinationName: String,
+    val existingBytes: Long?,
+    val refusalReason: String? = null,
+    val requiresExistingSaveHint: Boolean = false,
+)
+
+internal data class NativeImportCommitResult(
+    val bytesWritten: Long,
+    val sha256: String,
+    val destinationName: String,
+    val replacedExisting: Boolean,
+    val historyRecorded: Boolean,
+    val importId: String,
+)
+
+internal suspend fun inspectNativeCandidate(
+    context: Context,
+    binding: CartridgeSaveBinding,
+    game: Game,
+    uri: Uri,
+    target: NativeSaveTarget,
+): NativeSaveInspection {
+    val stage = File.createTempFile("native-inspect-", ".tmp", context.cacheDir.canonicalFile)
+    try {
+        val stream =
+            context.contentResolver.openInputStream(uri)
+                ?: return NativeSaveInspection(
+                    compatible = false,
+                    sourceBytes = 0L,
+                    destinationName = target.label,
+                    existingBytes = null,
+                    refusalReason = "Storage provider refused read access to the selected file.",
+                )
+        stream.use { ModFiles.copyBounded(it, stage, target.limit) }
+        val bytes = stage.length()
+        if (!target.validates(stage)) {
+            val detail =
+                when (target) {
+                    NativeSaveTarget.GBA ->
+                        "File is $bytes bytes; GBA battery saves must be 512 B, 8 KB, 32 KB, 64 KB or 128 KB."
+                    NativeSaveTarget.PS1_STANDARD, NativeSaveTarget.PS1_MODERN ->
+                        "File is $bytes bytes; PS1 memory cards must be a valid 128 KB raw card."
+                    NativeSaveTarget.PS2_SLOT1, NativeSaveTarget.PS2_SLOT2 ->
+                        "Selected file is not a valid formatted PS2 ARMSX2 memory card."
+                    else -> "File is $bytes bytes and does not match ${target.label} format requirements."
+                }
+            return NativeSaveInspection(
+                compatible = false,
+                sourceBytes = bytes,
+                destinationName = target.label,
+                existingBytes = null,
+                refusalReason = detail,
+            )
+        }
+        val destination =
+            runCatching { target.destination(context, binding, game) }.getOrElse { error ->
+                return NativeSaveInspection(
+                    compatible = false,
+                    sourceBytes = bytes,
+                    destinationName = target.label,
+                    existingBytes = null,
+                    refusalReason = error.message ?: "Cartridge save destination is unavailable.",
+                )
+            }
+        val existingBytes = if (destination.isFile) destination.length() else null
+        if (target.requiresExistingSize && (existingBytes == null || existingBytes != bytes)) {
+            val detail =
+                if (existingBytes == null) {
+                    "${target.label} requires an existing save created by this core first " +
+                        "(selected file is $bytes bytes)."
+                } else {
+                    "Selected file is $bytes bytes, but existing save is $existingBytes bytes " +
+                        "(${target.label} requires matching size)."
+                }
+            return NativeSaveInspection(
+                compatible = false,
+                sourceBytes = bytes,
+                destinationName = destination.name,
+                existingBytes = existingBytes,
+                refusalReason = detail,
+                requiresExistingSaveHint = existingBytes == null,
+            )
+        }
+        return NativeSaveInspection(
+            compatible = true,
+            sourceBytes = bytes,
+            destinationName = destination.name,
+            existingBytes = existingBytes,
+        )
+    } catch (error: Exception) {
+        return NativeSaveInspection(
+            compatible = false,
+            sourceBytes = 0L,
+            destinationName = target.label,
+            existingBytes = null,
+            refusalReason = error.message ?: "Selected save file could not be read.",
+        )
+    } finally {
+        stage.delete()
+    }
+}
+
+internal suspend fun importNativeSave(
     context: Context,
     binding: CartridgeSaveBinding,
     game: Game,
     uri: Uri,
     approvedOwner: String?,
     target: NativeSaveTarget,
-): Boolean {
-    require(!PlayerProfile.MULTI_PLAYER_ENABLED) { "Authenticated profile save routing is not active" }
-    require(game.systemId == target.systemId)
-    val stage = File.createTempFile("native-save-", ".tmp", context.cacheDir.canonicalFile)
-    try {
-        requireNotNull(context.contentResolver.openInputStream(uri)).use {
-            ModFiles.copyBounded(it, stage, target.limit)
-        }
-        require(target.validates(stage)) { "Unsupported or invalid native save format" }
-        val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
-        return lease.use {
-            LegacySafeSaveAccess.requireOwner(context)
-            val owner = PlayerProfile.LEGACY_OWNER_ID
-            require(owner == approvedOwner) {
-                "Player changed or native import is not enabled for this profile"
+): NativeImportCommitResult =
+    withContext(Dispatchers.IO) {
+        require(!PlayerProfile.MULTI_PLAYER_ENABLED) { "Authenticated profile save routing is not active" }
+        require(game.systemId == target.systemId)
+        val stage = File.createTempFile("native-save-", ".tmp", context.cacheDir.canonicalFile)
+        try {
+            requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                ModFiles.copyBounded(it, stage, target.limit)
             }
-            check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
-            val destination = target.destination(context, binding, game)
-            if (target.requiresExistingSize) {
-                require(destination.isFile && destination.length() == stage.length()) {
-                    "This format requires a previously written save of identical length from the same core"
+            require(target.validates(stage)) { "Unsupported or invalid native save format" }
+            val lease = checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }
+            lease.use {
+                LegacySafeSaveAccess.requireOwner(context)
+                val owner = PlayerProfile.LEGACY_OWNER_ID
+                require(owner == approvedOwner) {
+                    "Player changed or native import is not enabled for this profile"
                 }
+                check(!BoundSaveRestore.recoveryPending(context)) { "Complete SafeSave recovery first" }
+                val destination = target.destination(context, binding, game)
+                val hadExisting = destination.isFile
+                if (target.requiresExistingSize) {
+                    require(hadExisting && destination.length() == stage.length()) {
+                        "This format requires a previously written save of identical length from the same core"
+                    }
+                }
+                val kind =
+                    if (target == NativeSaveTarget.GBA || target.requiresExistingSize) {
+                        CartSaveArchive.Kind.GAME_SAVE
+                    } else {
+                        CartSaveArchive.Kind.MEMORY_CARD
+                    }
+                val artifact = CartSaveArchive.artifact(kind, stage, "sram", null)
+                val importId = UUID.randomUUID().toString()
+                BoundSaveRestore(context).restore(
+                    listOf(BoundSaveRestore.Replacement(destination, stage, artifact)),
+                    transactionId = importId,
+                )
+                val historyRecorded =
+                    runCatching {
+                        val database = SafeSaveDatabase.create(context.applicationContext)
+                        try {
+                            RoomSafeSaveIndex(database.safeSaveDao()).registerImport(
+                                SafeSaveImportRecord(
+                                    importId = importId,
+                                    cartridgeUuid = game.cartridgeId,
+                                    fileName = target.label,
+                                    formatId = target.formatId,
+                                    outcome = "COMMITTED",
+                                    completedAt = System.currentTimeMillis(),
+                                    safetySnapshotId = null,
+                                    candidateSha256 = artifact.sha256,
+                                    targetProfileId = owner,
+                                ),
+                            )
+                        } finally {
+                            database.close()
+                        }
+                    }.isSuccess
+                NativeImportCommitResult(
+                    bytesWritten = artifact.byteLength,
+                    sha256 = artifact.sha256,
+                    destinationName = destination.name,
+                    replacedExisting = hadExisting,
+                    historyRecorded = historyRecorded,
+                    importId = importId,
+                )
             }
-            val kind =
-                if (target == NativeSaveTarget.GBA || target.requiresExistingSize) {
-                    CartSaveArchive.Kind.GAME_SAVE
-                } else {
-                    CartSaveArchive.Kind.MEMORY_CARD
-                }
-            val artifact = CartSaveArchive.artifact(kind, stage, "sram", null)
-            val importId = UUID.randomUUID().toString()
-            BoundSaveRestore(context).restore(
-                listOf(BoundSaveRestore.Replacement(destination, stage, artifact)),
-                transactionId = importId,
-            )
-            runCatching {
-                val database = SafeSaveDatabase.create(context.applicationContext)
-                try {
-                    RoomSafeSaveIndex(database.safeSaveDao()).registerImport(
-                        SafeSaveImportRecord(
-                            importId = importId,
-                            cartridgeUuid = game.cartridgeId,
-                            fileName = target.label,
-                            formatId = target.formatId,
-                            outcome = "COMMITTED",
-                            completedAt = System.currentTimeMillis(),
-                            safetySnapshotId = null,
-                            candidateSha256 = artifact.sha256,
-                            targetProfileId = owner,
-                        ),
-                    )
-                } finally {
-                    database.close()
-                }
-            }.isSuccess
+        } finally {
+            stage.delete()
         }
-    } finally {
-        stage.delete()
     }
-}
 
 private fun importPlayGroup(
     context: Context,
