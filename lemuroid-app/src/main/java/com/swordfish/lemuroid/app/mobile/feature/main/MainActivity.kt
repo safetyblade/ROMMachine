@@ -379,6 +379,7 @@ class MainActivity :
             }
 
             val gemCartridgeId = rememberSaveable { mutableStateOf<String?>(null) }
+            val cartvaultInitialPage = rememberSaveable { mutableStateOf("home") }
             val coverGameId = rememberSaveable { mutableStateOf<Int?>(null) }
             val geometry = LocalCartridgeGeometry.current
             val pickupSource = remember { mutableStateOf<Rect?>(null) }
@@ -647,6 +648,10 @@ class MainActivity :
                                     onShelfAppearance = { editingAppearance.value = true },
                                     onRefreshLibrary = onRefreshLibrary,
                                     onAddCartridges = { settingsInteractor.changeLocalStorageFolder() },
+                                    onAddPcGame = {
+                                        cartvaultInitialPage.value = "pc"
+                                        navController.navigateToRoute(MainRoute.CARTVAULT)
+                                    },
                                 )
                             },
                         )
@@ -726,6 +731,8 @@ class MainActivity :
                             onOpenPcFiles = {
                                 navController.navigate("files/${FileManagerEntry.PC_FINAL.name}")
                             },
+                            initialPage = cartvaultInitialPage.value,
+                            onInitialPageConsumed = { cartvaultInitialPage.value = "home" },
                         )
                     }
                     composable(MainRoute.DEVICE_FIT) {

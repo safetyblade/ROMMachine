@@ -1,12 +1,24 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartmod
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,8 +29,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
 import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
 import kotlinx.coroutines.CancellationException
@@ -26,20 +41,98 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 
+internal data class CreatedPcCartridge(
+    val cartridgeId: String,
+    val title: String,
+    val executable: String,
+    val fileCount: Int,
+)
+
+internal data class PcFolderExecutableChoice(
+    val selectedExe: String?,
+    val autoSelected: Boolean,
+)
+
+/**
+ * Pure helper for Stage 3D.02 folder-first PC game setup:
+ * auto-selects when unambiguous (single .exe, or a single non-utility .exe matching game intent),
+ * while always allowing manual override.
+ */
+internal fun choosePreferredPcExecutable(
+    folderTitle: String,
+    exePaths: List<String>,
+): PcFolderExecutableChoice {
+    if (exePaths.isEmpty()) return PcFolderExecutableChoice(null, autoSelected = false)
+    if (exePaths.size == 1) return PcFolderExecutableChoice(exePaths.first(), autoSelected = true)
+
+    val utilityTokens = setOf("unins", "uninstall", "setup", "install", "config", "dxsetup", "vcredist", "readme")
+    val gameplayCandidates =
+        exePaths.filter { path ->
+            val base = path.substringAfterLast('/').substringBeforeLast('.').lowercase(Locale.ROOT)
+            utilityTokens.none { token -> base.contains(token) }
+        }
+    if (gameplayCandidates.size == 1) {
+        return PcFolderExecutableChoice(gameplayCandidates.first(), autoSelected = true)
+    }
+    val normalizedTitle = folderTitle.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+    val titleMatch =
+        gameplayCandidates.singleOrNull { path ->
+            val base =
+                path.substringAfterLast('/').substringBeforeLast('.')
+                    .lowercase(Locale.ROOT)
+                    .replace(Regex("[^a-z0-9]"), "")
+            base.isNotEmpty() && normalizedTitle.isNotEmpty() &&
+                (base == normalizedTitle || normalizedTitle.contains(base) || base.contains(normalizedTitle))
+        }
+    if (titleMatch != null) {
+        return PcFolderExecutableChoice(titleMatch, autoSelected = true)
+    }
+    return PcFolderExecutableChoice(null, autoSelected = false)
+}
+
+/**
+ * Stage 3D.02 Folder-First PC Game Setup:
+ * Add PC Game -> Select Game Folder -> Select Executable -> Confirm Cartridge -> Play.
+ *
+ * Secondary technical routes (single executable import, runtime verification) are kept clearly
+ * separated and collapsed below so folder-first setup remains immediately understandable.
+ */
 @Composable
 internal fun PcWineImportSettings(
     enabled: Boolean,
     onImported: () -> Unit,
     selectedFolder: androidx.documentfile.provider.DocumentFile? = null,
+    games: List<Game> = emptyList(),
+    onPlayCartridge: ((Game) -> Unit)? = null,
+    onOpenShelf: (() -> Unit)? = null,
+    initialSelection: PcWineFolderTree.Selection? = null,
+    nativeRuntimeBundled: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var folder by remember { mutableStateOf<PcWineFolderTree.Selection?>(null) }
-    var folderExe by remember { mutableStateOf<String?>(null) }
+    var folder by remember(initialSelection) { mutableStateOf(initialSelection) }
+    var folderExe by remember(initialSelection) {
+        mutableStateOf(
+            initialSelection?.let { choosePreferredPcExecutable(it.title, it.exePaths).selectedExe },
+        )
+    }
+    var exeAutoSelected by remember(initialSelection) {
+        mutableStateOf(
+            initialSelection?.let { choosePreferredPcExecutable(it.title, it.exePaths).autoSelected } ?: false,
+        )
+    }
+    var cartridgeTitle by remember(initialSelection) { mutableStateOf(initialSelection?.title.orEmpty()) }
+    var created by remember { mutableStateOf<CreatedPcCartridge?>(null) }
+
+    val storageWritable = remember(context) { context.filesDir.canWrite() }
+    val runtimePresent = remember(context) { File(context.filesDir, "pc-wine-runtime/rootfs").isDirectory }
+
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) selected = uri
@@ -49,18 +142,37 @@ internal fun PcWineImportSettings(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
             if (tree != null && !busy) {
                 busy = true
+                created = null
                 scope.launch {
                     try {
+                        // Persist read access when supported by the storage provider.
+                        runCatching {
+                            context.contentResolver.takePersistableUriPermission(
+                                tree,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                            )
+                        }
                         val discovered = withContext(Dispatchers.IO) { PcWineFolderTree.scan(context, tree) }
+                        val preferred = choosePreferredPcExecutable(discovered.title, discovered.exePaths)
                         folder = discovered
-                        folderExe = discovered.exePaths.singleOrNull()
-                        message = "Select the game EXE. All files in the folder will be copied."
+                        folderExe = preferred.selectedExe
+                        exeAutoSelected = preferred.autoSelected
+                        cartridgeTitle = discovered.title
+                        message =
+                            if (preferred.autoSelected && preferred.selectedExe != null) {
+                                "Game folder scanned and ${preferred.selectedExe} selected. " +
+                                    "Confirm the cartridge name to create your PC cartridge."
+                            } else {
+                                "Game folder scanned. Choose the game executable below to continue."
+                            }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
                         folder = null
                         folderExe = null
-                        message = "Folder cannot be read or contains unsupported file names."
+                        exeAutoSelected = false
+                        cartridgeTitle = ""
+                        message = "Folder cannot be read or contains no Windows .exe game files."
                     } finally {
                         busy = false
                     }
@@ -71,16 +183,27 @@ internal fun PcWineImportSettings(
     LaunchedEffect(selectedFolder) {
         if (selectedFolder != null) {
             busy = true
+            created = null
             try {
                 val discovered = withContext(Dispatchers.IO) { PcWineFolderTree.scan(context, selectedFolder) }
+                val preferred = choosePreferredPcExecutable(discovered.title, discovered.exePaths)
                 folder = discovered
-                folderExe = discovered.exePaths.singleOrNull()
-                message = "Select the game EXE. All files in the folder will be copied."
+                folderExe = preferred.selectedExe
+                exeAutoSelected = preferred.autoSelected
+                cartridgeTitle = discovered.title
+                message =
+                    if (preferred.autoSelected && preferred.selectedExe != null) {
+                        "Game folder ready with ${preferred.selectedExe} selected."
+                    } else {
+                        "Select the game executable below. All supporting files and folders will be copied."
+                    }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 folder = null
                 folderExe = null
+                exeAutoSelected = false
+                cartridgeTitle = ""
                 message = "Folder cannot be read or contains unsupported file names."
             } finally {
                 busy = false
@@ -91,35 +214,46 @@ internal fun PcWineImportSettings(
     fun importFolderGame() {
         val source = folder ?: return
         val executable = folderExe ?: return
+        val finalTitle = cartridgeTitle.trim().ifBlank { source.title }
         if (busy) return
         busy = true
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    check(!GameProcessLock.isHeldByAnotherProcess(context))
-                    PcWineFolderBundle.importFolder(
-                        context.filesDir,
-                        source.title,
-                        source.files,
-                        executable,
-                    ) { coroutineContext.ensureActive() }
-                }
+                val entry =
+                    withContext(Dispatchers.IO) {
+                        check(!GameProcessLock.isHeldByAnotherProcess(context))
+                        PcWineFolderBundle.importFolder(
+                            context.filesDir,
+                            finalTitle,
+                            source.files,
+                            executable,
+                        ) { coroutineContext.ensureActive() }
+                    }
                 LibraryIndexScheduler.scheduleLibrarySync(context)
+                created =
+                    CreatedPcCartridge(
+                        cartridgeId = entry.id.toString(),
+                        title = entry.title,
+                        executable = executable,
+                        fileCount = source.files.size,
+                    )
                 folder = null
                 folderExe = null
+                exeAutoSelected = false
+                cartridgeTitle = ""
                 onImported()
-                message = "Full PC game folder imported. Open the cartridge from Shelf."
+                message = "PC cartridge created for ${entry.title}. Saves stay preserved in its isolated workspace."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                message = "Folder import failed. Existing cartridges and files are unchanged."
+                message = "Could not create PC cartridge. Existing cartridges and files are unchanged."
             } finally {
                 busy = false
             }
         }
     }
 
-    fun importGame(uri: Uri?) {
+    fun importSingleExecutable(uri: Uri?) {
         if (busy) return
         busy = true
         scope.launch {
@@ -129,7 +263,7 @@ internal fun PcWineImportSettings(
                     val cancellation = { coroutineContext.ensureActive() }
                     if (uri == null) {
                         context.assets.open("cartdeck-wine/probe32.exe").use {
-                            PcWineCartridges.importExecutable(context.filesDir, "Wine runtime check", it, cancellation)
+                            PcWineCartridges.importExecutable(context.filesDir, "PC runtime check", it, cancellation)
                         }
                     } else {
                         val name =
@@ -148,77 +282,237 @@ internal fun PcWineImportSettings(
                 LibraryIndexScheduler.scheduleLibrarySync(context)
                 selected = null
                 onImported()
-                message = "Cartridge created. Open it from Shelf after indexing."
+                message = "Single-executable PC cartridge created. Open it from Shelf after indexing."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                message = "Could not import PE32 executable. Existing cartridges and files are unchanged."
+                message = "Could not import executable. Existing cartridges and files are unchanged."
             } finally {
                 busy = false
             }
         }
     }
 
-    WorkshopPanel(
-        "Windows game · Wine",
-        "Experimental native compatibility, no Windows ISO",
-        initiallyExpanded = selectedFolder != null,
-    ) {
-        Text(
-            "Preferred: select a game folder, choose its EXE and retain DLLs, assets, and subdirectories.",
-        )
-        Button(
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Primary Folder-First Hero Card (expanded by default, zero technical Wine/DOSBox jargon)
+        Card(
             modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !busy,
-            onClick = { folderPicker.launch(null) },
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
         ) {
-            Text("Select game folder")
-        }
-        folder?.let { game ->
-            Text(game.title + " · " + game.files.size + " files · " + game.exePaths.size + " executables")
-            for (exe in game.exePaths.take(24)) {
-                OutlinedButton(
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "ADD PC GAME · EXISTING GAME FOLDER",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Import an existing PC game folder",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    "1. Select Game Folder → 2. Select Executable → 3. Confirm Cartridge → 4. Play",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                // Step 1: Select Game Folder
+                Button(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = enabled && !busy,
-                    onClick = { folderExe = exe },
+                    onClick = { folderPicker.launch(null) },
                 ) {
-                    Text((if (folderExe == exe) "Selected: " else "Choose: ") + exe)
+                    Text(if (folder == null) "Select Game Folder" else "Choose Different Game Folder")
+                }
+
+                // Step 2 & 3: Executable selection + Cartridge confirmation
+                folder?.let { game ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "Folder selected: ${game.title}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "${game.files.size} files · ${game.exePaths.size} executables found " +
+                                    "(supporting DLLs, data, and subfolders are preserved).",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                if (exeAutoSelected && folderExe != null) {
+                                    "Step 2 · Executable auto-selected (tap any file below to override):"
+                                } else {
+                                    "Step 2 · Select the game executable:"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            for (exe in game.exePaths.take(24)) {
+                                val chosen = folderExe == exe
+                                OutlinedButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = enabled && !busy,
+                                    border =
+                                        if (chosen) {
+                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                        } else {
+                                            BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                                        },
+                                    onClick = {
+                                        folderExe = exe
+                                        exeAutoSelected = false
+                                    },
+                                ) {
+                                    Text((if (chosen) "Selected: " else "Select: ") + exe)
+                                }
+                            }
+                            if (game.exePaths.size > 24) {
+                                Text(
+                                    "More than 24 executables found. Choose the specific game folder.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+
+                            Text(
+                                "Step 3 · Confirm Cartridge Name",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            OutlinedTextField(
+                                value = cartridgeTitle,
+                                onValueChange = { cartridgeTitle = it.take(120) },
+                                label = { Text("Cartridge name") },
+                                singleLine = true,
+                                enabled = enabled && !busy,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            // Honest storage & runtime readiness status (never cryptic)
+                            val readinessText =
+                                when {
+                                    !storageWritable ->
+                                        "Local cartridge storage is not writable. Free space and retry."
+                                    runtimePresent && nativeRuntimeBundled ->
+                                        "Storage ready · Local PC runtime installed and ready to launch."
+                                    nativeRuntimeBundled ->
+                                        "Storage ready · Cartridge will be created now; complete PC Runtime Setup " +
+                                            "below before your first launch."
+                                    else ->
+                                        "Storage ready · Cartridge folder & executable will be saved now; " +
+                                            "Windows runtime provisioning is required before launching .exe games."
+                                }
+                            Text(
+                                readinessText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            Button(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled =
+                                    enabled && !busy && folderExe != null &&
+                                        cartridgeTitle.isNotBlank() && storageWritable,
+                                onClick = { importFolderGame() },
+                            ) {
+                                Text("Confirm & Create Cartridge")
+                            }
+                        }
+                    }
+                }
+
+                // Step 4: Cartridge Created -> Play or Open on Shelf
+                created?.let { item ->
+                    val matchedGame = games.firstOrNull { it.cartridgeId == item.cartridgeId }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                "Cartridge ready: ${item.title}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "Executable: ${item.executable} · ${item.fileCount} files imported. " +
+                                    "In-game saves persist across cold reopen.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (matchedGame != null && onPlayCartridge != null) {
+                                    Button(onClick = { onPlayCartridge(matchedGame) }) {
+                                        Text("Play Now")
+                                    }
+                                }
+                                if (onOpenShelf != null) {
+                                    OutlinedButton(onClick = onOpenShelf) {
+                                        Text("Open on Shelf")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (message.isNotBlank()) {
+                    Text(message, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (game.exePaths.size > 24) {
-                Text("Folder has more than 24 EXEs. Use a smaller game folder.")
+        }
+
+        // Clearly separated secondary route: single standalone executable
+        WorkshopPanel(
+            title = "Single Windows Executable (.exe)",
+            subtitle = "Use only for self-contained executables without external data folders",
+            initiallyExpanded = false,
+        ) {
+            Text(
+                "Only copies one standalone .exe file. For multi-file games (such as Shandalar), " +
+                    "use Select Game Folder above instead.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled && !busy,
+                onClick = { picker.launch(arrayOf("*/*")) },
+            ) {
+                Text(if (selected == null) "Select Single .exe" else "Change Selected .exe")
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = enabled && !busy && folderExe != null,
-                onClick = { importFolderGame() },
+                enabled = enabled && !busy && selected != null,
+                onClick = { importSingleExecutable(selected) },
             ) {
-                Text("Create complete PC cartridge")
+                Text("Create Single-File Cartridge")
+            }
+            if (nativeRuntimeBundled) {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = enabled && !busy,
+                    onClick = { importSingleExecutable(null) },
+                ) {
+                    Text("Create Runtime Check Cartridge")
+                }
             }
         }
-        Text("Use only trusted, lawful local executables. This candidate is isolated from your normal CARTDECK app.")
-        Text("Legacy single-file PE32 import (does not copy supporting files).")
-        Button(
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !busy,
-            onClick = { picker.launch(arrayOf("*/*")) },
-        ) {
-            Text(if (selected == null) "Select Windows EXE" else "Change selected EXE")
-        }
-        Button(
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !busy && selected != null,
-            onClick = { importGame(selected) },
-        ) {
-            Text("Create Wine cartridge")
-        }
-        Button(
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !busy,
-            onClick = { importGame(null) },
-        ) {
-            Text("Create runtime verification cartridge")
-        }
-        if (message.isNotBlank()) Text(message)
     }
 }

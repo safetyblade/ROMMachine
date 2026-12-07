@@ -52,10 +52,18 @@ internal fun CartvaultScreen(
     onOpenDeviceFit: (() -> Unit)? = null,
     onOpenDeviceSetup: (() -> Unit)? = null,
     onOpenSystemManagement: (() -> Unit)? = null,
+    initialPage: String = "home",
+    onInitialPageConsumed: (() -> Unit)? = null,
 ) {
     var revision by remember { mutableStateOf(0) }
     var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
-    var page by rememberSaveable { mutableStateOf("home") }
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    androidx.compose.runtime.LaunchedEffect(initialPage) {
+        if (initialPage != "home") {
+            page = initialPage
+            onInitialPageConsumed?.invoke()
+        }
+    }
     val materials = LocalShelfMaterials.current
     BackHandler(enabled = cartridgeId == null && page != "home") { page = "home" }
     Column(
@@ -63,12 +71,19 @@ internal fun CartvaultScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (cartridgeId == null && page == "home") {
+            androidx.compose.material3.Button(
+                onClick = { page = "pc" },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Add PC Game (Folder-First)")
+            }
             VaultDestinationRow(
                 VaultDestination("ROM Library", "Folder and refresh", R.drawable.cartdeck_brand_shelf, "library"),
-                VaultDestination("PC Games", "Prepare and install", R.drawable.cartdeck_action_controller, "pc"),
+                VaultDestination("PC Games", "Add from folder or disc", R.drawable.cartdeck_action_controller, "pc"),
             ) { page = it }
             VaultDestinationRow(
-                VaultDestination("Disc Media", "Import PC ISO", R.drawable.cartdeck_brand_cartvault, "disc"),
+                VaultDestination("Disc Media", "PC ISO or installer", R.drawable.cartdeck_brand_cartvault, "disc"),
                 VaultDestination("Sources", "Browse and discover", R.drawable.cartdeck_action_search, "sources"),
             ) { page = it }
             if (visibility != null) {
@@ -102,22 +117,27 @@ internal fun CartvaultScreen(
             }
             when {
                 cartridgeId != null || page == "pc" -> {
-                    Text("PC Games", style = MaterialTheme.typography.titleLarge, color = materials.sectionText)
+                    Text("Add PC Game", style = MaterialTheme.typography.titleLarge, color = materials.sectionText)
                     if (cartridgeId == null) {
-                        if (BuildConfig.PC_WINE_NATIVE_ENABLED) {
-                            PcWineImportSettings(
-                                enabled = enabled,
-                                onImported = {
-                                    revision++
-                                    selectedFolder = null
-                                },
-                                selectedFolder = selectedFolder,
-                            )
-                        } else {
-                            Text("Direct Windows game preparation is not included in this build.")
-                        }
+                        PcWineImportSettings(
+                            enabled = enabled,
+                            onImported = {
+                                revision++
+                                selectedFolder = null
+                            },
+                            selectedFolder = selectedFolder,
+                            games = games,
+                            onPlayCartridge = onOpenGuest,
+                            onOpenShelf = onOpenShelf,
+                            nativeRuntimeBundled = BuildConfig.PC_WINE_NATIVE_ENABLED,
+                        )
+                        Text(
+                            "Other PC Setup Routes",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = materials.sectionText,
+                        )
                         OutlinedButton(onClick = { page = "disc" }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Import PC disc media")
+                            Text("Disc Image or Installer (ISO)")
                         }
                     }
                     PcWindowsSetupSettings(
