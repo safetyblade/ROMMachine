@@ -534,6 +534,30 @@ class MainActivity :
                 }
             }
 
+            val launchIfPermitted: (Game, Boolean) -> Unit = { game, restart ->
+                val active = profileHost.activeProfile
+                if (active?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR) {
+                    refreshScope.launch {
+                        val allowed =
+                            withContext(Dispatchers.IO) {
+                                game.cartridgeId in
+                                    com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore
+                                        .open(applicationContext)
+                                        .approvedFor(active.profileId)
+                            }
+                        if (allowed) {
+                            if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
+                        } else {
+                            refreshMessages.showSnackbar(
+                                "This cartridge is not approved for ${active.displayName}.",
+                            )
+                        }
+                    }
+                } else {
+                    if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
+                }
+            }
+
             Scaffold(
                 modifier =
                     if (coverGameId.value != null) {
@@ -635,7 +659,14 @@ class MainActivity :
                             initialAchievements = openAchievements.value,
                             onAchievementsConsumed = { openAchievements.value = false },
                             onOpenCartridge = onGameClick,
-                            onPlayPick = gameInteractor::onGemPickPlay,
+                            onPlayPick = { game, pick ->
+                                val active = profileHost.activeProfile
+                                if (active?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR) {
+                                    launchIfPermitted(game, false)
+                                } else {
+                                    gameInteractor.onGemPickPlay(game, pick)
+                                }
+                            },
                             initialCartridgeId = gemCartridgeId.value,
                             onCartridgeIdConsumed = { gemCartridgeId.value = null },
                             onBackToShelf = navController::returnToShelf,
@@ -683,7 +714,7 @@ class MainActivity :
                             onRefreshSources = onRefreshLibrary,
                             visibility = vaultVisibility,
                             games = gemRoster,
-                            onOpenGuest = { gameInteractor.onGamePlay(it) },
+                            onOpenGuest = { launchIfPermitted(it, false) },
                             onOpenShelf = navController::returnToShelf,
                             onOpenConsoleManager = { navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES) },
                             onOpenDeviceFit = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
@@ -929,9 +960,12 @@ class MainActivity :
                         CartVaultConsolesDestination(
                             profileHost = profileHost,
                             games = gemRoster,
+                            biosManager = biosManager,
                             onOpenStorageBrowser = {
                                 navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                             },
+                            onOpenSafeSave = { navController.navigateToRoute(MainRoute.SAFESAVE) },
+                            onOpenFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
                             onSupport = onOpenSupport,
                             modifier = Modifier.padding(padding),
                         )
@@ -968,6 +1002,7 @@ class MainActivity :
                     composable(MainRoute.PROFILES) {
                         ProfileManagerDestination(
                             profileHost = profileHost,
+                            games = gemRoster,
                             managerVerified = managerCredentialVerified.value,
                             onVerifyManager = {
                                 lifecycleScope.launch {
@@ -1063,7 +1098,7 @@ class MainActivity :
                     onDismiss = dismissCover,
                     onOpen = { game ->
                         dismissCover()
-                        gameInteractor.onGamePlay(game)
+                        launchIfPermitted(game, false)
                     },
                     onChangeCover = gameInteractor::onSetCustomCoverUri,
                     onResetCover = gameInteractor::onClearCustomCoverUri,
@@ -1079,8 +1114,8 @@ class MainActivity :
             MainGameContextActions(
                 selectedGameState = selectedGameState,
                 shortcutSupported = gameInteractor.supportShortcuts(),
-                onGamePlay = { gameInteractor.onGamePlay(it) },
-                onGameRestart = { gameInteractor.onGameRestart(it) },
+                onGamePlay = { launchIfPermitted(it, false) },
+                onGameRestart = { launchIfPermitted(it, true) },
                 onFavoriteToggle = { game: Game, isFavorite: Boolean ->
                     gameInteractor.onFavoriteToggle(game, isFavorite)
                 },

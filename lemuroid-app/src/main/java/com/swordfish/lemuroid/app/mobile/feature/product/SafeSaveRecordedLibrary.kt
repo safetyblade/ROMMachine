@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.mobile.feature.product
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -16,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.saves.BackupLibrary
 import com.swordfish.lemuroid.app.shared.saves.BackupLibraryScreen
@@ -87,6 +89,11 @@ internal fun SafeSaveRecordedLibrary(
         return
     }
 
+    var unifiedSummary by remember(ids) {
+        mutableStateOf<com.swordfish.lemuroid.app.shared.saves.UnifiedSaveSummary?>(null)
+    }
+    var showUnifiedInventory by remember { mutableStateOf(false) }
+
     LaunchedEffect(ids, revision) {
         failed = false
         val result =
@@ -94,15 +101,27 @@ internal fun SafeSaveRecordedLibrary(
                 runCatching {
                     checkLegacySafeSaveOwner(context)
                     val database = SafeSaveDatabase.create(context.applicationContext)
-                    try {
-                        SafeSaveHostAdapter(RoomSafeSaveIndex(database.safeSaveDao()))
-                            .loadLegacy(ids, PlayerProfile.LEGACY_OWNER_ID)
-                    } finally {
-                        database.close()
-                    }
+                    val loadedLibrary =
+                        try {
+                            SafeSaveHostAdapter(RoomSafeSaveIndex(database.safeSaveDao()))
+                                .loadLegacy(ids, PlayerProfile.LEGACY_OWNER_ID)
+                        } finally {
+                            database.close()
+                        }
+                    val unified =
+                        com.swordfish.lemuroid.app.shared.saves.UnifiedSaveInventoryService.collect(
+                            context = context,
+                            binding = binding,
+                            games = games,
+                            ownerProfileId = PlayerProfile.LEGACY_OWNER_ID,
+                        )
+                    loadedLibrary to unified
                 }
             }
-        result.onSuccess { library = it }.onFailure { failed = true }
+        result.onSuccess { (loadedLibrary, unified) ->
+            library = loadedLibrary
+            unifiedSummary = unified
+        }.onFailure { failed = true }
     }
 
     if (chooseGame) {
@@ -288,97 +307,147 @@ internal fun SafeSaveRecordedLibrary(
         )
     }
 
-    Column(modifier) {
-        message?.let { Text(it) }
-        if (busy) Text("SafeSave operation in progress")
-        val current = library
-        val currentPlan = plan
-        when {
-            failed -> {
-                Text("Recorded backups could not be read. Existing archive tools remain available.")
-                TextButton(onClick = onBack) { Text("Back") }
-            }
-            current == null -> {
-                Text("Loading recorded backups…")
-                TextButton(onClick = onBack) { Text("Back") }
-            }
-            currentPlan != null ->
-                RestorePlannerScreen(
-                    flowState = currentPlan,
-                    onConfirmPlan = {
-                        val chosen = currentPlan as? RestoreFlowState.BackupChosen
-                        val game = games.firstOrNull { it.cartridgeId == chosen?.plan?.backup?.cartridgeId }
-                        if (!busy && chosen != null && game != null && game.systemId == SystemID.PSP.dbname) {
-                            busy = true
-                            scope.launch {
-                                val result =
-                                    withContext(Dispatchers.IO) {
-                                        runCatching { restorePspSnapshot(context, game, chosen.plan.backup.backupId) }
-                                    }
-                                message =
-                                    result.fold(
-                                        { "PSP files restored and verified. Open the game to confirm guest progress." },
-                                        { "Restore refused: ${it.message ?: "storage unavailable"}" },
-                                    )
-                                plan = null
-                                revision++
-                                busy = false
+    androidx.compose.material3.Surface(
+        modifier = modifier,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            message?.let { Text(it) }
+            if (busy) Text("SafeSave operation in progress")
+            val current = library
+            val currentPlan = plan
+            when {
+                failed -> {
+                    Text("Recorded backups could not be read. Existing archive tools remain available.")
+                    TextButton(onClick = onBack) { Text("Back") }
+                }
+                current == null -> {
+                    Text("Loading recorded backups…")
+                    TextButton(onClick = onBack) { Text("Back") }
+                }
+                currentPlan != null ->
+                    RestorePlannerScreen(
+                        flowState = currentPlan,
+                        onConfirmPlan = {
+                            val chosen = currentPlan as? RestoreFlowState.BackupChosen
+                            val game = games.firstOrNull { it.cartridgeId == chosen?.plan?.backup?.cartridgeId }
+                            if (!busy && chosen != null && game != null && game.systemId == SystemID.PSP.dbname) {
+                                busy = true
+                                scope.launch {
+                                    val result =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                restorePspSnapshot(
+                                                    context,
+                                                    game,
+                                                    chosen.plan.backup.backupId,
+                                                )
+                                            }
+                                        }
+                                    message =
+                                        result.fold(
+                                            {
+                                                "PSP files restored and verified. " +
+                                                    "Open the game to confirm guest progress."
+                                            },
+                                            { "Restore refused: ${it.message ?: "storage unavailable"}" },
+                                        )
+                                    plan = null
+                                    revision++
+                                    busy = false
+                                }
                             }
-                        }
-                    },
-                    onCancel = { if (!busy) plan = null },
-                    onSupportRequested = { context.startActivity(SupportActivity.intent(context)) },
-                    commitAvailable =
-                        !busy && currentPlan is RestoreFlowState.BackupChosen &&
-                            games.any {
-                                it.cartridgeId == currentPlan.plan.backup.cartridgeId &&
-                                    it.systemId == SystemID.PSP.dbname
-                            },
-                )
-            history -> {
-                if (groupHistory.isNotEmpty()) {
-                    Text("Native storage import history")
-                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
-                        items(groupHistory.size) { index ->
-                            val transaction = groupHistory[index]
-                            Text("${transaction.receipt.family} · ${transaction.receipt.relativePath}")
-                            TextButton(
-                                enabled = transaction.rollbackAvailable && !busy,
-                                onClick = { pendingGroupRollback = transaction },
-                            ) {
-                                Text(if (transaction.rollbackAvailable) "Undo import" else "Rollback unavailable")
+                        },
+                        onCancel = { if (!busy) plan = null },
+                        onSupportRequested = { context.startActivity(SupportActivity.intent(context)) },
+                        commitAvailable =
+                            !busy && currentPlan is RestoreFlowState.BackupChosen &&
+                                games.any {
+                                    it.cartridgeId == currentPlan.plan.backup.cartridgeId &&
+                                        it.systemId == SystemID.PSP.dbname
+                                },
+                    )
+                history -> {
+                    if (groupHistory.isNotEmpty()) {
+                        Text("Native storage import history")
+                        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+                            items(groupHistory.size) { index ->
+                                val transaction = groupHistory[index]
+                                Text("${transaction.receipt.family} · ${transaction.receipt.relativePath}")
+                                TextButton(
+                                    enabled = transaction.rollbackAvailable && !busy,
+                                    onClick = { pendingGroupRollback = transaction },
+                                ) {
+                                    Text(if (transaction.rollbackAvailable) "Undo import" else "Rollback unavailable")
+                                }
                             }
                         }
                     }
+                    ImportHistoryScreen(
+                        history =
+                            current.importHistory().map { entry ->
+                                entry.copy(rollbackAvailable = entry.record.importId in nativeRollbackIds)
+                            },
+                        onRollbackRequested = { if (!busy) pendingRollback = it.record.importId },
+                        onBack = { if (!busy) history = false },
+                        commitAvailable = !busy,
+                    )
                 }
-                ImportHistoryScreen(
-                    history =
-                        current.importHistory().map { entry ->
-                            entry.copy(rollbackAvailable = entry.record.importId in nativeRollbackIds)
-                        },
-                    onRollbackRequested = { if (!busy) pendingRollback = it.record.importId },
-                    onBack = { if (!busy) history = false },
-                    commitAvailable = !busy,
-                )
-            }
-            else -> {
-                Text("Recorded console snapshots. Portable .cartsave archives remain in the main SafeSave screen.")
-                TextButton(enabled = !busy, onClick = { history = true }) { Text("Import history") }
-                if (games.any { it.systemId == SystemID.PSP.dbname }) {
-                    TextButton(enabled = !busy, onClick = { chooseGame = true }) { Text("Capture PSP savedata") }
-                }
-                BackupLibraryScreen(
-                    library = current,
-                    onSelectBackup = { backup ->
-                        if (!busy) {
-                            plan =
-                                RestoreFlow().dispatch(
-                                    RestoreFlowEvent.ChooseBackup(RestorePlanner().plan(current, backup.backupId)),
-                                )
+                else -> {
+                    Text(
+                        "Recorded console snapshots. " +
+                            "Portable .cartsave archives remain in the main SafeSave screen.",
+                    )
+                    unifiedSummary?.let { summary ->
+                        val sizeText =
+                            com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(summary.totalBytes)
+                        Text(
+                            "Unified save inventory (${summary.records.size} items · $sizeText): " +
+                                "${summary.batteryCount} battery · ${summary.stateCount} states · " +
+                                "${summary.memoryCardCount} cards · ${summary.nativeStorageCount} native/PC",
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(enabled = !busy, onClick = { showUnifiedInventory = !showUnifiedInventory }) {
+                            Text(if (showUnifiedInventory) "Hide unified inventory" else "Show unified inventory")
                         }
-                    },
-                    onBack = ::back,
-                )
+                        if (showUnifiedInventory) {
+                            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+                                items(summary.records.size) { idx ->
+                                    val item = summary.records[idx]
+                                    val itemBytes =
+                                        com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(item.sizeBytes)
+                                    val portLabel = if (item.portable) "Portable" else item.engineCompatibility
+                                    Text(
+                                        "${item.gameTitle} · ${item.consoleId.uppercase()} · " +
+                                            "${item.saveKind.label} · ${item.integrity.label} · " +
+                                            "$portLabel · $itemBytes",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = { history = true }) { Text("Import history") }
+                    if (games.any { it.systemId == SystemID.PSP.dbname }) {
+                        TextButton(enabled = !busy, onClick = { chooseGame = true }) { Text("Capture PSP savedata") }
+                    }
+                    BackupLibraryScreen(
+                        library = current,
+                        onSelectBackup = { backup ->
+                            if (!busy) {
+                                plan =
+                                    RestoreFlow().dispatch(
+                                        RestoreFlowEvent.ChooseBackup(RestorePlanner().plan(current, backup.backupId)),
+                                    )
+                            }
+                        },
+                        onBack = ::back,
+                    )
+                }
             }
         }
     }

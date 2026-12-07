@@ -278,16 +278,22 @@ fun FileManagerDestination(
     }
 
     if (consoleOpen && !saveScreen) {
-        ConsoleStorageScreen(
-            biosManager = biosManager,
-            games = games,
-            initialDocument = consoleDocument,
-            onBack = {
-                consoleOpen = false
-                consoleDocument = null
-            },
-            onSafeSave = { saveScreen = true },
-        )
+        androidx.compose.material3.Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            ConsoleStorageScreen(
+                biosManager = biosManager,
+                games = games,
+                initialDocument = consoleDocument,
+                onBack = {
+                    consoleOpen = false
+                    consoleDocument = null
+                },
+                onSafeSave = { saveScreen = true },
+            )
+        }
         return
     }
 
@@ -297,10 +303,16 @@ fun FileManagerDestination(
             saveSelection = null
         }
         BackHandler { closeSave() }
-        Column(modifier.fillMaxSize()) {
-            TextButton(onClick = ::closeSave) { Text("Back to File Manager") }
-            saveSelection?.let { Text("Selected file: ${it.name}") }
-            SafeSaveScreen(games = games, binding = binding, fileSelection = saveSelection)
+        androidx.compose.material3.Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                TextButton(onClick = ::closeSave) { Text("Back to File Manager") }
+                saveSelection?.let { Text("Selected file: ${it.name}") }
+                SafeSaveScreen(games = games, binding = binding, fileSelection = saveSelection)
+            }
         }
         return
     }
@@ -426,149 +438,167 @@ fun FileManagerDestination(
             }
     }
 
-    Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
-        TextButton(enabled = cancellation == null && !recoveryBusy && !openingSave, onClick = {
-            consoleDocument = null
-            consoleOpen = true
-        }) { Text("Console storage and installed content") }
-        TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
-            Text("SafeSave backups, export and recovery")
-        }
-        saveMessage?.let { StatusLine(it, StatusKind.ERROR) }
-        state.lastReceipt?.let { StatusLine(it, StatusKind.SUCCESS) }
-        state.lastError?.let { StatusLine(it.message, StatusKind.ERROR) }
-        state.transfer?.let { transfer ->
-            Text("Transferring ${transfer.currentPath}", style = MaterialTheme.typography.bodySmall)
-            LinearProgressIndicator(progress = { transfer.fraction }, modifier = Modifier.fillMaxWidth())
-            TextButton(onClick = { cancellation?.cancel() }) { Text("Cancel transfer") }
-        }
-
-        val currentBrowse = state.browse
-        if (currentBrowse == null) {
-            TextButton(
-                enabled = state.transfer == null && !openingSave,
-                onClick = { addFolder.launch(null) },
-            ) { Text("Add storage folder") }
-            TextButton(enabled = cancellation == null && !openingSave, onClick = ::refreshLocations) {
-                Text("Refresh storage permissions")
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
+            TextButton(enabled = cancellation == null && !recoveryBusy && !openingSave, onClick = {
+                consoleDocument = null
+                consoleOpen = true
+            }) { Text("Console storage and installed content") }
+            TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
+                Text("SafeSave backups, export and recovery")
             }
-            if (state.destinationPickerFor != null) {
-                TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) {
-                    Text("Cancel destination")
+            saveMessage?.let { StatusLine(it, StatusKind.ERROR) }
+            state.lastReceipt?.let { StatusLine(it, StatusKind.SUCCESS) }
+            state.lastError?.let { StatusLine(it.message, StatusKind.ERROR) }
+            state.transfer?.let { transfer ->
+                Text("Transferring ${transfer.currentPath}", style = MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(progress = { transfer.fraction }, modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = { cancellation?.cancel() }) { Text("Cancel transfer") }
+            }
+
+            val currentBrowse = state.browse
+            if (currentBrowse == null) {
+                TextButton(
+                    enabled = state.transfer == null && !openingSave,
+                    onClick = { addFolder.launch(null) },
+                ) { Text("Add storage folder") }
+                TextButton(enabled = cancellation == null && !openingSave, onClick = ::refreshLocations) {
+                    Text("Refresh storage permissions")
                 }
-            }
-            FileManagerHome(
-                locations = state.locations,
-                onForgetLocation = { forgetLocation = it },
-                canManageLocations = cancellation == null && state.destinationPickerFor == null && !openingSave,
-                recentOperations = state.recentOperations,
-                recoverable = state.recoverable,
-                recoveryPlans = recoveryPlans,
-                onOpenLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
-                onRecover = { incomplete ->
-                    if (!recoveryBusy && cancellation == null) recoveryCandidate = recoveryPlans[incomplete.operationId]
-                },
-            )
-        } else {
-            FileManagerBrowse(
-                state = state,
-                conflictPolicy = conflictPolicy,
-                onConflictPolicy = { conflictPolicy = it },
-                onBack = { reduce(FileManagerIntent.Back) },
-                onOpenFolder = { reduce(FileManagerIntent.OpenFolder(it)) },
-                onToggleSelection = { reduce(FileManagerIntent.ToggleSelection(it)) },
-                onShowDetail = { reduce(FileManagerIntent.ShowDetail(it)) },
-                onSort = { reduce(FileManagerIntent.ChangeSort(it)) },
-                onSortDirection = { reduce(FileManagerIntent.ToggleSortDirection) },
-                onQuery = { reduce(FileManagerIntent.ChangeQuery(it)) },
-                onRecursiveSearch = {
-                    recursiveSearchOpen = true
-                    searchResult = null
-                },
-                onFilter = { reduce(FileManagerIntent.ChangeFilter(it)) },
-                onAncestor = { reduce(FileManagerIntent.OpenAncestor(it)) },
-                onRefresh = {
-                    refreshLocations()
-                    reduce(FileManagerIntent.Refresh)
-                },
-                onSelectVisible = { reduce(FileManagerIntent.SelectVisible) },
-                onClearSelection = { reduce(FileManagerIntent.ClearSelection) },
-                onChooseLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
-                controlsEnabled = cancellation == null && !openingSave && !recoveryBusy,
-                onBeginTransfer = { reduce(FileManagerIntent.BeginTransfer(it)) },
-                onCancelDestinationPicker = { reduce(FileManagerIntent.CancelDestinationPicker) },
-                onDestinationChosen = {
-                    val kind = state.destinationPickerFor ?: return@FileManagerBrowse
-                    val sources = state.transferSources
-                    val destination = currentDirectoryNode(state)
-                    reduce(FileManagerIntent.DestinationChosen(destination))
-                    val request =
-                        when (kind) {
-                            FileOperationKind.COPY -> FileOperationRequest.Copy(sources, destination, conflictPolicy)
-                            FileOperationKind.MOVE -> FileOperationRequest.Move(sources, destination, conflictPolicy)
-                            FileOperationKind.IMPORT ->
-                                FileOperationRequest.Import(
-                                    sources,
-                                    destination,
-                                    conflictPolicy,
-                                )
-                            else -> null
+                if (state.destinationPickerFor != null) {
+                    TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) {
+                        Text("Cancel destination")
+                    }
+                }
+                FileManagerHome(
+                    locations = state.locations,
+                    onForgetLocation = { forgetLocation = it },
+                    canManageLocations = cancellation == null && state.destinationPickerFor == null && !openingSave,
+                    recentOperations = state.recentOperations,
+                    recoverable = state.recoverable,
+                    recoveryPlans = recoveryPlans,
+                    onOpenLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
+                    onRecover = { incomplete ->
+                        if (!recoveryBusy && cancellation == null) {
+                            recoveryCandidate = recoveryPlans[incomplete.operationId]
                         }
-                    request?.let { runOperation(it) }
-                },
-                onRequestDelete = {
-                    val confirmation = engine.issueDeleteConfirmation(currentBrowse.selectedNodes)
-                    reduce(FileManagerIntent.RequestDelete(confirmation))
-                },
-                onRename = { renameTarget = it },
-                onCreateFolder = { createFolderOpen = true },
-            )
-        }
+                    },
+                )
+            } else {
+                FileManagerBrowse(
+                    state = state,
+                    conflictPolicy = conflictPolicy,
+                    onConflictPolicy = { conflictPolicy = it },
+                    onBack = { reduce(FileManagerIntent.Back) },
+                    onOpenFolder = { reduce(FileManagerIntent.OpenFolder(it)) },
+                    onToggleSelection = { reduce(FileManagerIntent.ToggleSelection(it)) },
+                    onShowDetail = { reduce(FileManagerIntent.ShowDetail(it)) },
+                    onSort = { reduce(FileManagerIntent.ChangeSort(it)) },
+                    onSortDirection = { reduce(FileManagerIntent.ToggleSortDirection) },
+                    onQuery = { reduce(FileManagerIntent.ChangeQuery(it)) },
+                    onRecursiveSearch = {
+                        recursiveSearchOpen = true
+                        searchResult = null
+                    },
+                    onFilter = { reduce(FileManagerIntent.ChangeFilter(it)) },
+                    onAncestor = { reduce(FileManagerIntent.OpenAncestor(it)) },
+                    onRefresh = {
+                        refreshLocations()
+                        reduce(FileManagerIntent.Refresh)
+                    },
+                    onSelectVisible = { reduce(FileManagerIntent.SelectVisible) },
+                    onClearSelection = { reduce(FileManagerIntent.ClearSelection) },
+                    onChooseLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
+                    controlsEnabled = cancellation == null && !openingSave && !recoveryBusy,
+                    onBeginTransfer = { reduce(FileManagerIntent.BeginTransfer(it)) },
+                    onCancelDestinationPicker = { reduce(FileManagerIntent.CancelDestinationPicker) },
+                    onDestinationChosen = {
+                        val kind = state.destinationPickerFor ?: return@FileManagerBrowse
+                        val sources = state.transferSources
+                        val destination = currentDirectoryNode(state)
+                        reduce(FileManagerIntent.DestinationChosen(destination))
+                        val request =
+                            when (kind) {
+                                FileOperationKind.COPY ->
+                                    FileOperationRequest.Copy(
+                                        sources,
+                                        destination,
+                                        conflictPolicy,
+                                    )
+                                FileOperationKind.MOVE ->
+                                    FileOperationRequest.Move(
+                                        sources,
+                                        destination,
+                                        conflictPolicy,
+                                    )
+                                FileOperationKind.IMPORT ->
+                                    FileOperationRequest.Import(
+                                        sources,
+                                        destination,
+                                        conflictPolicy,
+                                    )
+                                else -> null
+                            }
+                        request?.let { runOperation(it) }
+                    },
+                    onRequestDelete = {
+                        val confirmation = engine.issueDeleteConfirmation(currentBrowse.selectedNodes)
+                        reduce(FileManagerIntent.RequestDelete(confirmation))
+                    },
+                    onRename = { renameTarget = it },
+                    onCreateFolder = { createFolderOpen = true },
+                )
+            }
 
-        state.detail?.let { node ->
-            FileManagerDetail(
-                node = node,
-                recognition = state.detailRecognition,
-                linkedGames = linkedGames,
-                allowRelocation =
-                    linkedGames?.isEmpty() == true && !node.isDirectory &&
-                        state.detailRecognition?.kind == ContentKind.GAME_FILE &&
-                        !recoveryBusy && cancellation == null &&
-                        store.location(node.locationId)?.kind == StorageKind.USER_SELECTED,
-                onRelocate = {
-                    relocationTarget = node
-                    relocationCandidates = null
-                    relocationGame = null
-                    removeOriginal = false
-                },
-                allowSave =
-                    store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
-                        !node.isDirectory && !openingSave && state.transfer == null,
-                onSave = { openSave(node, it) },
-                onConsoleImport = { packageFile, xeniaFile ->
-                    if (!openingSave && cancellation == null && !recoveryBusy) {
-                        openingSave = true
-                        scope.launch {
-                            val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
-                            openingSave = false
-                            if (uri != null && LegacySafeSaveAccess.permitted(context)) {
-                                consoleDocument = ConsoleDocument(uri, packageFile, xeniaFile)
-                                consoleOpen = true
-                            } else {
-                                saveMessage = "Selected document is no longer accessible."
+            state.detail?.let { node ->
+                FileManagerDetail(
+                    node = node,
+                    recognition = state.detailRecognition,
+                    linkedGames = linkedGames,
+                    allowRelocation =
+                        linkedGames?.isEmpty() == true && !node.isDirectory &&
+                            state.detailRecognition?.kind == ContentKind.GAME_FILE &&
+                            !recoveryBusy && cancellation == null &&
+                            store.location(node.locationId)?.kind == StorageKind.USER_SELECTED,
+                    onRelocate = {
+                        relocationTarget = node
+                        relocationCandidates = null
+                        relocationGame = null
+                        removeOriginal = false
+                    },
+                    allowSave =
+                        store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
+                            !node.isDirectory && !openingSave && state.transfer == null,
+                    onSave = { openSave(node, it) },
+                    onConsoleImport = { packageFile, xeniaFile ->
+                        if (!openingSave && cancellation == null && !recoveryBusy) {
+                            openingSave = true
+                            scope.launch {
+                                val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
+                                openingSave = false
+                                if (uri != null && LegacySafeSaveAccess.permitted(context)) {
+                                    consoleDocument = ConsoleDocument(uri, packageFile, xeniaFile)
+                                    consoleOpen = true
+                                } else {
+                                    saveMessage = "Selected document is no longer accessible."
+                                }
                             }
                         }
-                    }
-                },
-                onDismiss = { reduce(FileManagerIntent.DismissDetail) },
-                onRename = { renameTarget = node },
-                onDelete = {
-                    val confirmation = engine.issueDeleteConfirmation(listOf(node))
-                    reduce(FileManagerIntent.DismissDetail)
-                    reduce(FileManagerIntent.RequestDelete(confirmation))
-                },
-            )
+                    },
+                    onDismiss = { reduce(FileManagerIntent.DismissDetail) },
+                    onRename = { renameTarget = node },
+                    onDelete = {
+                        val confirmation = engine.issueDeleteConfirmation(listOf(node))
+                        reduce(FileManagerIntent.DismissDetail)
+                        reduce(FileManagerIntent.RequestDelete(confirmation))
+                    },
+                )
+            }
         }
     }
 

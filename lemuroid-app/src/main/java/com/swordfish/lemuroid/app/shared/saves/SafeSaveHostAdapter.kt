@@ -197,6 +197,71 @@ object SafeSaveRestoreAdapters {
                 },
             )
         }
+
+    /**
+     * Production adapter for cartridge-bound battery saves and memory cards:
+     * commits the verified [sourceFile] into [destinationFile] via [BoundSaveRestore]
+     * (with atomic staging, backup retention, and SHA-256 verification).
+     */
+    fun boundFile(
+        context: android.content.Context,
+        expectedEngineId: String,
+        destinationFile: File,
+        saveKind: com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive.Kind,
+        sourceFileProvider: (NativeApplyRequest) -> File?,
+    ): EngineSaveAdapter =
+        EngineSaveAdapter { request ->
+            if (request.engineId != expectedEngineId) {
+                return@EngineSaveAdapter EngineApplyResult(
+                    success = false,
+                    message = "Adapter for $expectedEngineId cannot apply engine ${request.engineId}",
+                )
+            }
+            val source =
+                sourceFileProvider(request)
+                    ?: return@EngineSaveAdapter EngineApplyResult(
+                        success = false,
+                        message = "No verified source file available for backup ${request.backupSnapshotId}",
+                    )
+            if (!source.isFile) {
+                return@EngineSaveAdapter EngineApplyResult(
+                    success = false,
+                    message = "Staged save source is missing on disk",
+                )
+            }
+            runCatching {
+                val canonicalSource = source.canonicalFile
+                val canonicalDestination = destinationFile.canonicalFile
+                val sha = com.swordfish.lemuroid.lib.mods.ModFiles.sha256(canonicalSource)
+                val artifact =
+                    com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive.Artifact(
+                        artifactId = request.backupSnapshotId,
+                        saveKind = saveKind,
+                        path = canonicalSource.name,
+                        byteLength = canonicalSource.length(),
+                        sha256 = sha,
+                        slot = null,
+                        relativePath = canonicalDestination.name,
+                    )
+                com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore(context).restore(
+                    listOf(
+                        com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore.Replacement(
+                            destination = canonicalDestination,
+                            source = canonicalSource,
+                            artifact = artifact,
+                        ),
+                    ),
+                )
+            }.fold(
+                onSuccess = { EngineApplyResult(success = true) },
+                onFailure = { error ->
+                    EngineApplyResult(
+                        success = false,
+                        message = error.message ?: "Bound save restore failed",
+                    )
+                },
+            )
+        }
 }
 
 /** The precise native capability still missing per engine, named for ENG-02. Never a generic "unsupported". */

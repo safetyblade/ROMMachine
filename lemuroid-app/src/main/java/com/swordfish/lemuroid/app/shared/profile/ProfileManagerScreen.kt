@@ -77,7 +77,7 @@ fun ProfileManagerScreen(
                 }
                 model.rows.forEach { row ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 buildString {
                                     append(row.displayName)
@@ -88,7 +88,7 @@ fun ProfileManagerScreen(
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            Row {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = { onSwitchProfile(row.profileId) }) { Text("Use") }
                                 TextButton(onClick = { onRenameProfile(row.profileId, nameText) }) {
                                     Text("Rename")

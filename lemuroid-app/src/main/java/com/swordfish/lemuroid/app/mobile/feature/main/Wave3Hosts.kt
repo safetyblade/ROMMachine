@@ -217,16 +217,20 @@ internal class SharedPreferencesStringMap(
                 }.toMutableSet()
 }
 
-/** Stage 3B.01 host: CARTVAULT Console Manager over the persisted [CartVaultManager] and live engine inventory. */
+/** Stage 3B.01 host: CARTVAULT Console Manager over persisted [CartVaultManager], BIOS readiness, and live engine inventory. */
 @Composable
 internal fun CartVaultConsolesDestination(
     profileHost: Wave3ProfileHost,
     games: List<Game> = emptyList(),
+    biosManager: com.swordfish.lemuroid.lib.bios.BiosManager? = null,
     onOpenStorageBrowser: () -> Unit,
+    onOpenSafeSave: (() -> Unit)? = null,
+    onOpenFirmware: (() -> Unit)? = null,
     onSupport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val store =
         remember(context) {
             CartVaultStateStore(
@@ -240,6 +244,7 @@ internal fun CartVaultConsolesDestination(
         remember(manager) {
             CartVaultConsoleScreenCore(manager, recoveredFromCorruption = store.lastLoadRecovered)
         }
+    val isJunior = profileHost.activeProfile?.kind == ProfileKind.JUNIOR
     val profileId = resolveCartVaultProfileId(profileHost.activeProfile?.profileId, manager)
     var model by remember(core, profileId) { mutableStateOf(core.model(profileId)) }
     var nativeVolumes by remember(context, games) {
@@ -248,10 +253,20 @@ internal fun CartVaultConsolesDestination(
     var ps3Titles by remember(context) {
         mutableStateOf<List<com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.Ps3Title>>(emptyList())
     }
+    var archivedPs3Titles by remember(context) {
+        mutableStateOf<List<com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.ArchivedTitle>>(
+            emptyList(),
+        )
+    }
+    var biosReadyCount by remember(biosManager) { mutableStateOf<Pair<Int, Int>?>(null) }
     var inventoryLoaded by remember(context, games) { mutableStateOf(false) }
+    var inventoryRevision by remember { mutableStateOf(0) }
+    var vaultStatus by remember { mutableStateOf<String?>(null) }
+    var vaultError by remember { mutableStateOf<String?>(null) }
+    var vaultBusy by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.LaunchedEffect(context, games) {
-        val (volumes, titles) =
+    androidx.compose.runtime.LaunchedEffect(context, games, biosManager, inventoryRevision) {
+        val (volumes, titles, archived, biosCounts) =
             withContext(Dispatchers.IO) {
                 val discoveredVolumes =
                     runCatching {
@@ -261,10 +276,30 @@ internal fun CartVaultConsolesDestination(
                     runCatching {
                         com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.ps3Titles(context.filesDir)
                     }.getOrDefault(emptyList())
-                discoveredVolumes to discoveredTitles
+                val discoveredArchived =
+                    runCatching {
+                        com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.archivedPs3Titles(
+                            context.filesDir,
+                        )
+                    }.getOrDefault(emptyList())
+                val bios =
+                    biosManager?.let { mgr ->
+                        runCatching {
+                            val info = mgr.getBiosInfo()
+                            info.detected.size to (info.detected.size + info.notDetected.size)
+                        }.getOrNull()
+                    }
+                listOf(discoveredVolumes, discoveredTitles, discoveredArchived, bios)
             }
-        nativeVolumes = volumes
-        ps3Titles = titles
+        @Suppress("UNCHECKED_CAST")
+        nativeVolumes = volumes as List<com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.Volume>
+        @Suppress("UNCHECKED_CAST")
+        ps3Titles = titles as List<com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.Ps3Title>
+        @Suppress("UNCHECKED_CAST")
+        archivedPs3Titles =
+            archived as List<com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.ArchivedTitle>
+        @Suppress("UNCHECKED_CAST")
+        biosReadyCount = biosCounts as Pair<Int, Int>?
         inventoryLoaded = true
     }
 
@@ -279,23 +314,43 @@ internal fun CartVaultConsolesDestination(
         contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (isJunior) {
+                StatusLine(
+                    "Junior profile is read-only in CARTVAULT. Switch to a Manager or Standard profile to edit.",
+                    StatusKind.ERROR,
+                )
+            }
+            vaultStatus?.let { StatusLine(it, StatusKind.SUCCESS) }
+            vaultError?.let { StatusLine(it, StatusKind.ERROR) }
             CartVaultConsoleScreen(
                 model = model,
                 onCreateConsole = { name ->
-                    val suffix = UUID.randomUUID().toString()
-                    core.createConsole(
-                        profileId,
-                        ConsoleIdentity("console-$suffix", "pid-$suffix", name.trim()),
-                    )
-                    persistAndRefresh()
+                    if (isJunior) {
+                        vaultError = "Junior profiles cannot create virtual consoles."
+                    } else {
+                        val suffix = UUID.randomUUID().toString()
+                        core.createConsole(
+                            profileId,
+                            ConsoleIdentity("console-$suffix", "pid-$suffix", name.trim()),
+                        )
+                        persistAndRefresh()
+                    }
                 },
                 onRenameConsole = { consoleId, newName ->
-                    core.renameConsole(profileId, consoleId, newName)
-                    persistAndRefresh()
+                    if (isJunior) {
+                        vaultError = "Junior profiles cannot rename virtual consoles."
+                    } else {
+                        core.renameConsole(profileId, consoleId, newName)
+                        persistAndRefresh()
+                    }
                 },
                 onArchiveConsole = { consoleId ->
-                    core.archiveConsole(profileId, consoleId)
-                    persistAndRefresh()
+                    if (isJunior) {
+                        vaultError = "Junior profiles cannot archive virtual consoles."
+                    } else {
+                        core.archiveConsole(profileId, consoleId)
+                        persistAndRefresh()
+                    }
                 },
                 onDismissFirstUseNote = {
                     core.dismissFirstUseNote()
@@ -320,6 +375,12 @@ internal fun CartVaultConsolesDestination(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            biosReadyCount?.let { (detected, total) ->
+                                Text(
+                                    "Firmware & BIOS: $detected of $total recognised files installed",
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                                )
+                            }
                             Text(
                                 "Installed engine storage volumes " +
                                     "(${presentVolumes.size} active of ${nativeVolumes.size})",
@@ -357,10 +418,104 @@ internal fun CartVaultConsolesDestination(
                                         "${title.title} (${title.id}) · ${title.engine} · $status · $sizeText",
                                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                     )
+                                    if (!isJunior) {
+                                        TextButton(
+                                            enabled = !vaultBusy,
+                                            onClick = {
+                                                vaultBusy = true
+                                                vaultStatus = null
+                                                vaultError = null
+                                                scope.launch {
+                                                    val res =
+                                                        withContext(Dispatchers.IO) {
+                                                            runCatching {
+                                                                com.swordfish.lemuroid.app.mobile.feature.product
+                                                                    .LegacySafeSaveAccess.requireOwner(context)
+                                                                val lease =
+                                                                    checkNotNull(
+                                                                        com.swordfish.lemuroid.lib.saves.safesave
+                                                                            .SaveStorageLease.acquire(context),
+                                                                    ) { "Close active games before archiving" }
+                                                                lease.use {
+                                                                    com.swordfish.lemuroid.app.shared.cartvault
+                                                                        .NativeConsoleInventory.archivePs3Title(
+                                                                            context.filesDir,
+                                                                            title,
+                                                                        )
+                                                                }
+                                                            }
+                                                        }
+                                                    res.onSuccess {
+                                                        vaultStatus = "Archived PS3 title ${title.id} safely."
+                                                    }.onFailure {
+                                                        vaultError = it.message ?: "Could not archive PS3 title."
+                                                    }
+                                                    inventoryRevision++
+                                                    vaultBusy = false
+                                                }
+                                            },
+                                        ) { Text("Archive PS3 title ${title.id}") }
+                                    }
+                                }
+                            }
+                            if (archivedPs3Titles.isNotEmpty()) {
+                                Text(
+                                    "Archived PlayStation 3 titles (${archivedPs3Titles.size})",
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                                )
+                                archivedPs3Titles.forEach { archived ->
+                                    Text(
+                                        "${archived.title.title} (${archived.title.id}) · ${archived.engine}",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    )
+                                    if (!isJunior) {
+                                        TextButton(
+                                            enabled = !vaultBusy,
+                                            onClick = {
+                                                vaultBusy = true
+                                                vaultStatus = null
+                                                vaultError = null
+                                                scope.launch {
+                                                    val res =
+                                                        withContext(Dispatchers.IO) {
+                                                            runCatching {
+                                                                com.swordfish.lemuroid.app.mobile.feature.product
+                                                                    .LegacySafeSaveAccess.requireOwner(context)
+                                                                val lease =
+                                                                    checkNotNull(
+                                                                        com.swordfish.lemuroid.lib.saves.safesave
+                                                                            .SaveStorageLease.acquire(context),
+                                                                    ) { "Close active games before restoring" }
+                                                                lease.use {
+                                                                    com.swordfish.lemuroid.app.shared.cartvault
+                                                                        .NativeConsoleInventory.restorePs3Title(
+                                                                            context.filesDir,
+                                                                            archived,
+                                                                        )
+                                                                }
+                                                            }
+                                                        }
+                                                    res.onSuccess {
+                                                        vaultStatus = "Restored PS3 title ${archived.title.id}."
+                                                    }.onFailure {
+                                                        vaultError = it.message ?: "Could not restore PS3 title."
+                                                    }
+                                                    inventoryRevision++
+                                                    vaultBusy = false
+                                                }
+                                            },
+                                        ) { Text("Restore PS3 title ${archived.title.id}") }
+                                    }
                                 }
                             }
                         }
                     }
+                }
+                onOpenFirmware?.let {
+                    TextButton(onClick = it) { Text("Manage Firmware & BIOS") }
+                }
+                onOpenSafeSave?.let {
+                    TextButton(onClick = it) { Text("Open SafeSave") }
                 }
                 TextButton(onClick = onOpenStorageBrowser) { Text("Browse CARTVAULT storage") }
             }
@@ -380,6 +535,7 @@ internal fun CartVaultConsolesDestination(
 @Composable
 internal fun ProfileManagerDestination(
     profileHost: Wave3ProfileHost,
+    games: List<Game> = emptyList(),
     managerVerified: Boolean,
     onVerifyManager: () -> Unit,
     onOpenPlayroom: () -> Unit,
@@ -390,6 +546,10 @@ internal fun ProfileManagerDestination(
     val switchFence =
         remember(context) {
             com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters.idleFence(context)
+        }
+    val allowlistStore =
+        remember(context) {
+            com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore.open(context)
         }
     val core =
         remember(profileHost, managerVerified) {
@@ -403,6 +563,12 @@ internal fun ProfileManagerDestination(
     var persistFailed by remember(core) { mutableStateOf(false) }
     var switchBlocked by remember(core) { mutableStateOf<String?>(null) }
     var busy by remember(core) { mutableStateOf(false) }
+    var allowlists by remember(allowlistStore) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
+    var selectedJuniorId by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(allowlistStore, managerVerified) {
+        allowlists = withContext(Dispatchers.IO) { allowlistStore.readAll() }
+    }
 
     fun apply(block: () -> Unit) {
         if (busy) return
@@ -437,6 +603,10 @@ internal fun ProfileManagerDestination(
         }
     }
 
+    val juniorProfiles = core.state.profiles.filter { it.kind == ProfileKind.JUNIOR && !it.archived }
+    val activeJunior =
+        juniorProfiles.firstOrNull { it.profileId == selectedJuniorId } ?: juniorProfiles.firstOrNull()
+
     androidx.compose.material3.Surface(
         modifier = modifier.fillMaxSize(),
         color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
@@ -467,16 +637,69 @@ internal fun ProfileManagerDestination(
                 onUnarchiveProfile = { profileId -> apply { core.unarchive(profileId) } },
                 onSetJunior = { profileId, junior -> apply { core.setJunior(profileId, junior) } },
             )
+            if (managerVerified && activeJunior != null && games.isNotEmpty()) {
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    tonalElevation = 2.dp,
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Junior Playroom allowlist · ${activeJunior.displayName}",
+                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                        )
+                        if (juniorProfiles.size > 1) {
+                            juniorProfiles.forEach { profile ->
+                                TextButton(onClick = { selectedJuniorId = profile.profileId }) {
+                                    Text(
+                                        if (profile.profileId == activeJunior.profileId) {
+                                            "✓ ${profile.displayName}"
+                                        } else {
+                                            profile.displayName
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        val approved = allowlists[activeJunior.profileId].orEmpty()
+                        Text(
+                            "${approved.size} of ${games.size} cartridges approved. Unapproved titles stay hidden.",
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        )
+                        games.take(24).forEach { game ->
+                            val isAllowed = game.cartridgeId in approved
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        val updated =
+                                            withContext(Dispatchers.IO) {
+                                                allowlistStore.setApproved(
+                                                    activeJunior.profileId,
+                                                    game.cartridgeId,
+                                                    !isAllowed,
+                                                )
+                                            }
+                                        allowlists = allowlists + (activeJunior.profileId to updated)
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    "${if (isAllowed) "✓ Approved" else "+ Approve"} · ${game.displayName()}",
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             TextButton(onClick = onOpenPlayroom) { Text("Open Junior Playroom") }
         }
     }
 }
 
 /**
- * B3-05f host: JUNIOR Playroom for the registry's active profile. Candidates
- * are the host library's cartridges and activity is the B2-07 summary — the
- * PREP-08 policy inside [JuniorPlayroom] decides what a Junior profile may
- * see; a non-Junior active profile gets the surface's own unavailable state.
+ * Stage 3C.03 / B3-05f host: JUNIOR Playroom for the registry's active profile.
+ * Reads the Manager-controlled per-profile allowlist from [JuniorAllowlistStore]
+ * (default-deny when empty) and keeps session-limit enforcement disabled per register.
  */
 @Composable
 internal fun JuniorPlayroomDestination(
@@ -488,9 +711,29 @@ internal fun JuniorPlayroomDestination(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val activeProfile = profileHost.activeProfile
+    val activeKind = activeProfile?.kind ?: ProfileKind.STANDARD
+    val allowlistStore =
+        remember(context) {
+            com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore.open(context)
+        }
+    var approvedIds by remember(activeProfile?.profileId) { mutableStateOf<Set<String>>(emptySet()) }
+    androidx.compose.runtime.LaunchedEffect(allowlistStore, activeProfile?.profileId) {
+        val id = activeProfile?.profileId
+        approvedIds =
+            if (id != null && activeKind == ProfileKind.JUNIOR) {
+                withContext(Dispatchers.IO) { allowlistStore.approvedFor(id) }
+            } else {
+                emptySet()
+            }
+    }
+    val policy =
+        remember(approvedIds) {
+            JuniorPolicyConfig(approvedContentIds = approvedIds, sessionLimitMinutes = null)
+        }
     val playroom =
-        remember(managerVerified) {
-            JuniorPlayroom(Wave3JuniorPolicyConfig) { managerVerified }
+        remember(policy, managerVerified) {
+            JuniorPlayroom(policy) { managerVerified }
         }
     val titles = remember(games) { games.associate { it.cartridgeId to it.title } }
     val core =
@@ -499,9 +742,8 @@ internal fun JuniorPlayroomDestination(
         }
     val summary = remember(games) { PlayerActivityService(context).load(games) }
     var revision by remember(core) { mutableStateOf(0) }
-    val activeKind = profileHost.activeProfile?.kind ?: ProfileKind.STANDARD
     val model =
-        remember(core, revision, activeKind, games, summary) {
+        remember(core, revision, activeKind, games, summary, approvedIds) {
             core.model(
                 profileKind = activeKind,
                 candidateCartridgeIds = games.map { it.cartridgeId },
@@ -518,16 +760,26 @@ internal fun JuniorPlayroomDestination(
             )
         }
 
-    Column(modifier) {
-        JuniorPlayroomScreen(
-            model = model,
-            onPlay = { cartridgeId -> games.firstOrNull { it.cartridgeId == cartridgeId }?.let(onPlay) },
-            onOpenManagerSettings = onOpenManagerSettings,
-            onDismissFirstUseNote = {
-                core.dismissFirstUseNote()
-                revision++
-            },
-        )
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxSize(),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            JuniorPlayroomScreen(
+                model = model,
+                onPlay = { cartridgeId ->
+                    if (cartridgeId in approvedIds) {
+                        games.firstOrNull { it.cartridgeId == cartridgeId }?.let(onPlay)
+                    }
+                },
+                onOpenManagerSettings = onOpenManagerSettings,
+                onDismissFirstUseNote = {
+                    core.dismissFirstUseNote()
+                    revision++
+                },
+            )
+        }
     }
 }
 
@@ -582,13 +834,19 @@ internal fun PcJourneyDestination(
     var revision by remember(core, cartridgeId) { mutableStateOf(0) }
     val model = remember(core, revision, cartridgeId) { core.model(cartridgeId) }
 
-    Column(modifier) {
-        PcJourneyScreen(
-            model = model,
-            onAdvance = {
-                if (core.advance(cartridgeId)) revision++
-            },
-        )
+    androidx.compose.material3.Surface(
+        modifier = modifier,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            PcJourneyScreen(
+                model = model,
+                onAdvance = {
+                    if (core.advance(cartridgeId)) revision++
+                },
+            )
+        }
     }
 }
 
