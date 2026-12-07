@@ -454,7 +454,12 @@ class ProductSetupScreensTest {
             }
         }
         val scroll = compose.onNode(hasScrollAction())
-        scroll.performScrollToNode(hasText("HD 3D", substring = false))
+        compose.waitUntil(5_000) {
+            runCatching {
+                scroll.performScrollToNode(hasText("HD 3D", substring = false))
+                true
+            }.getOrDefault(false)
+        }
         compose.onNodeWithText("HD 3D").assertIsDisplayed()
         compose.onNodeWithText("2× native").assertIsDisplayed()
         capture("smartvisual-psx-modern-graphics")

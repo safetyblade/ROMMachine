@@ -94,8 +94,12 @@ fun DisplaySettingsScreen(
                 current ->
             selectedConfig?.let { DisplayEngineOptions.namespace(current.systemId, it) }
         }
+    val initialEngineOptions =
+        remember(selectedConfig) {
+            selectedConfig?.let { DisplayEngineOptions.authoritativeOptions(it) }.orEmpty()
+        }
     val engineCapabilityState =
-        produceState(Pair(emptyList<DisplayEngineOptions.Option>(), false), namespace, selectedConfig) {
+        produceState(Pair(initialEngineOptions, false), namespace, selectedConfig) {
             value =
                 withContext(Dispatchers.IO) {
                     if (namespace == null) {
