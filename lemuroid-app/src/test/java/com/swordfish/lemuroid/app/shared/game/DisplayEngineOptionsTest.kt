@@ -43,6 +43,28 @@ class DisplayEngineOptionsTest {
         assertEquals(null, DisplayEngineOptions.graphicsCategory("dolphin_cpu_core"))
     }
 
+    @Test fun psxEnhancedResolutionRequiresExactActiveCoreReport() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val config = GameSystem.findById("psx").systemCoreConfigs.first()
+        val catalogue = DisplayEngineOptions(context)
+        val namespace = DisplayEngineOptions.namespace("psx", config)
+        val key = DisplayEngineOptions.PSX_ENHANCED_RESOLUTION
+        assertEquals(DisplayEngineOptions.GraphicsCategory.RESOLUTION, DisplayEngineOptions.graphicsCategory(key))
+        val entries =
+            catalogue.record(
+                namespace,
+                config,
+                arrayOf(
+                    Variable(key, "disabled", "Enhanced Resolution; disabled|enabled"),
+                    Variable("pcsx_rearmed_neon_enhancement_no_main", "disabled", "Speed hack; disabled|enabled"),
+                ),
+            )
+        assertEquals(listOf(key), entries.map { it.key })
+        assertEquals(listOf("Native", "2× native"), entries.single().labels)
+        assertEquals(emptyList<DisplayEngineOptions.Option>(), catalogue.record(namespace, config, emptyArray()))
+        assertEquals(entries, catalogue.read(namespace))
+    }
+
     @Test fun catalogueContainsOnlyActuallyReportedAndExposedDisplayChoices() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val config = GameSystem.findById("nds").systemCoreConfigs.first()

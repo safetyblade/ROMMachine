@@ -778,8 +778,22 @@ class GameViewModelRetroGameView(
         scope.launch {
             // Some cores do not immediately call SET_VARIABLES so we might need to wait a little bit
             delay(1.seconds)
-            retroGameView.getVariables().forEach {
+            val variables = retroGameView.getVariables()
+            variables.forEach {
                 Timber.i("Libretro variable: $it")
+            }
+            if (variables.isNotEmpty()) {
+                val namespace =
+                    com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+                        system.id.dbname,
+                        systemCoreConfig,
+                    )
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(appContext)
+                            .record(namespace, systemCoreConfig, variables)
+                    }.onFailure { Timber.w(it, "Could not record late core display options") }
+                }
             }
         }
     }

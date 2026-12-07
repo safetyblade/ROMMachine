@@ -50,6 +50,9 @@ class DisplayEngineOptions(private val context: Context) {
         config: SystemCoreConfig,
         variables: Array<Variable>,
     ): List<Option> {
+        // A core may not have registered its variables when the view first resumes.
+        // An empty early report must not overwrite a previously discovered same-build catalogue.
+        if (variables.isEmpty()) return emptyList()
         val exposed = (config.exposedSettings + config.exposedAdvancedSettings).associateBy { it.key }
         val options =
             variables.mapNotNull { variable ->
