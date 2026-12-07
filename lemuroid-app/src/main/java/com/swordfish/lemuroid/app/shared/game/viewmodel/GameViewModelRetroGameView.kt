@@ -127,6 +127,7 @@ class GameViewModelRetroGameView(
     @Volatile
     private var resetTiming = true
     private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
+    private val perfProbe = com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe()
 
     /** Snapshot only on menu invocation. Counters describe host delivery, not guest speed or display presentation. */
     fun engineReportSession(options: List<CoreVariable>): LibretroReportSession? =
@@ -282,7 +283,11 @@ class GameViewModelRetroGameView(
         source: String,
         mappedKey: Int,
         action: Int,
+        eventTimeMs: Long? = null,
     ) {
+        if (eventTimeMs != null) {
+            perfProbe.recordInputDispatchLatency(android.os.SystemClock.uptimeMillis() - eventTimeMs)
+        }
         mappedButtonActivity.observe(source, mappedKey, action)
     }
 
@@ -475,6 +480,7 @@ class GameViewModelRetroGameView(
         timingLast = 0L
         timingLongestGap = 0L
         resetTiming = true
+        perfProbe.markSessionCreated(android.os.SystemClock.elapsedRealtime())
         val checkpoint = GameSessionCheckpoint(appContext)
         val checkpointRecord = checkpoint.current()
         val checkpointSession = checkpointRecord?.getProperty("session")
@@ -626,6 +632,7 @@ class GameViewModelRetroGameView(
             object : DefaultLifecycleObserver {
                 override fun onPause(owner: LifecycleOwner) {
                     playInterval.reset()
+                    perfProbe.onPause()
                 }
             },
         )
@@ -640,7 +647,12 @@ class GameViewModelRetroGameView(
         scope.launch(Dispatchers.IO) {
             result.getGLRetroEvents()
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
-                .collect { progress.callback(System.currentTimeMillis()) }
+                .collect {
+                    progress.callback(System.currentTimeMillis())
+                    if (isViewResumed) {
+                        perfProbe.recordCoreFrame(android.os.SystemClock.elapsedRealtime())
+                    }
+                }
         }
         scope.launch(Dispatchers.Main.immediate) {
             while (lifecycle.lifecycle.currentState != androidx.lifecycle.Lifecycle.State.DESTROYED) {
@@ -686,15 +698,18 @@ class GameViewModelRetroGameView(
                             )
                         }
                     }
+                    val perfSummary = perfProbe.snapshot().summary().takeIf { it.isNotBlank() }
                     val fields =
                         buildMap {
                             put("coreFrameCount", if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED")
                             put("lastCoreFrameAt", sample.lastAt?.toString() ?: "NOT_CAPTURED")
                             put("frameProgress", sample.status)
+                            perfSummary?.let { put("perfProbe", it) }
                             thermal?.let { put("thermalStatus", it.summary()) }
                         }
+                    val perfTail = perfSummary?.let { "perf=$it" }
                     val thermalTail = thermal?.let { "thermal=${it.summary()}" }
-                    val tail = listOfNotNull(settings, audio, thermalTail).joinToString(" | ").take(400)
+                    val tail = listOfNotNull(settings, audio, perfTail, thermalTail).joinToString(" | ").take(400)
                     val runtimeFields =
                         fields + if (tail.isNotBlank()) mapOf("diagnosticTail" to tail) else emptyMap()
                     checkpointSession?.let { checkpoint.observe(fields = runtimeFields, expectedSession = it) }
@@ -957,6 +972,7 @@ class GameViewModelRetroGameView(
     override fun onPause(owner: LifecycleOwner) {
         isViewResumed = false
         resetTiming = true
+        perfProbe.onPause()
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
         super.onPause(owner)
     }

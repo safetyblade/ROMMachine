@@ -68,6 +68,44 @@ class InMemoryMakerStudioStorage : MakerStudioStorage {
     }
 }
 
+class FileMakerStudioStorage(
+    private val directory: java.io.File,
+) : MakerStudioStorage {
+    private fun fileFor(key: String): java.io.File {
+        val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return java.io.File(directory, "$safe.txt")
+    }
+
+    override fun read(key: String): String? {
+        val file = fileFor(key)
+        if (!file.exists()) return null
+        return android.util.AtomicFile(file).openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+
+    override fun write(
+        key: String,
+        value: String?,
+    ) {
+        val file = fileFor(key)
+        if (value == null) {
+            file.delete()
+            return
+        }
+        if (!directory.exists()) {
+            check(directory.mkdirs() || directory.isDirectory) { "Cannot create Maker Studio directory" }
+        }
+        val atomic = android.util.AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(value.toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(stream)
+        } catch (error: Exception) {
+            atomic.failWrite(stream)
+            throw error
+        }
+    }
+}
+
 class MakerStudioStore(
     private val storage: MakerStudioStorage,
 ) {
@@ -83,5 +121,10 @@ class MakerStudioStore(
 
     companion object {
         const val KEY = "maker.studio.v1"
+
+        fun open(context: android.content.Context): MakerStudioStore =
+            MakerStudioStore(
+                FileMakerStudioStorage(java.io.File(context.applicationContext.filesDir, "cartdeck/maker-studio")),
+            )
     }
 }
