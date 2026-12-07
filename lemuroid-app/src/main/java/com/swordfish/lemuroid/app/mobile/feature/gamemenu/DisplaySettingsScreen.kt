@@ -1,9 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,9 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +41,6 @@ import com.swordfish.lemuroid.app.shared.game.ImageQuality
 import com.swordfish.lemuroid.app.shared.game.NativeSmartVisual
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.SmartVisual
-import com.swordfish.lemuroid.app.shared.game.SurroundArtworkStore
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.utils.android.getGLSLVersion
@@ -87,31 +80,6 @@ fun DisplaySettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
-    val artworkStore = remember(context) { SurroundArtworkStore(context) }
-    var artworkRefresh by remember { mutableStateOf(0) }
-    var deleteArtwork by remember { mutableStateOf<String?>(null) }
-    val artworkIds =
-        produceState(emptyList<String>(), artworkRefresh) {
-            value = withContext(Dispatchers.IO) { artworkStore.available() }
-        }.value
-    val artworkPicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null && (game == null || cartridge != null)) {
-                scope.launch {
-                    message =
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                val id = artworkStore.import(uri)
-                                store.set(cartridge, "surroundArt", id)
-                            }.fold(
-                                { "Artwork imported and selected." },
-                                { "Artwork could not be imported. Existing selection retained." },
-                            )
-                        }
-                    artworkRefresh += 1
-                }
-            }
-        }
     val selectedEngine =
         remember(game, libretroHost, coreConfig) {
             game?.let { runCatching { EngineSelectionPreferences(context).select(it, null).engine }.getOrNull() }
@@ -446,25 +414,19 @@ fun DisplaySettingsScreen(
             }
         }
         Text("Improve the rendered game itself. Available choices depend on the installed renderer.")
+        val hasGraphics = engineOptions.any { DisplayEngineOptions.graphicsCategory(it.key) != null }
+        if (game != null && libretro && !hasGraphics) {
+            Text("No additional graphics controls reported by this renderer.")
+        }
         for (category in DisplayEngineOptions.GraphicsCategory.entries) {
             val matching =
                 engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == category }
                     .takeIf { libretro && game != null && namespace != null }.orEmpty()
+            if (matching.isEmpty()) continue
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(category.title, style = MaterialTheme.typography.titleMedium)
                     Text(category.detail, style = MaterialTheme.typography.bodySmall)
-                    if (matching.isEmpty()) {
-                        Text(
-                            when {
-                                game == null -> "Choose a cartridge to see its supported options."
-                                !libretro -> "Native renderer integration required."
-                                engineOptions.isEmpty() -> "Launch the selected core to discover available options."
-                                else -> "Not reported by this core."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                     for (option in matching) {
                         val saved = snapshot.effective.engineOptions["$namespace:${option.key}"]
                         val label = saved?.let { option.labels.getOrNull(option.values.indexOf(it)) ?: it }
@@ -554,56 +516,6 @@ fun DisplaySettingsScreen(
             Text("Active colour treatment takes priority over the saved image look.")
         }
         Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
-        Text("Surround artwork", style = MaterialTheme.typography.titleMedium)
-        Text("Artwork decorates the screen trim, not gameplay pixels. Enable a border to see it.")
-        for ((id, label) in listOf("hardware" to "CARTDECK hardware", "arcade" to "Arcade trim")) {
-            val active = (snapshot.effective.surroundArt ?: "hardware") == id
-            Card(Modifier.fillMaxWidth().semantics { selected = active }) {
-                Row(
-                    Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SurroundLookGuide(id == "arcade")
-                    Column(Modifier.weight(1f)) {
-                        GameMenuLink(label, enabled = editable) { save("surroundArt", id) }
-                        if (active) Text("SELECTED", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-        GameMenuLink("Import surround artwork", enabled = editable) { artworkPicker.launch("image/*") }
-        for ((index, id) in artworkIds.withIndex()) {
-            val active = snapshot.effective.surroundArt == id
-            val preview by produceState<ImageBitmap?>(null, id, artworkRefresh) {
-                value = withContext(Dispatchers.IO) { artworkStore.load(id)?.asImageBitmap() }
-            }
-            Card(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    preview?.let {
-                        Image(
-                            bitmap = it,
-                            contentDescription = "Imported surround artwork",
-                            modifier = Modifier.size(84.dp, 56.dp),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        GameMenuLink(
-                            "Custom artwork ${index + 1}" + if (active) " · selected" else "",
-                            enabled = editable && preview != null,
-                        ) {
-                            save("surroundArt", id)
-                        }
-                        TextButton(onClick = { deleteArtwork = id }, enabled = editable) { Text("Delete artwork") }
-                    }
-                }
-            }
-        }
         Text("Original proportions are preserved. Screen size does not change internal resolution.")
         val scaleAvailable =
             libretro &&
@@ -764,36 +676,6 @@ fun DisplaySettingsScreen(
         }
         SmartVisualFutureCatalogue()
         message?.let { Text(it) }
-    }
-    deleteArtwork?.let { id ->
-        AlertDialog(
-            onDismissRequest = { deleteArtwork = null },
-            title = { Text("Delete surround artwork?") },
-            text = {
-                Text("All games using this artwork will return to the hardware surround. Original files are unchanged.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteArtwork = null
-                    scope.launch {
-                        message =
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    artworkStore.delete(id)
-                                    if (snapshot.effective.surroundArt == id) {
-                                        store.set(cartridge, "surroundArt", "hardware")
-                                    }
-                                }.fold(
-                                    { "Artwork deleted." },
-                                    { "Could not remove artwork or reset its selection." },
-                                )
-                            }
-                        artworkRefresh += 1
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { deleteArtwork = null }) { Text("Cancel") } },
-        )
     }
     if (helpOpen) {
         AlertDialog(

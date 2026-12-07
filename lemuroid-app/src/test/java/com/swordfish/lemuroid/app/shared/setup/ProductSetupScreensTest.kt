@@ -415,7 +415,6 @@ class ProductSetupScreensTest {
                 "Red-green colour distinction" to "smartvisual-accessibility",
                 "Screen position" to "smartvisual-position",
                 "Aspect ratio and layout" to "smartvisual-presentation",
-                "Surround artwork" to "smartvisual-artwork",
                 "Renderer compatibility" to "smartvisual-compatibility",
                 "Screen fit and surrounds" to "smartvisual-surrounds",
             )
