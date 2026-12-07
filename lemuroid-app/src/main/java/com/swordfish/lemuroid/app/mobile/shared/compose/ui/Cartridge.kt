@@ -349,7 +349,9 @@ fun cartridgeArtworkRequest(
         .data(game.displayCoverUrl())
         .networkCachePolicy(if (offline) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED)
         .memoryCacheKey("${game.id}:${game.displayCoverUrl()}:$revision")
-        .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+        .memoryCachePolicy(
+            if (game.customCoverUri != null) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED,
+        )
         .diskCachePolicy(
             if (game.customCoverUri != null) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED,
         )

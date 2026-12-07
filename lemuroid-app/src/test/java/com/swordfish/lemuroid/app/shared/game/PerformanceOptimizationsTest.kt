@@ -33,9 +33,9 @@ class PerformanceOptimizationsTest {
     }
 
     @Test
-    fun customCoverArtworkUsesMemoryCacheWithRevisionKeyInvalidation() {
+    fun artworkRequestsCacheStandardCoversAndBypassCacheSafelyForCustomCovers() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val game =
+        val standardGame =
             Game(
                 id = 42,
                 title = "Ape Escape",
@@ -43,15 +43,22 @@ class PerformanceOptimizationsTest {
                 fileUri = "content://roms/ApeEscape.chd",
                 systemId = "psx",
                 developer = "Japan Studio",
-                coverFrontUrl = null,
-                customCoverUri = "file:///data/user/0/app/files/covers/42.png",
+                coverFrontUrl = "https://example.invalid/ape-escape.png",
+                customCoverUri = null,
                 lastIndexedAt = 100L,
             )
+        val customGame =
+            standardGame.copy(customCoverUri = "file:///data/user/0/app/files/covers/42.png")
 
-        val rev1 = cartridgeArtworkRequest(context, game, revision = 1, offline = true)
-        val rev2 = cartridgeArtworkRequest(context, game, revision = 2, offline = true)
+        val standardReq = cartridgeArtworkRequest(context, standardGame, revision = 1, offline = false)
+        assertEquals(CachePolicy.ENABLED, standardReq.memoryCachePolicy)
+        assertEquals(CachePolicy.ENABLED, standardReq.diskCachePolicy)
+        assertEquals(CachePolicy.ENABLED, standardReq.networkCachePolicy)
 
-        assertEquals(CachePolicy.ENABLED, rev1.memoryCachePolicy)
+        val rev1 = cartridgeArtworkRequest(context, customGame, revision = 1, offline = true)
+        val rev2 = cartridgeArtworkRequest(context, customGame, revision = 2, offline = true)
+
+        assertEquals(CachePolicy.DISABLED, rev1.memoryCachePolicy)
         assertEquals(CachePolicy.DISABLED, rev1.diskCachePolicy)
         assertEquals(CachePolicy.DISABLED, rev1.networkCachePolicy)
         assertNotEquals(rev1.memoryCacheKey, rev2.memoryCacheKey)
