@@ -114,7 +114,7 @@ jobs:
       - name: Require expected product images
         run: |
           set -euo pipefail
-          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme system-management-portrait controller-mapping-portrait controller-mapping-full-portrait controller-mapping-full-landscape smartvisual-narrow-portrait smartvisual-landscape smartvisual-quality smartvisual-authentic smartvisual-precision smartvisual-display-effects smartvisual-palettes smartvisual-artistic smartvisual-graphics smartvisual-colour smartvisual-accessibility smartvisual-position smartvisual-presentation smartvisual-compatibility smartvisual-surrounds; do
+          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme system-management-portrait controller-mapping-portrait controller-mapping-full-portrait controller-mapping-full-landscape smartvisual-narrow-portrait smartvisual-landscape smartvisual-quality smartvisual-authentic smartvisual-precision smartvisual-display-effects smartvisual-palettes smartvisual-artistic smartvisual-graphics smartvisual-psx-modern-graphics smartvisual-colour smartvisual-accessibility smartvisual-position smartvisual-presentation smartvisual-compatibility smartvisual-surrounds; do
             test -s "lemuroid-app/build/reports/product-screens/$name.png"
           done
           git rev-parse HEAD > lemuroid-app/build/reports/product-screens/source-sha.txt

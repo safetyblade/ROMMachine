@@ -426,6 +426,40 @@ class ProductSetupScreensTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-port")
+    fun smartVisualPsxApeEscapeModernGraphicsPopulatesAndCaptures() {
+        val psxGame =
+            com.swordfish.lemuroid.lib.library.db.entity.Game(
+                id = 77,
+                title = "Ape Escape",
+                fileName = "Ape Escape.chd",
+                fileUri = "content://rom/77",
+                systemId = "psx",
+                developer = "SCEI",
+                coverFrontUrl = null,
+                lastIndexedAt = 0,
+                cartridgeId = "ape-escape-psx-screen",
+            )
+        val modernConfig =
+            com.swordfish.lemuroid.lib.library.GameSystem.findById("psx").systemCoreConfigs.first()
+                .copy(coreID = com.swordfish.lemuroid.lib.library.CoreID.PCSX_REARMED_MODERN)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen(
+                    game = psxGame,
+                    libretroHost = true,
+                    coreConfig = modernConfig,
+                )
+            }
+        }
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("HD 3D", substring = false))
+        compose.onNodeWithText("HD 3D").assertIsDisplayed()
+        compose.onNodeWithText("2× native").assertIsDisplayed()
+        capture("smartvisual-psx-modern-graphics")
+    }
+
     private fun verifyWelcome(name: String) {
         var recommended = 0
         var custom = 0

@@ -89,4 +89,116 @@ class DisplayEngineOptionsTest {
         assertTrue(DisplayEngineOptions.isDisplayKey("renderer_texture_filter"))
         assertTrue(DisplayEngineOptions.isDisplayKey("renderer_anisotropic_filtering"))
     }
+
+    @Test fun psxModernCoreDiscoversAndPersistsGraphicsAndProvidesPreGameplayCapabilities() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val modernConfig =
+            GameSystem.findById("psx").systemCoreConfigs.first()
+                .copy(coreID = com.swordfish.lemuroid.lib.library.CoreID.PCSX_REARMED_MODERN)
+        val catalogue = DisplayEngineOptions(context)
+        val namespace = DisplayEngineOptions.namespace("psx", modernConfig)
+
+        // Pre-gameplay authoritative capabilities are immediately available before first launch.
+        val beforeLaunch = catalogue.readEffective(namespace, modernConfig)
+        assertTrue(beforeLaunch.any { it.key == DisplayEngineOptions.PSX_ENHANCED_RESOLUTION })
+        assertTrue(beforeLaunch.any { it.key == DisplayEngineOptions.PSX_ENHANCED_TEXTURE_FIXUP })
+        assertTrue(beforeLaunch.any { it.key == DisplayEngineOptions.PSX_DITHERING })
+        assertTrue(beforeLaunch.any { it.key == DisplayEngineOptions.PSX_OVERSCAN })
+
+        // Live core discovery records PCSX_REARMED_MODERN without excluding the modern CoreID.
+        val recorded =
+            catalogue.record(
+                namespace,
+                modernConfig,
+                arrayOf(
+                    Variable(
+                        DisplayEngineOptions.PSX_ENHANCED_RESOLUTION,
+                        "disabled",
+                        "(GPU) Enhanced Resolution; disabled|enabled",
+                    ),
+                    Variable(
+                        DisplayEngineOptions.PSX_ENHANCED_TEXTURE_FIXUP,
+                        "enabled",
+                        "(GPU) Enhanced Resolution Texture Adjustment; disabled|enabled",
+                    ),
+                    Variable(
+                        DisplayEngineOptions.PSX_DITHERING,
+                        "enabled",
+                        "Dithering Pattern; disabled|enabled|force",
+                    ),
+                    Variable(
+                        "pcsx_rearmed_neon_enhancement_no_main",
+                        "disabled",
+                        "Speed Hack; disabled|enabled",
+                    ),
+                ),
+            )
+        assertEquals(
+            listOf(
+                DisplayEngineOptions.PSX_ENHANCED_RESOLUTION,
+                DisplayEngineOptions.PSX_ENHANCED_TEXTURE_FIXUP,
+                DisplayEngineOptions.PSX_DITHERING,
+            ),
+            recorded.map { it.key },
+        )
+        // Reopening DisplayEngineOptions simulates app restart persistence.
+        val reopened = DisplayEngineOptions(context)
+        assertTrue(reopened.hasDiscovered(namespace))
+        assertEquals(recorded, reopened.readEffective(namespace, modernConfig))
+
+        // Startup overrides validate and pass saved Modern Graphics choices to GLRetroViewData.
+        val savedChoices =
+            DisplaySettingsStore.Choices(
+                engineOptions =
+                    mapOf(
+                        "$namespace:${DisplayEngineOptions.PSX_ENHANCED_RESOLUTION}" to "enabled",
+                        "$namespace:${DisplayEngineOptions.PSX_DITHERING}" to "disabled",
+                        "$namespace:${DisplayEngineOptions.PSX_ENHANCED_TEXTURE_FIXUP}" to "invalid_value",
+                    ),
+            )
+        val overrides = reopened.startupOverrides(namespace, modernConfig, savedChoices)
+        assertEquals(
+            mapOf(
+                DisplayEngineOptions.PSX_ENHANCED_RESOLUTION to "enabled",
+                DisplayEngineOptions.PSX_DITHERING to "disabled",
+            ),
+            overrides.associate { it.key to it.value },
+        )
+    }
+
+    @Test fun n64PspDreamcastDolphinCategoriesAndRestartMetadataAreClassified() {
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.RESOLUTION,
+            DisplayEngineOptions.graphicsCategory("mupen64plus-43screensize"),
+        )
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.EDGES,
+            DisplayEngineOptions.graphicsCategory("mupen64plus-FXAA"),
+        )
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.FILTERING,
+            DisplayEngineOptions.graphicsCategory("mupen64plus-BilinearMode"),
+        )
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.EDGES,
+            DisplayEngineOptions.graphicsCategory("dolphin_anti_aliasing"),
+        )
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.FILTERING,
+            DisplayEngineOptions.graphicsCategory("dolphin_max_anisotropy"),
+        )
+        assertEquals(
+            DisplayEngineOptions.GraphicsCategory.TEXTURES,
+            DisplayEngineOptions.graphicsCategory("reicast_texupscale"),
+        )
+        assertTrue(DisplayEngineOptions.isPresentationKey("mupen64plus-aspect"))
+        assertTrue(DisplayEngineOptions.isPresentationKey("play_presentation_mode"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("gambatte_gbc_color_correction"))
+        assertTrue(DisplayEngineOptions.isDisplayKey("mgba_color_correction"))
+
+        val n64Config = GameSystem.findById("n64").systemCoreConfigs.first()
+        val n64Authoritative = DisplayEngineOptions.authoritativeOptions(n64Config)
+        assertTrue(n64Authoritative.first { it.key == "mupen64plus-43screensize" }.restartRequired)
+        assertFalse(n64Authoritative.first { it.key == "mupen64plus-BilinearMode" }.restartRequired)
+    }
 }

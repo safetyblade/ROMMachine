@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,9 +94,30 @@ fun DisplaySettingsScreen(
                 current ->
             selectedConfig?.let { DisplayEngineOptions.namespace(current.systemId, it) }
         }
-    val engineOptions =
-        produceState(emptyList<DisplayEngineOptions.Option>(), namespace) {
-            value = withContext(Dispatchers.IO) { namespace?.let { DisplayEngineOptions(context).read(it) }.orEmpty() }
+    val engineCapabilityState =
+        produceState(Pair(emptyList<DisplayEngineOptions.Option>(), false), namespace, selectedConfig) {
+            value =
+                withContext(Dispatchers.IO) {
+                    if (namespace == null) {
+                        emptyList<DisplayEngineOptions.Option>() to false
+                    } else {
+                        val catalogue = DisplayEngineOptions(context)
+                        catalogue.readEffective(namespace, selectedConfig) to catalogue.hasDiscovered(namespace)
+                    }
+                }
+        }.value
+    val engineOptions = engineCapabilityState.first
+    val engineDiscovered = engineCapabilityState.second
+    val legacyPrefsSnapshot =
+        produceState(emptyMap<String, Any?>(), game?.systemId) {
+            value =
+                withContext(Dispatchers.IO) {
+                    if (game == null) {
+                        emptyMap()
+                    } else {
+                        SharedPreferencesHelper.getSharedPreferences(context).all.toMap()
+                    }
+                }
         }.value
 
     fun save(
@@ -116,7 +138,7 @@ fun DisplaySettingsScreen(
                                         field in
                                         setOf(
                                             "imageQuality", "quality", "crtStrength", "lcdStrength",
-                                            "displayEffectStrength",
+                                            "displayEffectStrength", "colourTreatment", "colourStrength",
                                         ) ->
                                         "Saved. Live shader update supported; return to gameplay to verify."
                                     else -> "Saved. Reopen the game if the change is not visible."
@@ -127,144 +149,411 @@ fun DisplaySettingsScreen(
                 }
         }
     }
-    Column(
-        (if (scrollable) modifier.verticalScroll(rememberScrollState()) else modifier).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "SmartVisual",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                TextButton(onClick = { helpOpen = true }) { Text("Help") }
+            }
             Text(
-                "SmartVisual",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
+                if (game == null) "Your global gameplay appearance" else game.displayName(),
+                style = MaterialTheme.typography.bodyMedium,
             )
-            TextButton(onClick = { helpOpen = true }) { Text("Help") }
-        }
-        Text(
-            if (game == null) "Your global gameplay appearance" else game.displayName(),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        snapshot.error?.let { Text(it) }
-        if (game != null && cartridge == null) {
-            Text(
-                "This cartridge needs a stable library identity before an override can be saved.",
-            )
-        }
-        val editable = snapshot.error == null && (game == null || cartridge != null)
-        if (cartridge != null) {
-            GameMenuLink("Use Global Default", enabled = editable) {
-                scope.launch {
-                    message =
-                        withContext(Dispatchers.IO) {
-                            runCatching { store.useGlobal(cartridge) }.fold(
-                                { "Using global defaults." },
-                                { "Existing preferences were retained." },
-                            )
-                        }
+            if (game != null) {
+                val rendererLabel =
+                    selectedConfig?.coreID?.coreDisplayName
+                        ?: selectedEngine?.name
+                        ?: if (libretro) "Libretro renderer" else "Native renderer"
+                val discoveryLabel =
+                    when {
+                        !libretro -> "Native startup options"
+                        engineDiscovered -> "Live-verified capabilities"
+                        engineOptions.isNotEmpty() -> "Authoritative renderer capabilities"
+                        else -> "Standard display pipeline"
+                    }
+                Text(
+                    "Active renderer: $rendererLabel · $discoveryLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            snapshot.error?.let { Text(it) }
+            if (game != null && cartridge == null) {
+                Text(
+                    "This cartridge needs a stable library identity before an override can be saved.",
+                )
+            }
+            val editable = snapshot.error == null && (game == null || cartridge != null)
+            if (cartridge != null) {
+                GameMenuLink("Use Global Default", enabled = editable) {
+                    scope.launch {
+                        message =
+                            withContext(Dispatchers.IO) {
+                                runCatching { store.useGlobal(cartridge) }.fold(
+                                    { "Using global defaults." },
+                                    { "Existing preferences were retained." },
+                                )
+                            }
+                    }
                 }
             }
-        }
-        Text("Image Quality", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Choose how gameplay looks. SmartVisual changes image processing, not game resolution or screen fit.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (effectsAvailable) {
-            val legacy = SmartVisual.usesLegacyQuality(snapshot.effective)
-            val current = snapshot.effective.imageQuality ?: ImageQuality.AUTOMATIC.takeUnless { legacy }
-            if (legacy) {
-                val previous = snapshot.effective
-                val detail = if (previous.hd == true) "HD enhancement" else previous.filter ?: "Console default"
-                Text("Custom · existing preference ($detail)")
-            }
-            val glEs = remember(context) { context.getGLSLVersion() }
-            if (system != null) {
-                val expected = SmartVisual.resolve(snapshot.effective, system, true, glEs)
-                val description =
-                    if (expected.shader == SmartVisual.Shader.AUTHENTIC && !AuthenticDisplayBridge.available) {
-                        "Original output (saved effect requires compatible renderer)"
-                    } else {
-                        SmartVisual.describe(expected)
-                    }
-                Text("Expected on gameplay return: $description")
-            }
+            Text("Image Quality", style = MaterialTheme.typography.titleMedium)
             Text(
-                "For pixel-art games, try Sharp Pixels before Enhanced or Enhanced+.",
+                "Choose how gameplay looks. SmartVisual changes image processing, not game resolution or screen fit.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val qualityLooks =
-                listOf(
-                    Triple(
-                        ImageQuality.AUTOMATIC,
-                        "Automatic (recommended)",
-                        "Chooses a console-aware finish. Does not increase game resolution.",
-                    ),
-                    Triple(
-                        ImageQuality.ORIGINAL,
-                        "Original",
-                        "The unfiltered picture, just as the renderer outputs it.",
-                    ),
-                    Triple(
-                        ImageQuality.SHARP_PIXELS,
-                        "Sharp Pixels",
-                        "Preserves crisp sprite outlines and pixel-art detail without edge smoothing.",
-                    ),
-                    Triple(
-                        ImageQuality.ENHANCED,
-                        "Enhanced",
-                        "Smooths jagged edges. Can soften pixel-art sprites and text.",
-                    ),
-                    Triple(
-                        ImageQuality.ENHANCED_PLUS,
-                        "Enhanced+",
-                        if (glEs >= 3) {
-                            "Stronger edge smoothing. Can make pixel art look painted."
+            if (effectsAvailable) {
+                val legacy = SmartVisual.usesLegacyQuality(snapshot.effective)
+                val current = snapshot.effective.imageQuality ?: ImageQuality.AUTOMATIC.takeUnless { legacy }
+                if (legacy) {
+                    val previous = snapshot.effective
+                    val detail = if (previous.hd == true) "HD enhancement" else previous.filter ?: "Console default"
+                    Text("Custom · existing preference ($detail)")
+                }
+                val glEs = remember(context) { context.getGLSLVersion() }
+                if (system != null) {
+                    val expected = SmartVisual.resolve(snapshot.effective, system, true, glEs)
+                    val description =
+                        if (expected.shader == SmartVisual.Shader.AUTHENTIC && !AuthenticDisplayBridge.available) {
+                            "Original output (saved effect requires compatible renderer)"
                         } else {
-                            "Uses balanced smoothing on this device; fine sprite detail may soften."
-                        },
-                    ),
+                            SmartVisual.describe(expected)
+                        }
+                    Text("Expected on gameplay return: $description")
+                }
+                Text(
+                    "For pixel-art games, try Sharp Pixels before Enhanced or Enhanced+.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            val styles =
-                listOf(
-                    Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
-                    Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
-                    Triple(ImageQuality.ANALOGUE_COMPOSITE, "Analogue Composite", "Softens colour transitions."),
-                    Triple(ImageQuality.ARCADE_MONITOR, "Arcade Monitor", "Phosphor stripes and scanline treatment."),
-                    Triple(ImageQuality.MONOCHROME_GREEN, "Monochrome · Green", "Green handheld-inspired palette."),
-                    Triple(ImageQuality.MONOCHROME_AMBER, "Monochrome · Amber", "Warm amber display palette."),
-                    Triple(ImageQuality.MONOCHROME_GREY, "Monochrome · Greyscale", "Luminance without colour."),
-                    Triple(ImageQuality.CEL_SHADED, "Cel Shaded", "Screen-space outlines and simplified colours."),
-                    Triple(ImageQuality.CINEMATIC, "Cinematic", "Warm highlights and richer tonal contrast."),
+                val qualityLooks =
+                    listOf(
+                        Triple(
+                            ImageQuality.AUTOMATIC,
+                            "Automatic (recommended)",
+                            "Chooses a console-aware finish. Does not increase game resolution.",
+                        ),
+                        Triple(
+                            ImageQuality.ORIGINAL,
+                            "Original",
+                            "The unfiltered picture, just as the renderer outputs it.",
+                        ),
+                        Triple(
+                            ImageQuality.SHARP_PIXELS,
+                            "Sharp Pixels",
+                            "Preserves crisp sprite outlines and pixel-art detail without edge smoothing.",
+                        ),
+                        Triple(
+                            ImageQuality.ENHANCED,
+                            "Enhanced",
+                            "Smooths jagged edges. Can soften pixel-art sprites and text.",
+                        ),
+                        Triple(
+                            ImageQuality.ENHANCED_PLUS,
+                            "Enhanced+",
+                            if (glEs >= 3) {
+                                "Stronger edge smoothing. Can make pixel art look painted."
+                            } else {
+                                "Uses balanced smoothing on this device; fine sprite detail may soften."
+                            },
+                        ),
+                    )
+                val styles =
+                    listOf(
+                        Triple(ImageQuality.CRT, "CRT", "Classic television-style display treatment."),
+                        Triple(ImageQuality.LCD, "LCD", "Handheld-style display treatment."),
+                        Triple(ImageQuality.ANALOGUE_COMPOSITE, "Analogue Composite", "Softens colour transitions."),
+                        Triple(
+                            ImageQuality.ARCADE_MONITOR,
+                            "Arcade Monitor",
+                            "Phosphor stripes and scanline treatment.",
+                        ),
+                        Triple(ImageQuality.MONOCHROME_GREEN, "Monochrome · Green", "Green handheld-inspired palette."),
+                        Triple(ImageQuality.MONOCHROME_AMBER, "Monochrome · Amber", "Warm amber display palette."),
+                        Triple(ImageQuality.MONOCHROME_GREY, "Monochrome · Greyscale", "Luminance without colour."),
+                        Triple(ImageQuality.CEL_SHADED, "Cel Shaded", "Screen-space outlines and simplified colours."),
+                        Triple(ImageQuality.CINEMATIC, "Cinematic", "Warm highlights and richer tonal contrast."),
+                    )
+                val activeStyle = styles.firstOrNull { it.first == current }
+                if (activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
+                Text("Illustrative look guides · not live game previews", style = MaterialTheme.typography.labelSmall)
+                for ((quality, label, detail) in qualityLooks + styles) {
+                    if (quality == ImageQuality.CRT) {
+                        Text("Authentic displays", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (quality == ImageQuality.ANALOGUE_COMPOSITE) {
+                        Text("More authentic displays", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (quality == ImageQuality.MONOCHROME_GREEN) {
+                        Text("Authentic palettes", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (quality == ImageQuality.CEL_SHADED) {
+                        Text("Artistic treatments", style = MaterialTheme.typography.titleMedium)
+                        Text("Illustrated uses the existing Enhanced processing.")
+                        GameMenuLink("Illustrated · Enhanced", enabled = editable) {
+                            save("imageQuality", ImageQuality.ENHANCED.name)
+                        }
+                        GameMenuLink("Illustrated · Enhanced+", enabled = editable) {
+                            save("imageQuality", ImageQuality.ENHANCED_PLUS.name)
+                        }
+                    }
+                    val extended = AuthenticDisplayBridge.forQuality(quality) != null
+                    val supported = !extended || (AuthenticDisplayBridge.available && (glEs >= 2 || game == null))
+                    val active = current == quality
+                    Card(
+                        modifier = Modifier.fillMaxWidth().semantics { selected = active },
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor =
+                                    if (active) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                                    },
+                            ),
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SmartVisualLookGuide(quality)
+                                Column(Modifier.weight(1f)) {
+                                    GameMenuLink(label, enabled = editable && supported) {
+                                        save("imageQuality", quality.name)
+                                    }
+                                    Text(
+                                        detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (!supported) {
+                                Text(
+                                    "Requires compatible SmartVisual renderer",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            if (active) {
+                                Text(
+                                    if (supported) "SAVED LOOK" else "SAVED LOOK · NOT AVAILABLE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            val strengthField =
+                                when (quality) {
+                                    ImageQuality.CRT -> "crtStrength"
+                                    ImageQuality.LCD -> "lcdStrength"
+                                    else -> if (extended && active) "displayEffectStrength" else null
+                                }
+                            if (strengthField != null) {
+                                val strength =
+                                    when (strengthField) {
+                                        "crtStrength" -> snapshot.effective.crtStrength
+                                        "lcdStrength" -> snapshot.effective.lcdStrength
+                                        else -> snapshot.effective.displayEffectStrength
+                                    } ?: 2
+                                val strengthLabel = listOf("Soft", "Standard", "Strong")[strength.coerceIn(1, 3) - 1]
+                                GameMenuLink(
+                                    "Effect intensity: $strengthLabel",
+                                    enabled = editable && AuthenticDisplayBridge.available && supported,
+                                ) {
+                                    save(strengthField, (strength.coerceIn(1, 3) % 3 + 1).toString())
+                                }
+                                if (!AuthenticDisplayBridge.available) {
+                                    Text(
+                                        "Adjustment requires compatible host",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Choose one look; styles replace enhancement rather than stacking filters.")
+                Text(
+                    if (game == null) {
+                        "Saved for supported games"
+                    } else {
+                        "Live update supported; return to gameplay to verify."
+                    },
                 )
-            val activeStyle = styles.firstOrNull { it.first == current }
-            if (activeStyle != null) Text("Saved visual style: ${activeStyle.second}")
-            Text("Illustrative look guides · not live game previews", style = MaterialTheme.typography.labelSmall)
-            for ((quality, label, detail) in qualityLooks + styles) {
-                if (quality == ImageQuality.CRT) {
-                    Text("Authentic displays", style = MaterialTheme.typography.titleMedium)
+                if (game == null) Text("Applies to supported renderers.")
+            } else if (libretro) {
+                Text("Image effects are disabled for this console to preserve gameplay compatibility.")
+            } else {
+                Text("Image Quality is controlled by this game's native renderer.")
+            }
+            Text("Precision scaling", style = MaterialTheme.typography.titleMedium)
+            val integerAvailable = libretro && (system == null || CartdeckViewportPolicy.supportsPixelPerfect(system))
+            Text("Pixel Perfect fits whole source pixels inside the screen. Supported handhelds only.")
+            GameMenuLink(
+                "Pixel Perfect" + if (snapshot.effective.pixelPerfect == true) " · selected" else "",
+                enabled = editable && integerAvailable,
+            ) {
+                save("pixelPerfect", (snapshot.effective.pixelPerfect != true).toString())
+            }
+            if (!integerAvailable) Text("Integer scaling is not yet supported by this renderer or console.")
+            Text("Uses proportional fit if the screen is too small. Image quality remains independent.")
+            Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
+            val startupOptions =
+                when (selectedEngine?.host) {
+                    NativeEngineRegistry.Host.XENIA_ANDROID -> listOf(NativeSmartVisual.xeniaFiltering)
+                    NativeEngineRegistry.Host.CEMU_VULKAN -> listOf(NativeSmartVisual.cemuResolution)
+                    NativeEngineRegistry.Host.ARMSX2_ANDROID -> listOf(NativeSmartVisual.armsx2Resolution)
+                    NativeEngineRegistry.Host.HAKUX_SDL3 ->
+                        listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
+                    else -> emptyList()
                 }
-                if (quality == ImageQuality.ANALOGUE_COMPOSITE) {
-                    Text("More authentic displays", style = MaterialTheme.typography.titleMedium)
-                }
-                if (quality == ImageQuality.MONOCHROME_GREEN) {
-                    Text("Authentic palettes", style = MaterialTheme.typography.titleMedium)
-                }
-                if (quality == ImageQuality.CEL_SHADED) {
-                    Text("Artistic treatments", style = MaterialTheme.typography.titleMedium)
-                    Text("Illustrated uses the existing Enhanced processing.")
-                    GameMenuLink("Illustrated · Enhanced", enabled = editable) {
-                        save("imageQuality", ImageQuality.ENHANCED.name)
+            if (!libretro && cartridge != null) {
+                for (option in startupOptions) {
+                    Text(option.title, style = MaterialTheme.typography.titleMedium)
+                    Text("Requires reopening the game. Engine default is retained until explicitly selected.")
+                    val saved = snapshot.effective.engineOptions["${option.namespace}:${option.key}"]
+                    for ((value, label) in option.values) {
+                        GameMenuLink(label + if (saved == value) " · saved" else "", enabled = editable) {
+                            scope.launch {
+                                message =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            store.setEngineOption(
+                                                cartridge, option.namespace, option.key, value, option.values.keys,
+                                            )
+                                        }.fold(
+                                            { "Saved. Reopen the game to apply." },
+                                            { "Display option was not saved." },
+                                        )
+                                    }
+                            }
+                        }
                     }
-                    GameMenuLink("Illustrated · Enhanced+", enabled = editable) {
-                        save("imageQuality", ImageQuality.ENHANCED_PLUS.name)
+                }
+            }
+            if (!libretro && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID && cartridge != null) {
+                val selected =
+                    snapshot.effective.engineOptions[
+                        "${NativeSmartVisual.ARMSX2_NAMESPACE}:${NativeSmartVisual.RENDERER}",
+                    ] ?: NativeSmartVisual.armsx2Renderer(context, cartridge)
+                Text("Graphics backend", style = MaterialTheme.typography.titleMedium)
+                Text("Requires reopening the game. Uses the stock system driver.")
+                for (renderer in NativeSmartVisual.renderers) {
+                    GameMenuLink(renderer + if (selected == renderer) " · saved" else "", enabled = editable) {
+                        scope.launch {
+                            message =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { NativeSmartVisual.setArmsx2Renderer(context, cartridge, renderer) }
+                                        .fold(
+                                            { "Saved. Reopen the game to apply $renderer." },
+                                            { "Renderer preference was not saved." },
+                                        )
+                                }
+                        }
                     }
                 }
-                val extended = AuthenticDisplayBridge.forQuality(quality) != null
-                val supported = !extended || (AuthenticDisplayBridge.available && (glEs >= 2 || game == null))
-                val active = current == quality
+            }
+            Text("Improve the rendered game itself. Available choices depend on the installed renderer.")
+            val hasGraphics = engineOptions.any { DisplayEngineOptions.graphicsCategory(it.key) != null }
+            if (game == null) {
+                Text(
+                    "Open a cartridge's Setup or in-game Display menu to configure console-specific Modern Graphics.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (libretro && !hasGraphics) {
+                Text(
+                    "This console's renderer does not expose additional 3D graphics controls.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            for (category in DisplayEngineOptions.GraphicsCategory.entries) {
+                val matching =
+                    engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == category }
+                        .takeIf { libretro && game != null && namespace != null }.orEmpty()
+                if (matching.isEmpty()) continue
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(category.title, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            category.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        for (option in matching) {
+                            val saved = snapshot.effective.engineOptions["$namespace:${option.key}"]
+                            val label = saved?.let { option.labels.getOrNull(option.values.indexOf(it)) ?: it }
+                            val timingBadge = if (option.restartRequired) "Reopen game to apply" else "Applies live"
+                            Text(
+                                "${option.title}: ${label ?: "Core default"}",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                timingBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            for ((index, value) in option.values.withIndex()) {
+                                val choice = option.labels.getOrElse(index) { value }
+                                GameMenuLink(
+                                    choice + if (saved == value) " · selected" else "",
+                                    enabled = editable,
+                                ) {
+                                    scope.launch {
+                                        message =
+                                            withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    store.setEngineOption(
+                                                        cartridge,
+                                                        requireNotNull(namespace),
+                                                        option.key,
+                                                        value,
+                                                        option.values.toSet(),
+                                                    )
+                                                }.fold(
+                                                    {
+                                                        if (option.restartRequired) {
+                                                            "Saved. Reopen the game to apply."
+                                                        } else {
+                                                            "Saved. Applies on gameplay return."
+                                                        }
+                                                    },
+                                                    { "Display option was not saved. Existing values retained." },
+                                                )
+                                            }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Colour correction and accessibility", style = MaterialTheme.typography.titleMedium)
+            val colourAvailable =
+                effectsAvailable && AuthenticDisplayBridge.colourAvailable &&
+                    (game == null || context.getGLSLVersion() >= 2)
+            val colour = ColourTreatment.fromSaved(snapshot.effective.colourTreatment)
+            Text("Choose one colour treatment. It replaces the current look until switched off.")
+            if (!colourAvailable) Text("Colour treatments require a compatible Libretro renderer.")
+            for (treatment in ColourTreatment.entries) {
+                val active = colour == treatment
                 Card(
-                    modifier = Modifier.fillMaxWidth().semantics { selected = active },
+                    Modifier.fillMaxWidth().semantics { selected = active },
                     colors =
                         CardDefaults.cardColors(
                             containerColor =
@@ -275,407 +564,221 @@ fun DisplaySettingsScreen(
                                 },
                         ),
                 ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SmartVisualLookGuide(quality)
-                            Column(Modifier.weight(1f)) {
-                                GameMenuLink(label, enabled = editable && supported) {
-                                    save("imageQuality", quality.name)
-                                }
-                                Text(
-                                    detail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (!supported) {
-                            Text(
-                                "Requires compatible SmartVisual renderer",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        if (active) {
-                            Text(
-                                if (supported) "SAVED LOOK" else "SAVED LOOK · NOT AVAILABLE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        val strengthField =
-                            when (quality) {
-                                ImageQuality.CRT -> "crtStrength"
-                                ImageQuality.LCD -> "lcdStrength"
-                                else -> if (extended && active) "displayEffectStrength" else null
-                            }
-                        if (strengthField != null) {
-                            val strength =
-                                when (strengthField) {
-                                    "crtStrength" -> snapshot.effective.crtStrength
-                                    "lcdStrength" -> snapshot.effective.lcdStrength
-                                    else -> snapshot.effective.displayEffectStrength
-                                } ?: 2
-                            val strengthLabel = listOf("Soft", "Standard", "Strong")[strength.coerceIn(1, 3) - 1]
+                    Row(
+                        Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ColourLookGuide(treatment)
+                        Column(Modifier.weight(1f)) {
                             GameMenuLink(
-                                "Effect intensity: $strengthLabel",
-                                enabled = editable && AuthenticDisplayBridge.available && supported,
+                                treatment.label,
+                                enabled = editable && (colourAvailable || treatment == ColourTreatment.OFF),
                             ) {
-                                save(strengthField, (strength.coerceIn(1, 3) % 3 + 1).toString())
+                                save("colourTreatment", treatment.name)
                             }
-                            if (!AuthenticDisplayBridge.available) {
-                                Text("Adjustment requires compatible host", style = MaterialTheme.typography.labelSmall)
-                            }
+                            if (active) Text("SAVED TREATMENT", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
             }
-            Text("Choose one look; styles replace enhancement rather than stacking filters.")
-            Text(
-                if (game == null) {
-                    "Saved for supported games"
-                } else {
-                    "Live update supported; return to gameplay to verify."
-                },
-            )
-            if (game == null) Text("Applies to supported renderers.")
-        } else if (libretro) {
-            Text("Image effects are disabled for this console to preserve gameplay compatibility.")
-        } else {
-            Text("Image Quality is controlled by this game's native renderer.")
-        }
-        Text("Precision scaling", style = MaterialTheme.typography.titleMedium)
-        val integerAvailable = libretro && (system == null || CartdeckViewportPolicy.supportsPixelPerfect(system))
-        Text("Pixel Perfect fits whole source pixels inside the screen. Supported handhelds only.")
-        GameMenuLink(
-            "Pixel Perfect" + if (snapshot.effective.pixelPerfect == true) " · selected" else "",
-            enabled = editable && integerAvailable,
-        ) {
-            save("pixelPerfect", (snapshot.effective.pixelPerfect != true).toString())
-        }
-        if (!integerAvailable) Text("Integer scaling is not yet supported by this renderer or console.")
-        Text("Uses proportional fit if the screen is too small. Image quality remains independent.")
-        Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
-        val startupOptions =
-            when (selectedEngine?.host) {
-                NativeEngineRegistry.Host.XENIA_ANDROID -> listOf(NativeSmartVisual.xeniaFiltering)
-                NativeEngineRegistry.Host.CEMU_VULKAN -> listOf(NativeSmartVisual.cemuResolution)
-                NativeEngineRegistry.Host.ARMSX2_ANDROID -> listOf(NativeSmartVisual.armsx2Resolution)
-                NativeEngineRegistry.Host.HAKUX_SDL3 ->
-                    listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
-                else -> emptyList()
+            if (colour != ColourTreatment.OFF) {
+                for ((index, label) in listOf("Soft", "Standard", "Strong").withIndex()) {
+                    val strength = index + 1
+                    GameMenuLink(
+                        label + if ((snapshot.effective.colourStrength ?: 2) == strength) " · selected" else "",
+                        enabled = editable && colourAvailable,
+                    ) {
+                        save("colourStrength", strength.toString())
+                    }
+                }
             }
-        if (!libretro && cartridge != null) {
-            for (option in startupOptions) {
-                Text(option.title, style = MaterialTheme.typography.titleMedium)
-                Text("Requires reopening the game. Engine default is retained until explicitly selected.")
-                val saved = snapshot.effective.engineOptions["${option.namespace}:${option.key}"]
-                for ((value, label) in option.values) {
-                    GameMenuLink(label + if (saved == value) " · saved" else "", enabled = editable) {
+            Text("Colour distinction treatments are visual aids; individual results vary.")
+            if (colour != ColourTreatment.OFF) {
+                Text("Active colour treatment takes priority over the saved image look.")
+            }
+            Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
+            Text("Original proportions are preserved. Screen size does not change internal resolution.")
+            val scaleAvailable =
+                libretro &&
+                    (
+                        system == null ||
+                            CartdeckViewportPolicy.portraitMode(system) == CartdeckViewportPolicy.PortraitMode.STANDARD
+                    )
+            for ((percent, label) in listOf(100 to "Fit screen", 90 to "Compact", 75 to "Small")) {
+                val active = (snapshot.effective.screenScale ?: 100) == percent
+                GameMenuLink(
+                    "$label · $percent%" + if (active) " · selected" else "",
+                    enabled = editable && scaleAvailable,
+                ) {
+                    save("screenScale", percent.toString())
+                }
+            }
+            if (!scaleAvailable) Text("Screen size is managed by this renderer or dual-screen layout.")
+            if (libretro && scaleAvailable) {
+                Text("Screen position", style = MaterialTheme.typography.titleMedium)
+                for ((position, label) in listOf("top" to "Top", "center" to "Centre", "bottom" to "Bottom")) {
+                    val active = (snapshot.effective.alignment ?: "center") == position
+                    GameMenuLink(label + if (active) " · selected" else "", enabled = editable) {
+                        save("alignment", position)
+                    }
+                }
+            }
+            Text("Aspect ratio and layout", style = MaterialTheme.typography.titleMedium)
+            Text("Original proportions are the default. Only verified renderer options are shown.")
+            val presentationOptions = engineOptions.filter { DisplayEngineOptions.isPresentationKey(it.key) }
+            if (libretro && namespace != null && game != null) {
+                if (presentationOptions.isEmpty()) {
+                    Text("No additional layout or overscan controls reported by this core.")
+                }
+                for (option in presentationOptions) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(option.title, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (option.restartRequired) "Reopen game to apply" else "Applies live",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            val current =
+                                snapshot.effective.engineOptions["$namespace:${option.key}"]
+                                    ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
+                            for ((index, value) in option.values.withIndex()) {
+                                val label = option.labels.getOrElse(index) { value }
+                                GameMenuLink(label + if (current == value) " · saved" else "", enabled = editable) {
+                                    scope.launch {
+                                        message =
+                                            withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    store.setEngineOption(
+                                                        cartridge,
+                                                        namespace,
+                                                        option.key,
+                                                        value,
+                                                        option.values.toSet(),
+                                                    )
+                                                }.fold(
+                                                    {
+                                                        if (option.restartRequired) {
+                                                            "Saved. Reopen the game to apply."
+                                                        } else {
+                                                            "Saved. Return to gameplay to apply."
+                                                        }
+                                                    },
+                                                    { "Layout option was not saved." },
+                                                )
+                                            }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text("Additional layout controls depend on the selected game and renderer.")
+            }
+            for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
+                Text(
+                    if (landscape) "Landscape border" else "Portrait border",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val options =
+                    listOf(
+                        DisplaySettingsStore.Border.STANDARD,
+                        DisplaySettingsStore.Border.MINIMAL,
+                        DisplaySettingsStore.Border.OFF,
+                    )
+                for (border in options) {
+                    val selected = snapshot.effective.border(landscape) == border
+                    val label =
+                        when (border) {
+                            DisplaySettingsStore.Border.STANDARD -> "Hardware"
+                            DisplaySettingsStore.Border.MINIMAL -> "Minimal"
+                            DisplaySettingsStore.Border.OFF -> "Off"
+                        }
+                    GameMenuLink(
+                        label + (if (selected) " · selected" else ""),
+                        enabled = editable,
+                    ) {
+                        save(field, border.name)
+                    }
+                }
+            }
+            if (libretro) {
+                GameMenuLink(
+                    if (advancedOpen) "Hide advanced display" else "Advanced display",
+                ) { advancedOpen = !advancedOpen }
+            }
+            if (effectsAvailable && advancedOpen && snapshot.effective.imageQuality == ImageQuality.ENHANCED) {
+                val tier = snapshot.effective.quality ?: 0
+                Text("Enhanced processing strength", style = MaterialTheme.typography.titleMedium)
+                for ((index, label) in listOf("Balanced", "Advanced", "Maximum").withIndex()) {
+                    GameMenuLink(label + if (tier == index) " · selected" else "", enabled = editable) {
+                        save("quality", index.toString())
+                    }
+                }
+            }
+            val extraDisplayOptions =
+                engineOptions.filter {
+                    DisplayEngineOptions.graphicsCategory(it.key) == null &&
+                        !DisplayEngineOptions.isPresentationKey(it.key)
+                }
+            if (libretro && namespace != null && game != null && extraDisplayOptions.isNotEmpty()) {
+                Text("Verified renderer options", style = MaterialTheme.typography.titleMedium)
+                Text("Console-specific display options supported by this renderer.")
+                extraDisplayOptions.forEach { option ->
+                    val legacy =
+                        legacyPrefsSnapshot[
+                            CoreVariablesManager.computeSharedPreferenceKey(option.key, game.systemId),
+                        ]
+                    val legacyValue =
+                        if (legacy is Boolean) {
+                            if (legacy) "enabled" else "disabled"
+                        } else {
+                            legacy as? String
+                        }
+                    val value =
+                        snapshot.effective.engineOptions["$namespace:${option.key}"]
+                            ?: legacyValue
+                            ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
+                            ?: option.values.first()
+                    val index = option.values.indexOf(value).coerceAtLeast(0)
+                    GameMenuLink(
+                        "${option.title}: ${option.labels.getOrElse(index) { option.values[index] }}",
+                        enabled = editable,
+                    ) {
                         scope.launch {
                             message =
                                 withContext(Dispatchers.IO) {
                                     runCatching {
                                         store.setEngineOption(
-                                            cartridge, option.namespace, option.key, value, option.values.keys,
+                                            cartridge, namespace, option.key,
+                                            option.values[(index + 1) % option.values.size], option.values.toSet(),
                                         )
-                                    }.fold(
-                                        { "Saved. Reopen the game to apply." },
-                                        { "Display option was not saved." },
-                                    )
+                                    }
+                                        .fold(
+                                            {
+                                                if (option.restartRequired) {
+                                                    "Saved. Reopen the game to apply."
+                                                } else {
+                                                    "Saved. Applies on gameplay return."
+                                                }
+                                            },
+                                            { "Display option was not saved. Existing values retained." },
+                                        )
                                 }
                         }
                     }
                 }
             }
-        }
-        if (!libretro && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID && cartridge != null) {
-            val selected =
-                snapshot.effective.engineOptions[
-                    "${NativeSmartVisual.ARMSX2_NAMESPACE}:${NativeSmartVisual.RENDERER}",
-                ] ?: NativeSmartVisual.armsx2Renderer(context, cartridge)
-            Text("Graphics backend", style = MaterialTheme.typography.titleMedium)
-            Text("Requires reopening the game. Uses the stock system driver.")
-            for (renderer in NativeSmartVisual.renderers) {
-                GameMenuLink(renderer + if (selected == renderer) " · saved" else "", enabled = editable) {
-                    scope.launch {
-                        message =
-                            withContext(Dispatchers.IO) {
-                                runCatching { NativeSmartVisual.setArmsx2Renderer(context, cartridge, renderer) }
-                                    .fold(
-                                        { "Saved. Reopen the game to apply $renderer." },
-                                        { "Renderer preference was not saved." },
-                                    )
-                            }
-                    }
-                }
-            }
-        }
-        Text("Improve the rendered game itself. Available choices depend on the installed renderer.")
-        val hasGraphics = engineOptions.any { DisplayEngineOptions.graphicsCategory(it.key) != null }
-        if (game != null && libretro && !hasGraphics) {
-            Text("No additional graphics controls reported by this renderer.")
-        }
-        for (category in DisplayEngineOptions.GraphicsCategory.entries) {
-            val matching =
-                engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == category }
-                    .takeIf { libretro && game != null && namespace != null }.orEmpty()
-            if (matching.isEmpty()) continue
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(category.title, style = MaterialTheme.typography.titleMedium)
-                    Text(category.detail, style = MaterialTheme.typography.bodySmall)
-                    for (option in matching) {
-                        val saved = snapshot.effective.engineOptions["$namespace:${option.key}"]
-                        val label = saved?.let { option.labels.getOrNull(option.values.indexOf(it)) ?: it }
-                        Text("${option.title}: ${label ?: "Core default"}")
-                        for ((index, value) in option.values.withIndex()) {
-                            val choice = option.labels.getOrElse(index) { value }
-                            GameMenuLink(
-                                choice + if (saved == value) " · selected" else "",
-                                enabled = editable,
-                            ) {
-                                scope.launch {
-                                    message =
-                                        withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                store.setEngineOption(
-                                                    cartridge,
-                                                    requireNotNull(namespace),
-                                                    option.key,
-                                                    value,
-                                                    option.values.toSet(),
-                                                )
-                                            }.fold(
-                                                { "Saved. Applies on gameplay return or may require reopening." },
-                                                { "Display option was not saved. Existing values retained." },
-                                            )
-                                        }
-                                }
-                            }
-                        }
-                        Text("Reopen the game if the change is not visible.")
-                    }
-                }
-            }
-        }
-        Text("Colour correction and accessibility", style = MaterialTheme.typography.titleMedium)
-        val colourAvailable =
-            effectsAvailable && AuthenticDisplayBridge.colourAvailable &&
-                (game == null || context.getGLSLVersion() >= 2)
-        val colour = ColourTreatment.fromSaved(snapshot.effective.colourTreatment)
-        Text("Choose one colour treatment. It replaces the current look until switched off.")
-        if (!colourAvailable) Text("Colour treatments require a compatible Libretro renderer.")
-        for (treatment in ColourTreatment.entries) {
-            val active = colour == treatment
-            Card(
-                Modifier.fillMaxWidth().semantics { selected = active },
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor =
-                            if (active) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-                            },
-                    ),
+            if (effectsAvailable && advancedOpen && snapshot.effective.imageQuality != null &&
+                (if (cartridge == null) snapshot.effective else snapshot.own).hasLegacyQualityOverride()
             ) {
-                Row(
-                    Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ColourLookGuide(treatment)
-                    Column(Modifier.weight(1f)) {
-                        GameMenuLink(
-                            treatment.label,
-                            enabled = editable && (colourAvailable || treatment == ColourTreatment.OFF),
-                        ) {
-                            save("colourTreatment", treatment.name)
-                        }
-                        if (active) Text("SAVED TREATMENT", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
+                GameMenuLink("Use previous image preference", enabled = editable) { save("imageQuality", null) }
             }
+            SmartVisualFutureCatalogue()
+            message?.let { Text(it) }
         }
-        if (colour != ColourTreatment.OFF) {
-            for ((index, label) in listOf("Soft", "Standard", "Strong").withIndex()) {
-                val strength = index + 1
-                GameMenuLink(
-                    label + if ((snapshot.effective.colourStrength ?: 2) == strength) " · selected" else "",
-                    enabled = editable && colourAvailable,
-                ) {
-                    save("colourStrength", strength.toString())
-                }
-            }
-        }
-        Text("Colour distinction treatments are visual aids; individual results vary.")
-        if (colour != ColourTreatment.OFF) {
-            Text("Active colour treatment takes priority over the saved image look.")
-        }
-        Text("Screen fit and surrounds", style = MaterialTheme.typography.titleMedium)
-        Text("Original proportions are preserved. Screen size does not change internal resolution.")
-        val scaleAvailable =
-            libretro &&
-                (
-                    system == null ||
-                        CartdeckViewportPolicy.portraitMode(system) == CartdeckViewportPolicy.PortraitMode.STANDARD
-                )
-        for ((percent, label) in listOf(100 to "Fit screen", 90 to "Compact", 75 to "Small")) {
-            val active = (snapshot.effective.screenScale ?: 100) == percent
-            GameMenuLink(
-                "$label · $percent%" + if (active) " · selected" else "",
-                enabled = editable && scaleAvailable,
-            ) {
-                save("screenScale", percent.toString())
-            }
-        }
-        if (!scaleAvailable) Text("Screen size is managed by this renderer or dual-screen layout.")
-        if (libretro && scaleAvailable) {
-            Text("Screen position", style = MaterialTheme.typography.titleMedium)
-            for ((position, label) in listOf("top" to "Top", "center" to "Centre", "bottom" to "Bottom")) {
-                val active = (snapshot.effective.alignment ?: "center") == position
-                GameMenuLink(label + if (active) " · selected" else "", enabled = editable) {
-                    save("alignment", position)
-                }
-            }
-        }
-        Text("Aspect ratio and layout", style = MaterialTheme.typography.titleMedium)
-        Text("Original proportions are the default. Only verified renderer options are shown.")
-        val presentationOptions = engineOptions.filter { DisplayEngineOptions.isPresentationKey(it.key) }
-        if (libretro && namespace != null && game != null) {
-            if (presentationOptions.isEmpty()) {
-                Text("No additional layout or overscan controls reported by this core.")
-            }
-            for (option in presentationOptions) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(option.title, style = MaterialTheme.typography.titleSmall)
-                        val current =
-                            snapshot.effective.engineOptions["$namespace:${option.key}"]
-                                ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
-                        for ((index, value) in option.values.withIndex()) {
-                            val label = option.labels.getOrElse(index) { value }
-                            GameMenuLink(label + if (current == value) " · saved" else "", enabled = editable) {
-                                scope.launch {
-                                    message =
-                                        withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                store.setEngineOption(
-                                                    cartridge,
-                                                    namespace,
-                                                    option.key,
-                                                    value,
-                                                    option.values.toSet(),
-                                                )
-                                            }.fold(
-                                                { "Saved. Return to gameplay or reopen to apply." },
-                                                { "Layout option was not saved." },
-                                            )
-                                        }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            Text("Additional layout controls depend on the selected game and renderer.")
-        }
-        for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
-            Text(if (landscape) "Landscape border" else "Portrait border", style = MaterialTheme.typography.titleMedium)
-            val options =
-                listOf(
-                    DisplaySettingsStore.Border.STANDARD,
-                    DisplaySettingsStore.Border.MINIMAL,
-                    DisplaySettingsStore.Border.OFF,
-                )
-            for (border in options) {
-                val selected = snapshot.effective.border(landscape) == border
-                val label =
-                    when (border) {
-                        DisplaySettingsStore.Border.STANDARD -> "Hardware"
-                        DisplaySettingsStore.Border.MINIMAL -> "Minimal"
-                        DisplaySettingsStore.Border.OFF -> "Off"
-                    }
-                GameMenuLink(
-                    label + (if (selected) " · selected" else ""),
-                    enabled = editable,
-                ) {
-                    save(field, border.name)
-                }
-            }
-        }
-        if (libretro) {
-            GameMenuLink(
-                if (advancedOpen) "Hide advanced display" else "Advanced display",
-            ) { advancedOpen = !advancedOpen }
-        }
-        if (effectsAvailable && advancedOpen && snapshot.effective.imageQuality == ImageQuality.ENHANCED) {
-            val tier = snapshot.effective.quality ?: 0
-            Text("Enhanced processing strength", style = MaterialTheme.typography.titleMedium)
-            for ((index, label) in listOf("Balanced", "Advanced", "Maximum").withIndex()) {
-                GameMenuLink(label + if (tier == index) " · selected" else "", enabled = editable) {
-                    save("quality", index.toString())
-                }
-            }
-        }
-        if (libretro && namespace != null && game != null) {
-            Text("Verified renderer options", style = MaterialTheme.typography.titleMedium)
-            Text("Application timing varies by core. Reopen the game if needed.")
-            if (engineOptions.isEmpty()) Text("Launch this core once to verify its console-specific display options.")
-            val optionsToRender =
-                engineOptions.filter {
-                    DisplayEngineOptions.graphicsCategory(it.key) == null &&
-                        !DisplayEngineOptions.isPresentationKey(it.key)
-                }
-            optionsToRender.forEach { option ->
-                val legacy =
-                    SharedPreferencesHelper.getSharedPreferences(context).all[
-                        CoreVariablesManager.computeSharedPreferenceKey(option.key, game.systemId),
-                    ]
-                val legacyValue =
-                    if (legacy is Boolean) {
-                        if (legacy) "enabled" else "disabled"
-                    } else {
-                        legacy as? String
-                    }
-                val value =
-                    snapshot.effective.engineOptions["$namespace:${option.key}"]
-                        ?: legacyValue ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
-                        ?: option.values.first()
-                val index = option.values.indexOf(value).coerceAtLeast(0)
-                GameMenuLink(
-                    "${option.title}: ${option.labels.getOrElse(index) { option.values[index] }}",
-                    enabled = editable,
-                ) {
-                    scope.launch {
-                        message =
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    store.setEngineOption(
-                                        cartridge, namespace, option.key,
-                                        option.values[(index + 1) % option.values.size], option.values.toSet(),
-                                    )
-                                }
-                                    .fold(
-                                        { "Saved. The core applies supported changes on return or next launch." },
-                                        { "Display option was not saved. Existing values retained." },
-                                    )
-                            }
-                    }
-                }
-            }
-        }
-        if (effectsAvailable && advancedOpen && snapshot.effective.imageQuality != null &&
-            (if (cartridge == null) snapshot.effective else snapshot.own).hasLegacyQualityOverride()
-        ) {
-            GameMenuLink("Use previous image preference", enabled = editable) { save("imageQuality", null) }
-        }
-        SmartVisualFutureCatalogue()
-        message?.let { Text(it) }
     }
     if (helpOpen) {
         AlertDialog(

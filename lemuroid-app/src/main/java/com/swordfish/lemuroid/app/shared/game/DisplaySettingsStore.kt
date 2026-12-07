@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -127,7 +126,7 @@ class DisplaySettingsStore(
         return parsed
     }
 
-    private fun decode(document: JsonObject): Choices = json.decodeFromString(json.encodeToString(document))
+    private fun decode(document: JsonObject): Choices = json.decodeFromJsonElement(Choices.serializer(), document)
 
     fun read(cartridge: String?): Snapshot =
         locked {
@@ -151,9 +150,7 @@ class DisplaySettingsStore(
         val allowed =
             when (field) {
                 "landscapeBorder", "portraitBorder" -> value == null || value in Border.entries.map { it.name }
-                "surroundArt" ->
-                    value == null || value in setOf("hardware", "arcade") ||
-                        value.matches(Regex("[a-f0-9]{64}"))
+                "surroundArt" -> value == null || value == "hardware"
                 "colourTreatment" -> value == null || ColourTreatment.entries.any { it.name == value }
                 "colourStrength" -> value == null || value.toIntOrNull() in 1..3
                 "screenScale" -> value == null || value.toIntOrNull() in setOf(75, 90, 100)

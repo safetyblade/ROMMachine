@@ -225,6 +225,18 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             return
         }
 
+        val rawVariables = baseGameScreenViewModel.retroGameView.retroGameView?.getVariables() ?: emptyArray()
+        if (rawVariables.isNotEmpty()) {
+            val namespace =
+                com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+                    system.id.dbname,
+                    systemCoreConfig,
+                )
+            runCatching {
+                com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(applicationContext)
+                    .record(namespace, systemCoreConfig, rawVariables)
+            }
+        }
         val coreOptions = getCoreOptions()
 
         val options =

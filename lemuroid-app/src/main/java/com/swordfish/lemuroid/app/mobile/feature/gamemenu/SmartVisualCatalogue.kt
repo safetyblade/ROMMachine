@@ -67,20 +67,3 @@ internal fun ColourLookGuide(treatment: ColourTreatment) {
         )
     }
 }
-
-@Composable
-internal fun SurroundLookGuide(arcade: Boolean) {
-    Canvas(Modifier.size(width = 84.dp, height = 56.dp)) {
-        drawRect(if (arcade) Color(0xFF243C76) else Color(0xFF41464C))
-        val trim = size.height * 0.15f
-        if (arcade) {
-            drawRect(Color(0xFFBF3838), size = Size(size.width, trim))
-            drawRect(Color(0xFFBF3838), Offset(0f, size.height - trim), Size(size.width, trim))
-        }
-        drawRect(
-            Color(0xFF12181E),
-            Offset(trim, trim),
-            Size(size.width - trim * 2f, size.height - trim * 2f),
-        )
-    }
-}

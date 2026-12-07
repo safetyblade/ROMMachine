@@ -60,4 +60,39 @@ class DisplaySettingsScreenTest {
         compose.onNodeWithText("Use Global Default").performScrollTo().assertIsDisplayed()
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(game.cartridgeId).effective.border(true))
     }
+
+    @Test fun psxApeEscapePopulatesModernGraphicsBeforeLaunchAndPersists() {
+        val psxGame =
+            Game(
+                id = 77,
+                title = "Ape Escape",
+                fileName = "Ape Escape.chd",
+                fileUri = "content://rom/77",
+                systemId = "psx",
+                developer = "SCEI",
+                coverFrontUrl = null,
+                lastIndexedAt = 0,
+                cartridgeId = "ape-escape-psx",
+            )
+        val modernConfig =
+            com.swordfish.lemuroid.lib.library.GameSystem.findById("psx").systemCoreConfigs.first()
+                .copy(coreID = com.swordfish.lemuroid.lib.library.CoreID.PCSX_REARMED_MODERN)
+        val namespace = com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace("psx", modernConfig)
+        val store = DisplaySettingsStore(compose.activity)
+        compose.setContent {
+            MaterialTheme { DisplaySettingsScreen(psxGame, libretroHost = true, coreConfig = modernConfig) }
+        }
+        compose.onNodeWithText("HD 3D").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("2× native").performScrollTo().performClick()
+        compose.waitUntil(5000) {
+            store.read(psxGame.cartridgeId).own.engineOptions[
+                "$namespace:${com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.PSX_ENHANCED_RESOLUTION}",
+            ] == "enabled"
+        }
+        compose.onNodeWithText("HD Textures").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Texture Clarity").performScrollTo().assertIsDisplayed()
+        // Decorative trim option must not exist and cannot be written.
+        compose.onNodeWithText("Arcade trim", substring = true).assertDoesNotExist()
+        org.junit.Assert.assertTrue(runCatching { store.set(psxGame.cartridgeId, "surroundArt", "arcade") }.isFailure)
+    }
 }
