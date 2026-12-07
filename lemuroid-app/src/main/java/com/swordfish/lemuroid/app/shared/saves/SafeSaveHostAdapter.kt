@@ -158,11 +158,45 @@ data class EngineApplyResult(
 
 /**
  * The ENG-02 seam: the per-engine native save adapter that executes
- * APPLY_BACKUP and VERIFY_RESTORED. No implementation ships in this lane —
- * registering a fake would let the flow claim restores that never happened.
+ * APPLY_BACKUP and VERIFY_RESTORED.
  */
 fun interface EngineSaveAdapter {
     fun applyRestore(request: NativeApplyRequest): EngineApplyResult
+}
+
+/** Production ENG-02 native save adapters backed by verified storage stores. */
+object SafeSaveRestoreAdapters {
+    /**
+     * Production adapter for PPSSPP Modern (PSP/SAVEDATA): commits the verified snapshot
+     * into [modernSaveRoot] via [SafeSaveStore.restore] (atomic staging, live swap, and
+     * post-activation SHA-256 verification). Caller must hold the storage lease with the
+     * engine quiesced.
+     */
+    fun pspModern(
+        store: SafeSaveStore,
+        modernSaveRoot: File,
+    ): EngineSaveAdapter =
+        EngineSaveAdapter { request ->
+            if (request.engineId != com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter.ENGINE_ID) {
+                return@EngineSaveAdapter EngineApplyResult(
+                    success = false,
+                    message =
+                        "PSP adapter cannot apply engine ${request.engineId} " +
+                            "(expected ${com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter.ENGINE_ID})",
+                )
+            }
+            runCatching {
+                store.restore(request.backupSnapshotId, modernSaveRoot, engineQuiesced = true)
+            }.fold(
+                onSuccess = { EngineApplyResult(success = true) },
+                onFailure = { error ->
+                    EngineApplyResult(
+                        success = false,
+                        message = error.message ?: "PSP savedata restore failed",
+                    )
+                },
+            )
+        }
 }
 
 /** The precise native capability still missing per engine, named for ENG-02. Never a generic "unsupported". */
@@ -319,27 +353,42 @@ class SafeSaveRestoreExecutor(
         val snapshot = session.snapshot
         val plan = session.plan
 
-        // Step 1 (mandatory, always first): snapshot the current live save
-        // through the store, recorded as this restore's safety backup.
-        val safety =
-            try {
-                store.capture(
-                    modernSaveRoot = modernSaveRoot,
-                    groupName = snapshot.groupName,
-                    cartridgeUuid = snapshot.cartridgeUuid,
-                    engineVersion = snapshot.engineVersion,
-                    engineQuiesced = engineQuiesced,
-                    origin = SafeSaveCaptureOrigin.PRE_RESTORE,
-                    sourceImportId = null,
+        // Step 1 (mandatory whenever a live save exists): snapshot the current live save
+        // through the store, recorded as this restore's PRE_RESTORE safety backup.
+        val liveGroupDir =
+            runCatching {
+                File(
+                    com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter.savedataRoot(modernSaveRoot),
+                    snapshot.groupName,
                 )
-            } catch (error: Exception) {
-                return RestoreExecutionResult.HostStepFailed(
-                    RestoreStep.SAFETY_BACKUP_CURRENT_STATE,
-                    error.message ?: "Safety backup of current state failed",
-                )
+            }.getOrNull()
+        val safetySnapshotId: String =
+            if (liveGroupDir == null || liveGroupDir.exists()) {
+                val safety =
+                    try {
+                        store.capture(
+                            modernSaveRoot = modernSaveRoot,
+                            groupName = snapshot.groupName,
+                            cartridgeUuid = snapshot.cartridgeUuid,
+                            engineVersion = snapshot.engineVersion,
+                            engineQuiesced = engineQuiesced,
+                            origin = SafeSaveCaptureOrigin.PRE_RESTORE,
+                            sourceImportId = null,
+                        )
+                    } catch (error: Exception) {
+                        return RestoreExecutionResult.HostStepFailed(
+                            RestoreStep.SAFETY_BACKUP_CURRENT_STATE,
+                            error.message ?: "Safety backup of current state failed",
+                        )
+                    }
+                session.safetySnapshotId = safety.snapshot.snapshotId
+                journal(plan.backup.backupId, "SAFETY_BACKUP_CURRENT_STATE", safety.snapshot.snapshotId)
+                safety.snapshot.snapshotId
+            } else {
+                check(engineQuiesced) { "Engine must be closed/quiesced before SafeSave restore" }
+                journal(plan.backup.backupId, "SAFETY_BACKUP_CURRENT_STATE", "NO_EXISTING_LIVE_SAVE")
+                "NO_EXISTING_LIVE_SAVE"
             }
-        session.safetySnapshotId = safety.snapshot.snapshotId
-        journal(plan.backup.backupId, "SAFETY_BACKUP_CURRENT_STATE", safety.snapshot.snapshotId)
         flow.dispatch(RestoreFlowEvent.HostStepCompleted(RestoreStep.SAFETY_BACKUP_CURRENT_STATE))
 
         // Step 2: the backup must still validate against its recorded
@@ -368,7 +417,7 @@ class SafeSaveRestoreExecutor(
                         engineId = snapshot.engineId,
                         platform = snapshot.platform,
                         missingCapability = missing,
-                        safetySnapshotId = safety.snapshot.snapshotId,
+                        safetySnapshotId = safetySnapshotId,
                     )
                 }
         val applied =
@@ -376,7 +425,7 @@ class SafeSaveRestoreExecutor(
                 NativeApplyRequest(
                     plan = plan,
                     backupSnapshotId = plan.backup.backupId,
-                    safetySnapshotId = safety.snapshot.snapshotId,
+                    safetySnapshotId = safetySnapshotId,
                     targetProfileId = session.targetProfileId,
                     engineId = snapshot.engineId,
                     platform = snapshot.platform,

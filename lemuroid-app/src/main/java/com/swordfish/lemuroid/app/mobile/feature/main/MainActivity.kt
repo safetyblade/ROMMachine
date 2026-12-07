@@ -265,20 +265,7 @@ class MainActivity :
                 rememberSaveable { mutableStateOf(savedInstanceState == null && unifiedSetupStore.shouldOfferSetup) }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                MainScreen(navController, showingLaunchBrand.value)
-                LaunchedEffect(showingLaunchBrand.value, unifiedSetupPending.value) {
-                    if (unifiedSetupPending.value && !showingLaunchBrand.value) {
-                        unifiedSetupPending.value = false
-                        val setupHost = Wave3ProfileHost(applicationContext)
-                        setupHost.reload()
-                        if (setupHost.activeProfile?.kind !=
-                            com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
-                            navController.currentDestination?.route == MainRoute.HOME.route
-                        ) {
-                            navController.navigate(MainRoute.DEVICE_SETUP.route)
-                        }
-                    }
-                }
+                MainScreen(navController, showingLaunchBrand.value, unifiedSetupPending)
                 if (showingLaunchBrand.value) {
                     CartdeckLaunchSignature(
                         onFinished = { showingLaunchBrand.value = false },
@@ -294,13 +281,13 @@ class MainActivity :
         profileHost: Wave3ProfileHost,
         allowFirstSetup: Boolean = false,
     ): Boolean {
-        profileHost.reload()
+        withContext(Dispatchers.IO) { profileHost.reload() }
         val before = profileHost.activeProfile
         val legacy = before == null && profileHost.state.profiles.isEmpty()
         if (legacy && allowFirstSetup) return true
         val manager = before?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
         if ((!legacy && !manager) || !parentCredentialVerifier.verify()) return false
-        profileHost.reload()
+        withContext(Dispatchers.IO) { profileHost.reload() }
         return profileHost.activeProfile == before && (!legacy || profileHost.state.profiles.isEmpty())
     }
 
@@ -309,6 +296,7 @@ class MainActivity :
     private fun MainScreen(
         navController: NavHostController,
         startupVisible: Boolean,
+        unifiedSetupPending: androidx.compose.runtime.MutableState<Boolean>,
     ) {
         val shelfViewModel: ShelfViewModel = viewModel(factory = ShelfViewModel.Factory(applicationContext))
         val shelfState = shelfViewModel.state.collectAsState().value
@@ -318,6 +306,18 @@ class MainActivity :
         // Wave 3 Phase B: one profile registry host shared by the Profile
         // Manager, CARTVAULT and Playroom destinations (see Wave3Hosts.kt).
         val profileHost = remember { Wave3ProfileHost(applicationContext) }
+        LaunchedEffect(startupVisible, unifiedSetupPending.value) {
+            if (unifiedSetupPending.value && !startupVisible) {
+                unifiedSetupPending.value = false
+                withContext(Dispatchers.IO) { profileHost.reload() }
+                if (profileHost.activeProfile?.kind !=
+                    com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
+                    navController.currentDestination?.route == MainRoute.HOME.route
+                ) {
+                    navController.navigate(MainRoute.DEVICE_SETUP.route)
+                }
+            }
+        }
         val onOpenSupport: () -> Unit = { startActivity(SupportActivity.intent(applicationContext)) }
         val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
         val systemExclusions =
@@ -450,11 +450,19 @@ class MainActivity :
                     .selectShelfGames()
                     .collectAsState(emptyList())
                     .value
-            val visibleGemRoster = gemRoster.filterNot { it.systemId in systemExclusions.excluded }
+            val visibleGemRoster =
+                remember(gemRoster, systemExclusions.excluded) {
+                    gemRoster.filterNot { it.systemId in systemExclusions.excluded }
+                }
             val hiddenFromShelf =
-                hiddenCartridges +
-                    gemRoster.filter { it.systemId in systemExclusions.excluded }.map { it.cartridgeId }
-            val achievementRoster = gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
+                remember(gemRoster, hiddenCartridges, systemExclusions.excluded) {
+                    hiddenCartridges +
+                        gemRoster.filter { it.systemId in systemExclusions.excluded }.map { it.cartridgeId }
+                }
+            val achievementRoster =
+                remember(gemRoster, hiddenCartridges) {
+                    gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
+                }
             val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
             val openAchievements = rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(safeReveal, returnRevision, gemRevision, achievementRoster) {
@@ -639,12 +647,7 @@ class MainActivity :
                             verify = { parentCredentialVerifier.verify() },
                         ) {
                             com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                                games =
-                                    retrogradeDb
-                                        .gameDao()
-                                        .selectShelfGames()
-                                        .collectAsState(emptyList())
-                                        .value,
+                                games = gemRoster,
                                 binding = cartridgeSaveBinding,
                                 modifier = Modifier.padding(padding),
                                 onBrowseSaveFiles = {
@@ -668,12 +671,7 @@ class MainActivity :
                     }
                     composable(MainRoute.CARTMOD) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
-                            games =
-                                retrogradeDb
-                                    .gameDao()
-                                    .selectShelfGames()
-                                    .collectAsState(emptyList())
-                                    .value,
+                            games = gemRoster,
                             modifier = Modifier.padding(padding),
                         )
                     }
@@ -684,12 +682,7 @@ class MainActivity :
                             onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
                             onRefreshSources = onRefreshLibrary,
                             visibility = vaultVisibility,
-                            games =
-                                retrogradeDb
-                                    .gameDao()
-                                    .selectShelfGames()
-                                    .collectAsState(emptyList())
-                                    .value,
+                            games = gemRoster,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
                             onOpenConsoleManager = { navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES) },
@@ -755,16 +748,10 @@ class MainActivity :
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
                         val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
-                        val games =
-                            retrogradeDb
-                                .gameDao()
-                                .selectShelfGames()
-                                .collectAsState(emptyList())
-                                .value
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
-                            games = games,
+                            games = gemRoster,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
                             cartridgeId = cartridgeId,
@@ -941,6 +928,7 @@ class MainActivity :
                     composable(MainRoute.CARTVAULT_CONSOLES) {
                         CartVaultConsolesDestination(
                             profileHost = profileHost,
+                            games = gemRoster,
                             onOpenStorageBrowser = {
                                 navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                             },

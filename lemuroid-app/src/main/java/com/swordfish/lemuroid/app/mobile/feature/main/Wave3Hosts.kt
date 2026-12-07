@@ -3,8 +3,12 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
@@ -88,8 +93,24 @@ import java.util.UUID
  * stay in the cores, and no host invents data a core refused to fabricate.
  */
 
-/** Profile id used for CARTVAULT ownership until the player creates a profile. */
-private const val DEFAULT_PROFILE_ID = "default-profile"
+/** Earlier CARTVAULT profile fallback kept read-compatible when existing virtual consoles are present. */
+private const val LEGACY_FALLBACK_PROFILE_ID = "default-profile"
+
+internal fun resolveCartVaultProfileId(
+    activeProfileId: String?,
+    manager: CartVaultManager,
+): String {
+    if (activeProfileId != null) return activeProfileId
+    val canonical = com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+    return if (
+        manager.consolesFor(canonical).isEmpty() &&
+        manager.consolesFor(LEGACY_FALLBACK_PROFILE_ID).isNotEmpty()
+    ) {
+        LEGACY_FALLBACK_PROFILE_ID
+    } else {
+        canonical
+    }
+}
 
 /**
  * The JUNIOR policy values the Wave 3 hosts run with. Content approvals have
@@ -120,6 +141,11 @@ internal class Wave3ProfileHost(
     fun persist(next: ProfileRegistryState): Boolean {
         state = next
         return runCatching { store.write(next) }.isSuccess
+    }
+
+    suspend fun persistAsync(next: ProfileRegistryState): Boolean {
+        state = next
+        return withContext(Dispatchers.IO) { runCatching { store.write(next) }.isSuccess }
     }
 
     fun reload() {
@@ -191,10 +217,11 @@ internal class SharedPreferencesStringMap(
                 }.toMutableSet()
 }
 
-/** B3-05d host: CARTVAULT Console Manager over the persisted [CartVaultManager]. */
+/** Stage 3B.01 host: CARTVAULT Console Manager over the persisted [CartVaultManager] and live engine inventory. */
 @Composable
 internal fun CartVaultConsolesDestination(
     profileHost: Wave3ProfileHost,
+    games: List<Game> = emptyList(),
     onOpenStorageBrowser: () -> Unit,
     onSupport: () -> Unit,
     modifier: Modifier = Modifier,
@@ -213,49 +240,142 @@ internal fun CartVaultConsolesDestination(
         remember(manager) {
             CartVaultConsoleScreenCore(manager, recoveredFromCorruption = store.lastLoadRecovered)
         }
-    val profileId = profileHost.activeProfile?.profileId ?: DEFAULT_PROFILE_ID
+    val profileId = resolveCartVaultProfileId(profileHost.activeProfile?.profileId, manager)
     var model by remember(core, profileId) { mutableStateOf(core.model(profileId)) }
+    var nativeVolumes by remember(context, games) {
+        mutableStateOf<List<com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.Volume>>(emptyList())
+    }
+    var ps3Titles by remember(context) {
+        mutableStateOf<List<com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.Ps3Title>>(emptyList())
+    }
+    var inventoryLoaded by remember(context, games) { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(context, games) {
+        val (volumes, titles) =
+            withContext(Dispatchers.IO) {
+                val discoveredVolumes =
+                    runCatching {
+                        com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.volumes(context, games)
+                    }.getOrDefault(emptyList())
+                val discoveredTitles =
+                    runCatching {
+                        com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory.ps3Titles(context.filesDir)
+                    }.getOrDefault(emptyList())
+                discoveredVolumes to discoveredTitles
+            }
+        nativeVolumes = volumes
+        ps3Titles = titles
+        inventoryLoaded = true
+    }
 
     fun persistAndRefresh() {
         store.save(manager)
         model = core.model(profileId)
     }
 
-    Column(modifier) {
-        CartVaultConsoleScreen(
-            model = model,
-            onCreateConsole = { name ->
-                val suffix = UUID.randomUUID().toString()
-                core.createConsole(
-                    profileId,
-                    ConsoleIdentity("console-$suffix", "pid-$suffix", name.trim()),
-                )
-                persistAndRefresh()
-            },
-            onRenameConsole = { consoleId, newName ->
-                core.renameConsole(profileId, consoleId, newName)
-                persistAndRefresh()
-            },
-            onArchiveConsole = { consoleId ->
-                core.archiveConsole(profileId, consoleId)
-                persistAndRefresh()
-            },
-            onDismissFirstUseNote = {
-                core.dismissFirstUseNote()
-                model = core.model(profileId)
-            },
-            onSupport = onSupport,
-        )
-        TextButton(onClick = onOpenStorageBrowser) { Text("Browse CARTVAULT storage") }
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxSize(),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            CartVaultConsoleScreen(
+                model = model,
+                onCreateConsole = { name ->
+                    val suffix = UUID.randomUUID().toString()
+                    core.createConsole(
+                        profileId,
+                        ConsoleIdentity("console-$suffix", "pid-$suffix", name.trim()),
+                    )
+                    persistAndRefresh()
+                },
+                onRenameConsole = { consoleId, newName ->
+                    core.renameConsole(profileId, consoleId, newName)
+                    persistAndRefresh()
+                },
+                onArchiveConsole = { consoleId ->
+                    core.archiveConsole(profileId, consoleId)
+                    persistAndRefresh()
+                },
+                onDismissFirstUseNote = {
+                    core.dismissFirstUseNote()
+                    model = core.model(profileId)
+                },
+                onSupport = onSupport,
+            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+            ) {
+                if (inventoryLoaded) {
+                    val presentVolumes = nativeVolumes.filter { it.present }
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(18.dp),
+                        tonalElevation = 2.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                "Installed engine storage volumes " +
+                                    "(${presentVolumes.size} active of ${nativeVolumes.size})",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                            )
+                            if (presentVolumes.isEmpty()) {
+                                Text(
+                                    "No native engine memory cards, NANDs or virtual HDDs have been created yet.",
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                )
+                            } else {
+                                presentVolumes.forEach { volume ->
+                                    val sizeText =
+                                        volume.bytes?.let {
+                                            com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(it)
+                                        } ?: "Size unavailable"
+                                    Text(
+                                        "${volume.label} · ${volume.owner} · $sizeText",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                            if (ps3Titles.isNotEmpty()) {
+                                Text(
+                                    "Installed PlayStation 3 titles (${ps3Titles.size})",
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                                )
+                                ps3Titles.forEach { title ->
+                                    val sizeText =
+                                        title.bytes?.let {
+                                            com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(it)
+                                        } ?: "Size unavailable"
+                                    val status = if (title.executablePresent) "Executable present" else "Data only"
+                                    Text(
+                                        "${title.title} (${title.id}) · ${title.engine} · $status · $sizeText",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = onOpenStorageBrowser) { Text("Browse CARTVAULT storage") }
+            }
+        }
     }
 }
 
 /**
- * B3-05e host: Profile Manager over the shared registry. The credential gate
+ * Stage 3B.02 host: Profile Manager over the shared registry. The credential gate
  * reads the activity's verified state, which is set only through
  * [DeviceParentCredentialVerifier]'s device-credential prompt (MainActivity
  * owns the verifier and the verify action); a fresh process starts
  * unverified, matching ProfileSessionCoordinator's locked-start rule.
+ * Profile switches are gated by [ProfileSessionAdapters.idleFence] so no switch
+ * can race an active gameplay session, save lease, or pending save recovery.
  */
 @Composable
 internal fun ProfileManagerDestination(
@@ -265,6 +385,12 @@ internal fun ProfileManagerDestination(
     onOpenPlayroom: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val switchFence =
+        remember(context) {
+            com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters.idleFence(context)
+        }
     val core =
         remember(profileHost, managerVerified) {
             ProfileManagerScreenCore(
@@ -275,36 +401,74 @@ internal fun ProfileManagerDestination(
         }
     var model by remember(core) { mutableStateOf(core.model()) }
     var persistFailed by remember(core) { mutableStateOf(false) }
+    var switchBlocked by remember(core) { mutableStateOf<String?>(null) }
+    var busy by remember(core) { mutableStateOf(false) }
 
     fun apply(block: () -> Unit) {
+        if (busy) return
+        switchBlocked = null
         block()
-        persistFailed = !profileHost.persist(core.state)
+        val next = core.state
         model = core.model()
+        scope.launch {
+            persistFailed = !profileHost.persistAsync(next)
+        }
     }
 
-    Column(modifier) {
-        if (!managerVerified) {
-            TextButton(onClick = onVerifyManager) { Text("Verify manager credential") }
-        }
-        if (persistFailed) {
-            StatusLine("Profile changes could not be saved to storage.", StatusKind.ERROR)
-        }
-        ProfileManagerScreen(
-            model = model,
-            onCreateProfile = { name ->
-                apply {
-                    core.create(
-                        ManagedProfile(UUID.randomUUID().toString(), name, ProfileKind.STANDARD),
-                    )
+    fun applySwitch(profileId: String) {
+        if (busy) return
+        busy = true
+        switchBlocked = null
+        scope.launch {
+            var nextState: ProfileRegistryState? = null
+            val allowed =
+                switchFence.whileIdle {
+                    core.switch(profileId)
+                    nextState = core.state
                 }
-            },
-            onSwitchProfile = { profileId -> apply { core.switch(profileId) } },
-            onRenameProfile = { profileId, newName -> apply { core.rename(profileId, newName) } },
-            onArchiveProfile = { profileId -> apply { core.archive(profileId) } },
-            onUnarchiveProfile = { profileId -> apply { core.unarchive(profileId) } },
-            onSetJunior = { profileId, junior -> apply { core.setJunior(profileId, junior) } },
-        )
-        TextButton(onClick = onOpenPlayroom) { Text("Open Junior Playroom") }
+            if (!allowed || nextState == null) {
+                switchBlocked =
+                    "Cannot switch profiles while a game is running or a save operation is in progress."
+            } else {
+                persistFailed = !profileHost.persistAsync(requireNotNull(nextState))
+                model = core.model()
+            }
+            busy = false
+        }
+    }
+
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxSize(),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (!managerVerified) {
+                TextButton(onClick = onVerifyManager) { Text("Verify manager credential") }
+            }
+            if (persistFailed) {
+                StatusLine("Profile changes could not be saved to storage.", StatusKind.ERROR)
+            }
+            switchBlocked?.let { reason ->
+                StatusLine(reason, StatusKind.ERROR)
+            }
+            ProfileManagerScreen(
+                model = model,
+                onCreateProfile = { name ->
+                    apply {
+                        core.create(
+                            ManagedProfile(UUID.randomUUID().toString(), name, ProfileKind.STANDARD),
+                        )
+                    }
+                },
+                onSwitchProfile = { profileId -> applySwitch(profileId) },
+                onRenameProfile = { profileId, newName -> apply { core.rename(profileId, newName) } },
+                onArchiveProfile = { profileId -> apply { core.archive(profileId) } },
+                onUnarchiveProfile = { profileId -> apply { core.unarchive(profileId) } },
+                onSetJunior = { profileId, junior -> apply { core.setJunior(profileId, junior) } },
+            )
+            TextButton(onClick = onOpenPlayroom) { Text("Open Junior Playroom") }
+        }
     }
 }
 
@@ -375,21 +539,27 @@ internal fun SmartVisualDestination(
 ) {
     val context = LocalContext.current
     val storedDrafts = remember(context) { GamePresentationProfileStore.open(context).load() }
-    Column(modifier.verticalScroll(rememberScrollState())) {
-        DisplaySettingsScreen(scrollable = false)
-        when (storedDrafts) {
-            is PresentationProfileLoad.Recovered -> {
-                Text("Earlier presentation choices could not be read. They have been retained.")
-                TextButton(onClick = onSupport) { Text("Get support") }
-            }
-            is PresentationProfileLoad.Loaded -> {
-                val profiles = storedDrafts.profiles
-                if (
-                    profiles.global != PresentationProfileChoices() ||
-                    profiles.perSystem.isNotEmpty() || profiles.perGame.isNotEmpty()
-                ) {
-                    Text("Earlier presentation profiles are retained separately and have not been applied.")
-                    TextButton(onClick = onSupport) { Text("Get support with earlier profiles") }
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxSize(),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            DisplaySettingsScreen(scrollable = false)
+            when (storedDrafts) {
+                is PresentationProfileLoad.Recovered -> {
+                    Text("Earlier presentation choices could not be read. They have been retained.")
+                    TextButton(onClick = onSupport) { Text("Get support") }
+                }
+                is PresentationProfileLoad.Loaded -> {
+                    val profiles = storedDrafts.profiles
+                    if (
+                        profiles.global != PresentationProfileChoices() ||
+                        profiles.perSystem.isNotEmpty() || profiles.perGame.isNotEmpty()
+                    ) {
+                        Text("Earlier presentation profiles are retained separately and have not been applied.")
+                        TextButton(onClick = onSupport) { Text("Get support with earlier profiles") }
+                    }
                 }
             }
         }

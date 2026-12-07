@@ -35,7 +35,6 @@ import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
 import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
-import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveCaptureOrigin
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveDatabase
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveImportRecord
 import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveStore
@@ -434,24 +433,44 @@ private fun restorePspSnapshot(
     backupId: String,
 ) = withPspStore(context, game) { index, store, root, version ->
     val snapshot = checkNotNull(index.snapshot(backupId)) { "Backup no longer exists" }
-    val library = SafeSaveHostAdapter(index).loadLegacy(setOf(game.cartridgeId), PlayerProfile.LEGACY_OWNER_ID)
-    check(RestorePlanner().plan(library, backupId) is com.swordfish.lemuroid.app.shared.saves.RestorePlanResult.Planned)
     check(snapshot.cartridgeUuid == game.cartridgeId && snapshot.engineId == PspSavedataAdapter.ENGINE_ID)
     check(snapshot.engineVersion == version) { "Backup engine version differs from current engine" }
-    check(store.verify(backupId)) { "Backup checksum verification failed" }
     require(snapshot.groupName.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
-    val group = File(PspSavedataAdapter.savedataRoot(root), snapshot.groupName)
-    if (group.exists()) {
-        store.capture(
-            root,
-            snapshot.groupName,
-            game.cartridgeId,
-            version,
-            engineQuiesced = true,
-            origin = SafeSaveCaptureOrigin.PRE_RESTORE,
+    val library = SafeSaveHostAdapter(index).loadLegacy(setOf(game.cartridgeId), PlayerProfile.LEGACY_OWNER_ID)
+    val executor =
+        com.swordfish.lemuroid.app.shared.saves.SafeSaveRestoreExecutor(
+            store = store,
+            index = index,
+            adapters =
+                mapOf(
+                    PspSavedataAdapter.ENGINE_ID to
+                        com.swordfish.lemuroid.app.shared.saves.SafeSaveRestoreAdapters.pspModern(store, root),
+                ),
         )
+    val actor =
+        com.swordfish.lemuroid.app.shared.saves.SaveActor(
+            profileId = PlayerProfile.LEGACY_OWNER_ID,
+            role = com.swordfish.lemuroid.app.shared.saves.SaveActorRole.STANDARD,
+        )
+    val begun = executor.begin(library, backupId, actor, PlayerProfile.LEGACY_OWNER_ID)
+    check(begun is com.swordfish.lemuroid.app.shared.saves.BeginRestoreResult.Started) {
+        (begun as? com.swordfish.lemuroid.app.shared.saves.BeginRestoreResult.Refused)?.reason
+            ?: "Restore could not be planned"
     }
-    store.restore(backupId, root, engineQuiesced = true)
+    when (val outcome = executor.execute(begun.session, root, engineQuiesced = true)) {
+        is com.swordfish.lemuroid.app.shared.saves.RestoreExecutionResult.AdapterCompleted -> {
+            val state = outcome.state
+            check(state is RestoreFlowState.Restored) {
+                (state as? RestoreFlowState.ApplyFailed)?.adapterMessage
+                    ?: "PSP savedata restore failed"
+            }
+        }
+        is com.swordfish.lemuroid.app.shared.saves.RestoreExecutionResult.HostStepFailed -> error(outcome.reason)
+        is com.swordfish.lemuroid.app.shared.saves.RestoreExecutionResult.ParkedAtNativeCommit ->
+            error(outcome.missingCapability)
+        is com.swordfish.lemuroid.app.shared.saves.RestoreExecutionResult.InvalidState ->
+            error("Restore entered an unexpected state")
+    }
 }
 
 private typealias NativeHistoryEntry = Triple<SafeSaveImportRecord, NativeSaveTarget, Game>

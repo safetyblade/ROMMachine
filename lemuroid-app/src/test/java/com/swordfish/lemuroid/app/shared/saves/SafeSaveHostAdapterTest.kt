@@ -424,4 +424,78 @@ class SafeSaveHostAdapterTest {
             parent.deleteRecursively()
         }
     }
+
+    @Test
+    fun pspModernAdapterExecutesFullVerifiedRestoreWithSafetyBackupAndJournal() {
+        val (parent, saveRoot, snapshotRoot) = fixture()
+        try {
+            val index = HostInMemoryIndex()
+            val store = SafeSaveStore(index, snapshotRoot)
+            val original = store.capture(saveRoot, "ULUS10001", cartridge, "v1", engineQuiesced = true).snapshot
+            val liveFile = File(saveRoot, "PSP/SAVEDATA/ULUS10001/DATA.BIN")
+            liveFile.writeText("level-9-unsaved-progress")
+
+            val library = SafeSaveHostAdapter(index).load()
+            val executor =
+                SafeSaveRestoreExecutor(
+                    store = store,
+                    index = index,
+                    adapters = mapOf("ppsspp_modern" to SafeSaveRestoreAdapters.pspModern(store, saveRoot)),
+                )
+            val actor = SaveActor(profileA, SaveActorRole.STANDARD)
+            val begun = executor.begin(library, original.snapshotId, actor, profileA)
+            assertTrue(begun is BeginRestoreResult.Started)
+            val session = (begun as BeginRestoreResult.Started).session
+
+            val result = executor.execute(session, saveRoot, engineQuiesced = true)
+            assertTrue(result is RestoreExecutionResult.AdapterCompleted)
+            assertTrue(session.flow.state is RestoreFlowState.Restored)
+            assertEquals("level-3-progress", liveFile.readText())
+            val safety = index.snapshot(session.safetySnapshotId!!)!!
+            assertEquals(SafeSaveCaptureOrigin.PRE_RESTORE, safety.origin)
+            assertTrue(store.verify(safety.snapshotId))
+            assertTrue(
+                index.journal().any { it.stage == "SAFETY_BACKUP_CURRENT_STATE" && it.result == safety.snapshotId },
+            )
+            assertTrue(index.journal().any { it.stage == "VALIDATE_BACKUP" && it.result == "VERIFIED" })
+            assertTrue(index.journal().any { it.stage == "APPLY_BACKUP" && it.result == "COMMITTED" })
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pspModernAdapterRestoresCleanlyWhenLiveDirectoryWasDeleted() {
+        val (parent, saveRoot, snapshotRoot) = fixture()
+        try {
+            val index = HostInMemoryIndex()
+            val store = SafeSaveStore(index, snapshotRoot)
+            val original = store.capture(saveRoot, "ULUS10001", cartridge, "v1", engineQuiesced = true).snapshot
+            val liveDir = File(saveRoot, "PSP/SAVEDATA/ULUS10001")
+            assertTrue(liveDir.deleteRecursively())
+
+            val library = SafeSaveHostAdapter(index).load()
+            val executor =
+                SafeSaveRestoreExecutor(
+                    store = store,
+                    index = index,
+                    adapters = mapOf("ppsspp_modern" to SafeSaveRestoreAdapters.pspModern(store, saveRoot)),
+                )
+            val begun =
+                executor.begin(library, original.snapshotId, SaveActor(profileA, SaveActorRole.STANDARD), profileA)
+            val session = (begun as BeginRestoreResult.Started).session
+            val result = executor.execute(session, saveRoot, engineQuiesced = true)
+
+            assertTrue(result is RestoreExecutionResult.AdapterCompleted)
+            assertTrue(session.flow.state is RestoreFlowState.Restored)
+            assertEquals("level-3-progress", File(liveDir, "DATA.BIN").readText())
+            assertTrue(
+                index.journal().any {
+                    it.stage == "SAFETY_BACKUP_CURRENT_STATE" && it.result == "NO_EXISTING_LIVE_SAVE"
+                },
+            )
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
 }
