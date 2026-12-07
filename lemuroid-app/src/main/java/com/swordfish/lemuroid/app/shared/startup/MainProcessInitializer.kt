@@ -11,9 +11,25 @@ import timber.log.Timber
 class MainProcessInitializer : Initializer<Unit> {
     override fun create(context: Context) {
         Timber.i("Requested initialization of main process tasks")
-        SaveSyncWork.enqueueAutoWork(context, 0)
-        CacheCleanerWork.enqueueCleanCacheLRU(context)
-        LibraryIndexScheduler.scheduleCoreUpdate(context)
+        val appContext = context.applicationContext
+        val schedule = {
+            java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                runCatching {
+                    SaveSyncWork.enqueueAutoWork(appContext, 0)
+                    CacheCleanerWork.enqueueCleanCacheLRU(appContext)
+                    LibraryIndexScheduler.scheduleCoreUpdate(appContext)
+                }.onFailure { Timber.w(it, "Deferred main process initialization failed") }
+            }
+        }
+        val mainLooper = android.os.Looper.getMainLooper()
+        if (mainLooper != null && android.os.Looper.myLooper() == mainLooper) {
+            android.os.Looper.myQueue().addIdleHandler {
+                schedule()
+                false
+            }
+        } else {
+            schedule()
+        }
     }
 
     override fun dependencies(): List<Class<out Initializer<*>>> {

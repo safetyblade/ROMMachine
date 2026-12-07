@@ -349,9 +349,7 @@ fun cartridgeArtworkRequest(
         .data(game.displayCoverUrl())
         .networkCachePolicy(if (offline) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED)
         .memoryCacheKey("${game.id}:${game.displayCoverUrl()}:$revision")
-        .memoryCachePolicy(
-            if (game.customCoverUri != null) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED,
-        )
+        .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
         .diskCachePolicy(
             if (game.customCoverUri != null) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED,
         )
@@ -366,10 +364,15 @@ fun CartridgeFront(
     offline: Boolean = false,
     showWordmark: Boolean = true,
 ) {
+    val context = LocalContext.current
+    val request =
+        remember(context, game.id, game.customCoverUri, game.coverFrontUrl, artworkRevision, offline) {
+            cartridgeArtworkRequest(context, game, artworkRevision, offline)
+        }
     CartridgeFrontArtwork(
         title = game.displayName(),
         systemId = game.systemId,
-        artwork = cartridgeArtworkRequest(LocalContext.current, game, artworkRevision, offline),
+        artwork = request,
         modifier = modifier,
         pink = pink,
         showWordmark = showWordmark,

@@ -192,19 +192,22 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 viewModel.setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
             }
         }
-        val coreFeedback = viewModel.reactiveLightingStrength().collectAsState().value
-        val controllerActivity = viewModel.controllerActivityStrength().collectAsState().value
         val reactiveLightStrength =
-            animateFloatAsState(
-                targetValue =
-                    when {
-                        useCoreFeedback -> coreFeedback
-                        useControllerActivity -> controllerActivity
-                        else -> 0f
-                    },
-                animationSpec = tween(durationMillis = 180),
-                label = "CARTDECK input and core feedback",
-            ).value
+            if (useCoreFeedback || useControllerActivity) {
+                val targetStrength =
+                    if (useCoreFeedback) {
+                        viewModel.reactiveLightingStrength().collectAsState().value
+                    } else {
+                        viewModel.controllerActivityStrength().collectAsState().value
+                    }
+                animateFloatAsState(
+                    targetValue = targetStrength,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "CARTDECK input and core feedback",
+                ).value
+            } else {
+                0f
+            }
         val touchControllerSettingsState =
             viewModel
                 .getTouchControlsSettings(LocalDensity.current, WindowInsets.displayCutout)

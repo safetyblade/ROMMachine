@@ -84,6 +84,7 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
     }
     DisposableEffect(context, lifecycle) {
         val manager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+        var pendingInputRefresh: kotlinx.coroutines.Job? = null
         val listener =
             object : InputManager.InputDeviceListener {
                 override fun onInputDeviceAdded(deviceId: Int) = changed()
@@ -94,12 +95,20 @@ internal fun rememberLiveDeviceFitReport(): Pair<DeviceFitReport, () -> Unit> {
 
                 private fun changed() {
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        scope.launch { refresh() }
+                        pendingInputRefresh?.cancel()
+                        pendingInputRefresh =
+                            scope.launch {
+                                delay(250)
+                                refresh()
+                            }
                     }
                 }
             }
         manager?.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
-        onDispose { manager?.unregisterInputDeviceListener(listener) }
+        onDispose {
+            pendingInputRefresh?.cancel()
+            manager?.unregisterInputDeviceListener(listener)
+        }
     }
     val reassess: () -> Unit = { scope.launch { refresh() } }
     return report to reassess

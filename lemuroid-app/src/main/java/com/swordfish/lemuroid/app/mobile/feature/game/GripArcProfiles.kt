@@ -770,3 +770,31 @@ fun rememberGripArcProfile(
     }
     return state
 }
+
+/**
+ * Single shelf-wide GripArc badge lookup: avoids O(visible_cells) SharedPreferences listeners
+ * and main-thread JSON parses.
+ */
+@Composable
+fun rememberShelfGripArcBadges(games: List<Game>): State<Set<String>> {
+    val context = LocalContext.current.applicationContext
+    val store = remember(context) { GripArcProfileStore(context) }
+    val global by rememberPivotArcSettings()
+    val revision = remember { mutableStateOf(0) }
+    DisposableEffect(store) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision.value += 1 }
+        store.listen(listener)
+        onDispose { store.unlisten(listener) }
+    }
+    val state = remember { mutableStateOf<Set<String>>(emptySet()) }
+    androidx.compose.runtime.LaunchedEffect(games, store, global.mode, revision.value) {
+        state.value =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                games.asSequence()
+                    .filter { game -> store.read(game).mode.hasGrip }
+                    .map { it.cartridgeId }
+                    .toSet()
+            }
+    }
+    return state
+}
