@@ -369,15 +369,21 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                         com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSettingsScreen()
                     }
                     composable(GameMenuRoute.SAVE) {
+                        val isolated =
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.isolatedRuntimeOrNull(
+                                applicationContext,
+                                gameMenuRequest.game,
+                                gameMenuRequest.coreConfig,
+                            )
                         GameMenuStatesScreen(
                             viewModel(
                                 factory =
                                     GameMenuStatesViewModel.Factory(
                                         application,
                                         gameMenuRequest,
-                                        statesManager,
+                                        isolated?.states ?: statesManager,
                                         false,
-                                        statesPreviewManager,
+                                        isolated?.previews ?: statesPreviewManager,
                                     ),
                             ),
                             onStateClicked = {
@@ -386,15 +392,21 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                         )
                     }
                     composable(GameMenuRoute.LOAD) {
+                        val isolated =
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.isolatedRuntimeOrNull(
+                                applicationContext,
+                                gameMenuRequest.game,
+                                gameMenuRequest.coreConfig,
+                            )
                         GameMenuStatesScreen(
                             viewModel(
                                 factory =
                                     GameMenuStatesViewModel.Factory(
                                         application,
                                         gameMenuRequest,
-                                        statesManager,
+                                        isolated?.states ?: statesManager,
                                         true,
-                                        statesPreviewManager,
+                                        isolated?.previews ?: statesPreviewManager,
                                     ),
                             ),
                             onStateClicked = {

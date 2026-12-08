@@ -311,6 +311,7 @@ class GameViewModelRetroGameView(
         systemCoreConfig: SystemCoreConfig,
         gameLoader: GameLoader,
         requestLoadSave: Boolean,
+        profileRuntime: com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves? = null,
     ) {
         val currentState = gameState.value
         if (currentState != GameState.Uninitialized) return
@@ -351,6 +352,7 @@ class GameViewModelRetroGameView(
                         requestLoadSave && autoSaveEnabled,
                         systemCoreConfig,
                         directLoad,
+                        profileRuntime = profileRuntime,
                     ),
                 )
             }

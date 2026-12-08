@@ -73,10 +73,16 @@ class TVGameMenuActivity : TVBaseSettingsActivity() {
                 intent.extras?.getBoolean(GameMenuContract.EXTRA_FAST_FORWARD_SUPPORTED)
                     ?: throw InvalidParameterException("Missing EXTRA_FAST_FORWARD_SUPPORTED")
 
+            val isolated =
+                com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.isolatedRuntimeOrNull(
+                    applicationContext,
+                    game,
+                    core,
+                )
             val fragment =
                 TVGameMenuFragmentWrapper(
-                    statesManager,
-                    statesPreviewManager,
+                    isolated?.states ?: statesManager,
+                    isolated?.previews ?: statesPreviewManager,
                     inputDeviceManager,
                     game,
                     core,

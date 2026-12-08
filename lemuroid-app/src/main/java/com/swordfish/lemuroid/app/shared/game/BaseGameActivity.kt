@@ -131,6 +131,36 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             PS2LaunchJournal(applicationContext).stage(PS2LaunchJournal.Stage.ACTIVITY_STARTED)
         }
 
+        val saveResolution =
+            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.resolveForLibretro(
+                applicationContext,
+                game,
+                systemCoreConfig,
+                prepareEngineBinding = true,
+            )
+        val activeProfileRuntime =
+            when (saveResolution) {
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseLegacyOwner,
+                -> null
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseIsolatedProfile,
+                -> saveResolution.runtime
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.BlockedUnsupportedIsolation,
+                -> {
+                    setResult(
+                        RESULT_ERROR,
+                        Intent().putExtra(PLAY_GAME_RESULT_ERROR, saveResolution.reason),
+                    )
+                    finish()
+                    return
+                }
+            }
+        val effectiveSavesManager = activeProfileRuntime?.ram ?: savesManager
+        val effectiveStatesManager = activeProfileRuntime?.states ?: statesManager
+        val effectiveStatesPreviewManager = activeProfileRuntime?.previews ?: statesPreviewManager
+
         val viewModel by viewModels<BaseGameScreenViewModel> {
             BaseGameScreenViewModel.Factory(
                 applicationContext,
@@ -141,9 +171,9 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 system,
                 systemCoreConfig,
                 sharedPreferences.get(),
-                savesManager,
-                statesManager,
-                statesPreviewManager,
+                effectiveSavesManager,
+                effectiveStatesManager,
+                effectiveStatesPreviewManager,
                 coreVariablesManager,
                 rumbleManager,
             )
@@ -168,6 +198,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 systemCoreConfig,
                 gameLoader,
                 intent.getBooleanExtra(EXTRA_LOAD_SAVE, false),
+                profileRuntime = activeProfileRuntime,
             )
         }
 

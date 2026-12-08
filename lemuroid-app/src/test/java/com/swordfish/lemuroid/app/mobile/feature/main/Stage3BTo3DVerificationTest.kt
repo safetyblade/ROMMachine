@@ -306,11 +306,13 @@ class Stage3BTo3DVerificationTest {
         profileHost.persist(
             (created as com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied).state,
         )
-        var expectedSurface = 0
+        val expectedSurface =
+            com.swordfish.lemuroid.app.mobile.feature.product
+                .canonicalPurpleGoldCreamPalette()
+                .backdrop
+                .toArgb()
         compose.setContent {
             CartridgeLibraryTheme {
-                val color = MaterialTheme.colorScheme.surface.toArgb()
-                SideEffect { expectedSurface = color }
                 ProfileManagerDestination(
                     profileHost = profileHost,
                     games = sampleGames(),
@@ -372,12 +374,14 @@ class Stage3BTo3DVerificationTest {
         val games = sampleGames()
         val binding = CartridgeSaveBinding(dirs, installedGames = { games })
         val db = Room.inMemoryDatabaseBuilder(context, RetrogradeDatabase::class.java).allowMainThreadQueries().build()
-        var expectedSurface = 0
+        val expectedSurface =
+            com.swordfish.lemuroid.app.mobile.feature.product
+                .canonicalPurpleGoldCreamPalette()
+                .backdrop
+                .toArgb()
         try {
             compose.setContent {
                 CartridgeLibraryTheme {
-                    val color = MaterialTheme.colorScheme.surface.toArgb()
-                    SideEffect { expectedSurface = color }
                     FileManagerDestination(
                         entry = FileManagerEntry.CARTVAULT_STORAGE,
                         biosManager = BiosManager(dirs),
@@ -414,29 +418,20 @@ class Stage3BTo3DVerificationTest {
                 firstUseNote = null,
             )
         var played: String? = null
-        var expectedSurface = 0
         compose.setContent {
             CartridgeLibraryTheme {
-                val color = MaterialTheme.colorScheme.surface.toArgb()
-                SideEffect { expectedSurface = color }
-                androidx.compose.material3.Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    JuniorPlayroomScreen(
-                        model = model,
-                        onPlay = { played = it },
-                        onOpenManagerSettings = {},
-                        onDismissFirstUseNote = {},
-                    )
-                }
+                JuniorPlayroomScreen(
+                    model = model,
+                    onPlay = { played = it },
+                    onOpenManagerSettings = {},
+                    onDismissFirstUseNote = {},
+                )
             }
         }
         compose.waitForIdle()
         compose.onNodeWithText("Cartridge 1 of 2").assertIsDisplayed()
         compose.onNodeWithText("Link's Awakening DX").assertIsDisplayed()
-        capture("stage3c-junior-playroom", expectedSurface)
+        capture("stage3c-junior-playroom", expectedSurface = null)
 
         compose.onNodeWithText("Next").performClick()
         compose.waitForIdle()

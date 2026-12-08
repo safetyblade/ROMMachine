@@ -1,15 +1,25 @@
 package com.swordfish.lemuroid.app.shared.profile
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,13 +30,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Stage 3C.03 / B3-05f: Compose renderer for the JUNIOR Playroom screen.
- * Presents one approved cartridge at a time (touch + D-pad/controller Prev/Next
- * navigation), keeps session-limit enforcement disabled per register, and surfaces
- * Manager exit only when authorised by the model.
+ * Stage 3C.03 / Commission 003 (B2): Dedicated themed JUNIOR Playroom.
+ *
+ * Replaces generic administrative cards with a warm, focused Playroom stage:
+ * - Deep velvet-amethyst Playroom backdrop with warm antique-gold accents.
+ * - One approved cartridge as the visual centrepiece with bold title & large Play button.
+ * - Tactile Previous / Next directional navigation for touch & controllers.
+ * - Exactly ONE authenticated Parent / Manager access route (zero competing exit buttons).
+ * - Session-limit enforcement remains disabled per register.
  */
 @Composable
 fun JuniorPlayroomScreen(
@@ -37,6 +56,8 @@ fun JuniorPlayroomScreen(
     playerName: String? = null,
     artworkContent: (@Composable (String) -> Unit)? = null,
     onRequestManagerExit: (() -> Unit)? = null,
+    consoleLabelLookup: ((String) -> String?)? = null,
+    authNotice: String? = null,
 ) {
     val allItems =
         remember(model.shelf, model.recentlyPlayed, model.favourites) {
@@ -46,112 +67,273 @@ fun JuniorPlayroomScreen(
     val safeIndex = if (allItems.isEmpty()) 0 else currentIndex.coerceIn(0, allItems.lastIndex)
     val focusedItem = allItems.getOrNull(safeIndex)
 
-    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-        Surface(
+    // Dedicated velvet-amethyst Playroom palette (distinct from admin/settings surfaces)
+    val playroomBackdropTop = Color(0xFF140D22)
+    val playroomBackdropMid = Color(0xFF231639)
+    val playroomBackdropBottom = Color(0xFF100A1B)
+    val stageCardColor = Color(0xFF2B1C42)
+    val goldAccent = Color(0xFFE7C67F)
+    val onGoldInk = Color(0xFF1B1226)
+    val creamInk = Color(0xFFF6ECDC)
+    val mutedInk = Color(0xFFCBBCD6)
+    val subtleBorder = Color(0x55E7C67F)
+
+    val parentAccessAction = onRequestManagerExit ?: onOpenManagerSettings
+
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(playroomBackdropTop, playroomBackdropMid, playroomBackdropBottom),
+                    ),
+                )
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            // Single clean Playroom header + ONE authenticated Parent / Manager lock route
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = stageCardColor,
+                    border = BorderStroke(1.dp, subtleBorder),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (playerName != null) "$playerName's Playroom" else "JUNIOR Playroom",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = goldAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+                OutlinedButton(
+                    onClick = parentAccessAction,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, subtleBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = creamInk),
+                ) {
+                    Text(
+                        text = "Parent / Manager",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+
+            if (!authNotice.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF3A1E34),
+                    border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.7f)),
+                ) {
+                    Text(
+                        text = authNotice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = creamInk,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+
+            if (!model.available) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = stageCardColor,
+                    border = BorderStroke(1.dp, subtleBorder),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
-                            if (playerName != null) "JUNIOR Playroom · $playerName" else "Playroom",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = model.unavailableText.orEmpty(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = creamInk,
+                            textAlign = TextAlign.Center,
                         )
-                        Text(
-                            "Approved cartridges only · safe play session",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (onRequestManagerExit != null) {
-                        TextButton(onClick = onRequestManagerExit) {
-                            Text("Exit JUNIOR")
+                        Button(
+                            onClick = parentAccessAction,
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = goldAccent,
+                                    contentColor = onGoldInk,
+                                ),
+                        ) {
+                            Text("Open Profiles", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-                if (!model.available) {
-                    Text(model.unavailableText.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                    if (onRequestManagerExit != null) {
-                        Button(onClick = onRequestManagerExit, modifier = Modifier.fillMaxWidth()) {
-                            Text("Open Profiles")
-                        }
-                    }
-                } else {
-                    model.firstUseNote?.let { note ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            TextButton(onClick = onDismissFirstUseNote) { Text("Got it") }
-                        }
-                    }
-                    model.sessionLimitText?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (focusedItem == null) {
-                        Text(
-                            "No approved cartridges yet. Ask a Manager to approve cartridges in Profile Manager.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    } else {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            tonalElevation = 6.dp,
+            } else {
+                model.firstUseNote?.let { note ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = stageCardColor.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, subtleBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    "Cartridge ${safeIndex + 1} of ${allItems.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                artworkContent?.invoke(focusedItem.cartridgeId)
-                                Text(
-                                    focusedItem.title,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Button(
-                                    onClick = { onPlay(focusedItem.cartridgeId) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text("Play")
-                                }
-                                if (allItems.size > 1) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        TextButton(
-                                            onClick = {
-                                                currentIndex =
-                                                    if (safeIndex > 0) safeIndex - 1 else allItems.lastIndex
-                                            },
-                                        ) { Text("Previous") }
-                                        TextButton(
-                                            onClick = {
-                                                currentIndex =
-                                                    if (safeIndex < allItems.lastIndex) safeIndex + 1 else 0
-                                            },
-                                        ) { Text("Next") }
-                                    }
-                                }
+                            Text(
+                                note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = mutedInk,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onDismissFirstUseNote) {
+                                Text("Got it", color = goldAccent)
                             }
                         }
                     }
-                    if (model.showManagerAffordances) {
-                        Button(onClick = onOpenManagerSettings, modifier = Modifier.fillMaxWidth()) {
-                            Text("Manager settings")
+                }
+
+                if (focusedItem == null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = stageCardColor,
+                        border = BorderStroke(1.dp, subtleBorder),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(28.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "Ready for your first game",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = goldAccent,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                text = "Ask a Parent or Manager to approve cartridges for this Playroom.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mutedInk,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                } else {
+                    // Centrepiece Cartridge Stage
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(26.dp),
+                        color = stageCardColor,
+                        border = BorderStroke(1.5.dp, subtleBorder),
+                        shadowElevation = 8.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "Cartridge ${safeIndex + 1} of ${allItems.size}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = mutedInk,
+                            )
+
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                artworkContent?.invoke(focusedItem.cartridgeId)
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = focusedItem.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = creamInk,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                consoleLabelLookup?.invoke(focusedItem.cartridgeId)?.let { console ->
+                                    Text(
+                                        text = console,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = goldAccent,
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(2.dp))
+
+                            Button(
+                                onClick = { onPlay(focusedItem.cartridgeId) },
+                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors =
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = goldAccent,
+                                        contentColor = onGoldInk,
+                                    ),
+                            ) {
+                                Text(
+                                    text = "Play",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+
+                            if (allItems.size > 1) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            currentIndex =
+                                                if (safeIndex > 0) safeIndex - 1 else allItems.lastIndex
+                                        },
+                                        modifier = Modifier.weight(1f).height(48.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, subtleBorder),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = creamInk),
+                                    ) {
+                                        Text("Previous")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            currentIndex =
+                                                if (safeIndex < allItems.lastIndex) safeIndex + 1 else 0
+                                        },
+                                        modifier = Modifier.weight(1f).height(48.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, subtleBorder),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = creamInk),
+                                    ) {
+                                        Text("Next")
+                                    }
+                                }
+                            }
                         }
                     }
                 }

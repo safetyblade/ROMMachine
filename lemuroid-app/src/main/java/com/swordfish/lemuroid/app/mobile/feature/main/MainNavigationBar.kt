@@ -53,9 +53,9 @@ fun MainNavigationBar(
     onSwitchPlayer: (() -> Unit)? = null,
 ) {
     val showJuniorDock =
-        juniorMode && (currentRoute == MainRoute.JUNIOR_PLAYROOM || ProductDestination.isMountedRoot(currentRoute))
+        juniorMode && currentRoute != MainRoute.JUNIOR_PLAYROOM && ProductDestination.isMountedRoot(currentRoute)
     AnimatedVisibility(
-        visible = showJuniorDock || ProductDestination.isMountedRoot(currentRoute),
+        visible = if (juniorMode) showJuniorDock else ProductDestination.isMountedRoot(currentRoute),
         enter = expandVertically(),
         exit = shrinkVertically(),
     ) {

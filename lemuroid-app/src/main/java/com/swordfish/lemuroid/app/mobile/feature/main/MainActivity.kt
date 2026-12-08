@@ -172,12 +172,10 @@ class MainActivity :
 
     private var skipStartup: (() -> Unit)? = null
 
-    // Wave 3 Phase B: the parent credential verifier must register before the
-    // activity is STARTED, so it is created in onCreate ahead of setContent.
-    // managerCredentialVerified is the Profile Manager's credential gate state;
-    // a fresh process starts unverified.
+    // Wave 3 Phase B / Commission 003 (A1): the parent credential verifier must register before
+    // STARTED, and JuniorSessionGate enforces fresh Manager authentication on every exit from JUNIOR.
     private lateinit var parentCredentialVerifier: DeviceParentCredentialVerifier
-    private val managerCredentialVerified = mutableStateOf(false)
+    private val juniorSessionGate = com.swordfish.lemuroid.app.shared.profile.JuniorSessionGate()
 
     private val achievementReturn = MutableStateFlow(0)
     private val achievementWindowFocused = MutableStateFlow(false)
@@ -559,6 +557,66 @@ class MainActivity :
                 }
             }
 
+            val inJuniorSession =
+                profileHost.activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+
+            val requestAuthenticatedJuniorExit: () -> Unit = {
+                lifecycleScope.launch {
+                    val (outcome, grant) =
+                        juniorSessionGate.requestFreshExitFromJunior {
+                            parentCredentialVerifier.verify()
+                        }
+                    if (outcome ==
+                        com.swordfish.lemuroid.app.shared.profile.JuniorSessionGate.ExitOutcome.GRANTED &&
+                        juniorSessionGate.consumeExitGrant(grant)
+                    ) {
+                        val idleFence =
+                            com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters.idleFence(
+                                applicationContext,
+                            )
+                        val switched =
+                            idleFence.whileIdle {
+                                profileHost.recoverOwnerManager(managerVerified = true)
+                            }
+                        if (switched) {
+                            navController.navigate(MainRoute.PROFILES.route) {
+                                popUpTo(0) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            refreshMessages.showSnackbar(
+                                "Close any active game or save task before leaving JUNIOR Playroom.",
+                            )
+                        }
+                    } else {
+                        refreshMessages.showSnackbar(
+                            juniorSessionGate.lastAuthFailureMessage
+                                ?: "Manager authentication required to leave JUNIOR Playroom.",
+                        )
+                    }
+                }
+            }
+
+            // A1: Cold start, process recreation, deep links, or any privileged transition while JUNIOR
+            // is active MUST fail closed back to JUNIOR_PLAYROOM and revoke any prior setup credentials.
+            LaunchedEffect(inJuniorSession) {
+                if (inJuniorSession) {
+                    juniorSessionGate.lockForJuniorSession()
+                }
+            }
+            LaunchedEffect(inJuniorSession, currentRoute) {
+                if (inJuniorSession && currentRoute != MainRoute.JUNIOR_PLAYROOM) {
+                    juniorSessionGate.lockForJuniorSession()
+                    navController.navigate(MainRoute.JUNIOR_PLAYROOM.route) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            BackHandler(enabled = inJuniorSession) {
+                // Fail closed: Android Back never leaves JUNIOR Playroom without fresh Manager auth.
+            }
+
             Scaffold(
                 modifier =
                     if (coverGameId.value != null) {
@@ -597,7 +655,13 @@ class MainActivity :
                         mainUIState = mainUIState,
                         onUpdateQueryString = { mainViewModel.changeQueryString(it) },
                         activeProfile = profileHost.activeProfile,
-                        onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
+                        onOpenProfiles = {
+                            if (inJuniorSession) {
+                                requestAuthenticatedJuniorExit()
+                            } else {
+                                navController.navigateToRoute(MainRoute.PROFILES)
+                            }
+                        },
                     )
                 },
                 bottomBar = {
@@ -609,10 +673,14 @@ class MainActivity :
                         onDoneArrange = { arrangingShelf.value = false },
                         onEditTools = { shelfEditTools.value = true },
                         onUndoShelf = shelfViewModel::undo,
-                        juniorMode =
-                            profileHost.activeProfile?.kind ==
-                                com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR,
-                        onSwitchPlayer = { navController.navigateToRoute(MainRoute.PROFILES) },
+                        juniorMode = inJuniorSession,
+                        onSwitchPlayer = {
+                            if (inJuniorSession) {
+                                requestAuthenticatedJuniorExit()
+                            } else {
+                                navController.navigateToRoute(MainRoute.PROFILES)
+                            }
+                        },
                     )
                 },
             ) { padding ->
@@ -620,10 +688,14 @@ class MainActivity :
                     modifier = Modifier.fillMaxSize(),
                     navController = navController,
                     startDestination =
-                        initialProductRoute(
-                            openSafeSave = intent.getBooleanExtra(OPEN_SAFESAVE_EXTRA, false),
-                            openGem = intent.getBooleanExtra("cartdeck.open_gem", false),
-                        ).route,
+                        if (inJuniorSession) {
+                            MainRoute.JUNIOR_PLAYROOM.route
+                        } else {
+                            initialProductRoute(
+                                openSafeSave = intent.getBooleanExtra(OPEN_SAFESAVE_EXTRA, false),
+                                openGem = intent.getBooleanExtra("cartdeck.open_gem", false),
+                            ).route
+                        },
                 ) {
                     composable(MainRoute.HOME) {
                         HomeScreen(
@@ -1021,16 +1093,33 @@ class MainActivity :
                         ProfileManagerDestination(
                             profileHost = profileHost,
                             games = gemRoster,
-                            managerVerified = managerCredentialVerified.value,
+                            managerVerified = juniorSessionGate.isManagerSetupValid(),
                             onVerifyManager = {
                                 lifecycleScope.launch {
-                                    if (parentCredentialVerifier.verify()) {
-                                        managerCredentialVerified.value = true
-                                    }
+                                    juniorSessionGate.authenticateForSetup(
+                                        inJuniorSession = inJuniorSession,
+                                        verifier = { parentCredentialVerifier.verify() },
+                                    )
                                 }
                             },
-                            onOpenPlayroom = { navController.navigateToRoute(MainRoute.JUNIOR_PLAYROOM) },
+                            onOpenPlayroom = {
+                                juniorSessionGate.lockForJuniorSession()
+                                navController.navigate(MainRoute.JUNIOR_PLAYROOM.route) {
+                                    popUpTo(0) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            },
                             onReturnToShelf = navController::returnToShelf,
+                            onEnterJuniorSession = { juniorSessionGate.lockForJuniorSession() },
+                            onAuthenticateJuniorExit = {
+                                val (outcome, grant) =
+                                    juniorSessionGate.requestFreshExitFromJunior {
+                                        parentCredentialVerifier.verify()
+                                    }
+                                outcome ==
+                                    com.swordfish.lemuroid.app.shared.profile.JuniorSessionGate.ExitOutcome.GRANTED &&
+                                    juniorSessionGate.consumeExitGrant(grant)
+                            },
                             modifier = Modifier.padding(padding),
                         )
                     }
@@ -1055,6 +1144,7 @@ class MainActivity :
                                 games = gemRoster,
                                 binding = cartridgeSaveBinding,
                                 database = retrogradeDb,
+                                onLaunchGame = { game, restart -> launchIfPermitted(game, restart) },
                                 modifier = Modifier.padding(padding),
                             )
                         }
@@ -1063,9 +1153,10 @@ class MainActivity :
                         JuniorPlayroomDestination(
                             profileHost = profileHost,
                             games = gemRoster,
-                            managerVerified = managerCredentialVerified.value,
-                            onPlay = gameInteractor::onGamePlay,
-                            onOpenManagerSettings = { navController.navigateToRoute(MainRoute.PROFILES) },
+                            managerVerified = false,
+                            onPlay = { game -> launchIfPermitted(game, false) },
+                            onOpenManagerSettings = requestAuthenticatedJuniorExit,
+                            authNotice = juniorSessionGate.lastAuthFailureMessage,
                             modifier = Modifier.padding(padding),
                         )
                     }

@@ -100,6 +100,13 @@ fun LemuroidTopAppBar(
     val topBarInk = safeSavePalette?.creamInk ?: materials.sectionText
     val topBarAccent = safeSavePalette?.goldAccent ?: materials.interactionAccent
 
+    val isJuniorSession =
+        activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+    if (route == MainRoute.JUNIOR_PLAYROOM) {
+        // Dedicated themed Playroom provides its own single authenticated Parent / Manager header.
+        return
+    }
+
     TopAppBar(
         title = {
             when (route) {
@@ -134,7 +141,7 @@ fun LemuroidTopAppBar(
             ),
         navigationIcon = {
             AnimatedVisibility(
-                visible = route.parent != null,
+                visible = route.parent != null && !isJuniorSession,
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
@@ -148,22 +155,20 @@ fun LemuroidTopAppBar(
         },
         actions = {
             if (onOpenProfiles != null && route != MainRoute.SEARCH && route != MainRoute.PROFILES) {
-                val isJunior =
-                    activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
                 val badgeLabel =
                     when {
                         activeProfile == null -> "Owner"
-                        isJunior -> "JUNIOR · ${activeProfile.displayName}"
+                        isJuniorSession -> "JUNIOR · ${activeProfile.displayName}"
                         else -> activeProfile.displayName
                     }
                 val chipBackground =
-                    if (isJunior) {
+                    if (isJuniorSession) {
                         materials.shelfDeck
                     } else {
                         materials.shelfDeck.copy(alpha = 0.85f)
                     }
                 val chipInk =
-                    if (isJunior) {
+                    if (isJuniorSession) {
                         readableColor(topBarAccent, listOf(chipBackground, topBarColor), 4.5f)
                     } else {
                         readableColor(topBarInk, listOf(chipBackground, topBarColor), 4.5f)

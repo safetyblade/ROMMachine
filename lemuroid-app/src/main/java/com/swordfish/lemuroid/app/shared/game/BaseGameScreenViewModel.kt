@@ -382,11 +382,19 @@ class BaseGameScreenViewModel(
         systemCoreConfig: SystemCoreConfig,
         gameLoader: GameLoader,
         requestLoadSave: Boolean,
+        profileRuntime: com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves? = null,
     ) {
         pivotArcHeldInputGate.clear()
         Timber.i("Calling load game: $game")
         preparation.start(viewModelScope) {
-            retroGameView.initialize(applicationContext, game, systemCoreConfig, gameLoader, requestLoadSave)
+            retroGameView.initialize(
+                applicationContext,
+                game,
+                systemCoreConfig,
+                gameLoader,
+                requestLoadSave,
+                profileRuntime = profileRuntime,
+            )
         }?.join()
     }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -580,6 +581,43 @@ internal fun CartVaultConsolesDestination(
  * Profile switches are gated by [ProfileSessionAdapters.idleFence] so no switch
  * can race an active gameplay session, save lease, or pending save recovery.
  */
+private enum class ProfileSurfaceTab {
+    PLAYERS,
+    MANAGE,
+}
+
+@Composable
+private fun ProfileMonogramBadge(
+    name: String,
+    kind: ProfileKind,
+) {
+    val badgeColor =
+        when (kind) {
+            ProfileKind.MANAGER -> androidx.compose.ui.graphics.Color(0xFFE7C67F)
+            ProfileKind.JUNIOR -> androidx.compose.ui.graphics.Color(0xFF7FD1AE)
+            ProfileKind.STANDARD -> androidx.compose.ui.graphics.Color(0xFFB59CF6)
+        }
+    val inkColor = androidx.compose.ui.graphics.Color(0xFF17101F)
+    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "P"
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = badgeColor,
+        contentColor = inkColor,
+        modifier = Modifier.size(44.dp),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Text(
+                text = initial,
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun ProfileManagerDestination(
     profileHost: Wave3ProfileHost,
@@ -588,6 +626,8 @@ internal fun ProfileManagerDestination(
     onVerifyManager: () -> Unit,
     onOpenPlayroom: () -> Unit,
     onReturnToShelf: (() -> Unit)? = null,
+    onEnterJuniorSession: (() -> Unit)? = null,
+    onAuthenticateJuniorExit: (suspend () -> Boolean)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -622,6 +662,9 @@ internal fun ProfileManagerDestination(
     var visibleCartridgeLimit by remember { mutableStateOf(8) }
     var confirmClearApprovals by remember { mutableStateOf<ManagedProfile?>(null) }
     var showAdvancedAdmin by remember { mutableStateOf(false) }
+    var selectedTab by remember {
+        mutableStateOf(if (managerVerified) ProfileSurfaceTab.MANAGE else ProfileSurfaceTab.PLAYERS)
+    }
 
     androidx.compose.runtime.LaunchedEffect(allowlistStore, managerVerified) {
         allowlists = withContext(Dispatchers.IO) { allowlistStore.readAll() }
@@ -658,8 +701,6 @@ internal fun ProfileManagerDestination(
         }
         switchBlocked = null
         statusNotice = null
-        // Always ensure a canonical Owner (Manager) profile exists before adding a Junior or Standard profile
-        // so creating a player profile can never lock the device owner out of SafeSave or Storage Browser.
         val baseline = profileHost.ensureManagerBaseline(core.state)
         val tempCore =
             ProfileManagerScreenCore(
@@ -678,7 +719,7 @@ internal fun ProfileManagerDestination(
             statusNotice =
                 "Created JUNIOR profile \"$name\". Approve cartridges below, then tap Enter JUNIOR Playroom."
         } else {
-            statusNotice = "Created profile \"$name\" while preserving Owner (Manager) access."
+            statusNotice = "Created Standard profile \"$name\" with isolated saves."
         }
         applyState(tempCore.state)
     }
@@ -693,14 +734,40 @@ internal fun ProfileManagerDestination(
         switchBlocked = null
         statusNotice = null
         scope.launch {
+            val currentlyJunior = profileHost.activeProfile?.kind == ProfileKind.JUNIOR
+            val targetProfile = profileHost.state.profile(profileId)
+            val leavingJunior = currentlyJunior && profileId != profileHost.activeProfile?.profileId
+            // A1: Leaving an active JUNIOR session ALWAYS requires a fresh Manager authentication
+            // challenge and never reuses an earlier setup credential.
+            val freshExitOk =
+                if (leavingJunior && onAuthenticateJuniorExit != null) {
+                    onAuthenticateJuniorExit.invoke()
+                } else {
+                    true
+                }
+            if (!freshExitOk) {
+                switchBlocked = "Manager authentication is required to leave JUNIOR mode."
+                busy = false
+                return@launch
+            }
+            val effectiveCore =
+                if (leavingJunior && onAuthenticateJuniorExit != null) {
+                    ProfileManagerScreenCore(
+                        Wave3JuniorPolicyConfig,
+                        ManagerCredentialGate { true },
+                        profileHost.state,
+                    )
+                } else {
+                    core
+                }
             var nextState: ProfileRegistryState? = null
             var refusal: String? = null
             val allowed =
                 switchFence.whileIdle {
-                    core.switch(profileId)
-                    refusal = core.lastResultText
+                    effectiveCore.switch(profileId)
+                    refusal = effectiveCore.lastResultText
                     if (refusal == null) {
-                        nextState = core.state
+                        nextState = effectiveCore.state
                     }
                 }
             if (!allowed) {
@@ -708,13 +775,14 @@ internal fun ProfileManagerDestination(
                     "Cannot switch profiles while a game is running or a save operation is in progress."
             } else if (refusal != null) {
                 switchBlocked = refusal
-                model = core.model()
+                model = effectiveCore.model()
             } else if (nextState != null) {
                 persistFailed = !profileHost.persistAsync(requireNotNull(nextState))
-                model = core.model()
+                model = effectiveCore.model()
                 stateRevision++
                 if (!persistFailed) {
-                    if (openPlayroomOnSuccess) {
+                    if (targetProfile?.kind == ProfileKind.JUNIOR || openPlayroomOnSuccess) {
+                        onEnterJuniorSession?.invoke()
                         withContext(Dispatchers.Main.immediate) { onOpenPlayroom() }
                     } else if (returnToShelfOnSuccess) {
                         withContext(Dispatchers.Main.immediate) { onReturnToShelf?.invoke() }
@@ -766,137 +834,189 @@ internal fun ProfileManagerDestination(
         )
     }
 
-    androidx.compose.material3.Surface(
-        modifier = modifier.fillMaxSize(),
-        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+        val brandPalette = com.swordfish.lemuroid.app.mobile.feature.product.LocalSafeSavePalette.current
+        androidx.compose.material3.Surface(
+            modifier = modifier.fillMaxSize(),
+            color = brandPalette.backdrop,
+            contentColor = brandPalette.creamInk,
         ) {
-            // SECTION 1: WHO'S PLAYING (PLAYER SELECTION)
-            androidx.compose.material3.Surface(
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(18.dp),
-                tonalElevation = 3.dp,
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Who's playing",
-                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                // Top segmented navigation separating dedicated Player Selection from Administration (B1)
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedTab == ProfileSurfaceTab.PLAYERS,
+                        onClick = { selectedTab = ProfileSurfaceTab.PLAYERS },
+                        label = { Text("Who's playing") },
+                        modifier = Modifier.weight(1f),
                     )
-                    val activeSummary =
-                        when {
-                            activeProfile == null -> "Active session: Owner (Manager · full access)"
-                            activeProfile.kind == ProfileKind.JUNIOR ->
-                                "Active session: ${activeProfile.displayName} (JUNIOR Playroom · restricted)"
-                            activeProfile.kind == ProfileKind.MANAGER ->
-                                "Active session: ${activeProfile.displayName} (Manager · full access)"
-                            else -> "Active session: ${activeProfile.displayName} (Standard player)"
-                        }
-                    Text(
-                        activeSummary,
-                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedTab == ProfileSurfaceTab.MANAGE,
+                        onClick = { selectedTab = ProfileSurfaceTab.MANAGE },
+                        label = { Text("Manage profiles") },
+                        modifier = Modifier.weight(1f),
                     )
-                    if (inJuniorSession && !managerVerified) {
-                        Text(
-                            "JUNIOR mode is active. Verify Manager credentials to switch back to " +
-                                "Owner or edit approvals.",
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                }
 
-                    // Upgrade safety recovery: if a pre-existing registry has NO Manager profile (e.g. only Junior),
-                    // allow authenticated Manager recovery back to Owner without deleting any Junior profile.
-                    if (currentState.profiles.isNotEmpty() && !hasManager) {
-                        androidx.compose.material3.Card(
-                            modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    "Owner (Manager) profile missing",
-                                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    "Restore the Owner (Manager) profile so you can switch out of JUNIOR mode and " +
-                                        "manage SafeSave and Storage Browser. Existing profiles stay intact.",
-                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                )
-                                if (!managerVerified) {
-                                    androidx.compose.material3.Button(
-                                        onClick = onVerifyManager,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) { Text("Verify Manager credential to restore Owner") }
-                                } else {
-                                    androidx.compose.material3.Button(
-                                        enabled = !busy,
-                                        onClick = {
-                                            busy = true
-                                            scope.launch {
-                                                val ok =
-                                                    switchFence.whileIdle {
-                                                        profileHost.recoverOwnerManager(managerVerified = true)
-                                                    }
-                                                if (ok) {
-                                                    stateRevision++
-                                                    statusNotice = "Owner (Manager) profile restored and activated."
-                                                } else {
-                                                    switchBlocked =
-                                                        "Close any active game or save task before restoring Owner."
+                if (persistFailed) {
+                    StatusLine("Profile changes could not be saved to storage.", StatusKind.ERROR)
+                }
+                switchBlocked?.let { reason ->
+                    StatusLine(reason, StatusKind.ERROR)
+                }
+                statusNotice?.let { notice ->
+                    StatusLine(notice, StatusKind.SUCCESS)
+                }
+
+                // Upgrade safety recovery card (always reachable if a legacy device has no Manager)
+                if (currentState.profiles.isNotEmpty() && !hasManager) {
+                    androidx.compose.material3.Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Owner (Manager) profile missing",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                "Restore the Owner (Manager) profile so you can manage SafeSave, " +
+                                    "Storage Browser, and JUNIOR sessions. Existing profiles stay intact.",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            )
+                            if (!managerVerified) {
+                                androidx.compose.material3.Button(
+                                    onClick = onVerifyManager,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Verify Manager credential to restore Owner") }
+                            } else {
+                                androidx.compose.material3.Button(
+                                    enabled = !busy,
+                                    onClick = {
+                                        busy = true
+                                        scope.launch {
+                                            val ok =
+                                                switchFence.whileIdle {
+                                                    profileHost.recoverOwnerManager(managerVerified = true)
                                                 }
-                                                busy = false
+                                            if (ok) {
+                                                stateRevision++
+                                                statusNotice = "Owner (Manager) profile restored and activated."
+                                            } else {
+                                                switchBlocked =
+                                                    "Close any active game or save task before restoring Owner."
                                             }
+                                            busy = false
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Restore & switch to Owner (Manager)") }
+                            }
+                        }
+                    }
+                }
+
+                if (selectedTab == ProfileSurfaceTab.PLAYERS) {
+                    // DEDICATED PLAYER SELECTION SURFACE (B1)
+                    val currentDisplayName = activeProfile?.displayName ?: "Owner"
+                    val currentKind = activeProfile?.kind ?: ProfileKind.MANAGER
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        tonalElevation = 4.dp,
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "Current player",
+                                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            )
+                            androidx.compose.foundation.layout.Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                ProfileMonogramBadge(currentDisplayName, currentKind)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        currentDisplayName,
+                                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                                    )
+                                    Text(
+                                        when (currentKind) {
+                                            ProfileKind.MANAGER -> "Owner · Manager · Full access & original saves"
+                                            ProfileKind.JUNIOR ->
+                                                "JUNIOR Playroom · Approved cartridges & isolated saves"
+                                            ProfileKind.STANDARD ->
+                                                "Standard Player · Isolated saves on supported consoles"
                                         },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) { Text("Restore & switch to Owner (Manager)") }
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
                     }
 
                     if (activeProfiles.isEmpty()) {
-                        Text(
-                            "You are using the default Owner (Manager) profile. Create a JUNIOR profile below to " +
-                                "set up a kid-safe Playroom with approved cartridges.",
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        )
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            tonalElevation = 2.dp,
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    "Single-player Owner mode",
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    "You are playing as Owner. Create a JUNIOR or Standard player in " +
+                                        "Manage profiles to keep separate progress or set up a kid-safe Playroom.",
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                )
+                                androidx.compose.material3.Button(
+                                    onClick = { selectedTab = ProfileSurfaceTab.MANAGE },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Set up players or JUNIOR Playroom")
+                                }
+                            }
+                        }
                     } else {
-                        activeProfiles.forEach { profile ->
-                            val isCurrent = profile.profileId == currentState.activeProfileId
-                            val approvedCount = allowlists[profile.profileId]?.size ?: 0
-                            androidx.compose.material3.Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                            ) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            activeProfiles.forEach { profile ->
+                                val isCurrent = profile.profileId == currentState.activeProfileId
+                                val approvedCount = allowlists[profile.profileId]?.size ?: 0
+                                val mutedInk =
+                                    androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                androidx.compose.material3.Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                ) {
                                     androidx.compose.foundation.layout.Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                     ) {
+                                        ProfileMonogramBadge(profile.displayName, profile.kind)
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 profile.displayName,
                                                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                                             )
-                                            val subtitle =
-                                                buildString {
-                                                    append(
-                                                        when (profile.kind) {
-                                                            ProfileKind.MANAGER -> "Owner · Manager"
-                                                            ProfileKind.JUNIOR -> "JUNIOR · $approvedCount approved"
-                                                            ProfileKind.STANDARD -> "Standard player"
-                                                        },
-                                                    )
-                                                    if (isCurrent) append(" · Active now")
-                                                }
                                             Text(
-                                                subtitle,
+                                                when (profile.kind) {
+                                                    ProfileKind.MANAGER -> "Owner · Manager"
+                                                    ProfileKind.JUNIOR -> "JUNIOR · $approvedCount approved"
+                                                    ProfileKind.STANDARD -> "Standard Player · Isolated saves"
+                                                },
                                                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                                color = mutedInk,
                                             )
                                         }
                                         when {
@@ -905,23 +1025,23 @@ internal fun ProfileManagerDestination(
                                                     enabled = !busy,
                                                     onClick = {
                                                         if (isCurrent) {
+                                                            onEnterJuniorSession?.invoke()
                                                             onOpenPlayroom()
                                                         } else {
-                                                            applySwitch(
-                                                                profile.profileId,
-                                                                openPlayroomOnSuccess = true,
-                                                            )
+                                                            applySwitch(profile.profileId, openPlayroomOnSuccess = true)
                                                         }
                                                     },
                                                 ) {
-                                                    Text(if (isCurrent) "Open Playroom" else "Enter JUNIOR")
+                                                    Text(if (isCurrent) "Playroom" else "Enter JUNIOR")
                                                 }
                                             }
                                             !isCurrent -> {
                                                 androidx.compose.material3.Button(
                                                     enabled = !busy,
                                                     onClick = {
-                                                        if (inJuniorSession && !managerVerified) {
+                                                        if (inJuniorSession && !managerVerified &&
+                                                            onAuthenticateJuniorExit == null
+                                                        ) {
                                                             onVerifyManager()
                                                         } else {
                                                             applySwitch(
@@ -933,12 +1053,10 @@ internal fun ProfileManagerDestination(
                                                     },
                                                 ) {
                                                     Text(
-                                                        if (inJuniorSession && !managerVerified) {
-                                                            "Verify to exit JUNIOR"
-                                                        } else if (profile.kind == ProfileKind.MANAGER) {
+                                                        if (profile.kind == ProfileKind.MANAGER) {
                                                             "Return to Owner"
                                                         } else {
-                                                            "Use profile"
+                                                            "Switch"
                                                         },
                                                     )
                                                 }
@@ -946,13 +1064,9 @@ internal fun ProfileManagerDestination(
                                             else -> {
                                                 val primaryColor =
                                                     androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                                val currentStyle =
-                                                    androidx.compose.material3.MaterialTheme.typography.labelMedium
-                                                Text(
-                                                    "Current",
-                                                    style = currentStyle,
-                                                    color = primaryColor,
-                                                )
+                                                val labelStyle =
+                                                    androidx.compose.material3.MaterialTheme.typography.labelLarge
+                                                Text("Active", style = labelStyle, color = primaryColor)
                                             }
                                         }
                                     }
@@ -960,274 +1074,257 @@ internal fun ProfileManagerDestination(
                             }
                         }
                     }
-                }
-            }
 
-            if (persistFailed) {
-                StatusLine("Profile changes could not be saved to storage.", StatusKind.ERROR)
-            }
-            switchBlocked?.let { reason ->
-                StatusLine(reason, StatusKind.ERROR)
-            }
-            statusNotice?.let { notice ->
-                StatusLine(notice, StatusKind.SUCCESS)
-            }
-
-            // SECTION 2: PROFILE ADMINISTRATION & GUIDED JUNIOR SETUP
-            androidx.compose.material3.Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                tonalElevation = 2.dp,
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Profile administration & JUNIOR setup",
-                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        "1. Verify Manager  →  2. Create a JUNIOR profile  →  " +
-                            "3. Approve cartridges  →  4. Enter JUNIOR Playroom",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    )
-
-                    if (!managerVerified) {
-                        androidx.compose.material3.Button(
-                            onClick = onVerifyManager,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Verify manager credential")
-                        }
-                    }
-
-                    // Guided Create Profile card (safe role selection + preserves Owner Manager!)
-                    var createName by remember { mutableStateOf("") }
-                    androidx.compose.material3.OutlinedTextField(
-                        value = createName,
-                        onValueChange = { createName = it.take(40) },
-                        label = { Text("New player name") },
-                        singleLine = true,
+                    // Clear, truthful Role Guide explaining only genuinely supported roles (B1)
+                    androidx.compose.material3.Surface(
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.FilterChip(
-                            selected = newProfileKind == ProfileKind.JUNIOR,
-                            onClick = { newProfileKind = ProfileKind.JUNIOR },
-                            label = { Text("JUNIOR profile (Playroom)") },
-                        )
-                        androidx.compose.material3.FilterChip(
-                            selected = newProfileKind == ProfileKind.STANDARD,
-                            onClick = { newProfileKind = ProfileKind.STANDARD },
-                            label = { Text("Standard player") },
-                        )
-                    }
-                    androidx.compose.material3.Button(
-                        enabled = !busy && createName.isNotBlank(),
-                        onClick = {
-                            val name = createName
-                            createName = ""
-                            createProfileWithManagerBaseline(name, newProfileKind)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        tonalElevation = 1.dp,
                     ) {
-                        Text(
-                            if (newProfileKind == ProfileKind.JUNIOR) {
-                                "Create JUNIOR profile"
-                            } else {
-                                "Create Standard profile"
-                            },
-                        )
-                    }
-                }
-            }
-
-            // SECTION 3: SEARCHABLE, CONSOLE-FILTERABLE ARTWORK JUNIOR CARTRIDGE SELECTOR
-            if (activeJunior != null) {
-                androidx.compose.material3.Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    tonalElevation = 2.dp,
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            "Junior Playroom allowlist · ${activeJunior.displayName}",
-                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                        )
-                        if (juniorProfiles.size > 1) {
-                            androidx.compose.foundation.layout.Row(
-                                modifier =
-                                    Modifier.horizontalScroll(
-                                        androidx.compose.foundation.rememberScrollState(),
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                juniorProfiles.forEach { profile ->
-                                    androidx.compose.material3.FilterChip(
-                                        selected = profile.profileId == activeJunior.profileId,
-                                        onClick = { selectedJuniorId = profile.profileId },
-                                        label = { Text(profile.displayName) },
-                                    )
-                                }
-                            }
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "How player roles work",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "• Owner (Manager): Full console library, original saves, SafeSave, " +
+                                    "Storage Health, and JUNIOR setup.",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                "• Standard Player: Independent saves on supported cartridge consoles " +
+                                    "(GB/GBC/GBA/NES/SNES/MD/N64/PS1/NDS). Cannot change Manager settings.",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                "• JUNIOR: Dedicated Playroom showing only approved cartridges with " +
+                                    "isolated saves and Manager-locked exit.",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            )
                         }
-                        val approved = allowlists[activeJunior.profileId].orEmpty()
-                        Text(
-                            "${approved.size} of ${games.size} cartridges approved. " +
-                                "Unapproved titles stay hidden in Playroom.",
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        )
-                        if (!managerVerified) {
+                    }
+                } else {
+                    // AUTHENTICATED PROFILE ADMINISTRATION & JUNIOR SETUP
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        tonalElevation = 2.dp,
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                "Verify your Manager credential above to add or remove approved cartridges.",
-                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                "Profile administration & JUNIOR setup",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                             )
-                        } else if (games.isEmpty()) {
-                            Text(
-                                "No cartridges are on your shelf yet. Add ROMs or PC games in CARTVAULT first, " +
-                                    "then approve titles here.",
-                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            )
-                        } else {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = cartridgeSearch,
-                                onValueChange = {
-                                    cartridgeSearch = it
-                                    visibleCartridgeLimit = 8
-                                },
-                                label = { Text("Search cartridges") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            val systems = remember(games) { games.map { it.systemId }.distinct().sorted() }
-                            if (systems.size > 1) {
-                                androidx.compose.foundation.layout.Row(
-                                    modifier =
-                                        Modifier.horizontalScroll(
-                                            androidx.compose.foundation.rememberScrollState(),
-                                        ),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    androidx.compose.material3.FilterChip(
-                                        selected = selectedConsoleFilter == null,
-                                        onClick = {
-                                            selectedConsoleFilter = null
-                                            visibleCartridgeLimit = 8
-                                        },
-                                        label = { Text("All consoles") },
-                                    )
-                                    systems.forEach { sys ->
-                                        val label =
-                                            com.swordfish.lemuroid.app.mobile.shared.compose.ui
-                                                .cartridgeSystemLabel(sys)
-                                        androidx.compose.material3.FilterChip(
-                                            selected = selectedConsoleFilter == sys,
-                                            onClick = {
-                                                selectedConsoleFilter = if (selectedConsoleFilter == sys) null else sys
-                                                visibleCartridgeLimit = 8
-                                            },
-                                            label = { Text(label) },
-                                        )
-                                    }
-                                }
-                            }
-                            val query = cartridgeSearch.trim()
-                            val filteredGames =
-                                remember(games, query, selectedConsoleFilter) {
-                                    games.filter { game ->
-                                        (selectedConsoleFilter == null || game.systemId == selectedConsoleFilter) &&
-                                            (
-                                                query.isEmpty() ||
-                                                    game.displayName().contains(query, ignoreCase = true) ||
-                                                    game.title.contains(query, ignoreCase = true)
-                                            )
-                                    }.sortedBy { it.displayName().lowercase() }
-                                }
-                            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (filteredGames.isNotEmpty()) {
-                                    androidx.compose.material3.OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                val updated =
-                                                    withContext(Dispatchers.IO) {
-                                                        allowlistStore.setApprovedMany(
-                                                            activeJunior.profileId,
-                                                            filteredGames.map { it.cartridgeId },
-                                                            approved = true,
-                                                        )
-                                                    }
-                                                allowlists = allowlists + (activeJunior.profileId to updated)
-                                                val count = filteredGames.size
-                                                val who = activeJunior.displayName
-                                                statusNotice =
-                                                    "Approved $count matching cartridge(s) for $who."
-                                            }
-                                        },
-                                    ) {
-                                        Text("Approve visible (${filteredGames.size})")
-                                    }
-                                }
-                                if (approved.isNotEmpty()) {
-                                    TextButton(onClick = { confirmClearApprovals = activeJunior }) {
-                                        Text("Clear all")
-                                    }
-                                }
-                            }
-                            if (filteredGames.isEmpty()) {
+                            if (!managerVerified) {
                                 Text(
-                                    "No cartridges match \"$query\".",
+                                    "Verify your device credential to create profiles, edit JUNIOR " +
+                                        "approvals, or manage existing players.",
                                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                 )
+                                androidx.compose.material3.Button(
+                                    onClick = onVerifyManager,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Verify manager credential")
+                                }
                             } else {
-                                val titleStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-                                val consoleStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall
-                                filteredGames.take(visibleCartridgeLimit).forEach { game ->
-                                    val isAllowed = game.cartridgeId in approved
-                                    val consoleLabel =
-                                        com.swordfish.lemuroid.app.mobile.shared.compose.ui
-                                            .cartridgeSystemLabel(game.systemId)
-                                    androidx.compose.material3.Card(
-                                        onClick = {
-                                            scope.launch {
-                                                val updated =
-                                                    withContext(Dispatchers.IO) {
-                                                        allowlistStore.setApproved(
-                                                            activeJunior.profileId,
-                                                            game.cartridgeId,
-                                                            !isAllowed,
-                                                        )
-                                                    }
-                                                allowlists = allowlists + (activeJunior.profileId to updated)
-                                            }
+                                var createName by remember { mutableStateOf("") }
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = createName,
+                                    onValueChange = { createName = it.take(40) },
+                                    label = { Text("New player name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                androidx.compose.foundation.layout.Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    androidx.compose.material3.FilterChip(
+                                        selected = newProfileKind == ProfileKind.JUNIOR,
+                                        onClick = { newProfileKind = ProfileKind.JUNIOR },
+                                        label = { Text("JUNIOR (Playroom)") },
+                                    )
+                                    androidx.compose.material3.FilterChip(
+                                        selected = newProfileKind == ProfileKind.STANDARD,
+                                        onClick = { newProfileKind = ProfileKind.STANDARD },
+                                        label = { Text("Standard Player") },
+                                    )
+                                }
+                                androidx.compose.material3.Button(
+                                    enabled = !busy && createName.isNotBlank(),
+                                    onClick = {
+                                        val name = createName
+                                        createName = ""
+                                        createProfileWithManagerBaseline(name, newProfileKind)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        if (newProfileKind == ProfileKind.JUNIOR) {
+                                            "Create JUNIOR profile"
+                                        } else {
+                                            "Create Standard profile"
                                         },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // SEARCHABLE, CONSOLE-FILTERABLE ARTWORK JUNIOR CARTRIDGE SELECTOR
+                    if (activeJunior != null) {
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            tonalElevation = 2.dp,
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    "Junior Playroom allowlist · ${activeJunior.displayName}",
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                                )
+                                if (juniorProfiles.size > 1) {
+                                    androidx.compose.foundation.layout.Row(
+                                        modifier =
+                                            Modifier.horizontalScroll(
+                                                androidx.compose.foundation.rememberScrollState(),
+                                            ),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
+                                        juniorProfiles.forEach { profile ->
+                                            androidx.compose.material3.FilterChip(
+                                                selected = profile.profileId == activeJunior.profileId,
+                                                onClick = { selectedJuniorId = profile.profileId },
+                                                label = { Text(profile.displayName) },
+                                            )
+                                        }
+                                    }
+                                }
+                                val approved = allowlists[activeJunior.profileId].orEmpty()
+                                Text(
+                                    "${approved.size} of ${games.size} cartridges approved. " +
+                                        "Unapproved titles stay hidden in Playroom.",
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                )
+                                if (!managerVerified) {
+                                    Text(
+                                        "Verify your Manager credential above to add or remove approved cartridges.",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    )
+                                } else if (games.isEmpty()) {
+                                    Text(
+                                        "No cartridges are on your shelf yet. Add games in CARTVAULT first, " +
+                                            "then approve titles here.",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    )
+                                } else {
+                                    androidx.compose.material3.OutlinedTextField(
+                                        value = cartridgeSearch,
+                                        onValueChange = {
+                                            cartridgeSearch = it
+                                            visibleCartridgeLimit = 8
+                                        },
+                                        label = { Text("Search cartridges") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    val systems = remember(games) { games.map { it.systemId }.distinct().sorted() }
+                                    if (systems.size > 1) {
                                         androidx.compose.foundation.layout.Row(
                                             modifier =
-                                                Modifier.fillMaxWidth()
-                                                    .padding(10.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                                Modifier.horizontalScroll(
+                                                    androidx.compose.foundation.rememberScrollState(),
+                                                ),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
-                                                game = game,
-                                                modifier = Modifier.width(48.dp),
-                                                showWordmark = false,
+                                            androidx.compose.material3.FilterChip(
+                                                selected = selectedConsoleFilter == null,
+                                                onClick = {
+                                                    selectedConsoleFilter = null
+                                                    visibleCartridgeLimit = 8
+                                                },
+                                                label = { Text("All consoles") },
                                             )
-                                            Column(Modifier.weight(1f)) {
-                                                Text(
-                                                    game.displayName(),
-                                                    style = titleStyle,
-                                                    maxLines = 2,
-                                                )
-                                                Text(
-                                                    consoleLabel,
-                                                    style = consoleStyle,
+                                            systems.forEach { sys ->
+                                                val label =
+                                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui
+                                                        .cartridgeSystemLabel(sys)
+                                                androidx.compose.material3.FilterChip(
+                                                    selected = selectedConsoleFilter == sys,
+                                                    onClick = {
+                                                        selectedConsoleFilter =
+                                                            if (selectedConsoleFilter == sys) null else sys
+                                                        visibleCartridgeLimit = 8
+                                                    },
+                                                    label = { Text(label) },
                                                 )
                                             }
-                                            androidx.compose.material3.FilterChip(
-                                                selected = isAllowed,
+                                        }
+                                    }
+                                    val query = cartridgeSearch.trim()
+                                    val filteredGames =
+                                        remember(games, query, selectedConsoleFilter) {
+                                            games.filter { game ->
+                                                val matchesConsole =
+                                                    selectedConsoleFilter == null ||
+                                                        game.systemId == selectedConsoleFilter
+                                                matchesConsole &&
+                                                    (
+                                                        query.isEmpty() ||
+                                                            game.displayName().contains(query, ignoreCase = true) ||
+                                                            game.title.contains(query, ignoreCase = true)
+                                                    )
+                                            }.sortedBy { it.displayName().lowercase() }
+                                        }
+                                    androidx.compose.foundation.layout.Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        if (filteredGames.isNotEmpty()) {
+                                            androidx.compose.material3.OutlinedButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        val updated =
+                                                            withContext(Dispatchers.IO) {
+                                                                allowlistStore.setApprovedMany(
+                                                                    activeJunior.profileId,
+                                                                    filteredGames.map { it.cartridgeId },
+                                                                    approved = true,
+                                                                )
+                                                            }
+                                                        allowlists = allowlists + (activeJunior.profileId to updated)
+                                                        val count = filteredGames.size
+                                                        val who = activeJunior.displayName
+                                                        statusNotice =
+                                                            "Approved $count matching cartridge(s) for $who."
+                                                    }
+                                                },
+                                            ) {
+                                                Text("Approve visible (${filteredGames.size})")
+                                            }
+                                        }
+                                        if (approved.isNotEmpty()) {
+                                            TextButton(onClick = { confirmClearApprovals = activeJunior }) {
+                                                Text("Clear all")
+                                            }
+                                        }
+                                    }
+                                    if (filteredGames.isEmpty()) {
+                                        Text(
+                                            "No cartridges match \"$query\".",
+                                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                        )
+                                    } else {
+                                        val titleStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+                                        val consoleStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                                        filteredGames.take(visibleCartridgeLimit).forEach { game ->
+                                            val isAllowed = game.cartridgeId in approved
+                                            val consoleLabel =
+                                                com.swordfish.lemuroid.app.mobile.shared.compose.ui
+                                                    .cartridgeSystemLabel(game.systemId)
+                                            androidx.compose.material3.Card(
                                                 onClick = {
                                                     scope.launch {
                                                         val updated =
@@ -1241,59 +1338,103 @@ internal fun ProfileManagerDestination(
                                                         allowlists = allowlists + (activeJunior.profileId to updated)
                                                     }
                                                 },
-                                                label = { Text(if (isAllowed) "Approved" else "Approve") },
-                                            )
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) {
+                                                androidx.compose.foundation.layout.Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                                ) {
+                                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
+                                                        game = game,
+                                                        modifier = Modifier.width(48.dp),
+                                                        showWordmark = false,
+                                                    )
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(
+                                                            game.displayName(),
+                                                            style = titleStyle,
+                                                            maxLines = 2,
+                                                        )
+                                                        Text(consoleLabel, style = consoleStyle)
+                                                    }
+                                                    androidx.compose.material3.FilterChip(
+                                                        selected = isAllowed,
+                                                        onClick = {
+                                                            scope.launch {
+                                                                val updated =
+                                                                    withContext(Dispatchers.IO) {
+                                                                        allowlistStore.setApproved(
+                                                                            activeJunior.profileId,
+                                                                            game.cartridgeId,
+                                                                            !isAllowed,
+                                                                        )
+                                                                    }
+                                                                val key = activeJunior.profileId
+                                                                allowlists = allowlists + (key to updated)
+                                                            }
+                                                        },
+                                                        label = { Text(if (isAllowed) "Approved" else "Approve") },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (filteredGames.size > visibleCartridgeLimit) {
+                                            val remaining = filteredGames.size - visibleCartridgeLimit
+                                            TextButton(
+                                                onClick = { visibleCartridgeLimit += 12 },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text("Show more ($remaining remaining)")
+                                            }
                                         }
                                     }
                                 }
-                                if (filteredGames.size > visibleCartridgeLimit) {
-                                    TextButton(
-                                        onClick = { visibleCartridgeLimit += 12 },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text("Show more (${filteredGames.size - visibleCartridgeLimit} remaining)")
-                                    }
+                                androidx.compose.material3.Button(
+                                    enabled = !busy,
+                                    onClick = {
+                                        if (activeProfile?.profileId == activeJunior.profileId) {
+                                            onEnterJuniorSession?.invoke()
+                                            onOpenPlayroom()
+                                        } else {
+                                            applySwitch(activeJunior.profileId, openPlayroomOnSuccess = true)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Enter JUNIOR Playroom (${activeJunior.displayName})")
                                 }
                             }
                         }
-                        androidx.compose.material3.Button(
-                            enabled = !busy,
-                            onClick = {
-                                if (activeProfile?.profileId == activeJunior.profileId) {
-                                    onOpenPlayroom()
+                    }
+
+                    // COLLAPSIBLE ADVANCED PROFILE CONTROLS (Rename / Archive / Unarchive)
+                    if (managerVerified && currentState.profiles.isNotEmpty()) {
+                        TextButton(onClick = { showAdvancedAdmin = !showAdvancedAdmin }) {
+                            Text(
+                                if (showAdvancedAdmin) {
+                                    "Hide advanced profile controls ▲"
                                 } else {
-                                    applySwitch(activeJunior.profileId, openPlayroomOnSuccess = true)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Enter JUNIOR Playroom (${activeJunior.displayName})")
+                                    "Rename or archive profiles ▼"
+                                },
+                            )
+                        }
+                        if (showAdvancedAdmin) {
+                            ProfileManagerScreen(
+                                model = model,
+                                onCreateProfile = {
+                                        name ->
+                                    createProfileWithManagerBaseline(name, ProfileKind.STANDARD)
+                                },
+                                onSwitchProfile = { profileId -> applySwitch(profileId) },
+                                onRenameProfile = { profileId, newName -> apply { core.rename(profileId, newName) } },
+                                onArchiveProfile = { profileId -> apply { core.archive(profileId) } },
+                                onUnarchiveProfile = { profileId -> apply { core.unarchive(profileId) } },
+                                onSetJunior = { profileId, junior -> apply { core.setJunior(profileId, junior) } },
+                            )
                         }
                     }
-                }
-            }
-
-            // SECTION 4: ADVANCED PROFILE MANAGEMENT (Rename / Archive / Unarchive / Junior toggle)
-            if (currentState.profiles.isNotEmpty()) {
-                TextButton(onClick = { showAdvancedAdmin = !showAdvancedAdmin }) {
-                    Text(
-                        if (showAdvancedAdmin) {
-                            "Hide advanced profile controls ▲"
-                        } else {
-                            "Manage profiles (rename, archive, roles) ▼"
-                        },
-                    )
-                }
-                if (showAdvancedAdmin) {
-                    ProfileManagerScreen(
-                        model = model,
-                        onCreateProfile = { name -> createProfileWithManagerBaseline(name, ProfileKind.STANDARD) },
-                        onSwitchProfile = { profileId -> applySwitch(profileId) },
-                        onRenameProfile = { profileId, newName -> apply { core.rename(profileId, newName) } },
-                        onArchiveProfile = { profileId -> apply { core.archive(profileId) } },
-                        onUnarchiveProfile = { profileId -> apply { core.unarchive(profileId) } },
-                        onSetJunior = { profileId, junior -> apply { core.setJunior(profileId, junior) } },
-                    )
                 }
             }
         }
@@ -1301,9 +1442,11 @@ internal fun ProfileManagerDestination(
 }
 
 /**
- * Stage 3C.03 / B3-05f host: JUNIOR Playroom for the registry's active profile.
- * Reads the Manager-controlled per-profile allowlist from [JuniorAllowlistStore]
- * (default-deny when empty) and keeps session-limit enforcement disabled per register.
+ * Stage 3C.03 / Commission 003 (A1 + B2): Dedicated themed JUNIOR Playroom host.
+ *
+ * - Intercepts Android Back while a JUNIOR profile is active so Back can NEVER escape to Shelf/Settings.
+ * - Routes the single Parent / Manager control strictly through fresh Manager authentication.
+ * - Enforces default-deny [JuniorAllowlistStore] approvals and disables session-limit timers.
  */
 @Composable
 internal fun JuniorPlayroomDestination(
@@ -1312,11 +1455,15 @@ internal fun JuniorPlayroomDestination(
     managerVerified: Boolean,
     onPlay: (Game) -> Unit,
     onOpenManagerSettings: () -> Unit,
+    authNotice: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val activeProfile = profileHost.activeProfile
     val activeKind = activeProfile?.kind ?: ProfileKind.STANDARD
+    androidx.activity.compose.BackHandler(enabled = activeKind == ProfileKind.JUNIOR) {
+        // Fail closed (A1): Android Back never exits JUNIOR Playroom without Manager authentication.
+    }
     val allowlistStore =
         remember(context) {
             com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore.open(context)
@@ -1365,36 +1512,38 @@ internal fun JuniorPlayroomDestination(
             )
         }
 
-    androidx.compose.material3.Surface(
+    androidx.compose.foundation.layout.Box(
         modifier = modifier.fillMaxSize(),
-        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            JuniorPlayroomScreen(
-                model = model,
-                onPlay = { cartridgeId ->
-                    if (cartridgeId in approvedIds) {
-                        gamesById[cartridgeId]?.let(onPlay)
-                    }
-                },
-                onOpenManagerSettings = onOpenManagerSettings,
-                onDismissFirstUseNote = {
-                    core.dismissFirstUseNote()
-                    revision++
-                },
-                playerName = activeProfile?.displayName,
-                artworkContent = { cartridgeId ->
-                    gamesById[cartridgeId]?.let { game ->
-                        com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
-                            game = game,
-                            modifier = Modifier.width(128.dp),
-                        )
-                    }
-                },
-                onRequestManagerExit = onOpenManagerSettings,
-            )
-        }
+        JuniorPlayroomScreen(
+            model = model,
+            onPlay = { cartridgeId ->
+                if (cartridgeId in approvedIds) {
+                    gamesById[cartridgeId]?.let(onPlay)
+                }
+            },
+            onOpenManagerSettings = onOpenManagerSettings,
+            onDismissFirstUseNote = {
+                core.dismissFirstUseNote()
+                revision++
+            },
+            playerName = activeProfile?.displayName,
+            artworkContent = { cartridgeId ->
+                gamesById[cartridgeId]?.let { game ->
+                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
+                        game = game,
+                        modifier = Modifier.width(176.dp),
+                    )
+                }
+            },
+            onRequestManagerExit = onOpenManagerSettings,
+            consoleLabelLookup = { cartridgeId ->
+                gamesById[cartridgeId]?.let { game ->
+                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(game.systemId)
+                }
+            },
+            authNotice = authNotice,
+        )
     }
 }
 
