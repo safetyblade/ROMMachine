@@ -566,6 +566,74 @@ class GemDiscoveryCommissionVerificationTest {
         capture("gem-deckfit")
     }
 
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun surpriseMeAndDiscoveryPreferencesStayResponsiveWithLargeCatalogue() {
+        val platforms = listOf(SystemID.GBA.dbname, SystemID.PSX.dbname, SystemID.SNES.dbname, SystemID.NDS.dbname)
+        val genres = listOf("RPG", "Action", "Platformer", "Strategy", "Adventure", "Puzzle")
+        val largeReleases =
+            (1..2_000).map { i ->
+                val plat = platforms[i % platforms.size]
+                GemCataloguePackage.Release(
+                    "$plat:release-$i",
+                    plat,
+                    "Catalogue Work #$i",
+                    testSource.id,
+                    "ref-$i",
+                    genres[i % genres.size],
+                )
+            }
+        val version = "large-anr-2026-12-08"
+        val manifest =
+            GemCataloguePackage.Manifest(1, version, largeReleases.size, listOf(testSource), largeReleases)
+        val payload = Json.encodeToString(GemCataloguePackage.Manifest.serializer(), manifest).toByteArray()
+        val approval = GemCataloguePackage.Approval(version, GemProfileBackup.digest(payload), listOf(testSource))
+        val largeCatalogue = GemCataloguePackage.load(payload.inputStream(), approval)
+
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    GemFinderScreen(
+                        catalogue = largeCatalogue,
+                        games = sampleShelfGames(),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        compose.waitUntil(10_000) {
+            runCatching {
+                compose.onNodeWithText("Curated picks in GEM Picks").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Open Discovery preferences dialog -> adjust Wildcard mix -> Done (no ANR / off-main I/O)
+        val prefStart = System.currentTimeMillis()
+        compose.onNodeWithText("Discovery preferences").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Wildcard mix").assertIsDisplayed()
+        compose.onNodeWithText("More").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("35% exploratory picks").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Done").performClick()
+        val prefElapsed = System.currentTimeMillis() - prefStart
+        assertTrue("Discovery preferences took ${prefElapsed}ms (must stay responsive)", prefElapsed < 4_000L)
+
+        // Tap Surprise Me on 2,000-release catalogue -> O(1) off-main execution must stay well under ANR limit
+        val surpriseStart = System.currentTimeMillis()
+        compose.onNodeWithText("Surprise Me").assertIsDisplayed().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Surprise Me ·", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val surpriseElapsed = System.currentTimeMillis() - surpriseStart
+        assertTrue("Surprise Me took ${surpriseElapsed}ms (must not ANR)", surpriseElapsed < 4_000L)
+    }
+
     private fun capture(name: String) {
         compose.runOnIdle {
             val view = compose.activity.window.decorView

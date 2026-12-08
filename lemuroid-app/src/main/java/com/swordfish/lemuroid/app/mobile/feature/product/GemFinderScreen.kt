@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +46,7 @@ import com.swordfish.lemuroid.app.gemrating.GemCuratedBatch
 import com.swordfish.lemuroid.app.gemrating.GemCuratedPick
 import com.swordfish.lemuroid.app.gemrating.GemCuratedSession
 import com.swordfish.lemuroid.app.gemrating.GemDiscovery
+import com.swordfish.lemuroid.app.gemrating.GemDiscoveryFreshnessStore
 import com.swordfish.lemuroid.app.gemrating.GemDiscoveryMode
 import com.swordfish.lemuroid.app.gemrating.GemDiscoveryPreferences
 import com.swordfish.lemuroid.app.gemrating.GemFeatureContributions
@@ -58,19 +61,57 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
 import com.swordfish.lemuroid.app.shared.setup.SystemExclusionState
 import com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Offline curated GEM discovery (Stage 3C.01):
- * - Three curated games at a time with prominent Reroll rotation
- * - Differentiated pools for GEM Picks, Shelf Finds, Hidden Gems, and DeckFit
- * - Clean non-clipped mode controls, honest evidence framing, and direct Game Intelligence access
+ * Offline curated GEM discovery (Stage 3C.01 + Commission 003 A3/B5):
+ * - Three curated cartridges as the visual centrepiece with compact mode switcher.
+ * - Discovery Preferences tucked behind a dedicated header control.
+ * - ALL catalogue indexing, O(1) platform lookups, ranking, Surprise Me, Reroll, and
+ *   freshness/preferences disk persistence run strictly off the Android main thread with
+ *   structured job cancellation so realistic 20,000+ catalogues remain instant and ANR-free.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GemFinderScreen(
+    catalogue: GemCataloguePackage.Loaded,
+    games: List<Game>,
+    modifier: Modifier = Modifier,
+    onOpenCartridge: (Game) -> Unit = {},
+    onPlayPick: ((Game, Boolean) -> Unit)? = null,
+    onInspectRelease: (String) -> Unit = {},
+    onIdentifyCartridge: (Game) -> Unit = {},
+    initialMode: GemDiscoveryMode = GemDiscoveryMode.GEM_PICKS,
+    juniorAllowedCartridgeIds: Set<String>? = null,
+) {
+    CartdeckSafeSaveTheme {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            GemFinderScreenContent(
+                catalogue = catalogue,
+                games = games,
+                modifier = Modifier.fillMaxWidth(),
+                onOpenCartridge = onOpenCartridge,
+                onPlayPick = onPlayPick,
+                onInspectRelease = onInspectRelease,
+                onIdentifyCartridge = onIdentifyCartridge,
+                initialMode = initialMode,
+                juniorAllowedCartridgeIds = juniorAllowedCartridgeIds,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GemFinderScreenContent(
     catalogue: GemCataloguePackage.Loaded,
     games: List<Game>,
     modifier: Modifier = Modifier,
@@ -88,42 +129,181 @@ internal fun GemFinderScreen(
         remember(context) { SystemExclusionStore.open(context).observe() }
             .collectAsState(initial = SystemExclusionState())
             .value
+
     var input by remember(catalogue, games, ratingRevision) { mutableStateOf<GemDiscovery.Input?>(null) }
+    var platformByRelease by remember(catalogue) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var installedByRelease by remember(catalogue, games) { mutableStateOf(emptyMap<String, Game>()) }
     var preferences by remember { mutableStateOf<GemDiscoveryPreferences?>(null) }
+    var freshnessStore by remember(context) { mutableStateOf<GemDiscoveryFreshnessStore?>(null) }
+    var session by remember(catalogue, games, ratingRevision) { mutableStateOf<GemCuratedSession?>(null) }
     var failed by remember(catalogue, games) { mutableStateOf(false) }
     var mode by remember { mutableStateOf(initialMode) }
     var share by remember { mutableStateOf(30) }
-    val freshnessStore =
-        remember(context) {
-            com.swordfish.lemuroid.app.gemrating.GemDiscoveryFreshnessStore.open(context)
-        }
-    val session =
-        remember(catalogue, games, ratingRevision, freshnessStore) {
-            GemCuratedSession(
-                sessionSeed = freshnessStore.nextSessionSeed(),
-                initialRecentlyShown = freshnessStore.allRecentlyShown(),
-            )
-        }
     var currentPool by remember { mutableStateOf<List<GemCuratedPick>>(emptyList()) }
     var batch by remember { mutableStateOf<GemCuratedBatch?>(null) }
     var surprising by remember { mutableStateOf(false) }
+    var rerolling by remember { mutableStateOf(false) }
     var changingShare by remember { mutableStateOf(false) }
     var showPreferences by remember { mutableStateOf(false) }
     var surprise by remember { mutableStateOf<GemCuratedPick?>(null) }
     var message by remember { mutableStateOf("") }
 
+    // Structured cancellation handles so rapid clicks never stack competing jobs (A3)
+    var surpriseJob by remember { mutableStateOf<Job?>(null) }
+    var rerollJob by remember { mutableStateOf<Job?>(null) }
+    var prefJob by remember { mutableStateOf<Job?>(null) }
+
     fun changeShare(value: Int) {
         val prefs = preferences ?: return
-        if (changingShare || surprising) return
+        val clamped = value.coerceIn(20, 50)
+        prefJob?.cancel()
         changingShare = true
-        coroutineScope.launch {
-            val saved = withContext(Dispatchers.IO) { prefs.saveWildcardPercent(value) }
-            if (saved) share = value else message = "Wildcard preference could not be saved."
-            changingShare = false
-        }
+        prefJob =
+            coroutineScope.launch {
+                try {
+                    val saved = withContext(Dispatchers.IO) { prefs.saveWildcardPercent(clamped) }
+                    if (saved) {
+                        share = clamped
+                        message = ""
+                    } else {
+                        message = "Wildcard preference could not be saved."
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } finally {
+                    changingShare = false
+                }
+            }
     }
 
+    fun triggerReroll() {
+        val activeSession = session ?: return
+        val pool = currentPool
+        if (pool.isEmpty()) return
+        rerollJob?.cancel()
+        rerolling = true
+        surprise = null
+        message = ""
+        rerollJob =
+            coroutineScope.launch {
+                try {
+                    val next =
+                        withContext(Dispatchers.Default) {
+                            activeSession.draw(mode, pool)
+                        }
+                    val store = freshnessStore
+                    if (store != null) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { store.recordShown(mode, next.picks.map { it.workKey }) }
+                        }
+                    }
+                    batch = next
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } finally {
+                    rerolling = false
+                }
+            }
+    }
+
+    fun triggerSurpriseMe() {
+        val data = input ?: return
+        val prefs = preferences
+        val currentMode = mode
+        val excluded = exclusionState.excluded
+        val platformMap = platformByRelease
+        val installedMap = installedByRelease
+        val activeSession = session
+        val poolSnapshot = currentPool
+
+        surpriseJob?.cancel()
+        surprising = true
+        surprise = null
+        message = ""
+        surpriseJob =
+            coroutineScope.launch {
+                try {
+                    val pick =
+                        withContext(Dispatchers.Default) {
+                            val scope =
+                                when (currentMode) {
+                                    GemDiscoveryMode.SHELF_FINDS -> GemDiscovery.Scope.MY_SHELF
+                                    GemDiscoveryMode.HIDDEN_GEMS -> GemDiscovery.Scope.DISCOVER
+                                    else -> GemDiscovery.Scope.FOR_YOU
+                                }
+                            val ratedPick =
+                                if (data.ratings.isNotEmpty() && prefs != null) {
+                                    // O(1) lookup via pre-indexed platformMap instead of O(N^2) linear scan!
+                                    val candidates =
+                                        data.candidates(scope).filterTo(HashSet()) { id ->
+                                            val plat = platformMap[id]
+                                            plat != null && plat !in excluded
+                                        }
+                                    val recent =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { prefs.recentIds().toSet() }.getOrDefault(emptySet())
+                                        }
+                                    val rec =
+                                        GemRatingRecommender.surprise(
+                                            data.catalogue,
+                                            data.ratings,
+                                            recent,
+                                            candidates,
+                                        )
+                                    if (rec != null) {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { prefs.rememberSurprise(rec.game.releaseId) }
+                                        }
+                                        val owned = rec.game.releaseId in data.ownedIds
+                                        GemCuratedPick(
+                                            id = rec.game.releaseId,
+                                            workKey = rec.game.verifiedWorkId ?: rec.game.releaseId,
+                                            title = rec.game.title,
+                                            platform = rec.game.platform,
+                                            primaryGenre = rec.game.primaryGenre,
+                                            owned = owned,
+                                            installedGame = installedMap[rec.game.releaseId],
+                                            releaseId = rec.game.releaseId,
+                                            conciseReason = rec.reason,
+                                            deckFitText = "",
+                                            evidenceBadge = "Surprise Me · taste bridge",
+                                            wildcard = true,
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                            // Truthful catalogue fallback when unrated or when taste bridge has no fresh match
+                            ratedPick
+                                ?: activeSession?.draw(currentMode, poolSnapshot)?.picks?.firstOrNull()?.copy(
+                                    evidenceBadge = "Surprise Me · catalogue pick",
+                                    wildcard = true,
+                                )
+                        }
+                    if (pick != null) {
+                        surprise = pick
+                        val store = freshnessStore
+                        if (store != null) {
+                            withContext(Dispatchers.IO) {
+                                runCatching { store.recordShown(currentMode, listOf(pick.workKey)) }
+                            }
+                        }
+                    } else {
+                        message = "No fresh surprise available for current console filters."
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    message = "Could not prepare a surprise."
+                } finally {
+                    surprising = false
+                }
+            }
+    }
+
+    // Load catalogue, preferences, freshness history, and O(1) platform index completely off-main
     LaunchedEffect(catalogue, games, ratingRevision) {
         val result =
             withContext(Dispatchers.IO) {
@@ -148,6 +328,10 @@ internal fun GemFinderScreen(
                             contributions.accepted,
                             GemQualityOverlay.load(context, catalogue),
                         )
+                    val platformIndex =
+                        HashMap<String, String>(prepared.catalogue.size).apply {
+                            prepared.catalogue.forEach { put(it.releaseId, it.platform) }
+                        }
                     val installed =
                         games.mapNotNull { game ->
                             links[game.cartridgeId]?.takeIf {
@@ -156,19 +340,41 @@ internal fun GemFinderScreen(
                         }.groupBy({ it.first }, { it.second }).mapNotNull { (id, matches) ->
                             matches.singleOrNull()?.let { id to it }
                         }.toMap()
-                    Triple(prepared, prefs to prefs.wildcardPercent(), installed)
+                    val fresh = GemDiscoveryFreshnessStore.open(context)
+                    val curatedSession =
+                        GemCuratedSession(
+                            sessionSeed = fresh.nextSessionSeed(),
+                            initialRecentlyShown = fresh.allRecentlyShown(),
+                        )
+                    LoadedGemState(
+                        input = prepared,
+                        platformIndex = platformIndex,
+                        preferences = prefs,
+                        wildcardPercent = prefs.wildcardPercent(),
+                        installedByRelease = installed,
+                        freshnessStore = fresh,
+                        session = curatedSession,
+                    )
                 }
             }
-        result.onSuccess {
-            input = it.first
-            preferences = it.second.first
-            installedByRelease = it.third
-            share = it.second.second
+        result.onSuccess { loaded ->
+            input = loaded.input
+            platformByRelease = loaded.platformIndex
+            preferences = loaded.preferences
+            installedByRelease = loaded.installedByRelease
+            share = loaded.wildcardPercent
+            freshnessStore = loaded.freshnessStore
+            session = loaded.session
         }.onFailure { failed = true }
     }
 
-    LaunchedEffect(input, mode, share, exclusionState.excluded, juniorAllowedCartridgeIds) {
+    LaunchedEffect(input, session, mode, share, exclusionState.excluded, juniorAllowedCartridgeIds) {
         val data = input ?: return@LaunchedEffect
+        val activeSession = session ?: return@LaunchedEffect
+        surpriseJob?.cancel()
+        rerollJob?.cancel()
+        surprising = false
+        rerolling = false
         batch = null
         surprise = null
         message = ""
@@ -185,58 +391,130 @@ internal fun GemFinderScreen(
                             excludedSystems = exclusionState.excluded,
                             juniorAllowedCartridgeIds = juniorAllowedCartridgeIds,
                         )
-                    val drawn = session.draw(mode, pool)
-                    freshnessStore.recordShown(mode, drawn.picks.map { it.workKey })
+                    val drawn = activeSession.draw(mode, pool)
                     pool to drawn
                 }
             }
         result.onSuccess { (pool, drawn) ->
+            val store = freshnessStore
+            if (store != null) {
+                withContext(Dispatchers.IO) {
+                    runCatching { store.recordShown(mode, drawn.picks.map { it.workKey }) }
+                }
+            }
             currentPool = pool
             batch = drawn
         }.onFailure { failed = true }
     }
 
+    if (showPreferences) {
+        AlertDialog(
+            onDismissRequest = { showPreferences = false },
+            title = { Text("Discovery preferences") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Adjust how often GEM mixes unexpected wildcard discoveries into your curated picks.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Wildcard mix", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    "$share% exploratory picks",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { changeShare(share - 5) },
+                                    enabled = share > 20 && !changingShare && preferences != null,
+                                ) { Text("Less") }
+                                OutlinedButton(
+                                    onClick = { changeShare(share + 5) },
+                                    enabled = share < 50 && !changingShare && preferences != null,
+                                ) { Text("More") }
+                            }
+                        }
+                    }
+                    if (input?.ratings.isNullOrEmpty()) {
+                        Text(
+                            "Rate games on your shelf to personalise recommendations further.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPreferences = false }) { Text("Done") }
+            },
+        )
+    }
+
     val data = input
     val currentBatch = batch
     LazyColumn(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "gemfinder-header") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "gemfinder-compact-header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.cartdeck_feature_gemfinder),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Text("GemFinder", style = MaterialTheme.typography.titleLarge)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.cartdeck_feature_gemfinder),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text("GemFinder", style = MaterialTheme.typography.titleLarge)
+                    }
+                    TextButton(
+                        onClick = { showPreferences = true },
+                        enabled = preferences != null,
+                    ) {
+                        Text("Discovery preferences")
+                    }
                 }
 
-                // Clean wrapping mode selector so tabs never clip across narrow portraits or compact landscape.
+                // Compact mode chips so the three curated cartridges sit immediately above the fold (B5)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     for (entry in GemDiscoveryMode.entries) {
                         val isSelected = mode == entry
                         FilterChip(
                             selected = isSelected,
                             onClick = { mode = entry },
-                            enabled = !surprising,
+                            enabled = !surprising && !rerolling,
                             modifier = Modifier.gemFocusTarget(),
                             colors =
-                                androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                                     selectedLabelColor = MaterialTheme.colorScheme.primary,
                                 ),
                             border =
-                                androidx.compose.material3.FilterChipDefaults.filterChipBorder(
-                                    enabled = !surprising,
+                                FilterChipDefaults.filterChipBorder(
+                                    enabled = !surprising && !rerolling,
                                     selected = isSelected,
                                     selectedBorderColor = MaterialTheme.colorScheme.primary,
                                     selectedBorderWidth = 1.5.dp,
@@ -255,175 +533,34 @@ internal fun GemFinderScreen(
                     Text("Preparing three curated picks…", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text(
-                        when {
-                            mode == GemDiscoveryMode.GEM_PICKS && data.ratings.isEmpty() ->
-                                "Three fresh picks from across the catalogue. " +
-                                    "Rate games to personalise your taste profile."
-                            mode == GemDiscoveryMode.GEM_PICKS && data.ratings.size < 3 ->
-                                "Three picks shaped by your early ratings and catalogue exploration."
-                            else -> mode.subtitle
-                        },
-                        style = MaterialTheme.typography.bodySmall,
+                        text =
+                            if (currentBatch.totalEligible == 0) {
+                                "No eligible games in ${mode.label}"
+                            } else {
+                                "Curated picks in ${mode.label}"
+                            },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-
-                    // Prominent Reroll control with clean discovery phrasing (no database pool counters)
-                    Surface(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        Button(
+                            onClick = ::triggerReroll,
+                            enabled =
+                                !surprising && !rerolling && currentBatch.totalEligible > currentBatch.picks.size,
+                            modifier = Modifier.weight(1f).gemFocusTarget(),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val discoveryHeading =
-                                        if (currentBatch.totalEligible == 0) {
-                                            "No eligible games in ${mode.label}"
-                                        } else {
-                                            "Curated picks in ${mode.label}"
-                                        }
-                                    Text(
-                                        discoveryHeading,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    val discoveryNote =
-                                        when {
-                                            currentBatch.totalEligible <= currentBatch.picks.size &&
-                                                currentBatch.totalEligible > 0 ->
-                                                "All eligible picks in this view are shown."
-                                            currentBatch.cycleReset ->
-                                                "Starting a fresh pass across ${mode.label}."
-                                            else ->
-                                                "Tap Reroll for three fresh discoveries."
-                                        }
-                                    Text(
-                                        discoveryNote,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Button(
-                                    onClick = {
-                                        if (currentPool.isNotEmpty()) {
-                                            surprise = null
-                                            message = ""
-                                            val next = session.draw(mode, currentPool)
-                                            freshnessStore.recordShown(mode, next.picks.map { it.workKey })
-                                            batch = next
-                                        }
-                                    },
-                                    enabled = !surprising && currentBatch.totalEligible > currentBatch.picks.size,
-                                    modifier = Modifier.gemFocusTarget(),
-                                ) {
-                                    Text("Reroll")
-                                }
-                            }
-
-                            if (data.ratings.isNotEmpty()) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    TextButton(onClick = { showPreferences = !showPreferences }) {
-                                        Text("Discovery preferences")
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            val prefs = preferences ?: return@TextButton
-                                            val scope =
-                                                when (mode) {
-                                                    GemDiscoveryMode.SHELF_FINDS -> GemDiscovery.Scope.MY_SHELF
-                                                    GemDiscoveryMode.HIDDEN_GEMS -> GemDiscovery.Scope.DISCOVER
-                                                    else -> GemDiscovery.Scope.FOR_YOU
-                                                }
-                                            val candidates =
-                                                data.candidates(scope).filterTo(mutableSetOf()) { id ->
-                                                    val plat =
-                                                        data.catalogue.firstOrNull { it.releaseId == id }?.platform
-                                                    plat != null && plat !in exclusionState.excluded
-                                                }
-                                            surprising = true
-                                            surprise = null
-                                            message = ""
-                                            coroutineScope.launch {
-                                                val result =
-                                                    runCatching {
-                                                        val recent =
-                                                            withContext(Dispatchers.IO) { prefs.recentIds().toSet() }
-                                                        val pick =
-                                                            withContext(Dispatchers.Default) {
-                                                                GemRatingRecommender.surprise(
-                                                                    data.catalogue,
-                                                                    data.ratings,
-                                                                    recent,
-                                                                    candidates,
-                                                                )
-                                                            }
-                                                        if (pick != null) {
-                                                            withContext(Dispatchers.IO) {
-                                                                check(prefs.rememberSurprise(pick.game.releaseId))
-                                                            }
-                                                        }
-                                                        pick
-                                                    }
-                                                result.onSuccess { rec ->
-                                                    surprise =
-                                                        rec?.let {
-                                                            val owned = it.game.releaseId in data.ownedIds
-                                                            GemCuratedPick(
-                                                                id = it.game.releaseId,
-                                                                workKey = it.game.verifiedWorkId ?: it.game.releaseId,
-                                                                title = it.game.title,
-                                                                platform = it.game.platform,
-                                                                primaryGenre = it.game.primaryGenre,
-                                                                owned = owned,
-                                                                installedGame = installedByRelease[it.game.releaseId],
-                                                                releaseId = it.game.releaseId,
-                                                                conciseReason = it.reason,
-                                                                deckFitText = "",
-                                                                evidenceBadge = "Surprise Me · local ratings",
-                                                                wildcard = true,
-                                                            )
-                                                        }
-                                                    message = if (rec == null) "No fresh meaningful surprise." else ""
-                                                }.onFailure { message = "Could not prepare a surprise." }
-                                                surprising = false
-                                            }
-                                        },
-                                        enabled = !surprising && !changingShare && preferences != null,
-                                        modifier = Modifier.gemFocusTarget(),
-                                    ) {
-                                        Text("Surprise Me")
-                                    }
-                                }
-                                if (showPreferences) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text("Wildcards · $share%", style = MaterialTheme.typography.bodySmall)
-                                        OutlinedButton(
-                                            onClick = { changeShare(share - 5) },
-                                            enabled = share > 20 && !surprising && !changingShare,
-                                            modifier = Modifier.gemFocusTarget(),
-                                        ) { Text("Less") }
-                                        OutlinedButton(
-                                            onClick = { changeShare(share + 5) },
-                                            enabled = share < 50 && !surprising && !changingShare,
-                                            modifier = Modifier.gemFocusTarget(),
-                                        ) { Text("More") }
-                                    }
-                                }
-                            }
+                            Text(if (rerolling) "Refreshing…" else "Reroll")
+                        }
+                        OutlinedButton(
+                            onClick = ::triggerSurpriseMe,
+                            enabled = !surprising && !rerolling,
+                            modifier = Modifier.weight(1f).gemFocusTarget(),
+                        ) {
+                            Text(if (surprising) "Finding…" else "Surprise Me")
                         }
                     }
                 }
@@ -439,8 +576,12 @@ internal fun GemFinderScreen(
 
             surprise?.let { pick ->
                 item(key = "gemfinder-surprise") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Surprise Me", style = MaterialTheme.typography.titleMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Surprise Me",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         GemCuratedPickCard(
                             pick = pick,
                             onOpenCartridge = onOpenCartridge,
@@ -490,6 +631,16 @@ internal fun GemFinderScreen(
     }
 }
 
+private data class LoadedGemState(
+    val input: GemDiscovery.Input,
+    val platformIndex: Map<String, String>,
+    val preferences: GemDiscoveryPreferences,
+    val wildcardPercent: Int,
+    val installedByRelease: Map<String, Game>,
+    val freshnessStore: GemDiscoveryFreshnessStore,
+    val session: GemCuratedSession,
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GemCuratedPickCard(
@@ -501,9 +652,9 @@ private fun GemCuratedPickCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -513,12 +664,12 @@ private fun GemCuratedPickCard(
             if (pick.installedGame != null) {
                 CartridgeFront(
                     pick.installedGame,
-                    modifier = Modifier.width(86.dp),
+                    modifier = Modifier.width(94.dp),
                     offline = true,
                     showWordmark = false,
                 )
             } else {
-                CatalogueCartridgeFront(pick.title, pick.platform, Modifier.width(86.dp))
+                CatalogueCartridgeFront(pick.title, pick.platform, Modifier.width(94.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -536,7 +687,7 @@ private fun GemCuratedPickCard(
                 Text(
                     pick.conciseReason,
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (pick.deckFitText.isNotBlank()) {
