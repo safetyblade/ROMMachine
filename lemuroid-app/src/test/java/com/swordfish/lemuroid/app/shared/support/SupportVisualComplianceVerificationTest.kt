@@ -155,6 +155,97 @@ class SupportVisualComplianceVerificationTest {
         assertZeroLegacyTurquoiseOrHotPink(bitmap, "support-compose-signature")
     }
 
+    @Test
+    @Config(sdk = [34])
+    fun supportHelpCentreSearchCategoriesAndSystemBarInsetsWorkCleanly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        runBlocking {
+            ShelfStore(app).update {
+                it.copy(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID))
+            }
+        }
+        val controller = Robolectric.buildActivity(SupportActivity::class.java).setup()
+        val activity = controller.get()
+        val homeRoot = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+
+        // Verify system-bar + IME inset listener adds top status-bar & bottom IME padding
+        val topBefore = homeRoot.paddingTop
+        val bottomBefore = homeRoot.paddingBottom
+        val fakeInsets =
+            androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.statusBars(),
+                    androidx.core.graphics.Insets.of(0, 72, 0, 0),
+                )
+                .setInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.ime(),
+                    androidx.core.graphics.Insets.of(0, 0, 0, 420),
+                )
+                .build()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(homeRoot, fakeInsets)
+        assertTrue(
+            "Expected top status-bar inset to prevent header overlap (before=$topBefore, after=${homeRoot.paddingTop})",
+            homeRoot.paddingTop >= topBefore + 72,
+        )
+        assertTrue(
+            "Expected bottom IME inset to keep forms scrollable above keyboard " +
+                "(before=$bottomBefore, after=${homeRoot.paddingBottom})",
+            homeRoot.paddingBottom >= bottomBefore + 420,
+        )
+
+        // Open Help Centre & FAQ from Support home
+        val helpBtn = findButtonWithText(homeRoot, "Browse Help Centre & FAQ")
+        assertTrue("Expected Browse Help Centre & FAQ button on Support home", helpBtn != null)
+        helpBtn!!.performClick()
+
+        val faqRoot = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val faqTexts = collectText(faqRoot)
+        assertTrue("Expected Help Centre & FAQ title", faqTexts.any { it.contains("Help Centre & FAQ") })
+        assertTrue("Expected Saves & SafeSave category", faqTexts.any { it.contains("Saves & SafeSave") })
+        assertTrue("Expected Profiles & JUNIOR category", faqTexts.any { it.contains("Profiles & JUNIOR") })
+
+        val faqBitmap = captureView(faqRoot, "support-help-centre")
+        assertZeroLegacyTurquoiseOrHotPink(faqBitmap, "support-help-centre")
+
+        // Search filter narrows down to matching Shandalar article
+        val searchBox = findEditText(faqRoot)
+        assertTrue("Expected searchable EditText inside Help Centre", searchBox != null)
+        searchBox!!.setText("Shandalar")
+        val filteredTexts = collectText(faqRoot)
+        assertTrue(
+            "Expected Shandalar FAQ article after searching",
+            filteredTexts.any { it.contains("Shandalar", ignoreCase = true) },
+        )
+        assertTrue(
+            "Unrelated BIOS question should be filtered out when searching Shandalar",
+            filteredTexts.none { it.contains("BIOS files belong") },
+        )
+        controller.destroy()
+    }
+
+    private fun findButtonWithText(
+        view: View,
+        text: String,
+    ): android.widget.Button? {
+        if (view is android.widget.Button && view.text?.toString() == text) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findButtonWithText(view.getChildAt(i), text)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun findEditText(view: View): android.widget.EditText? {
+        if (view is android.widget.EditText) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findEditText(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
     private fun captureView(
         view: View,
         name: String,

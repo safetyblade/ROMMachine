@@ -115,21 +115,28 @@ fun FileManagerDestination(
     binding: CartridgeSaveBinding,
     database: RetrogradeDatabase,
     modifier: Modifier = Modifier,
+    onLaunchGame: ((Game, Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     if (!LegacySafeSaveAccess.permitted(context)) {
-        androidx.compose.material3.Surface(
-            modifier = modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Storage Browser is locked", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Storage management is restricted to the Manager profile. " +
-                        "Open Profiles and switch back to the Manager profile to inspect or manage storage.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+        com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+            androidx.compose.material3.Surface(
+                modifier = modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Storage Browser is locked",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        "Storage management is restricted to the Manager profile. " +
+                            "Open Profiles and switch back to the Manager profile to inspect or manage storage.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
         return
@@ -167,17 +174,19 @@ fun FileManagerDestination(
         }
     val engine = engineResult.getOrNull()
     if (engine == null) {
-        androidx.compose.material3.Surface(
-            modifier = modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Storage Browser recovery lock", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "File Manager history cannot be read. Operations are locked to protect recovery records.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+        com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+            androidx.compose.material3.Surface(
+                modifier = modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Storage Browser recovery lock", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "File Manager history cannot be read. Operations are locked to protect recovery records.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
         return
@@ -367,15 +376,28 @@ fun FileManagerDestination(
             saveSelection = null
         }
         BackHandler { closeSave() }
-        androidx.compose.material3.Surface(
-            modifier = modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                TextButton(onClick = ::closeSave) { Text("Back to File Manager") }
-                saveSelection?.let { Text("Selected file: ${it.name}") }
-                SafeSaveScreen(games = games, binding = binding, fileSelection = saveSelection)
+        com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+            androidx.compose.material3.Surface(
+                modifier = modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    TextButton(onClick = ::closeSave) { Text("Back to File Manager") }
+                    saveSelection?.let {
+                        Text(
+                            "Selected file: ${it.name}",
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    SafeSaveScreen(
+                        games = games,
+                        binding = binding,
+                        fileSelection = saveSelection,
+                        onLaunchGame = onLaunchGame,
+                    )
+                }
             }
         }
         return
@@ -562,183 +584,185 @@ fun FileManagerDestination(
         )
     }
 
-    androidx.compose.material3.Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = cancellation == null && !recoveryBusy && !openingSave, onClick = {
-                    consoleDocument = null
-                    consoleOpen = true
-                }) { Text("Console storage") }
-                TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
-                    Text("SafeSave")
-                }
-            }
-            cleanupNotice?.let { StatusLine(it, StatusKind.SUCCESS) }
-            saveMessage?.let { StatusLine(it, StatusKind.ERROR) }
-            state.lastReceipt?.let { StatusLine(it, StatusKind.SUCCESS) }
-            state.lastError?.let { StatusLine(it.message, StatusKind.ERROR) }
-            state.transfer?.let { transfer ->
-                Text("Transferring ${transfer.currentPath}", style = MaterialTheme.typography.bodySmall)
-                LinearProgressIndicator(progress = { transfer.fraction }, modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = { cancellation?.cancel() }) { Text("Cancel transfer") }
-            }
-
-            val currentBrowse = state.browse
-            if (currentBrowse == null) {
+    com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+        androidx.compose.material3.Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        enabled = state.transfer == null && !openingSave,
-                        onClick = { addFolder.launch(null) },
-                    ) { Text("Add storage folder") }
-                    TextButton(enabled = cancellation == null && !openingSave, onClick = { refreshLocations() }) {
-                        Text("Refresh")
-                    }
-                }
-                if (state.destinationPickerFor != null) {
-                    TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) {
-                        Text("Cancel destination")
-                    }
-                }
-                FileManagerHome(
-                    modifier = Modifier.weight(1f),
-                    snapshot = storageSnapshot,
-                    storageLoading = storageLoading,
-                    cleaningCache = cleaningCache,
-                    expandedCategory = expandedCategory,
-                    onToggleCategory = { cat -> expandedCategory = if (expandedCategory == cat) null else cat },
-                    onRequestSafeCleanup = { confirmSafeCleanup = true },
-                    onOpenConsoleStorage = {
+                    TextButton(enabled = cancellation == null && !recoveryBusy && !openingSave, onClick = {
                         consoleDocument = null
                         consoleOpen = true
-                    },
-                    onOpenSafeSave = { saveScreen = true },
-                    locations = state.locations,
-                    onForgetLocation = { forgetLocation = it },
-                    canManageLocations = cancellation == null && state.destinationPickerFor == null && !openingSave,
-                    recentOperations = state.recentOperations,
-                    recoverable = state.recoverable,
-                    recoveryPlans = recoveryPlans,
-                    onOpenLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
-                    onRecover = { incomplete ->
-                        if (!recoveryBusy && cancellation == null) {
-                            recoveryCandidate = recoveryPlans[incomplete.operationId]
-                        }
-                    },
-                )
-            } else {
-                FileManagerBrowse(
-                    state = state,
-                    conflictPolicy = conflictPolicy,
-                    onConflictPolicy = { conflictPolicy = it },
-                    onBack = { reduce(FileManagerIntent.Back) },
-                    onOpenFolder = { reduce(FileManagerIntent.OpenFolder(it)) },
-                    onToggleSelection = { reduce(FileManagerIntent.ToggleSelection(it)) },
-                    onShowDetail = { reduce(FileManagerIntent.ShowDetail(it)) },
-                    onSort = { reduce(FileManagerIntent.ChangeSort(it)) },
-                    onSortDirection = { reduce(FileManagerIntent.ToggleSortDirection) },
-                    onQuery = { reduce(FileManagerIntent.ChangeQuery(it)) },
-                    onRecursiveSearch = {
-                        recursiveSearchOpen = true
-                        searchResult = null
-                    },
-                    onFilter = { reduce(FileManagerIntent.ChangeFilter(it)) },
-                    onAncestor = { reduce(FileManagerIntent.OpenAncestor(it)) },
-                    onRefresh = {
-                        refreshLocations()
-                        reduce(FileManagerIntent.Refresh)
-                    },
-                    onSelectVisible = { reduce(FileManagerIntent.SelectVisible) },
-                    onClearSelection = { reduce(FileManagerIntent.ClearSelection) },
-                    onChooseLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
-                    controlsEnabled = cancellation == null && !openingSave && !recoveryBusy,
-                    onBeginTransfer = { reduce(FileManagerIntent.BeginTransfer(it)) },
-                    onCancelDestinationPicker = { reduce(FileManagerIntent.CancelDestinationPicker) },
-                    onDestinationChosen = {
-                        val kind = state.destinationPickerFor ?: return@FileManagerBrowse
-                        val sources = state.transferSources
-                        val destination = currentDirectoryNode(state)
-                        reduce(FileManagerIntent.DestinationChosen(destination))
-                        val request =
-                            when (kind) {
-                                FileOperationKind.COPY ->
-                                    FileOperationRequest.Copy(
-                                        sources,
-                                        destination,
-                                        conflictPolicy,
-                                    )
-                                FileOperationKind.MOVE ->
-                                    FileOperationRequest.Move(
-                                        sources,
-                                        destination,
-                                        conflictPolicy,
-                                    )
-                                FileOperationKind.IMPORT ->
-                                    FileOperationRequest.Import(
-                                        sources,
-                                        destination,
-                                        conflictPolicy,
-                                    )
-                                else -> null
-                            }
-                        request?.let { runOperation(it) }
-                    },
-                    onRequestDelete = {
-                        val confirmation = engine.issueDeleteConfirmation(currentBrowse.selectedNodes)
-                        reduce(FileManagerIntent.RequestDelete(confirmation))
-                    },
-                    onRename = { renameTarget = it },
-                    onCreateFolder = { createFolderOpen = true },
-                )
-            }
+                    }) { Text("Console storage") }
+                    TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
+                        Text("SafeSave")
+                    }
+                }
+                cleanupNotice?.let { StatusLine(it, StatusKind.SUCCESS) }
+                saveMessage?.let { StatusLine(it, StatusKind.ERROR) }
+                state.lastReceipt?.let { StatusLine(it, StatusKind.SUCCESS) }
+                state.lastError?.let { StatusLine(it.message, StatusKind.ERROR) }
+                state.transfer?.let { transfer ->
+                    Text("Transferring ${transfer.currentPath}", style = MaterialTheme.typography.bodySmall)
+                    LinearProgressIndicator(progress = { transfer.fraction }, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { cancellation?.cancel() }) { Text("Cancel transfer") }
+                }
 
-            state.detail?.let { node ->
-                FileManagerDetail(
-                    node = node,
-                    recognition = state.detailRecognition,
-                    linkedGames = linkedGames,
-                    allowRelocation =
-                        linkedGames?.isEmpty() == true && !node.isDirectory &&
-                            state.detailRecognition?.kind == ContentKind.GAME_FILE &&
-                            !recoveryBusy && cancellation == null &&
-                            store.location(node.locationId)?.kind == StorageKind.USER_SELECTED,
-                    onRelocate = {
-                        relocationTarget = node
-                        relocationCandidates = null
-                        relocationGame = null
-                        removeOriginal = false
-                    },
-                    allowSave =
-                        store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
-                            !node.isDirectory && !openingSave && state.transfer == null,
-                    onSave = { openSave(node, it) },
-                    onConsoleImport = { packageFile, xeniaFile ->
-                        if (!openingSave && cancellation == null && !recoveryBusy) {
-                            openingSave = true
-                            scope.launch {
-                                val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
-                                openingSave = false
-                                if (uri != null && LegacySafeSaveAccess.permitted(context)) {
-                                    consoleDocument = ConsoleDocument(uri, packageFile, xeniaFile)
-                                    consoleOpen = true
-                                } else {
-                                    saveMessage = "Selected document is no longer accessible."
+                val currentBrowse = state.browse
+                if (currentBrowse == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            enabled = state.transfer == null && !openingSave,
+                            onClick = { addFolder.launch(null) },
+                        ) { Text("Add storage folder") }
+                        TextButton(enabled = cancellation == null && !openingSave, onClick = { refreshLocations() }) {
+                            Text("Refresh")
+                        }
+                    }
+                    if (state.destinationPickerFor != null) {
+                        TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) {
+                            Text("Cancel destination")
+                        }
+                    }
+                    FileManagerHome(
+                        modifier = Modifier.weight(1f),
+                        snapshot = storageSnapshot,
+                        storageLoading = storageLoading,
+                        cleaningCache = cleaningCache,
+                        expandedCategory = expandedCategory,
+                        onToggleCategory = { cat -> expandedCategory = if (expandedCategory == cat) null else cat },
+                        onRequestSafeCleanup = { confirmSafeCleanup = true },
+                        onOpenConsoleStorage = {
+                            consoleDocument = null
+                            consoleOpen = true
+                        },
+                        onOpenSafeSave = { saveScreen = true },
+                        locations = state.locations,
+                        onForgetLocation = { forgetLocation = it },
+                        canManageLocations = cancellation == null && state.destinationPickerFor == null && !openingSave,
+                        recentOperations = state.recentOperations,
+                        recoverable = state.recoverable,
+                        recoveryPlans = recoveryPlans,
+                        onOpenLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
+                        onRecover = { incomplete ->
+                            if (!recoveryBusy && cancellation == null) {
+                                recoveryCandidate = recoveryPlans[incomplete.operationId]
+                            }
+                        },
+                    )
+                } else {
+                    FileManagerBrowse(
+                        state = state,
+                        conflictPolicy = conflictPolicy,
+                        onConflictPolicy = { conflictPolicy = it },
+                        onBack = { reduce(FileManagerIntent.Back) },
+                        onOpenFolder = { reduce(FileManagerIntent.OpenFolder(it)) },
+                        onToggleSelection = { reduce(FileManagerIntent.ToggleSelection(it)) },
+                        onShowDetail = { reduce(FileManagerIntent.ShowDetail(it)) },
+                        onSort = { reduce(FileManagerIntent.ChangeSort(it)) },
+                        onSortDirection = { reduce(FileManagerIntent.ToggleSortDirection) },
+                        onQuery = { reduce(FileManagerIntent.ChangeQuery(it)) },
+                        onRecursiveSearch = {
+                            recursiveSearchOpen = true
+                            searchResult = null
+                        },
+                        onFilter = { reduce(FileManagerIntent.ChangeFilter(it)) },
+                        onAncestor = { reduce(FileManagerIntent.OpenAncestor(it)) },
+                        onRefresh = {
+                            refreshLocations()
+                            reduce(FileManagerIntent.Refresh)
+                        },
+                        onSelectVisible = { reduce(FileManagerIntent.SelectVisible) },
+                        onClearSelection = { reduce(FileManagerIntent.ClearSelection) },
+                        onChooseLocation = { reduce(FileManagerIntent.OpenLocation(it)) },
+                        controlsEnabled = cancellation == null && !openingSave && !recoveryBusy,
+                        onBeginTransfer = { reduce(FileManagerIntent.BeginTransfer(it)) },
+                        onCancelDestinationPicker = { reduce(FileManagerIntent.CancelDestinationPicker) },
+                        onDestinationChosen = {
+                            val kind = state.destinationPickerFor ?: return@FileManagerBrowse
+                            val sources = state.transferSources
+                            val destination = currentDirectoryNode(state)
+                            reduce(FileManagerIntent.DestinationChosen(destination))
+                            val request =
+                                when (kind) {
+                                    FileOperationKind.COPY ->
+                                        FileOperationRequest.Copy(
+                                            sources,
+                                            destination,
+                                            conflictPolicy,
+                                        )
+                                    FileOperationKind.MOVE ->
+                                        FileOperationRequest.Move(
+                                            sources,
+                                            destination,
+                                            conflictPolicy,
+                                        )
+                                    FileOperationKind.IMPORT ->
+                                        FileOperationRequest.Import(
+                                            sources,
+                                            destination,
+                                            conflictPolicy,
+                                        )
+                                    else -> null
+                                }
+                            request?.let { runOperation(it) }
+                        },
+                        onRequestDelete = {
+                            val confirmation = engine.issueDeleteConfirmation(currentBrowse.selectedNodes)
+                            reduce(FileManagerIntent.RequestDelete(confirmation))
+                        },
+                        onRename = { renameTarget = it },
+                        onCreateFolder = { createFolderOpen = true },
+                    )
+                }
+
+                state.detail?.let { node ->
+                    FileManagerDetail(
+                        node = node,
+                        recognition = state.detailRecognition,
+                        linkedGames = linkedGames,
+                        allowRelocation =
+                            linkedGames?.isEmpty() == true && !node.isDirectory &&
+                                state.detailRecognition?.kind == ContentKind.GAME_FILE &&
+                                !recoveryBusy && cancellation == null &&
+                                store.location(node.locationId)?.kind == StorageKind.USER_SELECTED,
+                        onRelocate = {
+                            relocationTarget = node
+                            relocationCandidates = null
+                            relocationGame = null
+                            removeOriginal = false
+                        },
+                        allowSave =
+                            store.location(node.locationId)?.kind == StorageKind.USER_SELECTED &&
+                                !node.isDirectory && !openingSave && state.transfer == null,
+                        onSave = { openSave(node, it) },
+                        onConsoleImport = { packageFile, xeniaFile ->
+                            if (!openingSave && cancellation == null && !recoveryBusy) {
+                                openingSave = true
+                                scope.launch {
+                                    val uri = withContext(Dispatchers.IO) { store.selectedDocumentUri(node) }
+                                    openingSave = false
+                                    if (uri != null && LegacySafeSaveAccess.permitted(context)) {
+                                        consoleDocument = ConsoleDocument(uri, packageFile, xeniaFile)
+                                        consoleOpen = true
+                                    } else {
+                                        saveMessage = "Selected document is no longer accessible."
+                                    }
                                 }
                             }
-                        }
-                    },
-                    onDismiss = { reduce(FileManagerIntent.DismissDetail) },
-                    onRename = { renameTarget = node },
-                    onDelete = {
-                        val confirmation = engine.issueDeleteConfirmation(listOf(node))
-                        reduce(FileManagerIntent.DismissDetail)
-                        reduce(FileManagerIntent.RequestDelete(confirmation))
-                    },
-                )
+                        },
+                        onDismiss = { reduce(FileManagerIntent.DismissDetail) },
+                        onRename = { renameTarget = node },
+                        onDelete = {
+                            val confirmation = engine.issueDeleteConfirmation(listOf(node))
+                            reduce(FileManagerIntent.DismissDetail)
+                            reduce(FileManagerIntent.RequestDelete(confirmation))
+                        },
+                    )
+                }
             }
         }
     }
@@ -1046,6 +1070,21 @@ private fun fileManagerCapabilities(biosManager: BiosManager): RecognitionCapabi
     )
 }
 
+private fun storageCategoryColor(category: StorageCategoryId): androidx.compose.ui.graphics.Color =
+    when (category) {
+        StorageCategoryId.NATIVE_CONSOLE_CONTENT -> androidx.compose.ui.graphics.Color(0xFFE7C67F) // Antique gold
+        StorageCategoryId.FIRMWARE_AND_BIOS -> androidx.compose.ui.graphics.Color(0xFFC58BF2) // Amethyst orchid
+        StorageCategoryId.PC_GAMES_AND_DRIVES -> androidx.compose.ui.graphics.Color(0xFF7FA6E7) // Slate sapphire
+        StorageCategoryId.ENGINES_AND_RUNTIMES -> androidx.compose.ui.graphics.Color(0xFFA28AD8) // Soft violet
+        StorageCategoryId.IN_GAME_SAVES -> androidx.compose.ui.graphics.Color(0xFF8FD3A5) // Sage emerald
+        StorageCategoryId.SAVE_STATES -> androidx.compose.ui.graphics.Color(0xFF69C2B0) // Soft seafoam
+        StorageCategoryId.BACKUP_SNAPSHOTS -> androidx.compose.ui.graphics.Color(0xFFE0A96D) // Warm amber
+        StorageCategoryId.ARTWORK_AND_IMAGES -> androidx.compose.ui.graphics.Color(0xFFE39BB5) // Dusty rose
+        StorageCategoryId.STAGED_ROM_COPIES -> androidx.compose.ui.graphics.Color(0xFFF0B86E) // Reclaimable ochre
+        StorageCategoryId.APP_CACHE -> androidx.compose.ui.graphics.Color(0xFFD9946C) // Warm terracotta
+        StorageCategoryId.TEMP_AND_INTERRUPTED -> androidx.compose.ui.graphics.Color(0xFFB5A9C4) // Muted lavender
+    }
+
 @Composable
 private fun FileManagerHome(
     modifier: Modifier = Modifier,
@@ -1066,14 +1105,39 @@ private fun FileManagerHome(
     canManageLocations: Boolean,
     onRecover: (IncompleteOperation) -> Unit,
 ) {
-    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "storage-overview") {
             androidx.compose.material3.Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors =
+                    androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                border =
+                    androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                    ),
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("App-managed storage", style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "App-managed storage",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        )
+                        Text(
+                            "STORAGE HEALTH",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        )
+                    }
                     if (storageLoading && snapshot == null) {
                         Text("Inspecting CARTDECK storage…", style = MaterialTheme.typography.bodySmall)
                     } else if (snapshot != null) {
@@ -1085,46 +1149,95 @@ private fun FileManagerHome(
                             )
                         val freeText =
                             com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(snapshot.freeDeviceBytes)
+
                         Text(
                             "Total app storage: $totalText · Free on device: $freeText",
                             style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                         )
-                        Text(
-                            "Safe reclaimable cache & staged copies: $reclaimText",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+
+                        // Proportional multi-segment category visualization bar (B3)
+                        val nonEmpty = snapshot.categories.filter { it.bytes > 0L }
+                        val barTotal = snapshot.totalManagedBytes.coerceAtLeast(1L)
+                        if (nonEmpty.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                nonEmpty.take(8).forEach { cat ->
+                                    val weight = (cat.bytes.toFloat() / barTotal.toFloat()).coerceAtLeast(0.03f)
+                                    androidx.compose.material3.Surface(
+                                        modifier = Modifier.weight(weight),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+                                        color = storageCategoryColor(cat.category),
+                                    ) {
+                                        androidx.compose.foundation.layout.Spacer(
+                                            modifier = Modifier.padding(vertical = 5.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Highlighted Safely Reclaimable Space callout (B3)
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border =
+                                androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                ),
+                        ) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Safe reclaimable cache & staged copies: $reclaimText",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "Saves, states, backups, PC installs, firmware, and ROM folders are protected.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (snapshot.totalReclaimableBytes > 0L) {
+                                    androidx.compose.material3.Button(
+                                        enabled = !cleaningCache,
+                                        onClick = onRequestSafeCleanup,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            if (cleaningCache) {
+                                                "Cleaning safe cache…"
+                                            } else {
+                                                "Clean safe cache ($reclaimText)"
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        "No disposable cache to clean right now.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                        }
+
                         if (snapshot.externalLocations.isNotEmpty()) {
                             Text(
                                 "External ROM folders (${snapshot.externalLocations.size}) stay outside " +
                                     "app-managed storage and are not double-counted.",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (snapshot.inaccessibleCount > 0) {
                             Text(
                                 "${snapshot.inaccessibleCount} protected or inaccessible path(s) were skipped safely.",
                                 style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        if (snapshot.totalReclaimableBytes > 0L) {
-                            androidx.compose.material3.Button(
-                                enabled = !cleaningCache,
-                                onClick = onRequestSafeCleanup,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    if (cleaningCache) {
-                                        "Cleaning safe cache…"
-                                    } else {
-                                        "Clean safe cache ($reclaimText)"
-                                    },
-                                )
-                            }
-                        } else {
-                            Text(
-                                "No disposable cache to clean right now.",
-                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -1134,9 +1247,14 @@ private fun FileManagerHome(
 
         if (snapshot != null) {
             item(key = "storage-categories-heading") {
-                Text("Storage breakdown by category", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Storage breakdown by category",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             val visibleCategories = snapshot.categories.filter { it.bytes > 0L }
+            val managedDenominator = snapshot.totalManagedBytes.coerceAtLeast(1L)
             if (visibleCategories.isEmpty()) {
                 item(key = "storage-categories-empty") {
                     Text(
@@ -1148,19 +1266,55 @@ private fun FileManagerHome(
                 items(visibleCategories, key = { it.category.name }) { summary ->
                     val expanded = expandedCategory == summary.category
                     val bytesLabel = com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(summary.bytes)
+                    val pct = ((summary.bytes * 100L) / managedDenominator).toInt().coerceIn(0, 100)
+                    val swatch = storageCategoryColor(summary.category)
                     androidx.compose.material3.Card(
                         onClick = { onToggleCategory(summary.category) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        colors =
+                            androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        border =
+                            androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (expanded) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                } else {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                },
+                            ),
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(summary.category.title, style = MaterialTheme.typography.titleSmall)
-                                    Text(summary.category.description, style = MaterialTheme.typography.bodySmall)
+                                Row(
+                                    Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                ) {
+                                    androidx.compose.material3.Surface(
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        color = swatch,
+                                    ) {
+                                        androidx.compose.foundation.layout.Spacer(Modifier.padding(5.dp))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            summary.category.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            "${summary.category.description} ($pct%)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                                 TextButton(onClick = { onToggleCategory(summary.category) }) {
                                     Text("$bytesLabel ${if (expanded) "▲" else "▼"}")
@@ -1224,30 +1378,55 @@ private fun FileManagerHome(
             }
         }
 
-        item { Text("Storage locations", style = MaterialTheme.typography.titleMedium) }
+        item {
+            Text(
+                "Storage locations",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         items(locations, key = { "loc:${it.id}" }) { location ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Text(location.displayName, style = MaterialTheme.typography.bodyMedium)
-                    val origin =
-                        if (location.kind == StorageKind.APP_PRIVATE) {
-                            "App-managed workspace"
-                        } else {
-                            "External SAF folder"
-                        }
-                    Text(
-                        "$origin · " +
-                            (if (location.readable) "readable" else "permission revoked / unavailable") +
-                            (if (location.writable) " · writable" else ""),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Column {
-                    if (location.readable) {
-                        TextButton(onClick = { onOpenLocation(location.id) }) { Text("Browse") }
+            androidx.compose.material3.Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                colors =
+                    androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                border =
+                    androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    ),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(location.displayName, style = MaterialTheme.typography.bodyMedium)
+                        val origin =
+                            if (location.kind == StorageKind.APP_PRIVATE) {
+                                "App-managed workspace"
+                            } else {
+                                "External ROM folder"
+                            }
+                        Text(
+                            "$origin · " +
+                                (if (location.readable) "readable" else "permission revoked / unavailable") +
+                                (if (location.writable) " · writable" else ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    if (canManageLocations && location.kind == StorageKind.USER_SELECTED) {
-                        TextButton(onClick = { onForgetLocation(location) }) { Text("Remove") }
+                    Row {
+                        if (location.readable) {
+                            TextButton(onClick = { onOpenLocation(location.id) }) { Text("Browse") }
+                        }
+                        if (canManageLocations && location.kind == StorageKind.USER_SELECTED) {
+                            TextButton(onClick = { onForgetLocation(location) }) { Text("Remove") }
+                        }
                     }
                 }
             }

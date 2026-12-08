@@ -109,6 +109,7 @@ internal data class StorageManagementSnapshot(
     val totalManagedBytes: Long,
     val totalReclaimableBytes: Long,
     val freeDeviceBytes: Long,
+    val totalDeviceBytes: Long = 0L,
     val categories: List<StorageCategorySummary>,
     val externalLocations: List<ExternalRomLocationSummary>,
     val inaccessibleCount: Int,
@@ -235,6 +236,11 @@ internal object StorageManagementInventory {
                 StorageCategoryId.BACKUP_SNAPSHOTS,
                 "Engine migration backups",
                 File(filesRoot, "emulator-baseline-backups"),
+            )
+            record(
+                StorageCategoryId.IN_GAME_SAVES,
+                "Per-profile isolated saves & states",
+                File(filesRoot, "cartdeck/player-saves-v1"),
             )
             record(
                 StorageCategoryId.PC_GAMES_AND_DRIVES,
@@ -369,11 +375,21 @@ internal object StorageManagementInventory {
                 )
             }.sortedWith(compareByDescending<StorageCategorySummary> { it.bytes }.thenBy { it.category.ordinal })
 
-        val freeBytes = runCatching { filesRoot?.usableSpace ?: app.filesDir.usableSpace }.getOrDefault(0L)
+        val statTarget = filesRoot ?: app.filesDir
+        val (freeBytes, totalBytes) =
+            runCatching {
+                val statFs = android.os.StatFs(statTarget.path)
+                val avail = statFs.availableBytes
+                val total = statFs.totalBytes
+                if (total > 0L) avail to total else statTarget.usableSpace to statTarget.totalSpace
+            }.getOrElse {
+                runCatching { statTarget.usableSpace to statTarget.totalSpace }.getOrDefault(0L to 0L)
+            }
         return StorageManagementSnapshot(
             totalManagedBytes = summaries.sumOf { it.bytes },
             totalReclaimableBytes = summaries.sumOf { it.reclaimableBytes },
-            freeDeviceBytes = freeBytes,
+            freeDeviceBytes = freeBytes.coerceAtLeast(0L),
+            totalDeviceBytes = totalBytes.coerceAtLeast(0L),
             categories = summaries,
             externalLocations = externalSummaries,
             inaccessibleCount = inaccessible,

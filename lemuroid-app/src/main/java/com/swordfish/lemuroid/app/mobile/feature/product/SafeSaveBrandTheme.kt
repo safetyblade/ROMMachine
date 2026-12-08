@@ -21,6 +21,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -303,6 +307,10 @@ internal fun SafeSaveReceiptCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalSafeSavePalette.current
+    val isSuccess = receipt.outcome == SaveImportOutcome.IMPORTED_SUCCESSFULLY
+    var showTechnicalDetails by androidx.compose.runtime.remember(receipt) {
+        androidx.compose.runtime.mutableStateOf(!isSuccess)
+    }
     val accent =
         when (receipt.outcome) {
             SaveImportOutcome.IMPORTED_SUCCESSFULLY -> palette.successAccent
@@ -320,7 +328,7 @@ internal fun SafeSaveReceiptCard(
         contentColor = palette.creamInk,
         border = BorderStroke(1.5.dp, accent.copy(alpha = 0.85f)),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 receipt.outcome.headline,
                 style = MaterialTheme.typography.titleMedium,
@@ -329,50 +337,79 @@ internal fun SafeSaveReceiptCard(
             )
             ReceiptLine("Game", receipt.gameTitle)
             ReceiptLine("Console", receipt.consoleLabel)
-            ReceiptLine("Profile", receipt.profileLabel)
+            ReceiptLine("Player", receipt.profileLabel)
             ReceiptLine("Save type", receipt.saveType)
-            ReceiptLine("Existing progress", receipt.existingProgressStatus)
-            ReceiptLine("Verification", receipt.verificationDetail)
-            if (receipt.hasAutosaveConflict && receipt.outcome == SaveImportOutcome.IMPORTED_SUCCESSFULLY) {
-                Text(
-                    "Automatic resume state detected: your prior resume state was kept safely. " +
-                        "Use Launch Fresh below so the game boots directly from your imported battery save.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.warningAccent,
-                )
-            }
+            ReceiptLine("Previous progress", receipt.existingProgressStatus)
             Text(
                 receipt.readyToLoadNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.creamInk,
             )
-            receipt.nextActionNote?.let { next ->
+            if (receipt.hasAutosaveConflict && isSuccess) {
                 Text(
-                    next,
+                    "Automatic resume state kept safely: tap Launch Fresh below so the game boots directly " +
+                        "from your imported battery save.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.goldAccent,
+                    color = palette.warningAccent,
                 )
             }
             val launchTarget = receipt.importedGame
-            if (receipt.outcome == SaveImportOutcome.IMPORTED_SUCCESSFULLY &&
-                launchTarget != null &&
-                onLaunchFresh != null
-            ) {
+            if (isSuccess && launchTarget != null && onLaunchFresh != null) {
                 SafeSavePrimaryButton(
                     label = "Launch Fresh (Load Imported Save)",
                     onClick = { onLaunchFresh(launchTarget) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Row(
+
+            // Technical details (filename, bytes, SHA-256, rollback) cleanly tucked behind expandable disclosure (B4)
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = palette.cardSurface.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
             ) {
-                if (onOpenLibrary != null) {
-                    TextButton(onClick = onOpenLibrary) {
-                        Text("Backup library", color = palette.goldAccent)
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    TextButton(
+                        onClick = { showTechnicalDetails = !showTechnicalDetails },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (showTechnicalDetails) {
+                                "Hide technical details & rollback ▲"
+                            } else {
+                                "Technical details & rollback ▼"
+                            },
+                            color = palette.goldAccent,
+                        )
+                    }
+                    if (showTechnicalDetails) {
+                        Column(
+                            modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ReceiptLine("Verification", receipt.verificationDetail)
+                            receipt.nextActionNote?.let { next ->
+                                Text(
+                                    next,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedInk,
+                                )
+                            }
+                            if (onOpenLibrary != null) {
+                                TextButton(onClick = onOpenLibrary) {
+                                    Text("Backup library & rollback", color = palette.goldAccent)
+                                }
+                            }
+                        }
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
                 TextButton(onClick = onDismiss) {
                     Text("Dismiss", color = palette.creamInk)
                 }

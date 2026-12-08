@@ -124,6 +124,22 @@ internal fun NativeStorageImportScreen(
         val target = selected
         val document = uri
         if (target != null && document != null) {
+            val activePlayerLabel =
+                remember(context) {
+                    val identity =
+                        com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(context)
+                    if (identity.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER &&
+                        identity.profileId == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+                    ) {
+                        if (identity.displayName.equals("Owner", ignoreCase = true)) {
+                            "Owner"
+                        } else {
+                            "${identity.displayName} (Owner)"
+                        }
+                    } else {
+                        identity.displayName
+                    }
+                }
             AlertDialog(
                 onDismissRequest = {
                     selected = null
@@ -138,7 +154,7 @@ internal fun NativeStorageImportScreen(
                         Text("Destination: ${target.relativePath}")
                         Text("Console family: ${target.family.label}")
                         cartridge?.let { Text("Game: ${it.title}") }
-                        Text("Profile: Manager (local)")
+                        Text("Player: $activePlayerLabel")
                         Text(
                             if (target.family.directory) {
                                 "Choose a ZIP of this exact existing group's complete file set, " +
@@ -172,7 +188,7 @@ internal fun NativeStorageImportScreen(
                                                 outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
                                                 gameTitle = game?.title ?: target.relativePath,
                                                 consoleLabel = target.family.label,
-                                                profileLabel = "Manager (local)",
+                                                profileLabel = activePlayerLabel,
                                                 saveType = "Native console storage",
                                                 existingProgressStatus =
                                                     "Prior native save backed up before replacement",
@@ -191,7 +207,7 @@ internal fun NativeStorageImportScreen(
                                                 outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
                                                 gameTitle = game?.title ?: target.relativePath,
                                                 consoleLabel = target.family.label,
-                                                profileLabel = "Manager (local)",
+                                                profileLabel = activePlayerLabel,
                                                 saveType = "Native console storage",
                                                 existingProgressStatus = "Existing save preserved unchanged",
                                                 verificationDetail = error.message ?: "Invalid file or busy storage",

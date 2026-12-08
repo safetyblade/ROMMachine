@@ -80,6 +80,18 @@ internal object SupportDesign {
             orientation = LinearLayout.VERTICAL
         }
 
+    fun applyWindowBarContrast(activity: androidx.activity.ComponentActivity) {
+        val p = paletteFor(activity)
+        @Suppress("DEPRECATION")
+        activity.window.statusBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        activity.window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        androidx.core.view.WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
+            isAppearanceLightStatusBars = p.isLight
+            isAppearanceLightNavigationBars = p.isLight
+        }
+    }
+
     fun frame(
         context: Context,
         content: LinearLayout,
@@ -113,6 +125,20 @@ internal object SupportDesign {
             val safe = insets.getInsets(types)
             target.setPadding(left + safe.left, top + safe.top, right + safe.right, bottom + safe.bottom)
             insets
+        }
+        if (view.isAttachedToWindow) {
+            ViewCompat.requestApplyInsets(view)
+        } else {
+            view.addOnAttachStateChangeListener(
+                object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        v.removeOnAttachStateChangeListener(this)
+                        ViewCompat.requestApplyInsets(v)
+                    }
+
+                    override fun onViewDetachedFromWindow(v: View) = Unit
+                },
+            )
         }
     }
 

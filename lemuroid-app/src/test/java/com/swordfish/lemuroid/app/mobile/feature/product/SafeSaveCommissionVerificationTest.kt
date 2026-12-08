@@ -163,10 +163,23 @@ class SafeSaveCommissionVerificationTest {
         compose.onNodeWithText("Final Fire").assertIsDisplayed()
         compose.onNodeWithText("Game Boy Advance").assertIsDisplayed()
         compose.onNodeWithText("File verified on device", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Technical details & rollback ▼").assertIsDisplayed()
+        assertTrue(
+            "Verbose SHA-256 / byte details should stay tucked inside Technical details by default",
+            compose.onAllNodesWithText("128 KB written to final-fire.srm", substring = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
 
         val bitmap = capture("safesave-centre-receipt-finalfire", expectedBackdrop = canonicalBackdrop)
         assertZeroElectricTurquoise(bitmap)
         bitmap.recycle()
+
+        // Expanding Technical details reveals filename, bytes, SHA-256, and rollback link
+        compose.onNodeWithText("Technical details & rollback ▼").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("128 KB written to final-fire.srm", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Backup library & rollback").assertIsDisplayed()
     }
 
     @Test

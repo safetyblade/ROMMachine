@@ -96,6 +96,21 @@ internal fun SafeSaveScreen(
         return
     }
     val scope = rememberCoroutineScope()
+    val activeProfileLabel =
+        remember(context) {
+            val identity =
+                com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(context)
+            when (identity) {
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.ActiveIdentity.LegacyOwner ->
+                    if (identity.displayName.equals("Owner", ignoreCase = true)) {
+                        "Owner"
+                    } else {
+                        "${identity.displayName} (Owner)"
+                    }
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.ActiveIdentity.SecondaryProfile ->
+                    identity.displayName
+            }
+        }
     var inventory by remember { mutableStateOf<Map<String, List<CartridgeSaveBinding.BoundSaveGroup>>>(emptyMap()) }
     var message by remember { mutableStateOf<String?>(null) }
     var latestReceipt by remember { mutableStateOf<SaveImportReceipt?>(null) }
@@ -178,7 +193,7 @@ internal fun SafeSaveScreen(
                                 },
                             gameTitle = "Selected backup file",
                             consoleLabel = "SafeSave archive (.cartsave)",
-                            profileLabel = "Manager (local)",
+                            profileLabel = activeProfileLabel,
                             saveType = "SafeSave archive",
                             existingProgressStatus = "Existing save preserved unchanged",
                             verificationDetail =
@@ -279,7 +294,7 @@ internal fun SafeSaveScreen(
                                     consoleLabel =
                                         com.swordfish.lemuroid.app.mobile.shared.compose.ui
                                             .cartridgeSystemLabel(lockedGame.systemId),
-                                    profileLabel = "Manager (local)",
+                                    profileLabel = activeProfileLabel,
                                     saveType = inspected.displayName,
                                     existingProgressStatus = "Existing save preserved unchanged",
                                     verificationDetail = inspected.formatSummary,
@@ -304,7 +319,7 @@ internal fun SafeSaveScreen(
                                     com.swordfish.lemuroid.app.mobile.shared.compose.ui
                                         .cartridgeSystemLabel(it.systemId)
                                 } ?: "Selected save file",
-                            profileLabel = "Manager (local)",
+                            profileLabel = activeProfileLabel,
                             saveType = inspected.formatSummary,
                             existingProgressStatus = "Existing save preserved unchanged",
                             verificationDetail = inspected.advisoryNote ?: inspected.formatSummary,
@@ -362,7 +377,7 @@ internal fun SafeSaveScreen(
                     gameTitle = game.title,
                     consoleLabel =
                         com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(game.systemId),
-                    profileLabel = "Manager (local)",
+                    profileLabel = activeProfileLabel,
                     saveType = nativeTarget.label,
                     existingProgressStatus = "Existing save preserved unchanged",
                     verificationDetail = inspection.refusalReason ?: "Selected save format is not compatible.",
@@ -403,7 +418,7 @@ internal fun SafeSaveScreen(
                                 ),
                         )
                         conflict?.let { Text("Active core: ${it.activeCoreLabel}") }
-                        Text("Profile: Manager (local)")
+                        Text("Player: $activeProfileLabel")
                         Text("Save type: ${nativeTarget.label} (${inspected.sourceBytes} bytes)")
                         Text("Destination: ${inspected.destinationName}")
                         Text(
@@ -454,7 +469,7 @@ internal fun SafeSaveScreen(
                                             outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
                                             gameTitle = game.title,
                                             consoleLabel = consoleLabel,
-                                            profileLabel = "Manager (local)",
+                                            profileLabel = activeProfileLabel,
                                             saveType = target.label,
                                             existingProgressStatus =
                                                 if (commit.replacedExisting) {
@@ -498,7 +513,7 @@ internal fun SafeSaveScreen(
                                                 },
                                             gameTitle = game.title,
                                             consoleLabel = consoleLabel,
-                                            profileLabel = "Manager (local)",
+                                            profileLabel = activeProfileLabel,
                                             saveType = target.label,
                                             existingProgressStatus = "Existing save preserved unchanged",
                                             verificationDetail = detail,
@@ -766,7 +781,7 @@ internal fun SafeSaveScreen(
                                                 outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
                                                 gameTitle = "Play! save group '$group' (Card ${slot + 1})",
                                                 consoleLabel = "PlayStation 2 (Play!)",
-                                                profileLabel = "Manager (local)",
+                                                profileLabel = activeProfileLabel,
                                                 saveType = "Shared Play! memory card directory",
                                                 existingProgressStatus =
                                                     "Prior files in '$group' backed up before replacement",
@@ -782,7 +797,7 @@ internal fun SafeSaveScreen(
                                                 outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
                                                 gameTitle = "Play! save group '$group' (Card ${slot + 1})",
                                                 consoleLabel = "PlayStation 2 (Play!)",
-                                                profileLabel = "Manager (local)",
+                                                profileLabel = activeProfileLabel,
                                                 saveType = "Shared Play! memory card directory",
                                                 existingProgressStatus = "Existing card preserved unchanged",
                                                 verificationDetail = error.message ?: "Invalid archive or busy storage",
@@ -840,7 +855,7 @@ internal fun SafeSaveScreen(
                 )
             }
         SafeSaveSurface(
-            playerName = "Current player",
+            playerName = activeProfileLabel,
             inventory = rows,
             onBackUp =
                 if (!busy && rows.isNotEmpty()) {
@@ -1056,7 +1071,7 @@ internal fun SafeSaveScreen(
                     Column {
                         Text("$groupCount save groups · $states states · $bytes bytes")
                         Text("Games: $gamesSummary")
-                        Text("Profile: Manager (local)")
+                        Text("Player: $activeProfileLabel")
                         Text("${preview.existingFiles.size} existing files will be backed up before replacement.")
                         if (files.any { it.saveKind == CartSaveArchive.Kind.MEMORY_CARD }) {
                             Text("Restoring a full memory card can replace progress from other games.")
@@ -1087,7 +1102,7 @@ internal fun SafeSaveScreen(
                                             outcome = SaveImportOutcome.IMPORTED_SUCCESSFULLY,
                                             gameTitle = gameSummary,
                                             consoleLabel = systemsLabel.ifBlank { "SafeSave archive" },
-                                            profileLabel = "Manager (local)",
+                                            profileLabel = activeProfileLabel,
                                             saveType = "SafeSave archive (.cartsave)",
                                             existingProgressStatus =
                                                 if (chosen.existingFiles.isNotEmpty()) {
@@ -1109,7 +1124,7 @@ internal fun SafeSaveScreen(
                                             outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
                                             gameTitle = gameSummary,
                                             consoleLabel = systemsLabel.ifBlank { "SafeSave archive" },
-                                            profileLabel = "Manager (local)",
+                                            profileLabel = activeProfileLabel,
                                             saveType = "SafeSave archive (.cartsave)",
                                             existingProgressStatus = "Existing save preserved unchanged",
                                             verificationDetail =
@@ -1156,7 +1171,7 @@ internal fun SafeSaveScreen(
                                                         .cartridgeSystemLabel(it.platformId)
                                                 systemLabel
                                             }.distinct().joinToString(", ").ifBlank { "SafeSave archive" },
-                                        profileLabel = "Manager (local)",
+                                        profileLabel = activeProfileLabel,
                                         saveType = "SafeSave archive (.cartsave)",
                                         existingProgressStatus = "Existing saves preserved unchanged",
                                         verificationDetail = "Retained safely in Unassigned Backups.",
@@ -1169,7 +1184,7 @@ internal fun SafeSaveScreen(
                                         outcome = SaveImportOutcome.COULD_NOT_BE_COMPLETED,
                                         gameTitle = "Unassigned backup",
                                         consoleLabel = "SafeSave archive",
-                                        profileLabel = "Manager (local)",
+                                        profileLabel = activeProfileLabel,
                                         saveType = "SafeSave archive (.cartsave)",
                                         existingProgressStatus = "Existing saves preserved unchanged",
                                         verificationDetail = "Backup could not be retained in Unassigned Backups.",
