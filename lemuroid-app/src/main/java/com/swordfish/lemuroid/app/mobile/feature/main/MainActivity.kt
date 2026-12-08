@@ -596,6 +596,8 @@ class MainActivity :
                         navController = navController,
                         mainUIState = mainUIState,
                         onUpdateQueryString = { mainViewModel.changeQueryString(it) },
+                        activeProfile = profileHost.activeProfile,
+                        onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
                     )
                 },
                 bottomBar = {
@@ -607,6 +609,10 @@ class MainActivity :
                         onDoneArrange = { arrangingShelf.value = false },
                         onEditTools = { shelfEditTools.value = true },
                         onUndoShelf = shelfViewModel::undo,
+                        juniorMode =
+                            profileHost.activeProfile?.kind ==
+                                com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR,
+                        onSwitchPlayer = { navController.navigateToRoute(MainRoute.PROFILES) },
                     )
                 },
             ) { padding ->
@@ -681,6 +687,7 @@ class MainActivity :
                     composable(MainRoute.SAFESAVE) {
                         com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
                             verify = { parentCredentialVerifier.verify() },
+                            onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
                         ) {
                             com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
                                 games = gemRoster,
@@ -690,12 +697,14 @@ class MainActivity :
                                     navController.navigate("files/${FileManagerEntry.SAFESAVE_FILES.name}")
                                 },
                                 onOpenBackupLibrary = { navController.navigateToRoute(MainRoute.SAFESAVE_LIBRARY) },
+                                onLaunchGame = launchIfPermitted,
                             )
                         }
                     }
                     composable(MainRoute.SAFESAVE_LIBRARY) {
                         com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
                             verify = { parentCredentialVerifier.verify() },
+                            onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
                         ) {
                             com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary(
                                 games = gemRoster,
@@ -715,6 +724,7 @@ class MainActivity :
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
+                            librarySyncInProgress = mainUIState.operationInProgress,
                             onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
                             onRefreshSources = onRefreshLibrary,
                             visibility = vaultVisibility,
@@ -990,6 +1000,7 @@ class MainActivity :
                                 onBrowseFiles = {
                                     navController.navigate("files/${FileManagerEntry.CARTRIDGE_FILES.name}")
                                 },
+                                onLaunchGame = launchIfPermitted,
                                 modifier = Modifier.padding(padding),
                             )
                         } else {
@@ -1019,6 +1030,7 @@ class MainActivity :
                                 }
                             },
                             onOpenPlayroom = { navController.navigateToRoute(MainRoute.JUNIOR_PLAYROOM) },
+                            onReturnToShelf = navController::returnToShelf,
                             modifier = Modifier.padding(padding),
                         )
                     }
@@ -1031,6 +1043,7 @@ class MainActivity :
                     composable(MainRoute.FILE_MANAGER) { entry ->
                         com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
                             verify = { parentCredentialVerifier.verify() },
+                            onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
                         ) {
                             val fileEntry =
                                 runCatching {

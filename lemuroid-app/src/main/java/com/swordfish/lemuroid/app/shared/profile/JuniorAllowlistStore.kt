@@ -51,6 +51,29 @@ internal class JuniorAllowlistStore(
         return current[profileId]?.toSet().orEmpty()
     }
 
+    fun setApprovedMany(
+        profileId: String,
+        cartridgeIds: Collection<String>,
+        approved: Boolean,
+    ): Set<String> {
+        require(profileId.isNotBlank() && '|' !in profileId && '\n' !in profileId)
+        val valid = cartridgeIds.filter { it.isNotBlank() && '|' !in it && '\n' !in it }
+        val current = readAll().mapValues { it.value.toMutableSet() }.toMutableMap()
+        val set = current.getOrPut(profileId) { linkedSetOf() }
+        if (approved) set.addAll(valid) else set.removeAll(valid.toSet())
+        if (set.isEmpty()) current.remove(profileId)
+        writeAll(current.mapValues { it.value.toSet() })
+        return current[profileId]?.toSet().orEmpty()
+    }
+
+    fun clearFor(profileId: String): Set<String> {
+        require(profileId.isNotBlank() && '|' !in profileId && '\n' !in profileId)
+        val current = readAll().toMutableMap()
+        current.remove(profileId)
+        writeAll(current)
+        return emptySet()
+    }
+
     private fun writeAll(allowlists: Map<String, Set<String>>) {
         val parent = file.parentFile
         if (parent != null && !parent.exists()) {

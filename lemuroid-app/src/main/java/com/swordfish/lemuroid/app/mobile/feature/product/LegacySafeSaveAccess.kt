@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.product
 
 import android.content.Context
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -10,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryCodec
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
@@ -54,6 +56,7 @@ internal object LegacySafeSaveAccess {
 @Composable
 internal fun LegacySaveAccessGate(
     verify: suspend () -> Boolean,
+    onOpenProfiles: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -61,20 +64,69 @@ internal fun LegacySaveAccessGate(
     var verified by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     when {
-        !LegacySafeSaveAccess.permitted(context) -> Text("Save storage is locked for the current profile.")
+        !LegacySafeSaveAccess.permitted(context) -> {
+            androidx.compose.material3.Surface(
+                color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.padding(20.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Manager profile required",
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        "Save storage and system files are locked for the current player profile. " +
+                            "Switch back to the Owner (Manager) profile in Profiles to manage saves or storage.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    )
+                    if (onOpenProfiles != null) {
+                        androidx.compose.material3.Button(onClick = onOpenProfiles) {
+                            Text("Open Profiles")
+                        }
+                    }
+                }
+            }
+        }
         !LegacySafeSaveAccess.credentialRequired(context) || verified -> content()
         else -> {
-            TextButton(
-                enabled = !checking,
-                onClick = {
-                    checking = true
-                    scope.launch {
-                        verified =
-                            runCatching { verify() }.getOrDefault(false) && LegacySafeSaveAccess.permitted(context)
-                        checking = false
+            androidx.compose.material3.Surface(
+                color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.padding(20.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Confirm Manager access",
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        "Verify your device credential to open Manager save and storage tools.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    )
+                    androidx.compose.material3.Button(
+                        enabled = !checking,
+                        onClick = {
+                            checking = true
+                            scope.launch {
+                                verified =
+                                    runCatching { verify() }.getOrDefault(false) &&
+                                    LegacySafeSaveAccess.permitted(context)
+                                checking = false
+                            }
+                        },
+                    ) { Text(if (checking) "Verifying…" else "Verify Manager access") }
+                    if (onOpenProfiles != null) {
+                        TextButton(onClick = onOpenProfiles) {
+                            Text("Open Profiles")
+                        }
                     }
-                },
-            ) { Text("Verify Manager access") }
+                }
+            }
         }
     }
 }

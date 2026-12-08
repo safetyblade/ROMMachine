@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -18,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.lib.library.GameSystem
@@ -68,6 +72,9 @@ internal fun SafeSaveScreen(
     onBrowseSaveFiles: (() -> Unit)? = null,
     fileSelection: SafeSaveFileSelection? = null,
     onOpenBackupLibrary: (() -> Unit)? = null,
+    onLaunchGame: ((Game, Boolean) -> Unit)? = null,
+    preselectedGame: Game? = null,
+    initialPickedSaveUri: Uri? = null,
 ) {
     val context = LocalContext.current
     if (!LegacySafeSaveAccess.permitted(context)) {
@@ -105,6 +112,9 @@ internal fun SafeSaveScreen(
     var recordedLibraryOpen by remember { mutableStateOf(false) }
     var activeSelection by remember(fileSelection) { mutableStateOf(fileSelection) }
     var nativeStorageOpen by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.NATIVE_STORAGE) }
+    var pickedInspection by remember { mutableStateOf<PickedSaveInspection?>(null) }
+    var pickerSearch by remember { mutableStateOf("") }
+    var pickerConsole by remember { mutableStateOf<String?>(null) }
 
     if (nativeStorageOpen) {
         NativeStorageImportScreen(
@@ -173,12 +183,12 @@ internal fun SafeSaveScreen(
                             existingProgressStatus = "Existing save preserved unchanged",
                             verificationDetail =
                                 reason
-                                    ?: "Not a valid .cartsave archive. For raw .sav, .srm or memory card files, " +
-                                    "use Import native save below.",
+                                    ?: "Not a valid .cartsave archive. Use Import a Save to inspect raw .sav, " +
+                                    ".srm, or memory card files.",
                             readyToLoadNote = "No live save files were modified.",
                             nextActionNote =
                                 if (reason == null) {
-                                    "Tap 'Import native save' to inspect and assign a raw console save file."
+                                    "Tap 'Import a Save' to inspect and assign a raw console save file."
                                 } else {
                                     null
                                 },
@@ -220,6 +230,111 @@ internal fun SafeSaveScreen(
     var nativeUri by remember { mutableStateOf<Uri?>(null) }
     var nativeOwner by remember { mutableStateOf<String?>(null) }
     var nativeInspection by remember { mutableStateOf<NativeSaveInspection?>(null) }
+    var resumeConflict by remember { mutableStateOf<ResumeStateConflict?>(null) }
+    var playSlot by remember { mutableStateOf<Int?>(null) }
+    var playGroup by remember { mutableStateOf("") }
+    var playUri by remember { mutableStateOf<Uri?>(null) }
+    var choosePlaySlot by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.PLAY) }
+
+    fun inspectFileFirst(uri: Uri) {
+        busy = true
+        pickerSearch = ""
+        pickerConsole = null
+        scope.launch {
+            val inspected =
+                withContext(Dispatchers.IO) {
+                    runCatching { UniversalSaveInspector.inspectPickedSaveFile(context, uri) }.getOrElse { err ->
+                        PickedSaveInspection(
+                            uri = uri,
+                            displayName = UniversalSaveInspector.resolveDisplayName(context, uri),
+                            byteLength = 0L,
+                            kind = PickedSaveKind.UNSUPPORTED,
+                            compatibleTargets = emptyList(),
+                            formatSummary = "Could not inspect selected file",
+                            advisoryNote = err.message ?: "Check file permissions and retry.",
+                        )
+                    }
+                }
+            busy = false
+            when (inspected.kind) {
+                PickedSaveKind.CARTSAVE_ARCHIVE -> review(uri)
+                PickedSaveKind.PLAY_SAVE_GROUP_ZIP -> {
+                    activeSelection = SafeSaveFileSelection(uri, SafeSaveFileKind.PLAY, inspected.displayName)
+                    choosePlaySlot = true
+                }
+                PickedSaveKind.NATIVE_SAVE -> {
+                    val lockedGame = preselectedGame
+                    if (lockedGame != null) {
+                        val matching = inspected.compatibleTargets.filter { it.systemId == lockedGame.systemId }
+                        if (matching.size == 1) {
+                            nativeGame = lockedGame
+                            nativeTarget = matching.single()
+                            nativeOwner = PlayerProfile.LEGACY_OWNER_ID
+                            nativeUri = uri
+                        } else if (matching.isEmpty()) {
+                            latestReceipt =
+                                SaveImportReceipt(
+                                    outcome = SaveImportOutcome.FORMAT_INCOMPATIBLE,
+                                    gameTitle = lockedGame.title,
+                                    consoleLabel =
+                                        com.swordfish.lemuroid.app.mobile.shared.compose.ui
+                                            .cartridgeSystemLabel(lockedGame.systemId),
+                                    profileLabel = "Manager (local)",
+                                    saveType = inspected.displayName,
+                                    existingProgressStatus = "Existing save preserved unchanged",
+                                    verificationDetail = inspected.formatSummary,
+                                    readyToLoadNote =
+                                        "Selected file is not compatible with ${lockedGame.title}. No files changed.",
+                                    nextActionNote = inspected.advisoryNote,
+                                )
+                        } else {
+                            pickedInspection = inspected
+                        }
+                    } else {
+                        pickedInspection = inspected
+                    }
+                }
+                PickedSaveKind.UNSUPPORTED -> {
+                    latestReceipt =
+                        SaveImportReceipt(
+                            outcome = SaveImportOutcome.FORMAT_INCOMPATIBLE,
+                            gameTitle = preselectedGame?.title ?: inspected.displayName,
+                            consoleLabel =
+                                preselectedGame?.let {
+                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui
+                                        .cartridgeSystemLabel(it.systemId)
+                                } ?: "Selected save file",
+                            profileLabel = "Manager (local)",
+                            saveType = inspected.formatSummary,
+                            existingProgressStatus = "Existing save preserved unchanged",
+                            verificationDetail = inspected.advisoryNote ?: inspected.formatSummary,
+                            readyToLoadNote = "No live save files were modified.",
+                            nextActionNote =
+                                "Use Native console storage for engine-native folders, or choose a " +
+                                    "raw .sav/.srm/.mcr/.ps2/.cartsave file.",
+                        )
+                }
+            }
+        }
+    }
+
+    val universalOpen =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) inspectFileFirst(uri)
+        }
+
+    LaunchedEffect(initialPickedSaveUri) {
+        if (initialPickedSaveUri != null) {
+            inspectFileFirst(initialPickedSaveUri)
+        }
+    }
+
+    LaunchedEffect(fileSelection) {
+        if (fileSelection?.kind == SafeSaveFileKind.RAW) {
+            inspectFileFirst(fileSelection.uri)
+        }
+    }
+
     val nativeOpen =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) nativeUri = uri else nativeGame = null
@@ -227,14 +342,17 @@ internal fun SafeSaveScreen(
 
     LaunchedEffect(nativeUri, nativeGame, nativeTarget) {
         nativeInspection = null
+        resumeConflict = null
         val uri = nativeUri ?: return@LaunchedEffect
         val game = nativeGame ?: return@LaunchedEffect
-        val inspection =
+        val (inspection, conflict) =
             withContext(Dispatchers.IO) {
-                inspectNativeCandidate(context, binding, game, uri, nativeTarget)
+                inspectNativeCandidate(context, binding, game, uri, nativeTarget) to
+                    UniversalSaveInspector.inspectResumeStateConflict(binding, game)
             }
         if (inspection.compatible) {
             nativeInspection = inspection
+            resumeConflict = conflict
         } else {
             nativeUri = null
             nativeGame = null
@@ -262,12 +380,14 @@ internal fun SafeSaveScreen(
     CartdeckSafeSaveTheme {
         val palette = LocalSafeSavePalette.current
         val inspected = nativeInspection
+        val conflict = resumeConflict
         if (nativeUri != null && nativeGame != null && inspected != null) {
             AlertDialog(
                 onDismissRequest = {
                     nativeUri = null
                     nativeGame = null
                     nativeInspection = null
+                    resumeConflict = null
                 },
                 containerColor = palette.elevatedSurface,
                 titleContentColor = palette.goldAccent,
@@ -282,6 +402,7 @@ internal fun SafeSaveScreen(
                                     nativeGame?.systemId.orEmpty(),
                                 ),
                         )
+                        conflict?.let { Text("Active core: ${it.activeCoreLabel}") }
                         Text("Profile: Manager (local)")
                         Text("Save type: ${nativeTarget.label} (${inspected.sourceBytes} bytes)")
                         Text("Destination: ${inspected.destinationName}")
@@ -293,10 +414,18 @@ internal fun SafeSaveScreen(
                                 "Conflict check: no existing save at destination; this will create the initial save."
                             },
                         )
-                        Text(
-                            "Save states are not replaced. After import, start the game without loading an older " +
-                                "save state.",
-                        )
+                        if (conflict?.hasAutosave == true) {
+                            Text(
+                                "Resume state detected: an automatic resume state exists for this cartridge. " +
+                                    "It will NOT be deleted, so use Launch Fresh after import to boot directly " +
+                                    "into your imported battery save.",
+                                color = palette.warningAccent,
+                            )
+                        } else {
+                            Text(
+                                "Save states are preserved. Launch the game normally (or Launch Fresh) after import.",
+                            )
+                        }
                     }
                 },
                 confirmButton = {
@@ -305,9 +434,11 @@ internal fun SafeSaveScreen(
                         val uri = checkNotNull(nativeUri)
                         val owner = nativeOwner
                         val target = nativeTarget
+                        val hadAutosave = conflict?.hasAutosave == true
                         nativeUri = null
                         nativeGame = null
                         nativeInspection = null
+                        resumeConflict = null
                         busy = true
                         scope.launch {
                             val result =
@@ -336,14 +467,21 @@ internal fun SafeSaveScreen(
                                                     "(${commit.bytesWritten} bytes · ${commit.sha256.take(10)}…)" +
                                                     if (!commit.historyRecorded) " · history log skipped" else "",
                                             readyToLoadNote =
-                                                "File import confirmed. Launch ${game.title} without loading an old " +
-                                                    "save state to verify in-game save recognition.",
+                                                if (hadAutosave) {
+                                                    "File import verified. Tap Launch Fresh below so the existing " +
+                                                        "resume state does not mask your imported save."
+                                                } else {
+                                                    "File import confirmed. Launch ${game.title} to verify in-game " +
+                                                        "save recognition."
+                                                },
                                             nextActionNote =
                                                 if (commit.historyRecorded) {
                                                     "Rollback is available in Backup library -> Import history."
                                                 } else {
                                                     null
                                                 },
+                                            importedGame = game,
+                                            hasAutosaveConflict = hadAutosave,
                                         )
                                     },
                                     { error ->
@@ -378,71 +516,177 @@ internal fun SafeSaveScreen(
                         nativeUri = null
                         nativeGame = null
                         nativeInspection = null
+                        resumeConflict = null
                     }) { Text("Cancel") }
                 },
             )
         }
-        var chooseNative by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.RAW) }
-        var compatibleTargets by remember { mutableStateOf<Set<NativeSaveTarget>?>(null) }
-        LaunchedEffect(activeSelection, chooseNative) {
-            compatibleTargets = null
-            val source = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW } ?: return@LaunchedEffect
-            if (!chooseNative) return@LaunchedEffect
-            compatibleTargets =
-                withContext(Dispatchers.IO) {
-                    runCatching { nativeImportCandidates(context, source.uri) }.getOrDefault(emptySet())
+
+        // File-First Compatible Cartridge Picker (searchable + console filter + CartridgeFront artwork)
+        val picked = pickedInspection
+        if (picked != null) {
+            val permitted = picked.compatibleTargets.toSet()
+            val baseGames =
+                if (preselectedGame != null) {
+                    listOf(preselectedGame)
+                } else {
+                    games.filter { game -> permitted.any { it.systemId == game.systemId } }
                 }
-        }
-        if (chooseNative) {
+            val compatibleSystems = baseGames.map { it.systemId }.distinct().sorted()
+            val query = pickerSearch.trim()
+            val filteredCandidates =
+                baseGames.filter { game ->
+                    (pickerConsole == null || game.systemId == pickerConsole) &&
+                        (
+                            query.isEmpty() ||
+                                game.title.contains(query, ignoreCase = true) ||
+                                game.fileName.contains(query, ignoreCase = true)
+                        )
+                }.sortedBy { it.title.lowercase(Locale.ROOT) }
+
             AlertDialog(
-                onDismissRequest = { chooseNative = false },
+                onDismissRequest = { pickedInspection = null },
                 containerColor = palette.elevatedSurface,
                 titleContentColor = palette.goldAccent,
                 textContentColor = palette.creamInk,
-                title = { Text("Choose cartridge and save destination") },
+                title = { Text("Choose cartridge for ${picked.displayName}") },
                 text = {
-                    androidx.compose.foundation.lazy.LazyColumn {
-                        val supplied = activeSelection?.kind == SafeSaveFileKind.RAW
-                        val permitted = if (supplied) compatibleTargets.orEmpty() else NativeSaveTarget.entries.toSet()
-                        if (supplied && compatibleTargets == null) item { Text("Checking native save format…") }
-                        if (supplied && compatibleTargets?.isEmpty() == true) {
-                            item { Text("No compatible raw format detected. Use native storage or retain unassigned.") }
+                    Column(
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            picked.formatSummary,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            color = palette.goldAccent,
+                        )
+                        picked.advisoryNote?.let { note ->
+                            Text(
+                                note,
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                color = palette.mutedInk,
+                            )
                         }
-                        val candidates = games.filter { game -> permitted.any { it.systemId == game.systemId } }
-                        items(candidates.size) { index ->
-                            val game = candidates[index]
-                            Text(game.title)
-                            val options =
-                                NativeSaveTarget.entries.filter { it in permitted && it.systemId == game.systemId }
-                            options.forEach { target ->
-                                TextButton(onClick = {
-                                    chooseNative = false
-                                    nativeGame = game
-                                    nativeTarget = target
-                                    nativeOwner = PlayerProfile.LEGACY_OWNER_ID
-                                    val supplied = activeSelection?.takeIf { it.kind == SafeSaveFileKind.RAW }?.uri
-                                    if (supplied != null) nativeUri = supplied else nativeOpen.launch(arrayOf("*/*"))
-                                }) {
+                        if (baseGames.size > 1) {
+                            OutlinedTextField(
+                                value = pickerSearch,
+                                onValueChange = { pickerSearch = it.take(64) },
+                                label = { Text("Search compatible cartridges") },
+                                singleLine = true,
+                            )
+                        }
+                        if (compatibleSystems.size > 1) {
+                            androidx.compose.foundation.lazy.LazyRow(
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                            ) {
+                                item {
+                                    androidx.compose.material3.FilterChip(
+                                        selected = pickerConsole == null,
+                                        onClick = { pickerConsole = null },
+                                        label = { Text("All (${baseGames.size})") },
+                                    )
+                                }
+                                items(compatibleSystems.size) { idx ->
+                                    val sys = compatibleSystems[idx]
                                     val label =
-                                        if (target.requiresExistingSize) {
-                                            "${target.label} (matching existing size)"
-                                        } else {
-                                            target.label
+                                        com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(sys)
+                                    androidx.compose.material3.FilterChip(
+                                        selected = pickerConsole == sys,
+                                        onClick = { pickerConsole = if (pickerConsole == sys) null else sys },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                        }
+                        if (filteredCandidates.isEmpty()) {
+                            Text(
+                                if (baseGames.isEmpty()) {
+                                    "No installed cartridges on your shelf match this save format. " +
+                                        "You can keep this file unassigned for later."
+                                } else {
+                                    "No compatible cartridges match \"$query\"."
+                                },
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            )
+                        } else {
+                            androidx.compose.foundation.lazy.LazyColumn(
+                                modifier = Modifier.heightIn(max = 280.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(filteredCandidates.size) { index ->
+                                    val game = filteredCandidates[index]
+                                    val options =
+                                        picked.compatibleTargets.filter { it.systemId == game.systemId }
+                                    val consoleLabel =
+                                        com.swordfish.lemuroid.app.mobile.shared.compose.ui
+                                            .cartridgeSystemLabel(game.systemId)
+                                    androidx.compose.material3.Surface(
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                        color = palette.cardSurface,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement =
+                                                androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            androidx.compose.foundation.layout.Row(
+                                                horizontalArrangement =
+                                                    androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                            ) {
+                                                com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
+                                                    game = game,
+                                                    modifier = Modifier.width(44.dp),
+                                                    showWordmark = false,
+                                                )
+                                                Column(Modifier.weight(1f)) {
+                                                    val bodyMedium =
+                                                        androidx.compose.material3.MaterialTheme.typography.bodyMedium
+                                                    val bodySmall =
+                                                        androidx.compose.material3.MaterialTheme.typography.bodySmall
+                                                    Text(
+                                                        game.title,
+                                                        style = bodyMedium,
+                                                        color = palette.creamInk,
+                                                    )
+                                                    Text(
+                                                        consoleLabel,
+                                                        style = bodySmall,
+                                                        color = palette.mutedInk,
+                                                    )
+                                                }
+                                            }
+                                            options.forEach { target ->
+                                                TextButton(
+                                                    onClick = {
+                                                        pickedInspection = null
+                                                        nativeGame = game
+                                                        nativeTarget = target
+                                                        nativeOwner = PlayerProfile.LEGACY_OWNER_ID
+                                                        nativeUri = picked.uri
+                                                    },
+                                                ) {
+                                                    val label =
+                                                        if (options.size == 1) {
+                                                            "Import to ${game.title} (${target.label})"
+                                                        } else {
+                                                            "Use ${target.label}"
+                                                        }
+                                                    Text(label, color = palette.goldAccent)
+                                                }
+                                            }
                                         }
-                                    Text(label)
+                                    }
                                 }
                             }
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { chooseNative = false }) { Text("Cancel") } },
+                confirmButton = {
+                    TextButton(onClick = { pickedInspection = null }) { Text("Cancel") }
+                },
             )
         }
 
-        var playSlot by remember { mutableStateOf<Int?>(null) }
-        var playGroup by remember { mutableStateOf("") }
-        var playUri by remember { mutableStateOf<Uri?>(null) }
-        var choosePlaySlot by remember { mutableStateOf(fileSelection?.kind == SafeSaveFileKind.PLAY) }
         val playOpen =
             rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri == null) playSlot = null else playUri = uri
@@ -610,31 +854,25 @@ internal fun SafeSaveScreen(
                 } else {
                     null
                 },
+            onImportSave =
+                if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED) {
+                    { universalOpen.launch(arrayOf("*/*")) }
+                } else {
+                    null
+                },
+            onLaunchFresh =
+                if (onLaunchGame != null) {
+                    { game -> onLaunchGame(game, true) }
+                } else {
+                    null
+                },
             availableActions =
                 buildList {
-                    if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
-                        games.any { game -> NativeSaveTarget.entries.any { it.systemId == game.systemId } }
-                    ) {
-                        add(
-                            ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {
-                                chooseNative = true
-                            },
-                        )
-                    }
-                    if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED &&
-                        games.any { it.systemId == SystemID.PLAYSTATION_2.dbname }
-                    ) {
-                        add(
-                            ProductAction("Import Play! save group", "Native folder ZIP into shared memory card") {
-                                choosePlaySlot = true
-                            },
-                        )
-                    }
                     if (!busy && !PlayerProfile.MULTI_PLAYER_ENABLED) {
                         add(
                             ProductAction(
                                 "Native console storage",
-                                "Import engine-native cards, title and PC savedata",
+                                "Advanced: engine-native cards, title folders and PC savedata",
                             ) {
                                 nativeStorageOpen = true
                             },
@@ -974,9 +1212,10 @@ internal fun SafeSaveScreen(
                                 if (file.extension == "raw") {
                                     TextButton(onClick = {
                                         showUnassigned = false
+                                        val uri = Uri.fromFile(file)
                                         activeSelection =
-                                            SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.RAW, file.name)
-                                        chooseNative = true
+                                            SafeSaveFileSelection(uri, SafeSaveFileKind.RAW, file.name)
+                                        inspectFileFirst(uri)
                                     }) { Text("Choose cartridge") }
                                 }
                                 TextButton(onClick = {

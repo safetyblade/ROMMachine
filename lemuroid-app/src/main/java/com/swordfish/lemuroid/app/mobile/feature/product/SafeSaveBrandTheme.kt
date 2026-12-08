@@ -290,6 +290,8 @@ internal data class SaveImportReceipt(
     val verificationDetail: String,
     val readyToLoadNote: String,
     val nextActionNote: String? = null,
+    val importedGame: com.swordfish.lemuroid.lib.library.db.entity.Game? = null,
+    val hasAutosaveConflict: Boolean = false,
 )
 
 @Composable
@@ -297,6 +299,7 @@ internal fun SafeSaveReceiptCard(
     receipt: SaveImportReceipt,
     onDismiss: () -> Unit,
     onOpenLibrary: (() -> Unit)? = null,
+    onLaunchFresh: ((com.swordfish.lemuroid.lib.library.db.entity.Game) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalSafeSavePalette.current
@@ -330,6 +333,14 @@ internal fun SafeSaveReceiptCard(
             ReceiptLine("Save type", receipt.saveType)
             ReceiptLine("Existing progress", receipt.existingProgressStatus)
             ReceiptLine("Verification", receipt.verificationDetail)
+            if (receipt.hasAutosaveConflict && receipt.outcome == SaveImportOutcome.IMPORTED_SUCCESSFULLY) {
+                Text(
+                    "Automatic resume state detected: your prior resume state was kept safely. " +
+                        "Use Launch Fresh below so the game boots directly from your imported battery save.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.warningAccent,
+                )
+            }
             Text(
                 receipt.readyToLoadNote,
                 style = MaterialTheme.typography.bodySmall,
@@ -340,6 +351,17 @@ internal fun SafeSaveReceiptCard(
                     next,
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.goldAccent,
+                )
+            }
+            val launchTarget = receipt.importedGame
+            if (receipt.outcome == SaveImportOutcome.IMPORTED_SUCCESSFULLY &&
+                launchTarget != null &&
+                onLaunchFresh != null
+            ) {
+                SafeSavePrimaryButton(
+                    label = "Launch Fresh (Load Imported Save)",
+                    onClick = { onLaunchFresh(launchTarget) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             Row(

@@ -34,6 +34,9 @@ fun JuniorPlayroomScreen(
     onPlay: (String) -> Unit,
     onOpenManagerSettings: () -> Unit,
     onDismissFirstUseNote: () -> Unit,
+    playerName: String? = null,
+    artworkContent: (@Composable (String) -> Unit)? = null,
+    onRequestManagerExit: (() -> Unit)? = null,
 ) {
     val allItems =
         remember(model.shelf, model.recentlyPlayed, model.favourites) {
@@ -51,13 +54,36 @@ fun JuniorPlayroomScreen(
             tonalElevation = 3.dp,
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Playroom",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (playerName != null) "JUNIOR Playroom · $playerName" else "Playroom",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "Approved cartridges only · safe play session",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (onRequestManagerExit != null) {
+                        TextButton(onClick = onRequestManagerExit) {
+                            Text("Exit JUNIOR")
+                        }
+                    }
+                }
                 if (!model.available) {
                     Text(model.unavailableText.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                    if (onRequestManagerExit != null) {
+                        Button(onClick = onRequestManagerExit, modifier = Modifier.fillMaxWidth()) {
+                            Text("Open Profiles")
+                        }
+                    }
                 } else {
                     model.firstUseNote?.let { note ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -81,7 +107,7 @@ fun JuniorPlayroomScreen(
                         ) {
                             Column(
                                 modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
@@ -89,6 +115,7 @@ fun JuniorPlayroomScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                artworkContent?.invoke(focusedItem.cartridgeId)
                                 Text(
                                     focusedItem.title,
                                     style = MaterialTheme.typography.headlineSmall,

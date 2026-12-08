@@ -110,6 +110,7 @@ internal fun PcWineImportSettings(
     onOpenShelf: (() -> Unit)? = null,
     initialSelection: PcWineFolderTree.Selection? = null,
     nativeRuntimeBundled: Boolean = false,
+    librarySyncInProgress: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -132,6 +133,10 @@ internal fun PcWineImportSettings(
 
     val storageWritable = remember(context) { context.filesDir.canWrite() }
     val runtimePresent = remember(context) { File(context.filesDir, "pc-wine-runtime/rootfs").isDirectory }
+    val installedPcGames =
+        remember(games) {
+            games.filter { it.systemId == com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname }
+        }
 
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -294,7 +299,7 @@ internal fun PcWineImportSettings(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Primary Folder-First Hero Card (expanded by default, zero technical Wine/DOSBox jargon)
+        // Primary PC Game Folder Import Card (clean player language; never silently disabled by background scans)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -306,7 +311,7 @@ internal fun PcWineImportSettings(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "ADD PC GAME · EXISTING GAME FOLDER",
+                    "ADD PC GAME · GAME FOLDER",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -321,10 +326,26 @@ internal fun PcWineImportSettings(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                // Step 1: Select Game Folder
+                if (librarySyncInProgress) {
+                    Text(
+                        "Library scan is running in the background. You can still select a PC game folder now; " +
+                            "your new cartridge will appear on the Shelf automatically once ready.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (!storageWritable) {
+                    Text(
+                        "Local app storage is not writable right now. Free space and reopen PC Games to continue.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                // Step 1: Select Game Folder (decoupled from background ROM library scans!)
                 Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = enabled && !busy,
+                    enabled = !busy && storageWritable,
                     onClick = { folderPicker.launch(null) },
                 ) {
                     Text(if (folder == null) "Select Game Folder" else "Choose Different Game Folder")
@@ -475,6 +496,42 @@ internal fun PcWineImportSettings(
 
                 if (message.isNotBlank()) {
                     Text(message, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        if (installedPcGames.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Installed PC Games (${installedPcGames.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    installedPcGames.take(12).forEach { pcGame ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(pcGame.title, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    pcGame.fileName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (onPlayCartridge != null) {
+                                Button(onClick = { onPlayCartridge(pcGame) }) {
+                                    Text("Play")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

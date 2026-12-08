@@ -9,7 +9,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
@@ -224,6 +226,59 @@ class PcFinalCommissionVerificationTest {
         compose.onNodeWithText("Select: DECK.EXE").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Selected: DECK.EXE").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun cartvaultHomeHasNoDuplicateBannerAndPcFolderPickerStaysEnabledDuringBackgroundScan() {
+        val samplePcGame =
+            com.swordfish.lemuroid.lib.library.db.entity.Game(
+                id = 77,
+                fileName = "shandalar.cartpc",
+                fileUri = "file:///pc/shandalar",
+                title = "Shandalar",
+                systemId = com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname,
+                developer = "MicroProse",
+                coverFrontUrl = null,
+                lastIndexedAt = 1L,
+                cartridgeId = "pc-shandalar-01",
+            )
+        compose.setContent {
+            CartridgeLibraryTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    // Simulate MainActivity with active background library scan (operationInProgress = true -> enabled = false!)
+                    CartvaultScreen(
+                        enabled = false,
+                        librarySyncInProgress = true,
+                        games = listOf(samplePcGame),
+                        onOpenGuest = {},
+                        onOpenShelf = {},
+                        initialPage = "home",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // CARTVAULT home must NOT show duplicated "Add PC Game (Folder-First)" banner!
+        assertTrue(
+            "Duplicated Folder-First banner must not appear on CARTVAULT home",
+            compose.onAllNodesWithText("Folder-First", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+        compose.onNodeWithText("PC Games").assertIsDisplayed()
+        capture("cartvault-home-clean")
+
+        // Tap PC Games tile -> verify Select Game Folder is ENABLED even while background scan is running!
+        compose.onNodeWithText("PC Games").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Select Game Folder").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Library scan is running in the background.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Installed PC Games (1)").assertIsDisplayed()
+        capture("pc-games-hub")
     }
 
     private fun capture(name: String) {

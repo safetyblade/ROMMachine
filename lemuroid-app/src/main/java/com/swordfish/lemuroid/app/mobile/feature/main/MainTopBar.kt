@@ -57,6 +57,8 @@ fun MainTopBar(
     navController: NavHostController,
     onUpdateQueryString: (String) -> Unit,
     mainUIState: MainViewModel.UiState,
+    activeProfile: com.swordfish.lemuroid.app.shared.profile.ManagedProfile? = null,
+    onOpenProfiles: (() -> Unit)? = null,
 ) {
     Column {
         LemuroidTopAppBar(
@@ -64,6 +66,8 @@ fun MainTopBar(
             navController = navController,
             mainUIState = mainUIState,
             onUpdateQueryString = onUpdateQueryString,
+            activeProfile = activeProfile,
+            onOpenProfiles = onOpenProfiles,
         )
 
         AnimatedVisibility(mainUIState.operationInProgress) {
@@ -79,6 +83,8 @@ fun LemuroidTopAppBar(
     navController: NavController,
     mainUIState: MainViewModel.UiState,
     onUpdateQueryString: (String) -> Unit,
+    activeProfile: com.swordfish.lemuroid.app.shared.profile.ManagedProfile? = null,
+    onOpenProfiles: (() -> Unit)? = null,
 ) {
     val materials = LocalShelfMaterials.current
     val safeSavePalette =
@@ -136,6 +142,44 @@ fun LemuroidTopAppBar(
                     Icon(
                         painterResource(R.drawable.cartdeck_action_back),
                         stringResource(id = R.string.back),
+                    )
+                }
+            }
+        },
+        actions = {
+            if (onOpenProfiles != null && route != MainRoute.SEARCH && route != MainRoute.PROFILES) {
+                val isJunior =
+                    activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+                val badgeLabel =
+                    when {
+                        activeProfile == null -> "Owner"
+                        isJunior -> "JUNIOR · ${activeProfile.displayName}"
+                        else -> activeProfile.displayName
+                    }
+                val chipBackground =
+                    if (isJunior) {
+                        materials.shelfDeck
+                    } else {
+                        materials.shelfDeck.copy(alpha = 0.85f)
+                    }
+                val chipInk =
+                    if (isJunior) {
+                        readableColor(topBarAccent, listOf(chipBackground, topBarColor), 4.5f)
+                    } else {
+                        readableColor(topBarInk, listOf(chipBackground, topBarColor), 4.5f)
+                    }
+                Surface(
+                    onClick = onOpenProfiles,
+                    shape = RoundedCornerShape(16.dp),
+                    color = chipBackground,
+                    contentColor = chipInk,
+                    modifier = Modifier.padding(end = 8.dp),
+                ) {
+                    Text(
+                        text = badgeLabel.take(18),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }

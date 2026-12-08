@@ -54,6 +54,7 @@ internal fun CartvaultScreen(
     onOpenSystemManagement: (() -> Unit)? = null,
     initialPage: String = "home",
     onInitialPageConsumed: (() -> Unit)? = null,
+    librarySyncInProgress: Boolean = !enabled,
 ) {
     var revision by remember { mutableStateOf(0) }
     var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
@@ -71,16 +72,19 @@ internal fun CartvaultScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (cartridgeId == null && page == "home") {
-            androidx.compose.material3.Button(
-                onClick = { page = "pc" },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Add PC Game (Folder-First)")
-            }
+            val pcCount =
+                games.count {
+                    it.systemId == com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname
+                }
+            val pcSubtitle =
+                if (pcCount > 0) {
+                    "$pcCount PC cartridge(s) · Add from folder or disc"
+                } else {
+                    "Add from game folder, executable, or disc"
+                }
             VaultDestinationRow(
                 VaultDestination("ROM Library", "Folder and refresh", R.drawable.cartdeck_brand_shelf, "library"),
-                VaultDestination("PC Games", "Add from folder or disc", R.drawable.cartdeck_action_controller, "pc"),
+                VaultDestination("PC Games", pcSubtitle, R.drawable.cartdeck_action_controller, "pc"),
             ) { page = it }
             VaultDestinationRow(
                 VaultDestination("Disc Media", "PC ISO or installer", R.drawable.cartdeck_brand_cartvault, "disc"),
@@ -120,7 +124,8 @@ internal fun CartvaultScreen(
                     Text("Add PC Game", style = MaterialTheme.typography.titleLarge, color = materials.sectionText)
                     if (cartridgeId == null) {
                         PcWineImportSettings(
-                            enabled = enabled,
+                            enabled = true,
+                            librarySyncInProgress = librarySyncInProgress,
                             onImported = {
                                 revision++
                                 selectedFolder = null
@@ -141,7 +146,7 @@ internal fun CartvaultScreen(
                         }
                     }
                     PcWindowsSetupSettings(
-                        enabled = enabled,
+                        enabled = true,
                         revision = revision,
                         cartridgeId = cartridgeId,
                         games = games,

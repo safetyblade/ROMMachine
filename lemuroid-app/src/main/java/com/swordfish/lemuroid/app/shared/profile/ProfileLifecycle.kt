@@ -117,6 +117,11 @@ class ProfileLifecycleManager(
         if (state.profiles.count { !it.archived } <= 1) {
             return refused(state, "At least one profile must remain unarchived")
         }
+        if (target.kind == ProfileKind.MANAGER &&
+            state.profiles.count { !it.archived && it.kind == ProfileKind.MANAGER } <= 1
+        ) {
+            return refused(state, "At least one active Manager profile must remain unarchived")
+        }
         // Archive is not delete: identity and data references are retained verbatim.
         return ProfileOperation.Applied(
             state.copy(profiles = state.profiles.map { if (it === target) it.copy(archived = true) else it }),
@@ -139,7 +144,8 @@ class ProfileLifecycleManager(
      * can remove Junior governance, so it runs only on the manager-credential
      * path the policy defines: the injected manager authentication must hold.
      * Setting the flag (STANDARD -> JUNIOR) needs no credential — it only ever
-     * adds restriction.
+     * adds restriction. The sole active Manager profile can never be converted
+     * to Junior so the device owner is never locked out of SafeSave or Profiles.
      */
     fun setJunior(
         state: ProfileRegistryState,
@@ -149,6 +155,15 @@ class ProfileLifecycleManager(
         val target = state.profile(profileId) ?: return refused(state, "No profile with id $profileId")
         val isJunior = target.kind == ProfileKind.JUNIOR
         if (junior == isJunior) return ProfileOperation.Applied(state)
+        if (junior &&
+            target.kind == ProfileKind.MANAGER &&
+            state.profiles.count { !it.archived && it.kind == ProfileKind.MANAGER } <= 1
+        ) {
+            return refused(
+                state,
+                "The Owner (Manager) profile cannot be turned into Junior. Create a separate Junior profile instead.",
+            )
+        }
         if (!junior && !managerAuthenticated()) {
             return refused(state, "Clearing the Junior flag requires a verified manager credential")
         }

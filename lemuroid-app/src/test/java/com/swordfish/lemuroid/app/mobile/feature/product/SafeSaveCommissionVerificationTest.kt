@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
@@ -334,6 +336,160 @@ class SafeSaveCommissionVerificationTest {
             restore.rollbackCommitted(commitSecond.importId, destination, commitSecond.sha256)
             assertArrayEquals(save128kBytes, destination.readBytes())
         }
+
+    @Test
+    fun universalSaveInspectorDistinguishesGbaPs1AndRtcFooterSaves() {
+        val context = compose.activity.applicationContext
+        val gbaFile =
+            File(context.cacheDir, "final-fire.sav").apply {
+                writeBytes(ByteArray(131_072) { (it % 251).toByte() })
+            }
+        val ps1File =
+            File(context.cacheDir, "ape-escape.mcr").apply {
+                val raw = ByteArray(131_072)
+                raw[0] = 'M'.code.toByte()
+                raw[1] = 'C'.code.toByte()
+                raw[127] = 0x0E
+                writeBytes(raw)
+            }
+        val rtcFile =
+            File(context.cacheDir, "final-fire-rtc.sav").apply {
+                writeBytes(ByteArray(131_088) { 0x22 })
+            }
+
+        val gbaResult = UniversalSaveInspector.inspectPickedSaveFile(context, Uri.fromFile(gbaFile))
+        assertEquals(PickedSaveKind.NATIVE_SAVE, gbaResult.kind)
+        assertTrue(NativeSaveTarget.GBA in gbaResult.compatibleTargets)
+        assertFalse(NativeSaveTarget.PS1_STANDARD in gbaResult.compatibleTargets)
+
+        val ps1Result = UniversalSaveInspector.inspectPickedSaveFile(context, Uri.fromFile(ps1File))
+        assertEquals(PickedSaveKind.NATIVE_SAVE, ps1Result.kind)
+        assertTrue(NativeSaveTarget.PS1_STANDARD in ps1Result.compatibleTargets)
+        assertFalse(NativeSaveTarget.GBA in ps1Result.compatibleTargets)
+
+        val rtcResult = UniversalSaveInspector.inspectPickedSaveFile(context, Uri.fromFile(rtcFile))
+        assertEquals(PickedSaveKind.UNSUPPORTED, rtcResult.kind)
+        assertTrue(rtcResult.formatSummary.contains("RTC", ignoreCase = true))
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun fileFirstFinalFireImportDetectsAutosaveCommitsBytesAndOffersLaunchFresh() {
+        val context = compose.activity.applicationContext
+        val dirs = DirectoriesManager(context)
+        val finalFire = finalFireGame()
+        val apeEscape =
+            Game(
+                id = 43,
+                fileName = "ape-escape.chd",
+                fileUri = "file:///roms/psx/ape-escape.chd",
+                title = "Ape Escape",
+                systemId = SystemID.PSX.dbname,
+                developer = "SCE Japan Studio",
+                coverFrontUrl = null,
+                lastIndexedAt = 1_000L,
+                cartridgeId = "22222222-2222-4222-8222-222222222201",
+            )
+        val games = listOf(finalFire, apeEscape)
+        val binding = CartridgeSaveBinding(dirs, installedGames = { games })
+
+        // Seed an existing automatic resume state using the real production StatesManager so SafeSave MUST detect
+        // and warn without deleting it!
+        val gbaConfig =
+            com.swordfish.lemuroid.lib.library.GameSystem.all()
+                .first { it.id == SystemID.GBA }
+                .systemCoreConfigs
+                .first()
+        val statesManager = com.swordfish.lemuroid.lib.saves.StatesManager(dirs, binding)
+        val savesManager = com.swordfish.lemuroid.lib.saves.SavesManager(dirs, binding)
+        val autosavePayload = ByteArray(4_096) { 0x7E }
+        runBlocking {
+            statesManager.setAutoSave(
+                finalFire,
+                gbaConfig.coreID,
+                com.swordfish.lemuroid.lib.saves.SaveState(
+                    autosavePayload,
+                    com.swordfish.lemuroid.lib.saves.SaveState.Metadata(),
+                ),
+                gbaConfig.stateNamespace,
+            )
+        }
+
+        val importedSaveBytes = ByteArray(131_072) { ((it * 13 + 7) % 256).toByte() }
+        val pickedFile =
+            File(context.cacheDir, "final-fire-imported.sav").apply {
+                writeBytes(importedSaveBytes)
+            }
+
+        var launchedFreshGame: Game? = null
+        var launchedRestartFlag = false
+
+        compose.setContent {
+            CartridgeLibraryTheme(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID)) {
+                SafeSaveScreen(
+                    games = games,
+                    binding = binding,
+                    initialPickedSaveUri = Uri.fromFile(pickedFile),
+                    onLaunchGame = { g, restart ->
+                        launchedFreshGame = g
+                        launchedRestartFlag = restart
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        // Step 1: File-first compatible cartridge picker appears showing Final Fire (and NOT incompatible PS1 Ape Escape!)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Choose cartridge for final-fire-imported.sav")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithText("Import to Final Fire (GBA battery save)").assertIsDisplayed()
+        assertTrue(
+            "Incompatible PS1 game Ape Escape must not appear for a GBA battery save",
+            compose.onAllNodesWithText("Ape Escape").fetchSemanticsNodes().isEmpty(),
+        )
+        capture("safesave-file-first-picker", expectedBackdrop = null).recycle()
+
+        // Step 2: Select Final Fire -> Pre-import review dialog with Active core + Resume state warning!
+        compose.onNodeWithText("Import to Final Fire (GBA battery save)").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Confirm GBA battery save import")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithText("Active core: mGBA (libretro)").assertIsDisplayed()
+        compose.onNodeWithText("Resume state detected:", substring = true).assertIsDisplayed()
+        capture("safesave-import-review-finalfire", expectedBackdrop = null).recycle()
+
+        // Step 3: Commit import -> Verify bytes at actual runtime GBA SRAM destination + Launch Fresh button!
+        compose.onNodeWithText("Import after backup").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Launch Fresh (Load Imported Save)")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        capture("safesave-receipt-fresh-launch", expectedBackdrop = null).recycle()
+
+        val actualDestination = runBlocking { binding.nativeGbaBatteryFile(finalFire) }
+        assertTrue("Expected committed GBA battery save at runtime destination", actualDestination.isFile)
+        assertArrayEquals(importedSaveBytes, actualDestination.readBytes())
+        // Verify the ACTUAL runtime SavesManager.getSaveRAM(finalFire, gbaConfig) reads our imported bytes!
+        val runtimeSram = runBlocking { savesManager.getSaveRAM(finalFire, gbaConfig) }
+        assertNotNull("Expected SavesManager.getSaveRAM to return the imported Final Fire save", runtimeSram)
+        assertArrayEquals(importedSaveBytes, runtimeSram)
+        // Verify the existing automatic resume state is preserved intact (never silently deleted)!
+        val preservedAutosave =
+            runBlocking { statesManager.getAutoSave(finalFire, gbaConfig.coreID, gbaConfig.stateNamespace) }
+        assertNotNull("Existing automatic resume state must be preserved untouched", preservedAutosave)
+        assertArrayEquals(autosavePayload, preservedAutosave!!.state)
+
+        // Step 4: Tap Launch Fresh -> verifies restart=true launch contract!
+        compose.onNodeWithText("Launch Fresh (Load Imported Save)").performClick()
+        assertEquals(finalFire.cartridgeId, launchedFreshGame?.cartridgeId)
+        assertTrue("Launch Fresh must invoke restart=true so autosave does not mask imported .sav", launchedRestartFlag)
+    }
 
     private fun capture(
         name: String,

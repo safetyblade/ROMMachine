@@ -133,6 +133,8 @@ internal fun SafeSaveSurface(
     latestReceipt: SaveImportReceipt? = null,
     onDismissReceipt: (() -> Unit)? = null,
     onOpenLibrary: (() -> Unit)? = null,
+    onImportSave: (() -> Unit)? = null,
+    onLaunchFresh: ((com.swordfish.lemuroid.lib.library.db.entity.Game) -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var entryFocusRequested by rememberSaveable { mutableStateOf(false) }
@@ -171,7 +173,30 @@ internal fun SafeSaveSurface(
                         receipt = latestReceipt,
                         onDismiss = onDismissReceipt,
                         onOpenLibrary = onOpenLibrary,
+                        onLaunchFresh = onLaunchFresh,
                     )
+                }
+            }
+            if (onImportSave != null) {
+                item(key = "safesave-primary-import") {
+                    SafeSaveBrandCard(elevated = true) {
+                        Text(
+                            "Import a Save",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.goldAccent,
+                        )
+                        Text(
+                            "Pick any save file first (.sav, .srm, .mcr, .ps2, or .cartsave). " +
+                                "SafeSave inspects the format and shows only compatible cartridges.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.creamInk,
+                        )
+                        SafeSavePrimaryButton(
+                            label = "Import a Save",
+                            onClick = onImportSave,
+                            modifier = Modifier.fillMaxWidth().gemFocusTarget(),
+                        )
+                    }
                 }
             }
             item {
