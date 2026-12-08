@@ -159,7 +159,7 @@ class ProfilesJuniorCommissionVerificationTest {
                 val isJunior = profileHost.activeProfile?.kind == ProfileKind.JUNIOR
 
                 val requestAuthenticatedExit: () -> Unit = {
-                    scope.launch {
+                    scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
                         val (outcome, grant) =
                             sessionGate.requestFreshExitFromJunior {
                                 freshExitPrompts++
