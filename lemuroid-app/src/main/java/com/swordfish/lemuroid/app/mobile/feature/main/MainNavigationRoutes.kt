@@ -267,7 +267,7 @@ enum class MainRoute(
 
     companion object {
         fun findByRoute(route: String): MainRoute {
-            return values().first { it.route == route }
+            return values().firstOrNull { it.route == route } ?: HOME
         }
     }
 }

@@ -340,8 +340,8 @@ private fun RomsSettings(
             onClick = onSupportedGames,
         )
         LemuroidSettingsMenuLink(
-            title = { Text("File Manager") },
-            subtitle = { Text("Browse and manage storage locations") },
+            title = { Text("Storage Browser") },
+            subtitle = { Text("Inspect storage usage, browse folders, and safely clear cache") },
             onClick = {
                 navController.navigate("files/${FileManagerEntry.SETTINGS_STORAGE.name}")
             },

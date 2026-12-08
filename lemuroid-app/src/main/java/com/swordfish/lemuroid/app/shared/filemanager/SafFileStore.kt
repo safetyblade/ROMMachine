@@ -77,10 +77,12 @@ class SafFileStore(
         treeUri: Uri,
         writable: Boolean,
     ) {
-        val root = DocumentFile.fromTreeUri(app, treeUri) ?: return
-        val persisted = app.contentResolver.persistedUriPermissions.firstOrNull { it.uri == treeUri }
-        val readable = persisted?.isReadPermission == true && root.canRead()
-        val canWrite = writable && persisted?.isWritePermission == true && root.canWrite()
+        val root = runCatching { DocumentFile.fromTreeUri(app, treeUri) }.getOrNull() ?: return
+        val persisted =
+            runCatching { app.contentResolver.persistedUriPermissions.firstOrNull { it.uri == treeUri } }.getOrNull()
+        val readable = persisted?.isReadPermission == true && runCatching { root.canRead() }.getOrDefault(false)
+        val canWrite =
+            writable && persisted?.isWritePermission == true && runCatching { root.canWrite() }.getOrDefault(false)
         roots[locationId] =
             RootLocation(
                 StorageLocation(locationId, displayName, StorageKind.USER_SELECTED, readable, canWrite),
@@ -96,13 +98,20 @@ class SafFileStore(
         displayName: String,
         directory: File,
     ) {
-        require(directory == directory.canonicalFile && directory.isDirectory)
-        val root = DocumentFile.fromFile(directory)
+        val canonical =
+            runCatching {
+                if (!directory.exists()) directory.mkdirs()
+                directory.canonicalFile
+            }.getOrNull()
+        require(canonical != null && canonical.isDirectory) {
+            "App-private file workspace is unavailable"
+        }
+        val root = DocumentFile.fromFile(canonical)
         roots[locationId] =
             RootLocation(
                 StorageLocation(locationId, displayName, StorageKind.APP_PRIVATE, readable = true, writable = true),
                 root,
-                directory,
+                canonical,
             )
     }
 
@@ -120,13 +129,17 @@ class SafFileStore(
 
     override fun location(locationId: String): StorageLocation? {
         val entry = roots[locationId] ?: return null
-        val available = entry.backingFile?.usableSpace?.takeIf { it > 0 }
+        val available = runCatching { entry.backingFile?.usableSpace?.takeIf { it > 0 } }.getOrNull()
         val tree = entry.treeUri ?: return entry.info.copy(availableBytes = available)
-        val grant = app.contentResolver.persistedUriPermissions.firstOrNull { it.uri == tree }
-        val readable = grant?.isReadPermission == true && entry.root.canRead()
+        val grant =
+            runCatching { app.contentResolver.persistedUriPermissions.firstOrNull { it.uri == tree } }.getOrNull()
+        val readable = grant?.isReadPermission == true && runCatching { entry.root.canRead() }.getOrDefault(false)
+        val writable =
+            readable && grant?.isWritePermission == true && entry.info.writable &&
+                runCatching { entry.root.canWrite() }.getOrDefault(false)
         return entry.info.copy(
             readable = readable,
-            writable = readable && grant?.isWritePermission == true && entry.info.writable && entry.root.canWrite(),
+            writable = writable,
             availableBytes = available,
         )
     }
@@ -155,24 +168,26 @@ class SafFileStore(
         path: String,
     ): List<FileNode>? {
         val dir = resolve(locationId, path) ?: return null
-        if (!dir.isDirectory) return null
-        val children = dir.listFiles().toList()
-        val duplicates = children.groupingBy { it.name }.eachCount()
+        if (!runCatching { dir.isDirectory }.getOrDefault(false)) return null
+        val children = runCatching { dir.listFiles().toList() }.getOrNull() ?: return null
+        val duplicates = children.groupingBy { runCatching { it.name }.getOrNull() }.eachCount()
         val localRoot = roots[locationId]?.backingFile
         return children.filter { child ->
-            val name = child.name ?: return@filter false
+            val name = runCatching { child.name }.getOrNull() ?: return@filter false
             if (!validSegment(name) || duplicates[name] != 1) return@filter false
             if (localRoot == null) return@filter true
             val local = File(localRoot, join(path, name))
-            local == local.canonicalFile
+            runCatching { local == local.canonicalFile }.getOrDefault(false)
         }.map { child ->
+            val name = runCatching { child.name }.getOrNull().orEmpty()
+            val isDir = runCatching { child.isDirectory }.getOrDefault(false)
             FileNode(
                 locationId = locationId,
-                path = join(path, child.name ?: ""),
-                name = child.name ?: "",
-                isDirectory = child.isDirectory,
-                sizeBytes = if (child.isDirectory) 0L else child.length(),
-                lastModifiedMs = child.lastModified(),
+                path = join(path, name),
+                name = name,
+                isDirectory = isDir,
+                sizeBytes = if (isDir) 0L else runCatching { child.length() }.getOrDefault(0L),
+                lastModifiedMs = runCatching { child.lastModified() }.getOrDefault(0L),
             )
         }
     }
@@ -182,14 +197,15 @@ class SafFileStore(
         path: String,
     ): FileNode? {
         val file = resolve(locationId, path) ?: return null
-        if (!file.exists()) return null
+        if (!runCatching { file.exists() }.getOrDefault(false)) return null
+        val isDir = runCatching { file.isDirectory }.getOrDefault(false)
         return FileNode(
             locationId = locationId,
             path = path,
-            name = file.name ?: path.substringAfterLast('/'),
-            isDirectory = file.isDirectory,
-            sizeBytes = if (file.isDirectory) 0L else file.length(),
-            lastModifiedMs = file.lastModified(),
+            name = runCatching { file.name }.getOrNull() ?: path.substringAfterLast('/'),
+            isDirectory = isDir,
+            sizeBytes = if (isDir) 0L else runCatching { file.length() }.getOrDefault(0L),
+            lastModifiedMs = runCatching { file.lastModified() }.getOrDefault(0L),
         )
     }
 
@@ -199,7 +215,9 @@ class SafFileStore(
         if (info.kind != StorageKind.USER_SELECTED || !info.readable) return null
         val current = stat(node.locationId, node.path) ?: return null
         if (current != node || current.isDirectory) return null
-        return resolve(node.locationId, node.path)?.takeIf { it.canRead() }?.uri
+        return resolve(node.locationId, node.path)
+            ?.takeIf { runCatching { it.canRead() }.getOrDefault(false) }
+            ?.uri
     }
 
     override fun openInput(
@@ -207,8 +225,8 @@ class SafFileStore(
         path: String,
     ): InputStream? {
         val file = resolve(locationId, path) ?: return null
-        if (!file.isFile) return null
-        return app.contentResolver.openInputStream(file.uri)
+        if (!runCatching { file.isFile }.getOrDefault(false)) return null
+        return runCatching { app.contentResolver.openInputStream(file.uri) }.getOrNull()
     }
 
     override fun openOutput(
@@ -219,11 +237,11 @@ class SafFileStore(
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parent = resolve(locationId, parentPath) ?: return null
-        val existing = parent.findFile(name)
+        val existing = runCatching { parent.findFile(name) }.getOrNull()
         if (existing != null && (resolve(locationId, path) == null || protectedTree(existing))) return null
         val target =
-            existing ?: parent.createFile("application/octet-stream", name) ?: return null
-        return app.contentResolver.openOutputStream(target.uri, "wt")
+            existing ?: runCatching { parent.createFile("application/octet-stream", name) }.getOrNull() ?: return null
+        return runCatching { app.contentResolver.openOutputStream(target.uri, "wt") }.getOrNull()
     }
 
     override fun createDirectory(
@@ -234,8 +252,8 @@ class SafFileStore(
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parent = resolve(locationId, parentPath) ?: return false
-        if (parent.findFile(name) != null) return false
-        return parent.createDirectory(name) != null
+        if (runCatching { parent.findFile(name) }.getOrNull() != null) return false
+        return runCatching { parent.createDirectory(name) != null }.getOrDefault(false)
     }
 
     override fun delete(
@@ -245,8 +263,9 @@ class SafFileStore(
         if (location(locationId)?.destinationAllowed != true || path.isEmpty()) return false
         val file = resolve(locationId, path) ?: return false
         if (protectedTree(file)) return false
-        if (file.isDirectory && file.listFiles().isNotEmpty()) return false
-        return file.delete()
+        val isDir = runCatching { file.isDirectory }.getOrDefault(false)
+        if (isDir && runCatching { file.listFiles().isNotEmpty() }.getOrDefault(true)) return false
+        return runCatching { file.delete() }.getOrDefault(false)
     }
 
     override fun rename(
@@ -260,7 +279,7 @@ class SafFileStore(
         if (stat(locationId, toPath) != null) return false
         val file = resolve(locationId, fromPath) ?: return false
         if (protectedTree(file)) return false
-        return file.renameTo(toPath.substringAfterLast('/'))
+        return runCatching { file.renameTo(toPath.substringAfterLast('/')) }.getOrDefault(false)
     }
 
     private fun resolve(
@@ -275,10 +294,11 @@ class SafFileStore(
         for (segment in path.split('/')) {
             if (local != null) {
                 val child = File(local, segment)
-                if (child != child.canonicalFile) return null
+                if (!runCatching { child == child.canonicalFile }.getOrDefault(false)) return null
                 local = child
             }
-            current = current.listFiles().singleOrNull { it.name == segment } ?: return null
+            val children = runCatching { current.listFiles() }.getOrNull() ?: return null
+            current = children.singleOrNull { runCatching { it.name }.getOrNull() == segment } ?: return null
         }
         return current
     }

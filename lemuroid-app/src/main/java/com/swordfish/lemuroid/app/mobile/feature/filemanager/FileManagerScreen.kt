@@ -64,6 +64,7 @@ import com.swordfish.lemuroid.app.shared.filemanager.RecognitionResult
 import com.swordfish.lemuroid.app.shared.filemanager.RecoveryPlan
 import com.swordfish.lemuroid.app.shared.filemanager.RecursiveFileSearch
 import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
+import com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId
 import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
 import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
 import com.swordfish.lemuroid.app.shared.library.CartridgeFileAssociation
@@ -117,7 +118,20 @@ fun FileManagerDestination(
 ) {
     val context = LocalContext.current
     if (!LegacySafeSaveAccess.permitted(context)) {
-        Text("File Manager is locked. Return to the local Manager profile.", modifier = modifier)
+        androidx.compose.material3.Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Storage Browser is locked", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Storage management is restricted to the Manager profile. " +
+                        "Open Profiles and switch back to the Manager profile to inspect or manage storage.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         return
     }
     val scope = rememberCoroutineScope()
@@ -128,48 +142,44 @@ fun FileManagerDestination(
     val store =
         remember(context) {
             SafFileStore(context).apply {
-                // Engine-owned and account storage must only be opened by its dedicated adapter.
-                registerAppPrivate(
-                    APP_PRIVATE_ID,
-                    "Managed file workspace",
-                    java.io.File(context.filesDir, "file-manager").apply { mkdirs() },
-                )
-                context.contentResolver.persistedUriPermissions
-                    .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
-                    .filterNot { treeLocationId(it.uri) in hiddenLocations }
-                    .forEach { permission ->
-                        registerTree(
-                            locationId = treeLocationId(permission.uri),
-                            displayName =
-                                DocumentFile.fromTreeUri(context, permission.uri)?.name ?: "Shared folder",
-                            treeUri = permission.uri,
-                            writable = permission.isWritePermission,
-                        )
-                    }
+                // Canonicalize app-private directory so /data/data vs /data/user/0 symlinks never crash.
+                runCatching {
+                    val workspace = java.io.File(context.filesDir, "file-manager").apply { mkdirs() }.canonicalFile
+                    registerAppPrivate(APP_PRIVATE_ID, "Managed file workspace", workspace)
+                }
             }
         }
-    val locations =
-        remember(store) {
-            val ids =
-                listOf(APP_PRIVATE_ID) +
-                    context.contentResolver.persistedUriPermissions
-                        .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
-                        .map { treeLocationId(it.uri) }
-            ids.mapNotNull { store.location(it) }
-        }
     val association = remember(context, database) { CartridgeFileAssociation(context, database) }
-    val recogniser = remember(biosManager) { ContentRecogniser(fileManagerCapabilities(biosManager)) }
+    var recogniser by remember(biosManager) {
+        mutableStateOf(
+            ContentRecogniser(
+                RecognitionCapabilities(emptyMap(), emptySet(), emptySet(), pcContentPermitted = false),
+            ),
+        )
+    }
     val engineResult =
-        remember(store, recogniser) {
+        remember(store) {
             runCatching {
-                val journal =
-                    AtomicFileOperationJournal(java.io.File(context.noBackupFilesDir, "file-manager/history.json"))
+                val journalDir = java.io.File(context.noBackupFilesDir, "file-manager").apply { mkdirs() }
+                val journal = AtomicFileOperationJournal(java.io.File(journalDir, "history.json"))
                 FileOperationEngine(store, recogniser, journal = journal)
             }
         }
     val engine = engineResult.getOrNull()
     if (engine == null) {
-        Text("File Manager history cannot be read. Operations are locked to protect recovery records.")
+        androidx.compose.material3.Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Storage Browser recovery lock", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "File Manager history cannot be read. Operations are locked to protect recovery records.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         return
     }
     val core = remember { FileManagerScreenCore() }
@@ -177,12 +187,25 @@ fun FileManagerDestination(
         mutableStateOf(
             FileManagerScreenState(
                 entry = entry,
-                locations = locations,
-                recentOperations = engine.recentOperations(),
-                recoverable = engine.recentOperations().mapNotNull { it.incomplete },
+                locations = runCatching { store.locations() }.getOrDefault(emptyList()),
+                recentOperations = runCatching { engine.recentOperations() }.getOrDefault(emptyList()),
+                recoverable =
+                    runCatching { engine.recentOperations().mapNotNull { it.incomplete } }.getOrDefault(emptyList()),
             ),
         )
     }
+    var storageSnapshot by remember(entry) {
+        mutableStateOf<com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot?>(null)
+    }
+    var storageLoading by remember(entry) { mutableStateOf(true) }
+    var storageRevision by remember { mutableStateOf(0) }
+    var expandedCategory by remember {
+        mutableStateOf<com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId?>(null)
+    }
+    var confirmSafeCleanup by remember { mutableStateOf(false) }
+    var cleaningCache by remember { mutableStateOf(false) }
+    var cleanupNotice by remember { mutableStateOf<String?>(null) }
+
     var conflictPolicy by remember { mutableStateOf(ConflictPolicy.SKIP) }
     var cancellation by remember { mutableStateOf<CancellationToken?>(null) }
     var renameTarget by remember { mutableStateOf<FileNode?>(null) }
@@ -190,7 +213,7 @@ fun FileManagerDestination(
     var recoveryPlans by remember { mutableStateOf<Map<String, RecoveryPlan>>(emptyMap()) }
     var saveScreen by remember { mutableStateOf(false) }
     var consoleOpen by remember {
-        mutableStateOf(entry == FileManagerEntry.CARTVAULT_STORAGE || entry == FileManagerEntry.FIRMWARE_BIOS)
+        mutableStateOf(entry == FileManagerEntry.FIRMWARE_BIOS)
     }
     var consoleDocument by remember { mutableStateOf<ConsoleDocument?>(null) }
     var saveSelection by remember { mutableStateOf<SafeSaveFileSelection?>(null) }
@@ -208,12 +231,53 @@ fun FileManagerDestination(
     var relocationGame by remember { mutableStateOf<Game?>(null) }
     var removeOriginal by remember { mutableStateOf(false) }
 
-    fun refreshLocations() {
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { store.locations() } }
-            result.onSuccess { state = state.copy(locations = it) }
-                .onFailure { saveMessage = "Storage locations could not be refreshed." }
+    // Load SAF grants, BIOS capabilities, and storage accounting strictly off the Main thread.
+    LaunchedEffect(store, hiddenLocations, storageRevision) {
+        storageLoading = true
+        val loaded =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val grants =
+                        runCatching { context.contentResolver.persistedUriPermissions }.getOrDefault(emptyList())
+                    grants
+                        .filter { it.isReadPermission && it.uri.path?.startsWith("/tree/") == true }
+                        .filterNot { treeLocationId(it.uri) in hiddenLocations }
+                        .forEach { permission ->
+                            runCatching {
+                                store.registerTree(
+                                    locationId = treeLocationId(permission.uri),
+                                    displayName =
+                                        com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
+                                            .safeTreeDisplayName(context, permission.uri),
+                                    treeUri = permission.uri,
+                                    writable = permission.isWritePermission,
+                                )
+                            }
+                        }
+                    val loadedLocations = runCatching { store.locations() }.getOrDefault(emptyList())
+                    val loadedRecogniser =
+                        runCatching { ContentRecogniser(fileManagerCapabilities(biosManager)) }.getOrNull()
+                    val snapshot =
+                        com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory.inspect(
+                            context = context,
+                            externalLocations = loadedLocations,
+                            interruptedOperationCount = state.recoverable.size,
+                        )
+                    Triple(loadedLocations, loadedRecogniser, snapshot)
+                }
+            }
+        loaded.onSuccess { (loadedLocations, loadedRecogniser, snapshot) ->
+            if (loadedRecogniser != null) recogniser = loadedRecogniser
+            state = state.copy(locations = loadedLocations)
+            storageSnapshot = snapshot
+        }.onFailure {
+            saveMessage = "Some storage details could not be inspected. Existing files remain untouched."
         }
+        storageLoading = false
+    }
+
+    fun refreshLocations() {
+        storageRevision++
     }
 
     val addFolder =
@@ -353,13 +417,17 @@ fun FileManagerDestination(
                                 "Indexed cartridge or dependency selected. Use verified cartridge relocation instead."
                             }
                             engine.execute(request, token) { event ->
-                                state =
-                                    core.operationEvent(
-                                        state,
-                                        event,
-                                        engine.recentOperations(),
-                                        engine.recentOperations().mapNotNull { it.incomplete },
-                                    )
+                                val recent = engine.recentOperations()
+                                val incomplete = recent.mapNotNull { it.incomplete }
+                                scope.launch(Dispatchers.Main.immediate) {
+                                    state =
+                                        core.operationEvent(
+                                            state,
+                                            event,
+                                            recent,
+                                            incomplete,
+                                        )
+                                }
                             }
                         }
                     }
@@ -438,6 +506,62 @@ fun FileManagerDestination(
             }
     }
 
+    if (confirmSafeCleanup) {
+        val reclaimBytes = storageSnapshot?.totalReclaimableBytes ?: 0L
+        val formattedReclaim = com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(reclaimBytes)
+        AlertDialog(
+            onDismissRequest = { if (!cleaningCache) confirmSafeCleanup = false },
+            title = { Text("Clean safe disposable cache?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Up to $formattedReclaim of temporary cache and staged ROM copies can be cleared.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Protected data is NEVER deleted: ROM libraries, in-game saves, save states, " +
+                            "SafeSave backups, PC games, installed console data, firmware, and BIOS stay untouched.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !cleaningCache,
+                    onClick = {
+                        confirmSafeCleanup = false
+                        cleaningCache = true
+                        cleanupNotice = null
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
+                                        .cleanDisposableStorage(context)
+                                }
+                            cleanupNotice =
+                                result.fold(
+                                    { freed ->
+                                        val label =
+                                            com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(freed)
+                                        "Safe cleanup finished ($label cleared). Protected saves and games untouched."
+                                    },
+                                    {
+                                            err ->
+                                        err.message ?: "Safe cleanup could not finish. No protected files changed."
+                                    },
+                                )
+                            cleaningCache = false
+                            storageRevision++
+                        }
+                    },
+                ) { Text("Clear safe cache") }
+            },
+            dismissButton = {
+                TextButton(enabled = !cleaningCache, onClick = { confirmSafeCleanup = false }) { Text("Cancel") }
+            },
+        )
+    }
+
     androidx.compose.material3.Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
@@ -445,13 +569,16 @@ fun FileManagerDestination(
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(entryTitle(entry), style = MaterialTheme.typography.titleLarge)
-            TextButton(enabled = cancellation == null && !recoveryBusy && !openingSave, onClick = {
-                consoleDocument = null
-                consoleOpen = true
-            }) { Text("Console storage and installed content") }
-            TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
-                Text("SafeSave backups, export and recovery")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(enabled = cancellation == null && !recoveryBusy && !openingSave, onClick = {
+                    consoleDocument = null
+                    consoleOpen = true
+                }) { Text("Console storage") }
+                TextButton(enabled = state.transfer == null && !openingSave, onClick = { saveScreen = true }) {
+                    Text("SafeSave")
+                }
             }
+            cleanupNotice?.let { StatusLine(it, StatusKind.SUCCESS) }
             saveMessage?.let { StatusLine(it, StatusKind.ERROR) }
             state.lastReceipt?.let { StatusLine(it, StatusKind.SUCCESS) }
             state.lastError?.let { StatusLine(it.message, StatusKind.ERROR) }
@@ -463,12 +590,14 @@ fun FileManagerDestination(
 
             val currentBrowse = state.browse
             if (currentBrowse == null) {
-                TextButton(
-                    enabled = state.transfer == null && !openingSave,
-                    onClick = { addFolder.launch(null) },
-                ) { Text("Add storage folder") }
-                TextButton(enabled = cancellation == null && !openingSave, onClick = ::refreshLocations) {
-                    Text("Refresh storage permissions")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        enabled = state.transfer == null && !openingSave,
+                        onClick = { addFolder.launch(null) },
+                    ) { Text("Add storage folder") }
+                    TextButton(enabled = cancellation == null && !openingSave, onClick = { refreshLocations() }) {
+                        Text("Refresh")
+                    }
                 }
                 if (state.destinationPickerFor != null) {
                     TextButton(onClick = { reduce(FileManagerIntent.CancelDestinationPicker) }) {
@@ -476,6 +605,18 @@ fun FileManagerDestination(
                     }
                 }
                 FileManagerHome(
+                    modifier = Modifier.weight(1f),
+                    snapshot = storageSnapshot,
+                    storageLoading = storageLoading,
+                    cleaningCache = cleaningCache,
+                    expandedCategory = expandedCategory,
+                    onToggleCategory = { cat -> expandedCategory = if (expandedCategory == cat) null else cat },
+                    onRequestSafeCleanup = { confirmSafeCleanup = true },
+                    onOpenConsoleStorage = {
+                        consoleDocument = null
+                        consoleOpen = true
+                    },
+                    onOpenSafeSave = { saveScreen = true },
                     locations = state.locations,
                     onForgetLocation = { forgetLocation = it },
                     canManageLocations = cancellation == null && state.destinationPickerFor == null && !openingSave,
@@ -860,13 +1001,13 @@ fun FileManagerDestination(
 
 private fun entryTitle(entry: FileManagerEntry): String =
     when (entry) {
-        FileManagerEntry.HOME -> "File Manager"
-        FileManagerEntry.CARTVAULT_STORAGE -> "File Manager · CARTVAULT storage"
-        FileManagerEntry.CARTRIDGE_FILES -> "File Manager · Cartridge files"
-        FileManagerEntry.SAFESAVE_FILES -> "File Manager · Save files"
-        FileManagerEntry.FIRMWARE_BIOS -> "File Manager · Firmware & BIOS"
-        FileManagerEntry.SETTINGS_STORAGE -> "File Manager · Storage"
-        FileManagerEntry.PC_FINAL -> "File Manager · PC files"
+        FileManagerEntry.HOME -> "Storage Browser"
+        FileManagerEntry.CARTVAULT_STORAGE -> "Storage Browser · CARTVAULT"
+        FileManagerEntry.CARTRIDGE_FILES -> "Storage Browser · Cartridge files"
+        FileManagerEntry.SAFESAVE_FILES -> "Storage Browser · Save files"
+        FileManagerEntry.FIRMWARE_BIOS -> "Storage Browser · Firmware & BIOS"
+        FileManagerEntry.SETTINGS_STORAGE -> "Storage Browser"
+        FileManagerEntry.PC_FINAL -> "Storage Browser · PC files"
     }
 
 private fun currentDirectoryNode(state: FileManagerScreenState): FileNode {
@@ -907,6 +1048,15 @@ private fun fileManagerCapabilities(biosManager: BiosManager): RecognitionCapabi
 
 @Composable
 private fun FileManagerHome(
+    modifier: Modifier = Modifier,
+    snapshot: com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot?,
+    storageLoading: Boolean,
+    cleaningCache: Boolean,
+    expandedCategory: com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId?,
+    onToggleCategory: (com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId) -> Unit,
+    onRequestSafeCleanup: () -> Unit,
+    onOpenConsoleStorage: () -> Unit,
+    onOpenSafeSave: () -> Unit,
     locations: List<StorageLocation>,
     recentOperations: List<OperationRecord>,
     recoverable: List<IncompleteOperation>,
@@ -916,15 +1066,178 @@ private fun FileManagerHome(
     canManageLocations: Boolean,
     onRecover: (IncompleteOperation) -> Unit,
 ) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text("Storage locations", style = MaterialTheme.typography.titleMedium) }
-        items(locations) { location ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text(location.displayName, style = MaterialTheme.typography.bodyMedium)
+    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "storage-overview") {
+            androidx.compose.material3.Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("App-managed storage", style = MaterialTheme.typography.titleMedium)
+                    if (storageLoading && snapshot == null) {
+                        Text("Inspecting CARTDECK storage…", style = MaterialTheme.typography.bodySmall)
+                    } else if (snapshot != null) {
+                        val totalText =
+                            com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(snapshot.totalManagedBytes)
+                        val reclaimText =
+                            com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(
+                                snapshot.totalReclaimableBytes,
+                            )
+                        val freeText =
+                            com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(snapshot.freeDeviceBytes)
+                        Text(
+                            "Total app storage: $totalText · Free on device: $freeText",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            "Safe reclaimable cache & staged copies: $reclaimText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (snapshot.externalLocations.isNotEmpty()) {
+                            Text(
+                                "External ROM folders (${snapshot.externalLocations.size}) stay outside " +
+                                    "app-managed storage and are not double-counted.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (snapshot.inaccessibleCount > 0) {
+                            Text(
+                                "${snapshot.inaccessibleCount} protected or inaccessible path(s) were skipped safely.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (snapshot.totalReclaimableBytes > 0L) {
+                            androidx.compose.material3.Button(
+                                enabled = !cleaningCache,
+                                onClick = onRequestSafeCleanup,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    if (cleaningCache) {
+                                        "Cleaning safe cache…"
+                                    } else {
+                                        "Clean safe cache ($reclaimText)"
+                                    },
+                                )
+                            }
+                        } else {
+                            Text(
+                                "No disposable cache to clean right now.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (snapshot != null) {
+            item(key = "storage-categories-heading") {
+                Text("Storage breakdown by category", style = MaterialTheme.typography.titleMedium)
+            }
+            val visibleCategories = snapshot.categories.filter { it.bytes > 0L }
+            if (visibleCategories.isEmpty()) {
+                item(key = "storage-categories-empty") {
                     Text(
-                        "${location.kind.name.lowercase().replace('_', ' ')} · " +
-                            (if (location.readable) "readable" else "not readable") +
+                        "No app-managed console, save, or cache data recorded yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            } else {
+                items(visibleCategories, key = { it.category.name }) { summary ->
+                    val expanded = expandedCategory == summary.category
+                    val bytesLabel = com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(summary.bytes)
+                    androidx.compose.material3.Card(
+                        onClick = { onToggleCategory(summary.category) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(summary.category.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(summary.category.description, style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = { onToggleCategory(summary.category) }) {
+                                    Text("$bytesLabel ${if (expanded) "▲" else "▼"}")
+                                }
+                            }
+                            if (expanded) {
+                                summary.category.protectedReason?.let { reason ->
+                                    Text(
+                                        reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                summary.entries.forEach { entry ->
+                                    val entrySize =
+                                        com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(entry.bytes)
+                                    val suffix =
+                                        if (entry.reclaimableBytes > 0L) {
+                                            val r =
+                                                com.swordfish.lemuroid.app.shared.cartvault.ByteFormat.format(
+                                                    entry.reclaimableBytes,
+                                                )
+                                            " · $r reclaimable"
+                                        } else {
+                                            ""
+                                        }
+                                    Text(
+                                        "• ${entry.label}: $entrySize$suffix",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    when (summary.category) {
+                                        StorageCategoryId.IN_GAME_SAVES,
+                                        StorageCategoryId.SAVE_STATES,
+                                        StorageCategoryId.BACKUP_SNAPSHOTS,
+                                        -> {
+                                            TextButton(onClick = onOpenSafeSave) { Text("Manage in SafeSave") }
+                                        }
+                                        StorageCategoryId.NATIVE_CONSOLE_CONTENT,
+                                        StorageCategoryId.FIRMWARE_AND_BIOS,
+                                        -> {
+                                            TextButton(onClick = onOpenConsoleStorage) {
+                                                Text("Open console storage")
+                                            }
+                                        }
+                                        else -> {
+                                            if (summary.reclaimableBytes > 0L) {
+                                                TextButton(
+                                                    enabled = !cleaningCache,
+                                                    onClick = onRequestSafeCleanup,
+                                                ) { Text("Clean safe items") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Text("Storage locations", style = MaterialTheme.typography.titleMedium) }
+        items(locations, key = { "loc:${it.id}" }) { location ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text(location.displayName, style = MaterialTheme.typography.bodyMedium)
+                    val origin =
+                        if (location.kind == StorageKind.APP_PRIVATE) {
+                            "App-managed workspace"
+                        } else {
+                            "External SAF folder"
+                        }
+                    Text(
+                        "$origin · " +
+                            (if (location.readable) "readable" else "permission revoked / unavailable") +
                             (if (location.writable) " · writable" else ""),
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -941,9 +1254,9 @@ private fun FileManagerHome(
         }
         if (recoverable.isNotEmpty()) {
             item { Text("Interrupted operations", style = MaterialTheme.typography.titleMedium) }
-            items(recoverable) { incomplete ->
+            items(recoverable, key = { "rec:${it.operationId}" }) { incomplete ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             "${incomplete.kind.name.lowercase()} · stopped while ${incomplete.phase.name.lowercase()}",
                             style = MaterialTheme.typography.bodyMedium,

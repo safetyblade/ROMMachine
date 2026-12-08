@@ -1,0 +1,409 @@
+package com.swordfish.lemuroid.app.mobile.feature.filemanager
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.room.Room
+import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
+import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
+import com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId
+import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
+import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
+import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
+import com.swordfish.lemuroid.app.shared.profile.ManagedProfile
+import com.swordfish.lemuroid.app.shared.profile.ProfileKind
+import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryState
+import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryStore
+import com.swordfish.lemuroid.lib.bios.BiosManager
+import com.swordfish.lemuroid.lib.library.SystemID
+import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
+import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StorageBrowserCommissionVerificationTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun sampleGames(): List<Game> =
+        listOf(
+            Game(
+                id = 1,
+                fileName = "final-fire.gba",
+                fileUri = "file:///roms/gba/final-fire.gba",
+                title = "Final Fire",
+                systemId = SystemID.GBA.dbname,
+                developer = "Nintendo",
+                coverFrontUrl = null,
+                lastIndexedAt = 1L,
+                cartridgeId = "cart-gba-final-fire",
+            ),
+            Game(
+                id = 2,
+                fileName = "ape-escape.chd",
+                fileUri = "file:///roms/psx/ape-escape.chd",
+                title = "Ape Escape",
+                systemId = SystemID.PSX.dbname,
+                developer = "SCE Japan Studio",
+                coverFrontUrl = null,
+                lastIndexedAt = 1L,
+                cartridgeId = "cart-psx-ape-escape",
+            ),
+        )
+
+    private fun captureScreen(name: String) {
+        compose.waitForIdle()
+        val root = compose.activity.window.decorView.rootView
+        val width = root.width.coerceAtLeast(1)
+        val height = root.height.coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val outDir = File("build/reports/product-screens").apply { mkdirs() }
+        File(outDir, name).outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+    }
+
+    private fun seedPopulatedStorage(context: android.content.Context): Map<String, File> {
+        val dirs = DirectoriesManager(context)
+        val saveFile =
+            File(dirs.getSavesDirectory(), "final-fire.srm").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(32_768) { 0x33 })
+            }
+        val stateFile =
+            File(dirs.getStatesDirectory(), "final-fire.state0").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(65_536) { 0x44 })
+            }
+        val backupFile =
+            File(context.filesDir, "backups/final-fire-backup.cartsave").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(12_288) { 0x55 })
+            }
+        val pcFile =
+            File(context.filesDir, "pc-cartridges-v1/shandalar/MAGIC.EXE").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(40_960) { 0x66 })
+            }
+        val ps2Native =
+            File(context.filesDir, "native/ps2/armsx2/memcards/Mcd001.ps2").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(98_304) { 0x77 })
+            }
+        val ps3Native =
+            File(context.filesDir, "native/ps3/armsx3/guest/dev_hdd0/game/NPUB30001/EBOOT.BIN").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(131_072) { 0x12 })
+            }
+        val biosFile =
+            File(dirs.getSystemDirectory(), "scph5501.bin").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(524_288) { 0x22 })
+            }
+        val coverFile =
+            File(context.filesDir, "custom-covers/final-fire.png").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(8_192) { 0x19 })
+            }
+        val stagedRom =
+            File(context.cacheDir, "storage-framework-games/psx/ape-escape/ape-escape-staged.chd").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(163_840) { 0x0A })
+            }
+        val imageCache =
+            File(context.cacheDir, "image_cache/thumb-01.webp").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(24_576) { 0x0B })
+            }
+        val tempFile =
+            File(context.filesDir, "file-manager/import.tmp").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(4_096) { 0x0C })
+            }
+        return mapOf(
+            "save" to saveFile,
+            "state" to stateFile,
+            "backup" to backupFile,
+            "pc" to pcFile,
+            "ps2" to ps2Native,
+            "ps3" to ps3Native,
+            "bios" to biosFile,
+            "cover" to coverFile,
+            "stagedRom" to stagedRom,
+            "imageCache" to imageCache,
+            "temp" to tempFile,
+        )
+    }
+
+    @Test
+    fun safFileStoreAcceptsSymlinkedAppPrivateDirectoryWithoutCrashing() {
+        val context = compose.activity.applicationContext
+        val realDir = File(context.filesDir, "real-app-workspace").apply { mkdirs() }
+        val symlinkParent = File(context.cacheDir, "symlink-parent").apply { mkdirs() }
+        val symlinkDir = File(symlinkParent, "linked-workspace")
+        if (symlinkDir.exists()) symlinkDir.delete()
+        Files.createSymbolicLink(symlinkDir.toPath(), realDir.toPath())
+
+        val store = SafFileStore(context)
+        store.registerAppPrivate("app-private", "Managed file workspace", symlinkDir)
+
+        val location = store.location("app-private")
+        assertNotNull("Expected symlinked app-private directory to register cleanly", location)
+        assertTrue(location!!.readable)
+        assertTrue(location.writable)
+        assertNotNull(store.list("app-private", ""))
+    }
+
+    @Test
+    fun storageInventoryCountsWithoutDoubleCountingAndSafeCleanupProtectsUserData() {
+        val context = compose.activity.applicationContext
+        val seeded = seedPopulatedStorage(context)
+        val saveBytesBefore = seeded.getValue("save").readBytes()
+        val stateBytesBefore = seeded.getValue("state").readBytes()
+        val biosBytesBefore = seeded.getValue("bios").readBytes()
+        val pcBytesBefore = seeded.getValue("pc").readBytes()
+        val ps2BytesBefore = seeded.getValue("ps2").readBytes()
+        val ps3BytesBefore = seeded.getValue("ps3").readBytes()
+        val coverBytesBefore = seeded.getValue("cover").readBytes()
+
+        val externalLocations =
+            listOf(
+                StorageLocation(
+                    id = "saf-tree-roms",
+                    displayName = "SD Card ROMs",
+                    kind = StorageKind.USER_SELECTED,
+                    readable = true,
+                    writable = true,
+                ),
+            )
+        val snapshot = StorageManagementInventory.inspect(context, externalLocations, interruptedOperationCount = 1)
+
+        val categorySum = snapshot.categories.sumOf { it.bytes }
+        assertEquals(
+            "Total managed bytes must equal exact sum of non-overlapping category bytes",
+            snapshot.totalManagedBytes,
+            categorySum,
+        )
+        assertEquals(1, snapshot.externalLocations.size)
+        assertEquals("SD Card ROMs", snapshot.externalLocations.single().displayName)
+        assertEquals(1, snapshot.interruptedOperationCount)
+
+        val byId = snapshot.categories.associateBy { it.category }
+        assertTrue(byId.getValue(StorageCategoryId.IN_GAME_SAVES).bytes >= 32_768L)
+        assertTrue(byId.getValue(StorageCategoryId.SAVE_STATES).bytes >= 65_536L)
+        assertTrue(byId.getValue(StorageCategoryId.BACKUP_SNAPSHOTS).bytes >= 12_288L)
+        assertTrue(byId.getValue(StorageCategoryId.PC_GAMES_AND_DRIVES).bytes >= 40_960L)
+        assertTrue(byId.getValue(StorageCategoryId.NATIVE_CONSOLE_CONTENT).bytes >= 98_304L + 131_072L)
+        assertTrue(byId.getValue(StorageCategoryId.FIRMWARE_AND_BIOS).bytes >= 524_288L)
+        assertTrue(byId.getValue(StorageCategoryId.ARTWORK_AND_IMAGES).bytes >= 8_192L + 24_576L)
+        assertTrue(byId.getValue(StorageCategoryId.ARTWORK_AND_IMAGES).reclaimableBytes >= 24_576L)
+        assertTrue(byId.getValue(StorageCategoryId.STAGED_ROM_COPIES).reclaimableBytes >= 163_840L)
+        assertTrue(snapshot.totalReclaimableBytes >= 163_840L + 24_576L)
+
+        val cleanup = runBlocking { StorageManagementInventory.cleanDisposableStorage(context) }
+        assertTrue("Expected safe disposable cache cleanup to succeed", cleanup.isSuccess)
+        assertTrue("Expected disposable cache bytes to be reclaimed", cleanup.getOrDefault(0L) > 0L)
+        assertFalse("Staged ROM copy should be cleaned", seeded.getValue("stagedRom").exists())
+        assertFalse("Image cache thumbnail should be cleaned", seeded.getValue("imageCache").exists())
+
+        // Every protected file must remain intact byte-for-byte.
+        assertArrayEquals(saveBytesBefore, seeded.getValue("save").readBytes())
+        assertArrayEquals(stateBytesBefore, seeded.getValue("state").readBytes())
+        assertArrayEquals(biosBytesBefore, seeded.getValue("bios").readBytes())
+        assertArrayEquals(pcBytesBefore, seeded.getValue("pc").readBytes())
+        assertArrayEquals(ps2BytesBefore, seeded.getValue("ps2").readBytes())
+        assertArrayEquals(ps3BytesBefore, seeded.getValue("ps3").readBytes())
+        assertArrayEquals(coverBytesBefore, seeded.getValue("cover").readBytes())
+    }
+
+    @Test
+    fun settingsRouteNavigatesToStorageBrowserAndRendersBreakdownAndDrilldown() {
+        val context = compose.activity.applicationContext
+        seedPopulatedStorage(context)
+        val dirs = DirectoriesManager(context)
+        val biosManager = BiosManager(dirs)
+        val games = sampleGames()
+        val binding = CartridgeSaveBinding(dirs, installedGames = { games })
+        val db = Room.inMemoryDatabaseBuilder(context, RetrogradeDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    val navController = rememberNavController()
+                    NavHost(
+                        navController = navController,
+                        startDestination = MainRoute.SETTINGS.route,
+                    ) {
+                        composable(MainRoute.SETTINGS.route) {
+                            androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                                androidx.compose.foundation.layout.Column {
+                                    androidx.compose.material3.Text("Shelf & library")
+                                    androidx.compose.material3.Button(
+                                        onClick = {
+                                            navController.navigate("files/${FileManagerEntry.SETTINGS_STORAGE.name}")
+                                        },
+                                    ) {
+                                        androidx.compose.material3.Text("Storage Browser")
+                                    }
+                                }
+                            }
+                        }
+                        composable(MainRoute.FILE_MANAGER.route) { backStack ->
+                            val raw = backStack.arguments?.getString("entry")
+                            val entry =
+                                FileManagerEntry.entries.firstOrNull { it.name == raw }
+                                    ?: FileManagerEntry.SETTINGS_STORAGE
+                            FileManagerDestination(
+                                entry = entry,
+                                biosManager = biosManager,
+                                games = games,
+                                binding = binding,
+                                database = db,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            compose.onNodeWithText("Storage Browser").assertIsDisplayed().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Storage breakdown by category").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Storage Browser").assertIsDisplayed()
+            compose.onNodeWithText("Total app storage:", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Storage breakdown by category").assertIsDisplayed()
+            captureScreen("storage-browser-summary.png")
+
+            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+                .performScrollToNode(
+                    androidx.compose.ui.test.hasText("Native console HDD, NAND & content", substring = true),
+                )
+            compose.onNodeWithText("Native console HDD, NAND & content", substring = true).performClick()
+            compose.waitForIdle()
+            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+                .performScrollToNode(
+                    androidx.compose.ui.test.hasText("PlayStation 2 (ARMSX2 / Play!)", substring = true),
+                )
+            compose.onNodeWithText("PlayStation 2 (ARMSX2 / Play!)", substring = true).assertIsDisplayed()
+            captureScreen("storage-browser-category-drilldown.png")
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun storageBrowserEmptyStateNeverCrashes() {
+        val context = compose.activity.applicationContext
+        val dirs = DirectoriesManager(context)
+        val biosManager = BiosManager(dirs)
+        val binding = CartridgeSaveBinding(dirs, installedGames = { emptyList() })
+        val db = Room.inMemoryDatabaseBuilder(context, RetrogradeDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    FileManagerDestination(
+                        entry = FileManagerEntry.SETTINGS_STORAGE,
+                        biosManager = biosManager,
+                        games = emptyList(),
+                        binding = binding,
+                        database = db,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("App-managed storage").fetchSemanticsNodes().isNotEmpty()
+            }
+            captureScreen("storage-browser-empty.png")
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun storageBrowserJuniorLockedStateRendersThemedNoticeWithoutCrashing() {
+        val context = compose.activity.applicationContext
+        val dirs = DirectoriesManager(context)
+        val biosManager = BiosManager(dirs)
+        val binding = CartridgeSaveBinding(dirs, installedGames = { emptyList() })
+        val registryFile = File(context.filesDir, "cartdeck/profile-registry.txt")
+        val store = ProfileRegistryStore(registryFile)
+        val previous = store.read()
+        try {
+            store.write(
+                ProfileRegistryState(
+                    activeProfileId = "junior-test",
+                    profiles =
+                        listOf(
+                            ManagedProfile(
+                                profileId = "junior-test",
+                                displayName = "Junior Player",
+                                kind = ProfileKind.JUNIOR,
+                                archived = false,
+                            ),
+                        ),
+                ),
+            )
+            val db =
+                Room.inMemoryDatabaseBuilder(
+                    context,
+                    RetrogradeDatabase::class.java,
+                ).allowMainThreadQueries().build()
+            try {
+                compose.setContent {
+                    CartridgeLibraryTheme {
+                        FileManagerDestination(
+                            entry = FileManagerEntry.SETTINGS_STORAGE,
+                            biosManager = biosManager,
+                            games = emptyList(),
+                            binding = binding,
+                            database = db,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                compose.onNodeWithText("Storage Browser is locked").assertIsDisplayed()
+            } finally {
+                db.close()
+            }
+        } finally {
+            if (previous != null) {
+                store.write(previous)
+            } else {
+                registryFile.delete()
+                File(registryFile.path + ".bak").delete()
+            }
+        }
+    }
+}
