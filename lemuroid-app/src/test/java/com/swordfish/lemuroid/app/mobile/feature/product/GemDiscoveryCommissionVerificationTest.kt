@@ -621,10 +621,20 @@ class GemDiscoveryCommissionVerificationTest {
             compose.onAllNodesWithText("35% exploratory picks").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Done").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Wildcard mix").fetchSemanticsNodes().isEmpty()
+        }
+        compose.waitForIdle()
         val prefElapsed = System.currentTimeMillis() - prefStart
         assertTrue("Discovery preferences took ${prefElapsed}ms (must stay responsive)", prefElapsed < 4_000L)
 
         // Tap Surprise Me on 2,000-release catalogue -> O(1) off-main execution must stay well under ANR limit
+        compose.waitUntil(5_000) {
+            runCatching {
+                compose.onNodeWithText("Surprise Me").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
         val surpriseStart = System.currentTimeMillis()
         compose.onNodeWithText("Surprise Me").assertIsDisplayed().performClick()
         compose.waitUntil(5_000) {
