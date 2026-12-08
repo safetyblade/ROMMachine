@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.swordfish.lemuroid.app.gemrating.GemCataloguePackage
@@ -372,6 +373,121 @@ class GemDiscoveryCommissionVerificationTest {
     }
 
     @Test
+    fun catalogueWideDiscoveryUsesBeyond60WorksSustains35RerollsAndStaysFreshAcrossReopens() {
+        val systems =
+            listOf(
+                SystemID.GBA.dbname,
+                SystemID.SNES.dbname,
+                SystemID.PSX.dbname,
+                SystemID.NDS.dbname,
+                SystemID.GBC.dbname,
+                SystemID.PSP.dbname,
+                SystemID.GENESIS.dbname,
+                SystemID.N64.dbname,
+            )
+        val genres = listOf("RPG", "Puzzle", "Strategy", "Platformer", "Adventure", "Action")
+        // Build 150 distinct catalogue works (>2.5x the old hardcoded 60-item ceiling!)
+        val largeReleases =
+            (1..150).map { index ->
+                val sys = systems[(index - 1) % systems.size]
+                val genre = genres[(index - 1) % genres.size]
+                val title = if (index == 1) "Grand Theft Auto IV" else "Catalogue Discovery Title %03d".format(index)
+                GemCataloguePackage.Release(
+                    "$sys:work-$index",
+                    sys,
+                    title,
+                    testSource.id,
+                    "w$index",
+                    genre,
+                )
+            }
+        val quality =
+            (1..150).associate { index ->
+                val sys = systems[(index - 1) % systems.size]
+                val score = if (index == 1) 96.0 else 72.0 + (index % 15)
+                "$sys:work-$index" to GemRatingRecommender.QualityPrior(score, true)
+            }
+        val input =
+            GemDiscovery.prepare(
+                releases = largeReleases,
+                records = emptyList(),
+                links = emptyMap(),
+                shelf = emptyList(),
+                quality = quality,
+            )
+
+        // 1. ALL eligible catalogue works (>120) participate in GEM Picks (no 60-item cap!)
+        val eligibleCount = input.catalogue.count { it.eligibility == GemRatingRecommender.Eligibility.GAME }
+        assertTrue("Expected >120 eligible works in test catalogue (got $eligibleCount)", eligibleCount > 120)
+        val gemPool =
+            GemCuratedSession.buildPool(
+                mode = GemDiscoveryMode.GEM_PICKS,
+                input = input,
+                shelfGames = emptyList(),
+                installedByRelease = emptyMap(),
+                wildcardPercent = 30,
+            )
+        assertEquals("Every eligible catalogue work must participate without 60-item cap", eligibleCount, gemPool.size)
+
+        // 2. Hidden Gems & DeckFit also exceed 60 works without artificial truncation!
+        val hiddenPool =
+            GemCuratedSession.buildPool(
+                mode = GemDiscoveryMode.HIDDEN_GEMS,
+                input = input,
+                shelfGames = emptyList(),
+                installedByRelease = emptyMap(),
+                wildcardPercent = 30,
+            )
+        assertTrue("Hidden Gems must include >120 works (got ${hiddenPool.size})", hiddenPool.size > 120)
+
+        val deckFitPool =
+            GemCuratedSession.buildPool(
+                mode = GemDiscoveryMode.DECKFIT,
+                input = input,
+                shelfGames = emptyList(),
+                installedByRelease = emptyMap(),
+                wildcardPercent = 30,
+            )
+        assertTrue("DeckFit must include >60 touch-suitable works (got ${deckFitPool.size})", deckFitPool.size > 60)
+
+        // 3. 35 consecutive rerolls (105 drawn picks) must have ZERO repeats and surface works beyond #60!
+        val session = GemCuratedSession(sessionSeed = 42_001L)
+        val seenAcross35Rolls = mutableSetOf<String>()
+        repeat(35) { roll ->
+            val batch = session.draw(GemDiscoveryMode.GEM_PICKS, gemPool)
+            assertEquals(3, batch.picks.size)
+            assertFalse("Must not prematurely cycle on roll ${roll + 1}", batch.cycleReset)
+            for (pick in batch.picks) {
+                assertTrue(
+                    "Duplicate work ${pick.workKey} appeared before exhausting 150-work pool",
+                    seenAcross35Rolls.add(pick.workKey),
+                )
+            }
+        }
+        assertEquals(105, seenAcross35Rolls.size)
+        val beyondOld60 =
+            seenAcross35Rolls.count { key ->
+                val num = key.substringAfter("work-").toIntOrNull() ?: 0
+                num > 60
+            }
+        assertTrue("Expected substantial draws beyond old top-60 ceiling (got $beyondOld60)", beyondOld60 >= 30)
+
+        // 4. Cross-reopen freshness: reopening GEM does NOT deterministically restart with the same 3 titles!
+        val store = com.swordfish.lemuroid.app.gemrating.GemDiscoveryFreshnessStore.open(compose.activity)
+        val session1 = GemCuratedSession(store.nextSessionSeed(), store.allRecentlyShown())
+        val open1 = session1.draw(GemDiscoveryMode.GEM_PICKS, gemPool)
+        store.recordShown(GemDiscoveryMode.GEM_PICKS, open1.picks.map { it.workKey })
+
+        val session2 = GemCuratedSession(store.nextSessionSeed(), store.allRecentlyShown())
+        val open2 = session2.draw(GemDiscoveryMode.GEM_PICKS, gemPool)
+        assertNotEquals(
+            "Reopening GEM must produce a fresh opening trio rather than restarting on the same headliner",
+            open1.picks.map { it.workKey }.toSet(),
+            open2.picks.map { it.workKey }.toSet(),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w393dp-h852dp-port")
     fun gemFinderRendersThreeCuratedPicksAndReplacesOnRerollAcrossModes() {
         val catalogue = loadedCatalogue()
@@ -393,7 +509,7 @@ class GemDiscoveryCommissionVerificationTest {
         }
         compose.waitUntil(5_000) {
             runCatching {
-                compose.onNodeWithText("Showing 3 of", substring = true).assertIsDisplayed()
+                compose.onNodeWithText("Curated picks in GEM Picks").assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
@@ -402,12 +518,21 @@ class GemDiscoveryCommissionVerificationTest {
         compose.onNodeWithText("Hidden Gems").assertIsDisplayed()
         compose.onNodeWithText("DeckFit").assertIsDisplayed()
         compose.onNodeWithText("Reroll").assertIsDisplayed()
+        // Verify database-style pool counters are completely removed!
+        assertTrue(
+            "Database counter 'Showing 3 of' must not appear in GEM",
+            compose.onAllNodesWithText("Showing 3 of", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Database counter 'remaining before repeat' must not appear in GEM",
+            compose.onAllNodesWithText("remaining before repeat", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
         capture("gem-picks-initial")
 
         // Tap Reroll -> verify 3 fresh picks render!
         compose.onNodeWithText("Reroll").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Showing 3 of", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Curated picks in GEM Picks").assertIsDisplayed()
         capture("gem-picks-reroll")
 
         // Switch to Shelf Finds -> capture

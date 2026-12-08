@@ -1,10 +1,14 @@
 package com.swordfish.lemuroid.app.gemrating
 
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.random.Random
 
 /**
- * Stage 3C.01: Curated three-game GEM discovery modes with genuine per-mode pool
- * differentiation and session-tracked Reroll rotation.
+ * Stage 3C.01: Curated three-game GEM discovery modes with catalogue-wide weighted
+ * sampling, genuine per-mode pool differentiation, persistent freshness memory, and
+ * session-tracked Reroll rotation.
  */
 internal enum class GemDiscoveryMode(
     val label: String,
@@ -12,7 +16,7 @@ internal enum class GemDiscoveryMode(
 ) {
     GEM_PICKS(
         label = "GEM Picks",
-        subtitle = "Three curated picks tailored to your taste",
+        subtitle = "Three curated picks drawn from across the full catalogue",
     ),
     SHELF_FINDS(
         label = "Shelf Finds",
@@ -41,6 +45,7 @@ internal data class GemCuratedPick(
     val deckFitText: String,
     val evidenceBadge: String,
     val wildcard: Boolean = false,
+    val weight: Double = 1.0,
 )
 
 internal data class GemCuratedBatch(
@@ -53,17 +58,26 @@ internal data class GemCuratedBatch(
 )
 
 /**
- * Pure session-scoped three-game discovery selector.
+ * Session-scoped catalogue-wide three-game discovery selector.
  *
- * - Builds genuinely distinct candidate pools for GEM Picks, Shelf Finds, Hidden Gems, and DeckFit.
- * - Tracks seen work keys per mode so Reroll always replaces visible titles with fresh unseen
- *   candidates until the eligible pool is exhausted.
- * - Enforces excluded systems and optional Junior allowlist constraints.
+ * - Builds uncapped candidate pools covering ALL eligible catalogue works for each mode
+ *   (no artificial 60-item ceiling).
+ * - Uses weighted randomized sampling (Efraimidis-Spirakis keys) seeded per session and roll,
+ *   deprioritizing titles shown in recent sessions so reopening GEM stays fresh and never
+ *   deterministically restarts on the same headliner.
+ * - Enforces platform and genre diversity across the 3 drawn slots while guaranteeing zero
+ *   repeats within a session until the full eligible pool is exhausted.
+ * - Strictly honours excluded systems and optional Junior allowlist constraints.
  */
-internal class GemCuratedSession {
+internal class GemCuratedSession(
+    private val sessionSeed: Long = System.nanoTime(),
+    initialRecentlyShown: Map<GemDiscoveryMode, Set<String>> = emptyMap(),
+) {
     private val seenByMode = mutableMapOf<GemDiscoveryMode, MutableSet<String>>()
     private val lastBatchWorkKeys = mutableMapOf<GemDiscoveryMode, Set<String>>()
     private val rollCounts = mutableMapOf<GemDiscoveryMode, Int>()
+    private val persistedRecentByMode =
+        initialRecentlyShown.mapValues { it.value.toMutableSet() }.toMutableMap()
 
     fun reset(mode: GemDiscoveryMode? = null) {
         if (mode == null) {
@@ -96,12 +110,13 @@ internal class GemCuratedSession {
         val targetCount = minOf(batchSize, uniquePool.size)
         val seen = seenByMode.getOrPut(mode) { mutableSetOf() }
         val previous = lastBatchWorkKeys[mode].orEmpty()
+        val persistedRecent = persistedRecentByMode[mode].orEmpty()
 
         var unseen = uniquePool.filter { it.workKey !in seen }
         var cycleReset = false
         if (unseen.size < targetCount && seen.isNotEmpty()) {
-            // Pool exhausted: restart session cycle while avoiding immediately repeating the previous batch
-            // whenever enough distinct items exist.
+            // Full eligible pool exhausted: restart cycle while avoiding immediate repetition
+            // of the previous batch whenever enough distinct items exist.
             seen.clear()
             cycleReset = true
             val nonRepeating = uniquePool.filter { it.workKey !in previous }
@@ -113,11 +128,18 @@ internal class GemCuratedSession {
                 }
         }
 
-        val chosen = selectDiverse(unseen, targetCount)
+        val nextRoll = (rollCounts[mode] ?: 0) + 1
+        val rng = Random(sessionSeed xor (mode.ordinal.toLong() * 0x517CC1B727220A95UL.toLong()) xor nextRoll.toLong())
+        val orderedCandidates =
+            weightedShuffle(
+                candidates = unseen,
+                persistedRecent = persistedRecent,
+                rng = rng,
+            )
+        val chosen = selectDiverse(orderedCandidates, targetCount)
         chosen.forEach { seen += it.workKey }
         lastBatchWorkKeys[mode] = chosen.map { it.workKey }.toSet()
-        val roll = (rollCounts[mode] ?: 0) + 1
-        rollCounts[mode] = roll
+        rollCounts[mode] = nextRoll
         val remaining = uniquePool.count { it.workKey !in seen }
 
         return GemCuratedBatch(
@@ -126,8 +148,34 @@ internal class GemCuratedSession {
             totalEligible = uniquePool.size,
             remainingUnseen = remaining,
             cycleReset = cycleReset,
-            rollNumber = roll,
+            rollNumber = nextRoll,
         )
+    }
+
+    /**
+     * Weighted random ordering (Efraimidis-Spirakis algorithm: key = -ln(u) / weight, smallest first).
+     * Higher-weight candidates surface more frequently while every eligible item across the full
+     * catalogue retains genuine probability of selection. Recently shown cross-session titles
+     * receive a strong recency penalty without being permanently excluded.
+     */
+    private fun weightedShuffle(
+        candidates: List<GemCuratedPick>,
+        persistedRecent: Set<String>,
+        rng: Random,
+    ): List<GemCuratedPick> {
+        if (candidates.size <= 1) return candidates
+        return candidates.map { pick ->
+            val baseWeight = pick.weight.coerceAtLeast(0.15)
+            val effectiveWeight =
+                if (pick.workKey in persistedRecent) {
+                    (baseWeight * RECENT_SESSION_PENALTY).coerceAtLeast(0.02)
+                } else {
+                    baseWeight
+                }
+            val u = rng.nextDouble().coerceIn(1e-9, 1.0 - 1e-9)
+            val key = -ln(u) / effectiveWeight
+            pick to key
+        }.sortedBy { it.second }.map { it.first }
     }
 
     private fun selectDiverse(
@@ -163,7 +211,7 @@ internal class GemCuratedSession {
                 usedPlatforms += candidate.platform
             }
         }
-        // Pass 3: fill remaining slots with next highest-priority distinct works.
+        // Pass 3: fill remaining slots with next weighted distinct works.
         for (candidate in candidates) {
             if (picked.size >= count) break
             if (candidate.workKey !in usedWorks) {
@@ -177,6 +225,7 @@ internal class GemCuratedSession {
     companion object {
         const val DEFAULT_BATCH_SIZE = 3
         private const val HEADLINER_PRIOR_THRESHOLD = 88.0
+        private const val RECENT_SESSION_PENALTY = 0.08
 
         fun buildPool(
             mode: GemDiscoveryMode,
@@ -222,15 +271,8 @@ internal class GemCuratedSession {
         ): List<GemCuratedPick> {
             val releaseByCartridgeId = installedByRelease.entries.associate { (relId, g) -> g.cartridgeId to relId }
             val catalogueById = input.catalogue.associateBy { it.releaseId }
-            // Prioritize unplayed cartridges first, then least recently played, interleaved across platforms.
-            val ordered =
-                shelfGames.sortedWith(
-                    compareBy<Game> { it.lastPlayedAt != null }
-                        .thenBy { it.lastPlayedAt ?: 0L }
-                        .thenByDescending { it.isFavorite }
-                        .thenBy { it.title },
-                )
-            return ordered.map { game ->
+            val now = System.currentTimeMillis()
+            return shelfGames.map { game ->
                 val releaseId = releaseByCartridgeId[game.cartridgeId]
                 val catGame = releaseId?.let { catalogueById[it] }
                 val fit =
@@ -255,6 +297,15 @@ internal class GemCuratedSession {
                         else ->
                             "Previously played on your shelf; worth revisiting."
                     }
+                val daysSincePlay =
+                    game.lastPlayedAt?.let { ((now - it).coerceAtLeast(0L) / 86_400_000.0) }
+                val weight =
+                    when {
+                        game.lastPlayedAt == null && game.isFavorite -> 3.2
+                        game.lastPlayedAt == null -> 2.4
+                        daysSincePlay != null && daysSincePlay > 14.0 -> 1.6
+                        else -> 1.0
+                    }
                 GemCuratedPick(
                     id = game.cartridgeId,
                     workKey = catGame?.verifiedWorkId ?: releaseId ?: game.cartridgeId,
@@ -267,6 +318,7 @@ internal class GemCuratedSession {
                     conciseReason = reason,
                     deckFitText = fit.displayText,
                     evidenceBadge = if (game.lastPlayedAt == null) "Unplayed on shelf" else "On your shelf",
+                    weight = weight,
                 )
             }
         }
@@ -279,35 +331,69 @@ internal class GemCuratedSession {
         ): List<GemCuratedPick> {
             val allowedIds = catalogue.map { it.releaseId }.toSet()
             val candidates = input.candidates(GemDiscovery.Scope.FOR_YOU).intersect(allowedIds)
-            val recommendations =
-                if (input.ratings.isEmpty()) {
-                    GemRatingRecommender.starter(catalogue, candidates, limit = 60)
-                } else {
-                    val ranked =
-                        GemRatingRecommender.recommend(
-                            catalogue = catalogue,
-                            ratings = input.ratings,
-                            limit = 60,
-                            wildcardShare = (wildcardPercent.coerceIn(20, 50)) / 100.0,
-                            candidateIds = candidates,
-                        )
-                    if (ranked.size >= DEFAULT_BATCH_SIZE) {
-                        ranked
-                    } else {
-                        val existing = ranked.map { it.game.releaseId }.toSet()
-                        ranked +
-                            GemRatingRecommender.starter(catalogue, candidates - existing, limit = 30)
-                    }
+            val eligible =
+                catalogue.filter {
+                    it.releaseId in candidates && it.eligibility == GemRatingRecommender.Eligibility.GAME
                 }
-            return recommendations.map { rec ->
-                toCuratedPick(
-                    rec = rec,
-                    owned = rec.game.releaseId in input.ownedIds,
-                    installedGame = installedByRelease[rec.game.releaseId],
-                    mode = GemDiscoveryMode.GEM_PICKS,
-                    hasPersonalRatings = input.ratings.isNotEmpty(),
-                )
+            if (eligible.isEmpty()) return emptyList()
+
+            val byWork = linkedMapOf<String, GemCuratedPick>()
+            if (input.ratings.isNotEmpty()) {
+                val ranked =
+                    GemRatingRecommender.recommend(
+                        catalogue = catalogue,
+                        ratings = input.ratings,
+                        limit = eligible.size,
+                        wildcardShare = (wildcardPercent.coerceIn(20, 50)) / 100.0,
+                        candidateIds = candidates,
+                    )
+                for (rec in ranked) {
+                    val key = rec.game.verifiedWorkId ?: rec.game.releaseId
+                    if (key in byWork) continue
+                    val scoreWeight = (1.0 + rec.score.coerceAtLeast(0.0) * 1.4 + rec.novelty * 0.6).coerceIn(0.6, 5.0)
+                    byWork[key] =
+                        toCuratedPick(
+                            rec = rec,
+                            owned = rec.game.releaseId in input.ownedIds,
+                            installedGame = installedByRelease[rec.game.releaseId],
+                            mode = GemDiscoveryMode.GEM_PICKS,
+                            hasPersonalRatings = true,
+                            weight = scoreWeight,
+                        )
+                }
             }
+
+            // Include EVERY remaining eligible catalogue work (no 60-item cap!) with balanced
+            // quality + exploration weights so deep catalogue titles participate naturally.
+            for (game in eligible) {
+                val key = game.verifiedWorkId ?: game.releaseId
+                if (key in byWork) continue
+                val prior = game.qualityPrior?.score100
+                val weight =
+                    when {
+                        prior != null && prior >= 90.0 -> 2.4
+                        prior != null && prior >= 80.0 -> 2.0
+                        prior != null && prior >= 70.0 -> 1.5
+                        else -> 1.0
+                    }
+                val rec =
+                    GemRatingRecommender.Recommendation(
+                        game = game,
+                        score = game.qualityPrior?.boost(0) ?: 0.0,
+                        reason = "",
+                        wildcard = false,
+                    )
+                byWork[key] =
+                    toCuratedPick(
+                        rec = rec,
+                        owned = game.releaseId in input.ownedIds,
+                        installedGame = installedByRelease[game.releaseId],
+                        mode = GemDiscoveryMode.GEM_PICKS,
+                        hasPersonalRatings = input.ratings.isNotEmpty(),
+                        weight = weight,
+                    )
+            }
+            return byWork.values.toList()
         }
 
         private fun buildHiddenGemsPool(
@@ -324,7 +410,7 @@ internal class GemCuratedSession {
             if (eligibleUnowned.isEmpty()) return emptyList()
 
             // Exclude mainstream/top-prominence headliners so Hidden Gems genuinely surfaces
-            // lesser-known & deeper catalogue discoveries rather than repeating top headliners.
+            // lesser-known & deeper catalogue discoveries across the ENTIRE eligible catalogue.
             val nonHeadliners =
                 eligibleUnowned.filter { game ->
                     val prior = game.qualityPrior?.score100
@@ -333,82 +419,45 @@ internal class GemCuratedSession {
             val effectivePool = if (nonHeadliners.size >= DEFAULT_BATCH_SIZE) nonHeadliners else eligibleUnowned
             val effectiveIds = effectivePool.map { it.releaseId }.toSet()
 
-            val recs =
-                if (input.ratings.isNotEmpty()) {
-                    val personalised =
-                        GemRatingRecommender.recommend(
-                            catalogue = catalogue,
-                            ratings = input.ratings,
-                            limit = 60,
-                            wildcardShare = maxOf(0.45, wildcardPercent / 100.0).coerceAtMost(0.50),
-                            candidateIds = effectiveIds,
-                        ).sortedWith(
-                            compareByDescending<GemRatingRecommender.Recommendation> { it.wildcard }
-                                .thenByDescending { it.novelty }
-                                .thenByDescending { it.score }
-                                .thenBy { it.game.title },
+            val byWork = linkedMapOf<String, GemCuratedPick>()
+            if (input.ratings.isNotEmpty()) {
+                val personalised =
+                    GemRatingRecommender.recommend(
+                        catalogue = catalogue,
+                        ratings = input.ratings,
+                        limit = effectivePool.size,
+                        wildcardShare = maxOf(0.45, wildcardPercent / 100.0).coerceAtMost(0.50),
+                        candidateIds = effectiveIds,
+                    )
+                for (rec in personalised) {
+                    val key = rec.game.verifiedWorkId ?: rec.game.releaseId
+                    if (key in byWork) continue
+                    val w = (1.2 + rec.novelty * 1.5 + if (rec.wildcard) 0.7 else 0.0).coerceIn(0.8, 4.5)
+                    byWork[key] =
+                        toCuratedPick(
+                            rec = rec,
+                            owned = false,
+                            installedGame = null,
+                            mode = GemDiscoveryMode.HIDDEN_GEMS,
+                            hasPersonalRatings = true,
+                            weight = w,
                         )
-                    if (personalised.size >= DEFAULT_BATCH_SIZE) {
-                        personalised
+                }
+            }
+
+            // Include ALL remaining eligible unowned non-headliners without any 60-item ceiling.
+            for (game in effectivePool) {
+                val key = game.verifiedWorkId ?: game.releaseId
+                if (key in byWork) continue
+                val prior = game.qualityPrior?.score100
+                val sweetSpot =
+                    if (prior != null) {
+                        (1.0 + ((20.0 - abs(prior - 79.0)).coerceAtLeast(0.0) / 14.0))
                     } else {
-                        val existing = personalised.map { it.game.releaseId }.toSet()
-                        personalised + buildUnderTheRadarStarter(effectivePool.filter { it.releaseId !in existing })
+                        1.15
                     }
-                } else {
-                    buildUnderTheRadarStarter(effectivePool)
-                }
-
-            return recs.map { rec ->
-                toCuratedPick(
-                    rec = rec,
-                    owned = false,
-                    installedGame = null,
-                    mode = GemDiscoveryMode.HIDDEN_GEMS,
-                    hasPersonalRatings = input.ratings.isNotEmpty(),
-                )
-            }
-        }
-
-        private fun buildUnderTheRadarStarter(
-            pool: List<GemRatingRecommender.Game>,
-        ): List<GemRatingRecommender.Recommendation> {
-            // Favor mid-tier acclaimed & deeper under-the-radar entries (deliberately distinct from
-            // top-of-alphabet/headliner picks in GEM Picks), interleaved across platforms in a
-            // separate order so Hidden Gems immediately feels distinct even on cold start.
-            val byPlatform =
-                pool.groupBy { it.platform }.values.map { group ->
-                    val sorted =
-                        group.sortedWith(
-                            compareByDescending<GemRatingRecommender.Game> {
-                                it.evidence == GemRatingRecommender.Evidence.EDITORIAL_PROVISIONAL
-                            }.thenByDescending { game ->
-                                val prior = game.qualityPrior?.score100
-                                if (prior != null) {
-                                    // Peak interest around 74–84 under-the-radar gems rather than 95+ blockbusters
-                                    100.0 - kotlin.math.abs(prior - 79.0)
-                                } else {
-                                    0.0
-                                }
-                            }.thenByDescending { it.title },
-                        )
-                    // Rotate deeper entries ahead of the first alphabetical entry when multiple exist
-                    if (sorted.size > 1) sorted.drop(1) + sorted.first() else sorted
-                }.sortedByDescending { it.first().platform }
-
-            val interleaved = mutableListOf<GemRatingRecommender.Game>()
-            val seenWorks = mutableSetOf<String>()
-            val maxDepth = (byPlatform.maxOfOrNull { it.size } ?: 0).coerceAtMost(20)
-            for (depth in 0 until maxDepth) {
-                for (group in byPlatform) {
-                    val candidate = group.getOrNull(depth) ?: continue
-                    if (seenWorks.add(candidate.verifiedWorkId ?: candidate.releaseId)) {
-                        interleaved += candidate
-                    }
-                    if (interleaved.size >= 60) break
-                }
-                if (interleaved.size >= 60) break
-            }
-            return interleaved.map { game ->
+                val editorialBoost =
+                    if (game.evidence == GemRatingRecommender.Evidence.EDITORIAL_PROVISIONAL) 1.25 else 1.0
                 val genreLabel = game.primaryGenre?.takeIf { it.isNotBlank() }
                 val reason =
                     if (genreLabel != null) {
@@ -416,23 +465,34 @@ internal class GemCuratedSession {
                     } else {
                         "Under-the-radar catalogue discovery outside your current shelf."
                     }
-                GemRatingRecommender.Recommendation(
-                    game = game,
-                    score = game.qualityPrior?.boost(0) ?: 0.0,
-                    reason = reason,
-                    wildcard = true,
-                    novelty = 0.75,
-                )
+                val rec =
+                    GemRatingRecommender.Recommendation(
+                        game = game,
+                        score = game.qualityPrior?.boost(0) ?: 0.0,
+                        reason = reason,
+                        wildcard = true,
+                        novelty = 0.75,
+                    )
+                byWork[key] =
+                    toCuratedPick(
+                        rec = rec,
+                        owned = false,
+                        installedGame = null,
+                        mode = GemDiscoveryMode.HIDDEN_GEMS,
+                        hasPersonalRatings = input.ratings.isNotEmpty(),
+                        weight = sweetSpot * editorialBoost,
+                    )
             }
+            return byWork.values.toList()
         }
 
-        private fun deckFitGenrePriority(genre: String?): Int =
+        private fun deckFitGenrePriority(genre: String?): Double =
             when (genre?.lowercase()) {
-                "puzzle" -> 5
-                "strategy", "tactical", "turn-based" -> 4
-                "rpg", "role-playing" -> 3
-                "adventure" -> 2
-                else -> 1
+                "puzzle" -> 1.6
+                "strategy", "tactical", "turn-based" -> 1.45
+                "rpg", "role-playing" -> 1.3
+                "adventure" -> 1.15
+                else -> 1.0
             }
 
         private fun buildDeckFitPool(
@@ -446,65 +506,40 @@ internal class GemCuratedSession {
                 catalogue.filter {
                     it.releaseId in candidates && it.eligibility == GemRatingRecommender.Eligibility.GAME
                 }
-            val scored =
-                eligible.mapNotNull { game ->
-                    val fit =
-                        GemDeckFit.estimate(
-                            game.releaseId,
-                            game.platform,
-                            game.primaryGenre,
-                            game.title,
-                            GemDeckFit.evidenceTraits(game.playstyle, game.mechanics),
-                        )
-                    val halfSteps = fit.halfSteps ?: return@mapNotNull null
-                    if (halfSteps < 8) return@mapNotNull null
-                    Triple(game, fit, halfSteps)
-                }.sortedWith(
-                    compareByDescending<Triple<GemRatingRecommender.Game, GemDeckFit.Estimate, Int>> { it.third }
-                        .thenByDescending { deckFitGenrePriority(it.first.primaryGenre) }
-                        .thenByDescending { it.first.platform }
-                        .thenBy { it.first.title },
-                )
-
-            // Interleave across platforms ordered by highest touch-suitability first.
-            val grouped =
-                scored.groupBy { it.first.platform }.values.sortedWith(
-                    compareByDescending<List<Triple<GemRatingRecommender.Game, GemDeckFit.Estimate, Int>>> {
-                        it.first().third
-                    }.thenByDescending {
-                        deckFitGenrePriority(it.first().first.primaryGenre)
-                    }.thenByDescending { it.first().first.platform },
-                )
-            val ordered = mutableListOf<Triple<GemRatingRecommender.Game, GemDeckFit.Estimate, Int>>()
-            val seenWorks = mutableSetOf<String>()
-            for (depth in 0 until 20) {
-                for (group in grouped) {
-                    val item = group.getOrNull(depth) ?: continue
-                    if (seenWorks.add(item.first.verifiedWorkId ?: item.first.releaseId)) {
-                        ordered += item
-                    }
-                    if (ordered.size >= 60) break
-                }
-                if (ordered.size >= 60) break
-            }
-
-            return ordered.map { (game, fit, _) ->
+            val byWork = linkedMapOf<String, GemCuratedPick>()
+            for (game in eligible) {
+                val key = game.verifiedWorkId ?: game.releaseId
+                if (key in byWork) continue
+                val fit =
+                    GemDeckFit.estimate(
+                        game.releaseId,
+                        game.platform,
+                        game.primaryGenre,
+                        game.title,
+                        GemDeckFit.evidenceTraits(game.playstyle, game.mechanics),
+                    )
+                val halfSteps = fit.halfSteps ?: continue
+                if (halfSteps < 8) continue
+                val fitWeight = (1.0 + (halfSteps - 7) * 0.55) * deckFitGenrePriority(game.primaryGenre)
                 val owned = game.releaseId in input.ownedIds
-                GemCuratedPick(
-                    id = game.releaseId,
-                    workKey = game.verifiedWorkId ?: game.releaseId,
-                    title = game.title,
-                    platform = game.platform,
-                    primaryGenre = game.primaryGenre,
-                    owned = owned,
-                    installedGame = installedByRelease[game.releaseId],
-                    releaseId = game.releaseId,
-                    conciseReason = fit.evidenceText,
-                    deckFitText = fit.displayText,
-                    evidenceBadge = "Touchscreen suitability · estimate",
-                    wildcard = false,
-                )
+                byWork[key] =
+                    GemCuratedPick(
+                        id = game.releaseId,
+                        workKey = key,
+                        title = game.title,
+                        platform = game.platform,
+                        primaryGenre = game.primaryGenre,
+                        owned = owned,
+                        installedGame = installedByRelease[game.releaseId],
+                        releaseId = game.releaseId,
+                        conciseReason = fit.evidenceText,
+                        deckFitText = fit.displayText,
+                        evidenceBadge = "Touchscreen suitability · estimate",
+                        wildcard = false,
+                        weight = fitWeight,
+                    )
             }
+            return byWork.values.toList()
         }
 
         private fun toCuratedPick(
@@ -513,6 +548,7 @@ internal class GemCuratedSession {
             installedGame: Game?,
             mode: GemDiscoveryMode,
             hasPersonalRatings: Boolean,
+            weight: Double = 1.0,
         ): GemCuratedPick {
             val game = rec.game
             val fit =
@@ -534,8 +570,8 @@ internal class GemCuratedSession {
                     hasPersonalRatings ->
                         "Matches your taste profile across ${game.primaryGenre ?: "featured genres"}."
                     else ->
-                        game.primaryGenre?.let { "Curated $it starter pick from the offline catalogue." }
-                            ?: "Curated starter pick from the offline catalogue."
+                        game.primaryGenre?.let { "Curated $it discovery from across the catalogue." }
+                            ?: "Curated discovery from across the offline catalogue."
                 }
             val evidenceBadge =
                 when {
@@ -558,6 +594,7 @@ internal class GemCuratedSession {
                 deckFitText = fit.displayText,
                 evidenceBadge = evidenceBadge,
                 wildcard = rec.wildcard,
+                weight = weight,
             )
         }
     }

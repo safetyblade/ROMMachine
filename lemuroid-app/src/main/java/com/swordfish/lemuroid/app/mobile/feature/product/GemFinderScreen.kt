@@ -94,7 +94,17 @@ internal fun GemFinderScreen(
     var failed by remember(catalogue, games) { mutableStateOf(false) }
     var mode by remember { mutableStateOf(initialMode) }
     var share by remember { mutableStateOf(30) }
-    val session = remember(catalogue, games, ratingRevision) { GemCuratedSession() }
+    val freshnessStore =
+        remember(context) {
+            com.swordfish.lemuroid.app.gemrating.GemDiscoveryFreshnessStore.open(context)
+        }
+    val session =
+        remember(catalogue, games, ratingRevision, freshnessStore) {
+            GemCuratedSession(
+                sessionSeed = freshnessStore.nextSessionSeed(),
+                initialRecentlyShown = freshnessStore.allRecentlyShown(),
+            )
+        }
     var currentPool by remember { mutableStateOf<List<GemCuratedPick>>(emptyList()) }
     var batch by remember { mutableStateOf<GemCuratedBatch?>(null) }
     var surprising by remember { mutableStateOf(false) }
@@ -175,7 +185,9 @@ internal fun GemFinderScreen(
                             excludedSystems = exclusionState.excluded,
                             juniorAllowedCartridgeIds = juniorAllowedCartridgeIds,
                         )
-                    pool to session.draw(mode, pool)
+                    val drawn = session.draw(mode, pool)
+                    freshnessStore.recordShown(mode, drawn.picks.map { it.workKey })
+                    pool to drawn
                 }
             }
         result.onSuccess { (pool, drawn) ->
@@ -245,15 +257,16 @@ internal fun GemFinderScreen(
                     Text(
                         when {
                             mode == GemDiscoveryMode.GEM_PICKS && data.ratings.isEmpty() ->
-                                "Three curated starter picks. Rate games to personalise your taste profile."
+                                "Three fresh picks from across the catalogue. " +
+                                    "Rate games to personalise your taste profile."
                             mode == GemDiscoveryMode.GEM_PICKS && data.ratings.size < 3 ->
-                                "Three early picks shaped by your ratings."
+                                "Three picks shaped by your early ratings and catalogue exploration."
                             else -> mode.subtitle
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
 
-                    // Prominent Reroll control + pool freshness status
+                    // Prominent Reroll control with clean discovery phrasing (no database pool counters)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -270,30 +283,29 @@ internal fun GemFinderScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val countLabel =
+                                    val discoveryHeading =
                                         if (currentBatch.totalEligible == 0) {
                                             "No eligible games in ${mode.label}"
                                         } else {
-                                            "Showing ${currentBatch.picks.size} of ${currentBatch.totalEligible} " +
-                                                "in ${mode.label}"
+                                            "Curated picks in ${mode.label}"
                                         }
                                     Text(
-                                        countLabel,
+                                        discoveryHeading,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                     )
-                                    val cycleNote =
+                                    val discoveryNote =
                                         when {
                                             currentBatch.totalEligible <= currentBatch.picks.size &&
                                                 currentBatch.totalEligible > 0 ->
                                                 "All eligible picks in this view are shown."
                                             currentBatch.cycleReset ->
-                                                "Reached the end of this view — started a fresh cycle."
+                                                "Starting a fresh pass across ${mode.label}."
                                             else ->
-                                                "${currentBatch.remainingUnseen} fresh picks remaining before repeat."
+                                                "Tap Reroll for three fresh discoveries."
                                         }
                                     Text(
-                                        cycleNote,
+                                        discoveryNote,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -303,7 +315,9 @@ internal fun GemFinderScreen(
                                         if (currentPool.isNotEmpty()) {
                                             surprise = null
                                             message = ""
-                                            batch = session.draw(mode, currentPool)
+                                            val next = session.draw(mode, currentPool)
+                                            freshnessStore.recordShown(mode, next.picks.map { it.workKey })
+                                            batch = next
                                         }
                                     },
                                     enabled = !surprising && currentBatch.totalEligible > currentBatch.picks.size,
