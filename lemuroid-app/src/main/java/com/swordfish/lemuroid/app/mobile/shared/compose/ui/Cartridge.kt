@@ -530,8 +530,8 @@ private fun CatalogueCoverArtwork(
     val seed = catalogueCoverMotif(title, systemId)
     val palette =
         listOf(
-            Color(0xFF19F5DA),
-            Color(0xFFFF4FA3),
+            Color(0xFFE7C67F),
+            Color(0xFFA688FA),
             Color(0xFFB69BFF),
             Color(0xFFFFC56A),
             Color(0xFF76BDFF),

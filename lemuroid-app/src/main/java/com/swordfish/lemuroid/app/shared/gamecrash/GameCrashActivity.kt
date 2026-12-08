@@ -42,10 +42,15 @@ class GameCrashActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_crash)
+        val supportPalette = SupportDesign.paletteFor(this)
         findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)?.let {
+            it.setBackgroundColor(supportPalette.backdrop)
             SupportDesign.protectSystemBars(it)
         }
-        findViewById<TextView>(R.id.text1).text = "Game recovery"
+        findViewById<TextView>(R.id.text1).apply {
+            text = "Game recovery"
+            setTextColor(supportPalette.accent)
+        }
         listOf(
             R.id.retryGame,
             R.id.tryOtherEngine,
@@ -57,7 +62,10 @@ class GameCrashActivity : ComponentActivity() {
         ).forEach { id ->
             SupportDesign.style(findViewById(id), primary = id == R.id.returnToShelf)
         }
-        val detail = findViewById<TextView>(R.id.text2)
+        val detail =
+            findViewById<TextView>(R.id.text2).apply {
+                setTextColor(supportPalette.text)
+            }
         val record = intent.getSerializableExtra(EXTRA_PLAY_RECORD) as? Properties
         val code = intent.getStringExtra(EXTRA_PLAY_CODE)
         val cartridge = intent.getSerializableExtra(EXTRA_GAME) as? Game

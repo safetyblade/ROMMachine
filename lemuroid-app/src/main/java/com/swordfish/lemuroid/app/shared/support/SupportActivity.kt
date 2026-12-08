@@ -201,8 +201,9 @@ class SupportActivity : ComponentActivity() {
             }
             action("Previous reports") { showHistory() }
         }
+        val palette = SupportDesign.paletteFor(this)
         column.card().apply {
-            label("Contact", 18, SupportDesign.cyan, bold = true)
+            label("Contact", 18, palette.accent, bold = true)
             label(SupportTransport.EMAIL)
             action("Copy support email address") {
                 getSystemService(ClipboardManager::class.java)
@@ -216,16 +217,17 @@ class SupportActivity : ComponentActivity() {
     private fun showHistory(returnTo: () -> Unit = ::showHome) {
         currentReport = null
         navigateBack = returnTo
+        val palette = SupportDesign.paletteFor(this)
         val column = screen("Previous reports", "Reports saved on this device.")
         column.action("Back", onClick = returnTo)
         val reportsCard = column.card()
         lifecycleScope.launch {
             val reports = withContext(Dispatchers.IO) { runCatching { store.list() }.getOrNull() }
             if (reports == null) {
-                reportsCard.label("Could not read saved reports.", color = SupportDesign.muted)
+                reportsCard.label("Could not read saved reports.", color = palette.muted)
                 return@launch
             }
-            if (reports.isEmpty()) reportsCard.label("No saved reports.", color = SupportDesign.muted)
+            if (reports.isEmpty()) reportsCard.label("No saved reports.", color = palette.muted)
             reports.forEach { report ->
                 val subject = report["game"].takeUnless { it == SupportReport.NOT_CAPTURED } ?: report["category"]
                 val submission =
@@ -249,6 +251,7 @@ class SupportActivity : ComponentActivity() {
         column: LinearLayout,
         report: SupportReport,
     ) {
+        val palette = SupportDesign.paletteFor(this)
         val quick = column.card()
         val isSession = report["source"] in setOf("gameplay", "failure recovery")
         val unknown =
@@ -268,7 +271,7 @@ class SupportActivity : ComponentActivity() {
                 else -> "Partial engine evidence"
             },
             16,
-            SupportDesign.cyan,
+            palette.accent,
             bold = true,
         )
         if (isSession) {
@@ -277,7 +280,7 @@ class SupportActivity : ComponentActivity() {
             quick.label("Engine version: $version")
             quick.label("Last verified stage: $stage")
             quick.label("Save status: ${report.diagnosticValue("saveWrite")}")
-            quick.label("Unknown or missing evidence is retained as such.", color = SupportDesign.muted)
+            quick.label("Unknown or missing evidence is retained as such.", color = palette.muted)
             var expanded = false
             val details =
                 LinearLayout(this).apply {
@@ -389,12 +392,13 @@ class SupportActivity : ComponentActivity() {
             }
         }
         editorSnapshot = snapshot
+        val palette = SupportDesign.paletteFor(this)
         val attachments = column.card()
         attachments.label("Screenshot", 16, bold = true)
         if (report.screenshotDigest == null) {
             attachments.action("Attach a screenshot") { snapshot()?.let { chooseAttachment(it, fromEditor = true) } }
         } else {
-            attachments.label("Screenshot attached", color = SupportDesign.cyan)
+            attachments.label("Screenshot attached", color = palette.accent)
             attachments.action("Remove screenshot") { snapshot()?.let { showReport(it.withScreenshot(null)) } }
         }
         column.action("Review report", primary = true) { snapshot()?.let { showPreview(it) } }
@@ -427,6 +431,7 @@ class SupportActivity : ComponentActivity() {
         options: List<Pair<String, Int>>,
         initial: String,
     ): () -> String {
+        val palette = SupportDesign.paletteFor(this)
         var selected = initial.takeIf { value -> options.any { it.first == value } } ?: options.first().first
         val buttons = mutableMapOf<String, android.widget.Button>()
         val columns = if (resources.configuration.screenWidthDp >= 360) 2 else 1
@@ -447,7 +452,7 @@ class SupportActivity : ComponentActivity() {
                             compoundDrawablePadding = this@SupportActivity.dp(8)
                             compoundDrawableTintList =
                                 android.content.res.ColorStateList
-                                    .valueOf(SupportDesign.cyan)
+                                    .valueOf(palette.accent)
                         }
                         setOnClickListener {
                             buttons[selected]?.isSelected = false
@@ -473,6 +478,7 @@ class SupportActivity : ComponentActivity() {
         report: SupportReport,
     ) {
         val game = report["game"].takeUnless { it == SupportReport.NOT_CAPTURED } ?: return
+        val palette = SupportDesign.paletteFor(this)
         val card = column.card()
         val artwork =
             intent
@@ -491,12 +497,13 @@ class SupportActivity : ComponentActivity() {
         )
         card.label(game, 20, bold = true)
         val metadata = listOf(report["console"], report["engine"]).filterNot { it == SupportReport.NOT_CAPTURED }
-        if (metadata.isNotEmpty()) card.label(metadata.joinToString(" · "), color = SupportDesign.muted)
+        if (metadata.isNotEmpty()) card.label(metadata.joinToString(" · "), color = palette.muted)
     }
 
     private fun privacy(column: LinearLayout) {
+        val palette = SupportDesign.paletteFor(this)
         column.card().apply {
-            label("Privacy", 16, SupportDesign.cyan, bold = true)
+            label("Privacy", 16, palette.accent, bold = true)
             label(
                 "Review your diagnostics and image before sharing. Content stays on this device until you send it.",
             )
@@ -524,6 +531,7 @@ class SupportActivity : ComponentActivity() {
         saved: Boolean = false,
     ) {
         currentReport = report
+        val palette = SupportDesign.paletteFor(this)
         val column = screen(if (saved) "Report details" else "Review report", "Diagnostic report")
         preview = true
         navigateBack = if (saved) ({ showHistory() }) else ({ showReport(report) })
@@ -572,14 +580,14 @@ class SupportActivity : ComponentActivity() {
                     stored
                 }
             column.card().apply {
-                label("Submission", 18, SupportDesign.cyan, bold = true)
+                label("Submission", 18, palette.accent, bold = true)
                 label("Status: ${submission.state.label}")
                 if (submission.state == SupportSubmissionState.SUBMITTED && submission.reference != null) {
-                    label("Support reference ${submission.reference}", color = SupportDesign.cyan)
+                    label("Support reference ${submission.reference}", color = palette.accent)
                 }
                 submission.lastError
                     ?.takeIf { submission.state == SupportSubmissionState.SUBMISSION_FAILED }
-                    ?.let { label(it, color = SupportDesign.muted) }
+                    ?.let { label(it, color = palette.muted) }
             }
             when (submission.state) {
                 SupportSubmissionState.SUBMITTING ->
@@ -609,7 +617,7 @@ class SupportActivity : ComponentActivity() {
         column.action("Edit report") { editReport(report) }
         column.action("Previous reports") { showHistory() }
         val advanced = column.card()
-        advanced.label("Advanced diagnostics", 18, SupportDesign.cyan, bold = true)
+        advanced.label("Advanced diagnostics", 18, palette.accent, bold = true)
         var advancedExpanded = false
         lateinit var advancedToggle: android.widget.Button
         advancedToggle =

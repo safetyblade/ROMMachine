@@ -21,6 +21,16 @@ class ShelfStore(context: Context) {
 
     companion object {
         private val locks = ConcurrentHashMap<String, Mutex>()
+
+        internal fun readSavedAppearance(context: Context): ShelfAppearance =
+            runCatching {
+                val file = File(context.applicationContext.filesDir, "cartdeck/shelf-layout-v1.json")
+                if (!file.exists() && !File(file.path + ".bak").exists()) {
+                    CartdeckCuratedDesigns.defaultAppearance()
+                } else {
+                    decode(AtomicFile(file).openRead().bufferedReader().use { it.readText() }).appearance
+                }
+            }.getOrElse { CartdeckCuratedDesigns.defaultAppearance() }
     }
 
     suspend fun read(): ShelfLayout = withContext(Dispatchers.IO) { lock.withLock { readLocked() } }
