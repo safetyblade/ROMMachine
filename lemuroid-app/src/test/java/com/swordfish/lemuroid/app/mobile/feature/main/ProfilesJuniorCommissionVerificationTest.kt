@@ -157,9 +157,20 @@ class ProfilesJuniorCommissionVerificationTest {
                 val backStack by navController.currentBackStackEntryAsState()
                 val currentRoute = backStack?.destination?.route?.let { MainRoute.findByRoute(it) } ?: MainRoute.HOME
                 val isJunior = profileHost.activeProfile?.kind == ProfileKind.JUNIOR
+                var pendingNavigateToProfiles by remember { mutableStateOf(false) }
+
+                LaunchedEffect(pendingNavigateToProfiles) {
+                    if (pendingNavigateToProfiles) {
+                        pendingNavigateToProfiles = false
+                        navController.navigate(MainRoute.PROFILES.route) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
 
                 val requestAuthenticatedExit: () -> Unit = {
-                    scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                    scope.launch {
                         val (outcome, grant) =
                             sessionGate.requestFreshExitFromJunior {
                                 freshExitPrompts++
@@ -169,10 +180,7 @@ class ProfilesJuniorCommissionVerificationTest {
                             sessionGate.consumeExitGrant(grant)
                         ) {
                             profileHost.recoverOwnerManager(managerVerified = true)
-                            navController.navigate(MainRoute.PROFILES.route) {
-                                popUpTo(0) { inclusive = true }
-                                launchSingleTop = true
-                            }
+                            pendingNavigateToProfiles = true
                         }
                     }
                 }

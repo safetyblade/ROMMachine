@@ -114,29 +114,53 @@ internal class GemCuratedSession(
 
         var unseen = uniquePool.filter { it.workKey !in seen }
         var cycleReset = false
+        var prioritizedUnseen: List<GemCuratedPick>? = null
+        var fallbackRepeating: List<GemCuratedPick>? = null
         if (unseen.size < targetCount && seen.isNotEmpty()) {
-            // Full eligible pool exhausted: restart cycle while avoiding immediate repetition
-            // of the previous batch whenever enough distinct items exist.
+            // Full eligible pool exhausted: restart cycle while prioritizing items not in the
+            // immediately prior batch so Reroll always surfaces fresh games when >targetCount exist.
             seen.clear()
             cycleReset = true
             val nonRepeating = uniquePool.filter { it.workKey !in previous }
-            unseen =
-                if (nonRepeating.size >= targetCount) {
-                    nonRepeating
-                } else {
-                    nonRepeating + uniquePool.filter { it.workKey in previous }
-                }
+            if (nonRepeating.size >= targetCount) {
+                unseen = nonRepeating
+            } else {
+                prioritizedUnseen = nonRepeating
+                fallbackRepeating = uniquePool.filter { it.workKey in previous }
+                unseen = nonRepeating + fallbackRepeating
+            }
         }
 
         val nextRoll = (rollCounts[mode] ?: 0) + 1
         val rng = Random(sessionSeed xor (mode.ordinal.toLong() * 0x517CC1B727220A95UL.toLong()) xor nextRoll.toLong())
         val orderedCandidates =
-            weightedShuffle(
-                candidates = unseen,
-                persistedRecent = persistedRecent,
-                rng = rng,
-            )
-        val chosen = selectDiverse(orderedCandidates, targetCount)
+            if (prioritizedUnseen != null && fallbackRepeating != null) {
+                weightedShuffle(
+                    candidates = prioritizedUnseen,
+                    persistedRecent = persistedRecent,
+                    rng = rng,
+                ) +
+                    weightedShuffle(
+                        candidates = fallbackRepeating,
+                        persistedRecent = persistedRecent,
+                        rng = rng,
+                    )
+            } else {
+                weightedShuffle(
+                    candidates = unseen,
+                    persistedRecent = persistedRecent,
+                    rng = rng,
+                )
+            }
+        val chosen =
+            if (prioritizedUnseen != null && prioritizedUnseen.size < targetCount) {
+                val leading = orderedCandidates.take(prioritizedUnseen.size)
+                val remainingNeeded = targetCount - leading.size
+                val trailingPool = orderedCandidates.drop(prioritizedUnseen.size)
+                leading + selectDiverse(trailingPool, remainingNeeded)
+            } else {
+                selectDiverse(orderedCandidates, targetCount)
+            }
         chosen.forEach { seen += it.workKey }
         lastBatchWorkKeys[mode] = chosen.map { it.workKey }.toSet()
         rollCounts[mode] = nextRoll
