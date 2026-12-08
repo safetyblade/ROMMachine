@@ -234,7 +234,7 @@ class PcFinalCommissionVerificationTest {
         val samplePcGame =
             com.swordfish.lemuroid.lib.library.db.entity.Game(
                 id = 77,
-                fileName = "shandalar.cartpc",
+                fileName = "8b9c2d10-4e3f-4a12-9c88-1234567890ab.dosz",
                 fileUri = "file:///pc/shandalar",
                 title = "Shandalar",
                 systemId = com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname,
@@ -278,6 +278,11 @@ class PcFinalCommissionVerificationTest {
         compose.onNodeWithText("Select Game Folder").assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText("Library scan is running in the background.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Installed PC Games (1)").assertIsDisplayed()
+        compose.onNodeWithText("Shandalar").assertIsDisplayed()
+        assertTrue(
+            "Raw UUID .dosz filenames must not be exposed in player-facing PC Games UI",
+            compose.onAllNodesWithText("8b9c2d10", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
         capture("pc-games-hub")
     }
 

@@ -2,7 +2,7 @@ name: CARTDECK PC native Android Wine integration
 on:
   workflow_dispatch:
   pull_request:
-    branches: [master]
+    branches: [master, 'integration/**']
     paths:
       - 'spikes/pc/wine-android/**'
       - 'lemuroid-app/src/pcWine/**'
@@ -15,9 +15,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native-wine:
-    name: Build Android Wine 10 ARM64, WoW64 PE32 translator and driver
+    name: Build or reuse verified Android Wine 10 ARM64, WoW64 PE32 translator and driver
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    outputs:
+      reused: ${{ steps.check-reuse.outputs.reused }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,7 +36,29 @@ jobs:
             lemuroid-app/src/pcWine/java/com/swordfish/lemuroid/app/pc/WineRuntimeInstallKey.java \
             spikes/pc/wine-android/tests/WineRuntimeInstallKeyTest.java
           java -cp "$out" com.swordfish.lemuroid.app.pc.WineRuntimeInstallKeyTest
+      - name: Check whether spikes/pc/wine-android matches verified Wine 10 ARM64 build
+        id: check-reuse
+        run: |
+          set -euo pipefail
+          bash -n spikes/pc/wine-android/build_native_wine.sh
+          python3 -m py_compile spikes/pc/wine-android/*.py
+          tree_sha="$(git ls-files spikes/pc/wine-android | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print $1}')"
+          echo "Current spikes/pc/wine-android tree SHA-256: $tree_sha"
+          if [ "$tree_sha" = "fc2c04ccbf330244314d334453a145a104f11ee104e113529b90aaf6b1a37eba" ]; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Reuse verified Wine 10 ARM64 runtime from run 47332363881
+        if: steps.check-reuse.outputs.reused == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47332363881
+          name: pc-wine-native-runtime-d223efd36383d0f24232a25205cb5f409f15e139
+          path: ${{ runner.temp }}/pc-native-wine/delivery
       - name: Prepare Android NDK and cross-compilation host
+        if: steps.check-reuse.outputs.reused != 'true'
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=35 update -qq
@@ -44,9 +68,8 @@ jobs:
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --install 'ndk;29.0.14206865'
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-          bash -n spikes/pc/wine-android/build_native_wine.sh
-          python3 -m py_compile spikes/pc/wine-android/*.py
       - name: Cross-compile and package exact Android native runtime
+        if: steps.check-reuse.outputs.reused != 'true'
         run: bash spikes/pc/wine-android/build_native_wine.sh "$RUNNER_TEMP/pc-native-wine"
       - uses: actions/upload-artifact@v4
         with:
@@ -54,12 +77,13 @@ jobs:
           path: ${{ runner.temp }}/pc-native-wine/delivery/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: steps.check-reuse.outputs.reused != 'true'
         with:
           name: pc-wine-native-source-evidence-${{ github.sha }}
           path: ${{ runner.temp }}/pc-native-wine/source-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.check-reuse.outputs.reused != 'true'
         with:
           name: pc-wine-native-build-logs-${{ github.sha }}
           path: ${{ runner.temp }}/pc-native-wine/logs/

@@ -31,7 +31,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
-import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
 /** Preparation remains separate from normal Shelf gameplay and runtime ownership. */
@@ -65,132 +64,171 @@ internal fun CartvaultScreen(
             onInitialPageConsumed?.invoke()
         }
     }
-    val materials = LocalShelfMaterials.current
     BackHandler(enabled = cartridgeId == null && page != "home") { page = "home" }
-    Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (cartridgeId == null && page == "home") {
-            val pcCount =
-                games.count {
-                    it.systemId == com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname
-                }
-            val pcSubtitle =
-                if (pcCount > 0) {
-                    "$pcCount PC cartridge(s) · Add from folder or disc"
+    com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (cartridgeId == null && page == "home") {
+                    val pcCount =
+                        games.count {
+                            it.systemId == com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname
+                        }
+                    val pcSubtitle =
+                        if (pcCount > 0) {
+                            "$pcCount PC cartridge(s) · Add from folder or disc"
+                        } else {
+                            "Add from game folder, executable, or disc"
+                        }
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "ROM Library",
+                            "Folder and refresh",
+                            R.drawable.cartdeck_brand_shelf,
+                            "library",
+                        ),
+                        VaultDestination("PC Games", pcSubtitle, R.drawable.cartdeck_action_controller, "pc"),
+                    ) { page = it }
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "Disc Media",
+                            "PC ISO or installer",
+                            R.drawable.cartdeck_brand_cartvault,
+                            "disc",
+                        ),
+                        VaultDestination(
+                            "Sources",
+                            "Browse and discover",
+                            R.drawable.cartdeck_action_search,
+                            "sources",
+                        ),
+                    ) { page = it }
+                    if (visibility != null) {
+                        VaultDestinationRow(
+                            VaultDestination(
+                                "Recovery",
+                                "Hidden and deleted",
+                                R.drawable.cartdeck_action_refresh,
+                                "recovery",
+                            ),
+                            null,
+                        ) { page = it }
+                    }
+                    onOpenDeviceFit?.let {
+                        OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("DeviceFit") }
+                    }
+                    onOpenDeviceSetup?.let {
+                        OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Device Setup") }
+                    }
+                    onOpenSystemManagement?.let {
+                        OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("System Management") }
+                    }
+                    if (onOpenConsoleManager != null) {
+                        OutlinedButton(onClick = onOpenConsoleManager, modifier = Modifier.fillMaxWidth()) {
+                            Text("Console Manager")
+                        }
+                    }
+                    if (onOpenStorageBrowser != null) {
+                        OutlinedButton(onClick = onOpenStorageBrowser, modifier = Modifier.fillMaxWidth()) {
+                            Text("Storage Browser")
+                        }
+                    }
                 } else {
-                    "Add from game folder, executable, or disc"
-                }
-            VaultDestinationRow(
-                VaultDestination("ROM Library", "Folder and refresh", R.drawable.cartdeck_brand_shelf, "library"),
-                VaultDestination("PC Games", pcSubtitle, R.drawable.cartdeck_action_controller, "pc"),
-            ) { page = it }
-            VaultDestinationRow(
-                VaultDestination("Disc Media", "PC ISO or installer", R.drawable.cartdeck_brand_cartvault, "disc"),
-                VaultDestination("Sources", "Browse and discover", R.drawable.cartdeck_action_search, "sources"),
-            ) { page = it }
-            if (visibility != null) {
-                VaultDestinationRow(
-                    VaultDestination("Recovery", "Hidden and deleted", R.drawable.cartdeck_action_refresh, "recovery"),
-                    null,
-                ) { page = it }
-            }
-            onOpenDeviceFit?.let {
-                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("DeviceFit") }
-            }
-            onOpenDeviceSetup?.let {
-                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Device Setup") }
-            }
-            onOpenSystemManagement?.let {
-                OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("System Management") }
-            }
-            if (onOpenConsoleManager != null) {
-                OutlinedButton(onClick = onOpenConsoleManager, modifier = Modifier.fillMaxWidth()) {
-                    Text("Console Manager")
-                }
-            }
-            if (onOpenStorageBrowser != null) {
-                OutlinedButton(onClick = onOpenStorageBrowser, modifier = Modifier.fillMaxWidth()) {
-                    Text("Storage Browser")
-                }
-            }
-        } else {
-            if (cartridgeId == null) {
-                TextButton(onClick = { page = "home" }) { Text("Back to CARTVAULT") }
-            }
-            when {
-                cartridgeId != null || page == "pc" -> {
-                    Text("Add PC Game", style = MaterialTheme.typography.titleLarge, color = materials.sectionText)
                     if (cartridgeId == null) {
-                        PcWineImportSettings(
-                            enabled = true,
-                            librarySyncInProgress = librarySyncInProgress,
-                            onImported = {
-                                revision++
-                                selectedFolder = null
-                            },
-                            selectedFolder = selectedFolder,
-                            games = games,
-                            onPlayCartridge = onOpenGuest,
-                            onOpenShelf = onOpenShelf,
-                            nativeRuntimeBundled = BuildConfig.PC_WINE_NATIVE_ENABLED,
-                        )
-                        Text(
-                            "Other PC Setup Routes",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = materials.sectionText,
-                        )
-                        OutlinedButton(onClick = { page = "disc" }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Disc Image or Installer (ISO)")
-                        }
+                        TextButton(onClick = { page = "home" }) { Text("Back to CARTVAULT") }
                     }
-                    PcWindowsSetupSettings(
-                        enabled = true,
-                        revision = revision,
-                        cartridgeId = cartridgeId,
-                        games = games,
-                        onOpenGuest = onOpenGuest,
-                    )
-                    if (onOpenPcFiles != null) {
-                        OutlinedButton(onClick = onOpenPcFiles, modifier = Modifier.fillMaxWidth()) {
-                            Text("Browse PC files")
-                        }
-                    }
-                    OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
-                        Text("Return to Shelf")
-                    }
-                    CartmodFaq()
-                }
-                page == "library" -> {
-                    Text("ROM Library", style = MaterialTheme.typography.titleLarge)
-                    OutlinedButton(onClick = onChooseSource, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                        Text("Choose library folder")
-                    }
-                    OutlinedButton(onClick = onRefreshSources, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                        Text("Refresh library")
-                    }
-                }
-                page == "sources" -> {
-                    VaultSourceBrowser(
-                        enabled = enabled,
-                        onPrepare =
-                            if (BuildConfig.PC_WINE_NATIVE_ENABLED) {
-                                { folder ->
-                                    selectedFolder = folder
-                                    page = "pc"
+                    when {
+                        cartridgeId != null || page == "pc" -> {
+                            Text(
+                                "Add PC Game",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            if (cartridgeId == null) {
+                                PcWineImportSettings(
+                                    enabled = true,
+                                    librarySyncInProgress = librarySyncInProgress,
+                                    onImported = {
+                                        revision++
+                                        selectedFolder = null
+                                    },
+                                    selectedFolder = selectedFolder,
+                                    games = games,
+                                    onPlayCartridge = onOpenGuest,
+                                    onOpenShelf = onOpenShelf,
+                                    nativeRuntimeBundled = BuildConfig.PC_WINE_NATIVE_ENABLED,
+                                )
+                                Text(
+                                    "Other PC Setup Routes",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                OutlinedButton(onClick = { page = "disc" }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Disc Image or Installer (ISO)")
                                 }
-                            } else {
-                                null
-                            },
-                    )
-                }
-                page == "disc" -> {
-                    Text("Disc Media", style = MaterialTheme.typography.titleLarge)
-                    PcImportSettings(enabled = enabled, onImported = { revision++ })
-                }
-                page == "recovery" -> {
-                    visibility?.let { VaultRecoveryPanel(games, it, enabled, onRefreshSources) }
+                            }
+                            PcWindowsSetupSettings(
+                                enabled = true,
+                                revision = revision,
+                                cartridgeId = cartridgeId,
+                                games = games,
+                                onOpenGuest = onOpenGuest,
+                            )
+                            if (onOpenPcFiles != null) {
+                                OutlinedButton(onClick = onOpenPcFiles, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Browse PC files")
+                                }
+                            }
+                            OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
+                                Text("Return to Shelf")
+                            }
+                            CartmodFaq()
+                        }
+                        page == "library" -> {
+                            Text("ROM Library", style = MaterialTheme.typography.titleLarge)
+                            OutlinedButton(
+                                onClick = onChooseSource,
+                                enabled = enabled,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Choose library folder")
+                            }
+                            OutlinedButton(
+                                onClick = onRefreshSources,
+                                enabled = enabled,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Refresh library")
+                            }
+                        }
+                        page == "sources" -> {
+                            VaultSourceBrowser(
+                                enabled = enabled,
+                                onPrepare =
+                                    if (BuildConfig.PC_WINE_NATIVE_ENABLED) {
+                                        { folder ->
+                                            selectedFolder = folder
+                                            page = "pc"
+                                        }
+                                    } else {
+                                        null
+                                    },
+                            )
+                        }
+                        page == "disc" -> {
+                            Text("Disc Media", style = MaterialTheme.typography.titleLarge)
+                            PcImportSettings(enabled = enabled, onImported = { revision++ })
+                        }
+                        page == "recovery" -> {
+                            visibility?.let { VaultRecoveryPanel(games, it, enabled, onRefreshSources) }
+                        }
+                    }
                 }
             }
         }
@@ -221,23 +259,30 @@ private fun VaultDestinationTile(
     modifier: Modifier,
     onOpen: (String) -> Unit,
 ) {
-    val materials = LocalShelfMaterials.current
     Surface(
         modifier = modifier.heightIn(min = 112.dp),
         onClick = { onOpen(destination.page) },
-        shape = RoundedCornerShape(12.dp),
-        color = materials.shelfBackboard,
-        border = BorderStroke(1.dp, materials.edgeHighlight.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Icon(
                 painterResource(destination.icon),
                 contentDescription = null,
-                tint = materials.interactionAccent,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
-            Text(destination.title, style = MaterialTheme.typography.titleMedium, color = materials.sectionText)
-            Text(destination.description, style = MaterialTheme.typography.bodySmall, color = materials.sectionText)
+            Text(
+                destination.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                destination.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
