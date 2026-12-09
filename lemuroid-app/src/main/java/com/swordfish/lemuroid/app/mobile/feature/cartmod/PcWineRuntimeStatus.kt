@@ -1,7 +1,9 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartmod
 
 import android.content.Context
+import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
@@ -76,9 +78,9 @@ internal object PcWineRuntimeStatus {
             if (recorded == expectedKey) {
                 return Snapshot(
                     state = State.VERIFIED_READY,
-                    headline = "Windows PC Runtime Verified & Ready (Wine 10 ARM64)",
+                    headline = "Windows PC Runtime Prepared (Wine 10 ARM64)",
                     detail =
-                        "ARM64 Wine 10 + WoW64 PE32 translator is extracted and verified for this APK. " +
+                        "The prepared runtime matches this APK. CARTDECK checks its files again at launch. " +
                             "DOS games continue to run via DOSBox Pure.",
                     runtimeAssetsPresent = true,
                     preparedRootPresent = true,
@@ -112,7 +114,15 @@ internal object PcWineRuntimeStatus {
      * Runtime-only repair per PC-FINAL-01: clears only the extracted runtime cache under
      * `filesDir/pc-wine-native`, never touching cartridges, prefixes, or game saves.
      */
-    fun repairRuntimeCache(context: Context): Boolean =
+    suspend fun repairRuntimeCache(context: Context): Boolean {
+        var repaired = false
+        val acquired = GameProcessLock.withIdleAccess(context) {
+            repaired = clearRuntimeCache(context)
+        }
+        return acquired && repaired
+    }
+
+    private fun clearRuntimeCache(context: Context): Boolean =
         runCatching {
             val baseDir = File(context.filesDir, "pc-wine-native")
             if (!baseDir.exists()) return@runCatching true
@@ -129,9 +139,13 @@ internal object PcWineRuntimeStatus {
         canonicalNativeLibraryDir: String,
     ): String {
         val hash = MessageDigest.getInstance("SHA-256")
+        // Match WineRuntimeInstallKey.compute, including the version and length framing.
+        val directory = canonicalNativeLibraryDir.toByteArray(StandardCharsets.UTF_8)
+        hash.update("cartdeck-wine-runtime-v2".toByteArray(StandardCharsets.US_ASCII))
+        hash.update(ByteBuffer.allocate(4).putInt(manifestBytes.size).array())
         hash.update(manifestBytes)
-        hash.update(0)
-        hash.update(canonicalNativeLibraryDir.toByteArray(StandardCharsets.UTF_8))
-        return hash.digest().joinToString("") { "%02x".format(it) }.take(24)
+        hash.update(ByteBuffer.allocate(4).putInt(directory.size).array())
+        hash.update(directory)
+        return hash.digest().joinToString("") { "%02x".format(it) }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.gamecrash.GameCrashActivity
 import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
@@ -22,6 +23,7 @@ import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
 import com.swordfish.lemuroid.lib.library.pc.PcWineExecution
 import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -311,7 +313,15 @@ class PcFinalRecoveryVerificationTest {
     }
 
     @Test
-    fun runtimeStatusRepairClearsOnlyRuntimeCacheWithoutTouchingCartridgesOrSaves() {
+    fun runtimeStatusUsesSameLengthFramedInstallKeyAsNativeWine() {
+        val manifest = "N\tsha\tpath\tlib\t1\n".toByteArray(Charsets.UTF_8)
+        val expected = "64cc649141842d343804ec975f6f9247a9f6083334763e7a8b7b9a2589efce19"
+        assertEquals(expected, PcWineRuntimeStatus.computeInstallKey(manifest, "/data/app/old/lib/arm64"))
+        assertFalse(expected == PcWineRuntimeStatus.computeInstallKey(manifest, "/data/app/new/lib/arm64"))
+    }
+
+    @Test
+    fun runtimeStatusRepairClearsOnlyRuntimeCacheWithoutTouchingCartridgesOrSaves() = runBlocking {
         val context = compose.activity
         val pcCartridges = File(context.filesDir, "pc-cartridges-v1/keep-me").apply { mkdirs() }
         val keepSave = File(pcCartridges, "save.dat").apply { writeText("intact") }
@@ -321,6 +331,15 @@ class PcFinalRecoveryVerificationTest {
         val status = PcWineRuntimeStatus.inspect(context, buildEnabled = false)
         assertEquals(PcWineRuntimeStatus.State.NOT_PACKAGED, status.state)
 
+        assertTrue(
+            GameProcessLock.withIdleAccess(context) {
+                assertFalse(
+                    "Repair must refuse an active storage operation",
+                    PcWineRuntimeStatus.repairRuntimeCache(context),
+                )
+                assertTrue(runtimeCache.exists())
+            },
+        )
         assertTrue(PcWineRuntimeStatus.repairRuntimeCache(context))
         assertFalse("Stale runtime cache must be cleared", runtimeCache.exists())
         assertTrue("Cartridges and saves must remain untouched", keepSave.isFile && keepSave.readText() == "intact")

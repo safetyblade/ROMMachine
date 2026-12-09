@@ -945,7 +945,7 @@ internal fun PcWineImportSettings(
                                         !storageWritable ->
                                             "Local cartridge storage is not writable. Free space and retry."
                                         runtimeStatus.state == PcWineRuntimeStatus.State.VERIFIED_READY ->
-                                            "Storage ready · ARM64 Wine 10 runtime verified and ready to launch."
+                                            "Storage ready · Wine runtime prepared; files are checked at launch."
                                         runtimeStatus.runtimeAssetsPresent ->
                                             "Storage ready · ARM64 Wine 10 runtime is bundled and prepares on " +
                                                 "first launch."
@@ -1045,8 +1045,7 @@ internal fun PcWineImportSettings(
                                 scope.launch {
                                     val repaired =
                                         withContext(Dispatchers.IO) {
-                                            !GameProcessLock.isHeldByAnotherProcess(context) &&
-                                                PcWineRuntimeStatus.repairRuntimeCache(context)
+                                            PcWineRuntimeStatus.repairRuntimeCache(context)
                                         }
                                     runtimeRevision++
                                     feedback =

@@ -264,9 +264,23 @@ public final class WineNativeSession {
             // Runtime root failed integrity verification; re-stage cleanly without touching game workspaces.
             deleteTreeNoFollow(root);
         }
+        // The game process owns the exclusive launch lock here. Only abandoned staging trees
+        // can exist; remove them before calculating the space required by the new extraction.
+        File[] abandoned = base.listFiles((dir, name) -> name.matches("\\.stage-[0-9a-fA-F-]{36}"));
+        if (abandoned != null) {
+            for (File stale : abandoned) deleteTreeNoFollow(stale);
+        }
         int totalData = 0;
+        long dataBytes = 0;
         for (Item item : items.values()) {
-            if (item.mode.equals("D")) totalData++;
+            if (item.mode.equals("D")) {
+                totalData++;
+                dataBytes = Math.addExact(dataBytes, item.size);
+            }
+        }
+        // Native records are linked to APK-owned libraries rather than extracted a second time.
+        if (base.getUsableSpace() < dataBytes + 128L * 1024 * 1024) {
+            throw new IOException("Insufficient storage space to prepare Wine runtime");
         }
         status.update("Preparing Windows PC runtime (0 / " + totalData + " files)...");
         File stage = inside(base, ".stage-" + UUID.randomUUID());
