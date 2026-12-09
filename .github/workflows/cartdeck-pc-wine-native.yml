@@ -6,6 +6,9 @@ on:
     paths:
       - 'spikes/pc/wine-android/**'
       - 'lemuroid-app/src/pcWine/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartmod/PcWine*.kt'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/game/GameLauncher.kt'
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/pc/**'
       - '.github/workflows/cartdeck-pc-wine-native.yml'
 permissions:
   contents: read

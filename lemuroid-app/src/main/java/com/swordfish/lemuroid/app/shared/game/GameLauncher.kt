@@ -127,12 +127,15 @@ class GameLauncher(
                                 } else {
                                     "com.swordfish.lemuroid.app.pc.PcIntegratedActivity"
                                 }
+                            val pcSystemLabel = if (wine) "Windows PC" else "DOS PC"
+                            val pcEngineLabel = if (wine) "Wine 10 ARM64" else "DOSBox Pure"
                             val target =
                                 Intent().setClassName(activity, host)
                                     .putExtra("cartdeck.game", game)
                                     .putExtra("cartdeck.leanback", leanback)
                                     .putExtra("cartdeck.gemOrigin", recommendation)
-                            GameSessionCheckpoint.launch(activity, target, game, if (wine) "Wine" else "DOSBox")
+                                    .putExtra("cartdeck.pcSystemLabel", pcSystemLabel)
+                            GameSessionCheckpoint.launch(activity, target, game, pcEngineLabel)
                             gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                             return@launch
                         }

@@ -12,6 +12,59 @@ import java.security.MessageDigest
 object PcWineExecution {
     enum class Architecture { X86, X64 }
 
+    enum class ExecutableFormat(
+        val label: String,
+        val supportedByWinePe32: Boolean,
+    ) {
+        PE32("Windows 32-bit (PE32)", true),
+        PE64("Windows 64-bit (PE64)", false),
+        PE_ARM64("Windows ARM64", false),
+        NE_16BIT("Windows 16-bit (NE)", false),
+        DOS_MZ("DOS Executable (MZ)", false),
+        UNKNOWN("Not a supported executable", false),
+    }
+
+    fun classifyExecutable(file: File): ExecutableFormat =
+        runCatching {
+            file.inputStream().use { classifyExecutable(it) }
+        }.getOrDefault(ExecutableFormat.UNKNOWN)
+
+    fun classifyExecutable(input: java.io.InputStream): ExecutableFormat {
+        val header = ByteArray(4096)
+        var filled = 0
+        while (filled < header.size) {
+            val n = input.read(header, filled, header.size - filled)
+            if (n < 0) break
+            if (n == 0) continue
+            filled += n
+        }
+        if (filled < 64) return ExecutableFormat.UNKNOWN
+        if (header[0].toInt() != 0x4d || header[1].toInt() != 0x5a) return ExecutableFormat.UNKNOWN
+        val peOffset =
+            (header[60].toInt() and 0xff) or
+                ((header[61].toInt() and 0xff) shl 8) or
+                ((header[62].toInt() and 0xff) shl 16) or
+                ((header[63].toInt() and 0xff) shl 24)
+        if (peOffset < 64 || peOffset + 6 > filled) {
+            return ExecutableFormat.DOS_MZ
+        }
+        val b0 = header[peOffset].toInt() and 0xff
+        val b1 = header[peOffset + 1].toInt() and 0xff
+        val b2 = header[peOffset + 2].toInt() and 0xff
+        val b3 = header[peOffset + 3].toInt() and 0xff
+        if (b0 == 0x50 && b1 == 0x45 && b2 == 0x00 && b3 == 0x00) {
+            val machine = (header[peOffset + 4].toInt() and 0xff) or ((header[peOffset + 5].toInt() and 0xff) shl 8)
+            return when (machine) {
+                0x014c -> ExecutableFormat.PE32
+                0x8664 -> ExecutableFormat.PE64
+                0xaa64 -> ExecutableFormat.PE_ARM64
+                else -> ExecutableFormat.UNKNOWN
+            }
+        }
+        if (b0 == 0x4e && b1 == 0x45) return ExecutableFormat.NE_16BIT
+        return ExecutableFormat.DOS_MZ
+    }
+
     fun inspectExecutable(file: File): Architecture {
         RandomAccessFile(file, "r").use { input ->
             require(input.length() >= 64 && input.readUnsignedShort() == 0x4d5a) { "Not a Windows executable" }

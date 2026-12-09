@@ -169,6 +169,13 @@ internal fun CartvaultScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
+                                Text(
+                                    "For classic DOS / Windows disc images (ISO) running via DOSBox Pure " +
+                                        "with a persistent guest drive. " +
+                                        "Wine folder games use Select Game Folder above.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                                 OutlinedButton(onClick = { page = "disc" }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Disc Image or Installer (ISO)")
                                 }

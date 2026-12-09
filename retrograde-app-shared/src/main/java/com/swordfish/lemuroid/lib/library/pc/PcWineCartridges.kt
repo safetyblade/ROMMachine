@@ -16,7 +16,72 @@ object PcWineCartridges {
     private const val PAYLOAD = "CARTWINE.EXE"
     private const val LIMIT = 512L * 1024 * 1024
 
+    enum class RuntimeType(
+        val displayName: String,
+        val systemLabel: String,
+    ) {
+        WINE_PE32_FOLDER("Wine 10 ARM64 (Folder)", "Windows PC"),
+        WINE_PE32_STANDALONE("Wine 10 ARM64 (Standalone)", "Windows PC"),
+        DOSBOX_PURE("DOSBox Pure", "DOS PC"),
+    }
+
+    data class CartridgeContract(
+        val cartridgeId: String,
+        val title: String,
+        val runtimeType: RuntimeType,
+        val executableEntryPoint: String?,
+        val workingDirectory: String?,
+        val fileCount: Int?,
+        val totalBytes: Long?,
+        val contentRoot: File,
+        val saveDestination: File,
+    )
+
     fun isWine(entry: PcCartridgeStore.Entry): Boolean = PcWineFolderBundle.isFolder(entry) || marker(entry) != null
+
+    fun describe(
+        entry: PcCartridgeStore.Entry,
+        workspace: PcWorkspace,
+    ): CartridgeContract {
+        val folderMeta = PcWineFolderBundle.inspect(entry)
+        if (folderMeta != null) {
+            return CartridgeContract(
+                cartridgeId = entry.id.toString(),
+                title = entry.title,
+                runtimeType = RuntimeType.WINE_PE32_FOLDER,
+                executableEntryPoint = folderMeta.selectedExecutable,
+                workingDirectory = folderMeta.workingDirectory.ifBlank { "." },
+                fileCount = folderMeta.fileCount,
+                totalBytes = folderMeta.totalBytes,
+                contentRoot = File(workspace.runtime, "content"),
+                saveDestination = File(workspace.runtime, "content"),
+            )
+        }
+        if (marker(entry) != null) {
+            return CartridgeContract(
+                cartridgeId = entry.id.toString(),
+                title = entry.title,
+                runtimeType = RuntimeType.WINE_PE32_STANDALONE,
+                executableEntryPoint = PAYLOAD,
+                workingDirectory = ".",
+                fileCount = 1,
+                totalBytes = entry.content.length(),
+                contentRoot = File(workspace.runtime, "content"),
+                saveDestination = File(workspace.runtime, "content"),
+            )
+        }
+        return CartridgeContract(
+            cartridgeId = entry.id.toString(),
+            title = entry.title,
+            runtimeType = RuntimeType.DOSBOX_PURE,
+            executableEntryPoint = null,
+            workingDirectory = null,
+            fileCount = null,
+            totalBytes = entry.content.length(),
+            contentRoot = workspace.guest,
+            saveDestination = workspace.progress,
+        )
+    }
 
     private fun marker(entry: PcCartridgeStore.Entry): String? {
         val parent = checkNotNull(entry.content.parentFile)

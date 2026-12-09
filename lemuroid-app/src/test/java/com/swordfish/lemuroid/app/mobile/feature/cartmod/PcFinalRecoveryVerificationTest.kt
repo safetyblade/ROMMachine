@@ -1,0 +1,367 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartmod
+
+import android.app.Application
+import android.net.Uri
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.documentfile.provider.DocumentFile
+import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.gamecrash.GameCrashActivity
+import com.swordfish.lemuroid.app.shared.support.SupportReport
+import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
+import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
+import com.swordfish.lemuroid.lib.library.pc.PcWineExecution
+import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
+import kotlinx.coroutines.CancellationException
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+
+/**
+ * PC-FINAL acceptance & recovery verification suite covering:
+ * - Fast SAF folder traversal, progress, cancellation, metadata filtering, case collisions, >4096 files
+ * - Binary MZ / PE32 / PE64 / NE16 / DOS executable classification
+ * - Shandalar multi-file folder import, workspace persistence & save roundtrip
+ * - DOSBox Pure ISO isolation & non-regression
+ * - Wine recovery diagnostic classification (Windows PC / Wine 10 ARM64, never bare dos)
+ * - Runtime cache repair preserving cartridges & saves
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PcFinalRecoveryVerificationTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun peBytes(machine: Int): ByteArray =
+        ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 0x5a4d.toShort())
+            putInt(60, 64)
+            putInt(64, 0x00004550)
+            putShort(68, machine.toShort())
+        }.array()
+
+    private fun ne16Bytes(): ByteArray =
+        ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 0x5a4d.toShort())
+            putInt(60, 64)
+            put(64, 0x4e.toByte())
+            put(65, 0x45.toByte())
+        }.array()
+
+    private fun dosMzBytes(): ByteArray =
+        ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 0x5a4d.toShort())
+            putInt(60, 0)
+        }.array()
+
+    private fun minimalIso9660(): ByteArray {
+        val bytes = ByteArray(40 * 1024)
+        bytes[0x8000] = 1
+        "CD001".toByteArray(Charsets.US_ASCII).copyInto(bytes, 0x8001)
+        bytes[0x8006] = 1
+        return bytes
+    }
+
+    @Test
+    fun classifiesPe32Pe64Arm64Ne16DosMzAndUnknownFormatsAccurately() {
+        assertEquals(
+            PcWineExecution.ExecutableFormat.PE32,
+            PcWineExecution.classifyExecutable(peBytes(0x014c).inputStream()),
+        )
+        assertEquals(
+            PcWineExecution.ExecutableFormat.PE64,
+            PcWineExecution.classifyExecutable(peBytes(0x8664).inputStream()),
+        )
+        assertEquals(
+            PcWineExecution.ExecutableFormat.PE_ARM64,
+            PcWineExecution.classifyExecutable(peBytes(0xaa64).inputStream()),
+        )
+        assertEquals(
+            PcWineExecution.ExecutableFormat.NE_16BIT,
+            PcWineExecution.classifyExecutable(ne16Bytes().inputStream()),
+        )
+        assertEquals(
+            PcWineExecution.ExecutableFormat.DOS_MZ,
+            PcWineExecution.classifyExecutable(dosMzBytes().inputStream()),
+        )
+        assertEquals(
+            PcWineExecution.ExecutableFormat.UNKNOWN,
+            PcWineExecution.classifyExecutable("plain text".toByteArray().inputStream()),
+        )
+    }
+
+    @Test
+    fun folderScanHandlesNestedShandalarLayoutProgressMetadataFilteringAndDuplicateDetection() {
+        val tempRoot = Files.createTempDirectory("pc-final-shandalar-folder").toFile()
+        val appFiles = Files.createTempDirectory("pc-final-app-files").toFile()
+        try {
+            val gameDir = File(tempRoot, "Korath Plus").apply { mkdirs() }
+            File(gameDir, "Shandalar.exe").writeBytes(peBytes(0x014c))
+            File(gameDir, "Helper64.exe").writeBytes(peBytes(0x8664))
+            File(gameDir, "Setup16.exe").writeBytes(ne16Bytes())
+            File(gameDir, "Shandalar.dll").writeBytes("dll-bytes".toByteArray())
+            File(gameDir, "Shandalar.ini").writeText("[video]\nwidth=640\n")
+            File(gameDir, ".DS_Store").writeText("mac-junk")
+            File(gameDir, "Thumbs.db").writeText("win-junk")
+            File(gameDir, "art/cards").apply { mkdirs() }
+            File(gameDir, "art/cards/black_lotus.bmp").writeBytes(byteArrayOf(1, 2, 3, 4))
+
+            val progressUpdates = mutableListOf<PcWineFolderTree.ScanProgress>()
+            val selection =
+                PcWineFolderTree.scan(
+                    context = compose.activity,
+                    root = DocumentFile.fromFile(gameDir),
+                    onProgress = { progressUpdates += it },
+                )
+            assertEquals("Korath Plus", selection.title)
+            assertEquals(2, selection.skippedMetadataCount)
+            assertTrue("Scan must emit progress updates", progressUpdates.isNotEmpty())
+            assertEquals(6, selection.files.size)
+            assertEquals(listOf("Helper64.exe", "Setup16.exe", "Shandalar.exe"), selection.exePaths)
+
+            // Preferred executable must pick compatible PE32 Shandalar.exe over PE64/NE16!
+            val preferred = choosePreferredPcExecutable(selection.title, selection.exePaths, selection.exeCandidates)
+            assertEquals("Shandalar.exe", preferred.selectedExe)
+            assertTrue(preferred.autoSelected)
+
+            val copyProgress = mutableListOf<Int>()
+            val entry =
+                PcWineFolderBundle.importFolder(
+                    filesRoot = appFiles,
+                    title = "Shandalar",
+                    files = selection.files,
+                    selectedExecutable = "Shandalar.exe",
+                    onProgress = { copied, _, _ -> copyProgress += copied },
+                )
+            assertTrue(copyProgress.isNotEmpty())
+            assertEquals(6, copyProgress.last())
+            assertTrue(PcWineCartridges.isWine(entry))
+
+            val store = PcCartridgeStore(appFiles)
+            val workspace = store.workspace(entry)
+            val contract = PcWineCartridges.describe(entry, workspace)
+            assertEquals(PcWineCartridges.RuntimeType.WINE_PE32_FOLDER, contract.runtimeType)
+            assertEquals("Shandalar.exe", contract.executableEntryPoint)
+            assertEquals(".", contract.workingDirectory)
+            assertEquals(6, contract.fileCount)
+
+            // Duplicate check detects same title + executable
+            assertNotNull(PcWineFolderBundle.findDuplicate(appFiles, "Shandalar", "Shandalar.exe"))
+
+            // First launch stages full folder; save survives relaunch
+            val stagedExe = PcWineCartridges.prepareExecutable(entry, workspace)
+            assertArrayEquals(peBytes(0x014c), stagedExe.readBytes())
+            val saveFile =
+                File(contract.saveDestination, "saves/deck.sav").apply {
+                    parentFile?.mkdirs()
+                    writeText("mox-pearl-deck")
+                }
+            assertEquals(stagedExe, PcWineCartridges.prepareExecutable(entry, store.workspace(entry)))
+            assertEquals("mox-pearl-deck", saveFile.readText())
+        } finally {
+            tempRoot.deleteRecursively()
+            appFiles.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun folderScanReportsTypedErrorsForEmptyMissingExePermissionAndCancellation() {
+        val tempRoot = Files.createTempDirectory("pc-final-errors").toFile()
+        try {
+            val emptyDir = File(tempRoot, "Empty").apply { mkdirs() }
+            val emptyErr =
+                runCatching { PcWineFolderTree.scan(compose.activity, DocumentFile.fromFile(emptyDir)) }
+                    .exceptionOrNull() as? PcWineFolderTree.ScanException
+            assertEquals(PcWineFolderTree.FailureReason.EMPTY_FOLDER, emptyErr?.reason)
+
+            val noExeDir = File(tempRoot, "NoExe").apply { mkdirs() }
+            File(noExeDir, "readme.txt").writeText("hello")
+            val noExeErr =
+                runCatching { PcWineFolderTree.scan(compose.activity, DocumentFile.fromFile(noExeDir)) }
+                    .exceptionOrNull() as? PcWineFolderTree.ScanException
+            assertEquals(PcWineFolderTree.FailureReason.NO_EXECUTABLES, noExeErr?.reason)
+
+            val notDir = File(tempRoot, "plain.txt").apply { writeText("not a folder") }
+            val notDirErr =
+                runCatching { PcWineFolderTree.scan(compose.activity, DocumentFile.fromFile(notDir)) }
+                    .exceptionOrNull() as? PcWineFolderTree.ScanException
+            assertEquals(PcWineFolderTree.FailureReason.NOT_A_DIRECTORY, notDirErr?.reason)
+
+            val revokedErr =
+                runCatching {
+                    PcWineFolderTree.scan(compose.activity, Uri.parse("content://invalid.provider/tree/missing"))
+                }.exceptionOrNull() as? PcWineFolderTree.ScanException
+            assertEquals(PcWineFolderTree.FailureReason.PERMISSION_DENIED, revokedErr?.reason)
+
+            val cancelDir = File(tempRoot, "CancelMe").apply { mkdirs() }
+            File(cancelDir, "game.exe").writeBytes(peBytes(0x014c))
+            val cancelErr =
+                runCatching {
+                    PcWineFolderTree.scan(
+                        compose.activity,
+                        DocumentFile.fromFile(cancelDir),
+                        checkCancellation = { throw CancellationException("user cancelled") },
+                    )
+                }.exceptionOrNull()
+            assertTrue(cancelErr is CancellationException)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun largePortableGameFolderExceedingLegacy4096FileLimitImportsCleanly() {
+        val appFiles = Files.createTempDirectory("pc-final-large-folder").toFile()
+        try {
+            val sources = ArrayList<PcWineFolderBundle.Source>(4205)
+            val exeData = peBytes(0x014c)
+            sources += PcWineFolderBundle.Source("Shandalar.exe") { exeData.inputStream() }
+            val tiny = byteArrayOf(42)
+            for (i in 1..4200) {
+                sources += PcWineFolderBundle.Source("cards/card_$i.dat") { tiny.inputStream() }
+            }
+            val entry = PcWineFolderBundle.importFolder(appFiles, "Korath Large Pack", sources, "Shandalar.exe")
+            val meta = PcWineFolderBundle.inspect(entry)
+            assertNotNull(meta)
+            assertEquals(4201, meta?.fileCount)
+            assertEquals("Shandalar.exe", meta?.selectedExecutable)
+        } finally {
+            appFiles.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun dosboxIsoCartridgeRemainsIsolatedFromWineRouting() {
+        val appFiles = Files.createTempDirectory("pc-final-dosbox").toFile()
+        try {
+            val store = PcCartridgeStore(appFiles)
+            val isoEntry = store.importIso("Classic DOS Game", minimalIso9660().inputStream())
+            assertFalse("DOSBox ISO must never be misclassified as Wine", PcWineCartridges.isWine(isoEntry))
+            val contract = PcWineCartridges.describe(isoEntry, store.workspace(isoEntry))
+            assertEquals(PcWineCartridges.RuntimeType.DOSBOX_PURE, contract.runtimeType)
+            assertEquals("DOS PC", contract.runtimeType.systemLabel)
+        } finally {
+            appFiles.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun wineFailureRecoveryIdentifiesWindowsPcAndWineEngineInsteadOfDos() {
+        val host = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val report =
+            SupportReport.create(
+                source = "failure recovery",
+                category = "Game stopped unexpectedly",
+                diagnostic =
+                    "requestedEngine=Wine 10 ARM64\n" +
+                        "lastVerifiedStage=WINE_PREPARATION\n" +
+                        "Windows PC runtime (Wine 10 ARM64) startup failed (Runtime manifest invalid). " +
+                        "Existing data retained.",
+                gameTitle = "Shandalar",
+                system = "Windows PC",
+                engine = SupportReport.UNKNOWN,
+            )
+        GameCrashActivity.launchReport(host, report)
+        val intent = shadowOf(host).nextStartedActivity
+        val controller = Robolectric.buildActivity(GameCrashActivity::class.java, intent)
+        controller.get().setTheme(R.style.LemuroidMaterialTheme_Game)
+        val activity = controller.setup().get()
+        try {
+            val detail = activity.findViewById<TextView>(R.id.text2).text.toString()
+            assertTrue(
+                "Must display Windows PC · Wine 10 ARM64, got: $detail",
+                detail.contains("Windows PC · Wine 10 ARM64"),
+            )
+            assertTrue(
+                "Must surface actionable Wine startup failure detail, got: $detail",
+                detail.contains("Windows PC runtime (Wine 10 ARM64) startup failed"),
+            )
+            assertFalse(
+                "Must never mislabel Windows Wine recovery as bare dos, got: $detail",
+                detail.lines().any {
+                    it.trim() == "dos"
+                },
+            )
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun runtimeStatusRepairClearsOnlyRuntimeCacheWithoutTouchingCartridgesOrSaves() {
+        val context = compose.activity
+        val pcCartridges = File(context.filesDir, "pc-cartridges-v1/keep-me").apply { mkdirs() }
+        val keepSave = File(pcCartridges, "save.dat").apply { writeText("intact") }
+        val runtimeCache = File(context.filesDir, "pc-wine-native/old-version").apply { mkdirs() }
+        File(runtimeCache, "dummy.txt").writeText("stale")
+
+        val status = PcWineRuntimeStatus.inspect(context, buildEnabled = false)
+        assertEquals(PcWineRuntimeStatus.State.NOT_PACKAGED, status.state)
+
+        assertTrue(PcWineRuntimeStatus.repairRuntimeCache(context))
+        assertFalse("Stale runtime cache must be cleared", runtimeCache.exists())
+        assertTrue("Cartridges and saves must remain untouched", keepSave.isFile && keepSave.readText() == "intact")
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun incompatible64BitExecutableShowsClearExplanationAndDisablesCreateCartridge() {
+        val selection =
+            PcWineFolderTree.Selection(
+                title = "ModernGame64",
+                files = listOf(PcWineFolderBundle.Source("Game64.exe") { peBytes(0x8664).inputStream() }),
+                exePaths = listOf("Game64.exe"),
+                exeCandidates =
+                    listOf(
+                        PcWineFolderTree.ExecutableCandidate(
+                            path = "Game64.exe",
+                            format = PcWineExecution.ExecutableFormat.PE64,
+                            sizeBytes = 128L,
+                        ),
+                    ),
+                totalBytes = 128L,
+            )
+        compose.setContent {
+            CartridgeLibraryTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    PcWineImportSettings(
+                        enabled = true,
+                        onImported = {},
+                        initialSelection = selection,
+                        onOpenShelf = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("not supported by ARM64 Wine PE32", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Confirm & Create Cartridge").assertIsNotEnabled()
+    }
+}

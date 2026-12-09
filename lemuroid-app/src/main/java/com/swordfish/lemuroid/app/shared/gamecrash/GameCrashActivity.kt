@@ -362,15 +362,35 @@ class GameCrashActivity : ComponentActivity() {
         ) {
             val game = report["game"].takeUnless { it == SupportReport.NOT_CAPTURED }
             val system = report["console"].takeUnless { it == SupportReport.NOT_CAPTURED }
+            val sentinels =
+                setOf(
+                    SupportReport.NOT_CAPTURED,
+                    SupportReport.UNKNOWN,
+                    SupportReport.NOT_APPLICABLE,
+                    SupportReport.NOT_SUPPORTED,
+                )
+            val engineLabel =
+                report["engine"].takeUnless { it in sentinels }
+                    ?: report.diagnosticValue("requestedEngine").takeUnless { it in sentinels }
+            val startupLine =
+                report["diagnostic"]
+                    .lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull {
+                        it.startsWith("Windows PC runtime") ||
+                            it.startsWith("Wine startup failed") ||
+                            it.startsWith("PC runtime could not start")
+                    }
             val message =
                 buildString {
                     if (game != null) appendLine(game)
-                    if (system != null) appendLine(system)
+                    val platformLine = listOfNotNull(system, engineLabel).joinToString(" · ")
+                    if (platformLine.isNotBlank()) appendLine(platformLine)
                     append(
-                        if (biosRecovery == null) {
-                            report["category"] + "."
-                        } else {
-                            "Add a PS2 BIOS to use Enhanced Compatibility."
+                        when {
+                            biosRecovery != null -> "Add a PS2 BIOS to use Enhanced Compatibility."
+                            startupLine != null -> startupLine
+                            else -> report["category"] + "."
                         },
                     )
                 }

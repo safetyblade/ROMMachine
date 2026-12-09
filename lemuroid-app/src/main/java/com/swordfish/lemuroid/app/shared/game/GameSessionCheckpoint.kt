@@ -47,7 +47,9 @@ internal class GameSessionCheckpoint(
                 setProperty("visibility", "FOREGROUND")
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("title", SupportReport.sanitise(game.displayName().take(160)))
-                setProperty("system", game.systemId)
+                val explicitSystem =
+                    target.getStringExtra("cartdeck.pcSystemLabel")?.takeIf { it.isNotBlank() }?.take(60)
+                setProperty("system", explicitSystem ?: game.systemId)
                 setProperty("stage", "REQUESTED")
                 setProperty("stageTime", System.currentTimeMillis().toString())
                 setProperty(
