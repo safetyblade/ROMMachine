@@ -321,7 +321,8 @@ class PcFinalRecoveryVerificationTest {
     }
 
     @Test
-    fun runtimeStatusRepairClearsOnlyRuntimeCacheWithoutTouchingCartridgesOrSaves() = runBlocking {
+    fun runtimeStatusRepairClearsOnlyRuntimeCacheWithoutTouchingCartridgesOrSaves() =
+        runBlocking {
         val context = compose.activity
         val pcCartridges = File(context.filesDir, "pc-cartridges-v1/keep-me").apply { mkdirs() }
         val keepSave = File(pcCartridges, "save.dat").apply { writeText("intact") }
