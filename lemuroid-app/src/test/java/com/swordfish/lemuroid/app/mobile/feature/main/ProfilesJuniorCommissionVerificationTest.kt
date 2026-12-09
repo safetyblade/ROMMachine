@@ -297,7 +297,13 @@ class ProfilesJuniorCommissionVerificationTest {
         assertEquals(ProfileKind.MANAGER, profileHost.activeProfile?.kind)
         assertTrue("SafeSave must remain permitted for Owner", LegacySafeSaveAccess.permitted(context))
 
-        // 3. Search & approve Final Fire in the artwork cartridge selector (default-deny: 0 initially)
+        // 3. Wait for the persisted profile to reach the rendered approval panel before scrolling.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("0 of 3 cartridges approved.", substring = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        // Search & approve Final Fire in the artwork cartridge selector (default-deny: 0 initially).
         compose.onNodeWithText("0 of 3 cartridges approved.", substring = true)
             .performScrollTo()
             .assertIsDisplayed()

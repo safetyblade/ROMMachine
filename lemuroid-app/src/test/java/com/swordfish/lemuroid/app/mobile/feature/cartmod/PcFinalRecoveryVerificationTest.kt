@@ -270,7 +270,7 @@ class PcFinalRecoveryVerificationTest {
 
     @Test
     fun wineFailureRecoveryIdentifiesWindowsPcAndWineEngineInsteadOfDos() {
-        val host = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val host = compose.activity
         val report =
             SupportReport.create(
                 source = "failure recovery",
@@ -306,7 +306,7 @@ class PcFinalRecoveryVerificationTest {
                 },
             )
         } finally {
-            controller.destroy()
+            controller.pause().stop().destroy()
         }
     }
 
