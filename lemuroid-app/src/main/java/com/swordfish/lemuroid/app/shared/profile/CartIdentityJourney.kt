@@ -65,7 +65,8 @@ internal fun CartIdentityJourney(
     modifier: Modifier = Modifier,
     startAtColour: Boolean = false,
 ) {
-    val initial = CartProfileIdentity.forProfile(profile)
+    val initial =
+        if (adding) CartProfileIdentity(JuniorCartPreset.DINO.identity) else CartProfileIdentity.forProfile(profile)
     var pageName by rememberSaveable {
         mutableStateOf(
             when {
@@ -85,7 +86,8 @@ internal fun CartIdentityJourney(
     val identity = CartProfileIdentity.decode(encoded) ?: initial
     var categoryName by rememberSaveable { mutableStateOf(CartBuilderCategory.BODY.name) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
-    val baseline = if (adding && kind == ProfileKind.JUNIOR) CartProfileIdentity(JuniorCartPreset.DINO.identity) else initial
+    val baseline =
+        if (adding && kind == ProfileKind.STANDARD) CartProfileIdentity() else initial
     val dirty = identity != baseline || (adding && name.isNotBlank())
     val scroll = rememberScrollState()
 
@@ -98,15 +100,15 @@ internal fun CartIdentityJourney(
         when (page) {
             IdentityPage.QUICK, IdentityPage.BUILD, IdentityPage.ICON, IdentityPage.COLOUR, IdentityPage.JUNIOR_SETUP ->
                 navigate(IdentityPage.CHOOSE)
-            IdentityPage.CHOOSE -> if (adding) navigate(IdentityPage.ADD) else if (dirty) {
-                confirmDiscard = true
-            } else {
-                onExit()
+            IdentityPage.CHOOSE -> {
+                when {
+                    adding -> navigate(IdentityPage.ADD)
+                    dirty -> confirmDiscard = true
+                    else -> onExit()
+                }
             }
-            IdentityPage.ADD -> if (dirty) {
-                confirmDiscard = true
-            } else {
-                onExit()
+            IdentityPage.ADD -> {
+                if (dirty) confirmDiscard = true else onExit()
             }
         }
     }
@@ -203,12 +205,7 @@ internal fun CartIdentityJourney(
                     },
                 )
                 Button(
-                    onClick = {
-                        if (kind == ProfileKind.JUNIOR && !dirty) {
-                            encoded = CartProfileIdentity(JuniorCartPreset.DINO.identity).encode()
-                        }
-                        navigate(IdentityPage.CHOOSE)
-                    },
+                    onClick = { navigate(IdentityPage.CHOOSE) },
                     enabled = valid && !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Choose identity") }
