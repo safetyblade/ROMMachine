@@ -80,24 +80,26 @@ internal fun MiniatureCartAvatar(
             for (eye in listOf(41f, 59f)) {
                 when (identity.expression) {
                     CartExpression.CALM -> drawLine(light, point(eye - 4f, 42f), point(eye + 4f, 42f), 2f)
-                    CartExpression.SLEEPY -> drawArc(
-                        light,
-                        0f,
-                        180f,
-                        false,
-                        point(eye - 4f, 40f),
-                        Size(8f, 5f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(2f),
-                    )
-                    CartExpression.EXCITED -> drawArc(
-                        light,
-                        180f,
-                        180f,
-                        false,
-                        point(eye - 4f, 39f),
-                        Size(8f, 6f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(2f),
-                    )
+                    CartExpression.SLEEPY ->
+                        drawArc(
+                            light,
+                            0f,
+                            180f,
+                            false,
+                            point(eye - 4f, 40f),
+                            Size(8f, 5f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(2f),
+                        )
+                    CartExpression.EXCITED ->
+                        drawArc(
+                            light,
+                            180f,
+                            180f,
+                            false,
+                            point(eye - 4f, 39f),
+                            Size(8f, 6f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(2f),
+                        )
                     CartExpression.CURIOUS -> drawCircle(light, if (eye == 41f) 4f else 2f, point(eye, 42f))
                     CartExpression.CHEEKY -> {
                         if (eye == 41f) {
@@ -116,15 +118,16 @@ internal fun MiniatureCartAvatar(
             when (identity.expression) {
                 CartExpression.SLEEPY, CartExpression.CURIOUS -> drawCircle(light, 3f, point(50f, 52f))
                 CartExpression.CALM, CartExpression.BRAVE -> drawLine(light, point(46f, 52f), point(54f, 52f), 2f)
-                else -> drawArc(
-                    light,
-                    0f,
-                    180f,
-                    false,
-                    point(45f, 47f),
-                    Size(10f, 7f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(2f),
-                )
+                else ->
+                    drawArc(
+                        light,
+                        0f,
+                        180f,
+                        false,
+                        point(45f, 47f),
+                        Size(10f, 7f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(2f),
+                    )
             }
             drawLine(ink, point(32f, 65f), point(42f, 65f), 3f)
             drawLine(ink, point(37f, 60f), point(37f, 70f), 3f)
@@ -192,6 +195,7 @@ internal fun DrawScope.drawCartSymbol(
     ink: Color,
 ) {
     val r = radius
+
     fun p(
         x: Float,
         y: Float,
@@ -236,10 +240,11 @@ internal fun DrawScope.drawCartSymbol(
             drawCircle(colour, r * 0.55f, p(0.45f, -0.35f))
             drawPath(polygon(listOf(-r, 0f, r, 0f, 0f, r), centre), colour)
         }
-        "LIGHTNING" -> drawPath(
-            polygon(listOf(0f, -r, -r, 0f, -r * 0.1f, 0f, -r * 0.3f, r, r, -r * 0.2f, 0f, -r * 0.2f), centre),
-            colour,
-        )
+        "LIGHTNING" ->
+            drawPath(
+                polygon(listOf(0f, -r, -r, 0f, -r * 0.1f, 0f, -r * 0.3f, r, r, -r * 0.2f, 0f, -r * 0.2f), centre),
+                colour,
+            )
         "TREASURE" -> {
             drawRoundRect(colour, p(-1f, -0.7f), Size(2f * r, 1.5f * r), CornerRadius(r * 0.2f))
             drawLine(ink, p(-1f, -0.1f), p(1f, -0.1f), r * 0.16f)
