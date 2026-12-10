@@ -92,7 +92,10 @@ internal fun CartIdentityJourney(
     val scroll = rememberScrollState()
 
     fun navigate(next: IdentityPage) {
-        if (!busy) pageName = next.name
+        if (!busy) {
+            if (next == IdentityPage.BUILD) encoded = identity.copy(icon = null).encode()
+            pageName = next.name
+        }
     }
 
     fun back() {
@@ -269,7 +272,7 @@ internal fun CartIdentityJourney(
                         enabled = !busy,
                         onClick = { encoded = CartProfileIdentity(MiniatureCartIdentity.randomise()).encode() },
                     ) { Text("Randomise") }
-                    TextButton(enabled = !busy, onClick = { encoded = baseline.encode() }) { Text("Reset") }
+                    TextButton(enabled = !busy, onClick = { encoded = baseline.copy(icon = null).encode() }) { Text("Reset") }
                 }
                 JourneyAction("Save CART", busy) {
                     encoded = identity.copy(icon = null).encode()
