@@ -287,12 +287,34 @@ class ProfilesJuniorCommissionVerificationTest {
         // 2. Switch to Manage profiles -> Verify Manager -> Create JUNIOR profile while preserving Owner
         compose.onNodeWithText("Manage profiles").performScrollTo().performClick()
         compose.onNodeWithText("Verify manager credential").performScrollTo().performClick()
+        compose.onNodeWithText("Add player").performScrollTo().performClick()
+        captureScreen("d01-add-player.png")
         compose.onNodeWithText("New player name").performScrollTo().performTextInput("Alex")
-        compose.onNodeWithText("Create JUNIOR profile").performScrollTo().performClick()
+        compose.onNodeWithText("Choose identity").performScrollTo().performClick()
+        captureScreen("d01-choose-identity.png")
+        compose.onNodeWithText("Quick Pick").performScrollTo().performClick()
+        compose.onNodeWithText("Rocket CART").performScrollTo().performClick()
+        captureScreen("d01-quick-pick.png")
+        compose.onNodeWithText("Use this identity").performScrollTo().performClick()
+        captureScreen("d01-junior-setup.png")
+        compose.onNodeWithText("Create with no games").performScrollTo().performClick()
 
         compose.waitUntil(timeoutMillis = 5_000) {
             profileHost.state.profiles.any { it.displayName == "Alex" && it.kind == ProfileKind.JUNIOR }
         }
+        val createdIdentity =
+            profileHost.state.profiles.first { it.displayName == "Alex" }.identityRecipe
+        assertEquals(
+            com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity(
+                com.swordfish.lemuroid.app.shared.profile.JuniorCartPreset.ROCKET.identity,
+            ).encode(),
+            createdIdentity,
+        )
+        assertEquals(
+            createdIdentity,
+            Wave3ProfileHost(context).state.profiles.first { it.displayName == "Alex" }.identityRecipe,
+        )
+
         assertTrue("Owner (Manager) must be seeded automatically", profileHost.hasManagerProfile)
         assertEquals(ProfileKind.MANAGER, profileHost.activeProfile?.kind)
         assertTrue("SafeSave must remain permitted for Owner", LegacySafeSaveAccess.permitted(context))
