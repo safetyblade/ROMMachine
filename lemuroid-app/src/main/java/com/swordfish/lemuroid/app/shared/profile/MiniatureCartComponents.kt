@@ -57,7 +57,11 @@ private fun CartIdentityTile(
                             onClick = onClick,
                         )
                     } else {
-                        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                        Modifier.clickable(
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
                     },
                 ),
         shape = shape,
