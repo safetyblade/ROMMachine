@@ -29,21 +29,28 @@ internal fun MiniatureCartAvatar(
             val shell = Color(identity.colours.shell)
             val accent = Color(identity.colours.accent)
             val ink = Color(0xFF211C35)
-            fun point(px: Float, py: Float) = Offset(x + px, y + py)
-            val background = when (identity.background) {
-                CartBackground.NONE -> Color.Transparent
-                CartBackground.SPACE -> Color(0xFF35305E)
-                CartBackground.GARDEN -> Color(0xFF28594B)
-                CartBackground.SEA -> Color(0xFF245D83)
-                CartBackground.SUNRISE -> Color(0xFF80536F)
-            }
+
+            fun point(
+                px: Float,
+                py: Float,
+            ) = Offset(x + px, y + py)
+
+            val background =
+                when (identity.background) {
+                    CartBackground.NONE -> Color.Transparent
+                    CartBackground.SPACE -> Color(0xFF35305E)
+                    CartBackground.GARDEN -> Color(0xFF28594B)
+                    CartBackground.SEA -> Color(0xFF245D83)
+                    CartBackground.SUNRISE -> Color(0xFF80536F)
+                }
             drawCircle(background, 47f, point(50f, 50f))
-            val bodyWidth = when (identity.body) {
-                CartBody.CLASSIC -> 66f
-                CartBody.POCKET -> 49f
-                CartBody.ARCADE -> 72f
-                CartBody.ORBIT -> 62f
-            }
+            val bodyWidth =
+                when (identity.body) {
+                    CartBody.CLASSIC -> 66f
+                    CartBody.POCKET -> 49f
+                    CartBody.ARCADE -> 72f
+                    CartBody.ORBIT -> 62f
+                }
             val rounding = if (identity.body == CartBody.ORBIT) 28f else 12f
             drawRoundRect(ink, point(25f, 74f), Size(18f, 13f), CornerRadius(6f))
             drawRoundRect(ink, point(57f, 74f), Size(18f, 13f), CornerRadius(6f))
@@ -68,17 +75,24 @@ internal fun MiniatureCartAvatar(
                     repeat(10) { i ->
                         val angle = i * kotlin.math.PI / 5 - kotlin.math.PI / 2
                         val radius = if (i % 2 == 0) 6f else 2.5f
-                        val p = point(
-                            50f + radius * kotlin.math.cos(angle).toFloat(),
-                            69f + radius * kotlin.math.sin(angle).toFloat(),
-                        )
+                        val p =
+                            point(
+                                50f + radius * kotlin.math.cos(angle).toFloat(),
+                                69f + radius * kotlin.math.sin(angle).toFloat(),
+                            )
                         if (i == 0) star.moveTo(p.x, p.y) else star.lineTo(p.x, p.y)
                     }
                     star.close()
                     drawPath(star, accent)
                 }
                 CartDecal.WAVE -> drawArc(
-                    accent, 180f, 180f, false, point(43f, 66f), Size(14f, 7f), style = Stroke(2f),
+                    accent,
+                    180f,
+                    180f,
+                    false,
+                    point(43f, 66f),
+                    Size(14f, 7f),
+                    style = Stroke(2f),
                 )
                 CartDecal.TREASURE -> drawRoundRect(accent, point(44f, 65f), Size(12f, 8f), CornerRadius(2f))
                 CartDecal.RAINBOW -> {
@@ -101,26 +115,28 @@ internal fun MiniatureCartAvatar(
                 CartAccessory.DINO -> {
                     for (i in 0..3) {
                         val px = 28f + i * 11f
-                        val spike = Path().apply {
-                            moveTo(x + px, y + 25f)
-                            lineTo(x + px + 4f, y + 12f + i * 2f)
-                            lineTo(x + px + 12f, y + 25f)
-                            close()
-                        }
+                        val spike =
+                            Path().apply {
+                                moveTo(x + px, y + 25f)
+                                lineTo(x + px + 4f, y + 12f + i * 2f)
+                                lineTo(x + px + 12f, y + 25f)
+                                close()
+                            }
                         drawPath(spike, accent)
                     }
                 }
                 CartAccessory.CROWN -> {
-                    val spikes = Path().apply {
-                        moveTo(x + 32f, y + 25f)
-                        lineTo(x + 35f, y + 10f)
-                        lineTo(x + 44f, y + 18f)
-                        lineTo(x + 50f, y + 7f)
-                        lineTo(x + 57f, y + 18f)
-                        lineTo(x + 66f, y + 10f)
-                        lineTo(x + 69f, y + 25f)
-                        close()
-                    }
+                    val spikes =
+                        Path().apply {
+                            moveTo(x + 32f, y + 25f)
+                            lineTo(x + 35f, y + 10f)
+                            lineTo(x + 44f, y + 18f)
+                            lineTo(x + 50f, y + 7f)
+                            lineTo(x + 57f, y + 18f)
+                            lineTo(x + 66f, y + 10f)
+                            lineTo(x + 69f, y + 25f)
+                            close()
+                        }
                     drawPath(spikes, accent)
                 }
                 CartAccessory.ROCKET -> {
