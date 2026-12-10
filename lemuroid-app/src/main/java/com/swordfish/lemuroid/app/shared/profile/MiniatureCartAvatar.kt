@@ -300,10 +300,11 @@ internal fun DrawScope.drawCartSymbol(
 internal fun StandaloneCartIcon(
     icon: CartIllustratedIcon,
     modifier: Modifier = Modifier,
+    colourway: CartColourway = CartColourway.GILDED,
 ) {
     Canvas(modifier.semantics { contentDescription = icon.name.lowercase() + " illustrated icon" }) {
         val ink = Color(0xFF252138)
         drawCircle(ink, size.minDimension * 0.48f, center)
-        drawCartSymbol(icon.name, center, size.minDimension * 0.36f, Color(0xFFF4CC78), ink)
+        drawCartSymbol(icon.name, center, size.minDimension * 0.36f, Color(colourway.shell), ink)
     }
 }
