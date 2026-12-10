@@ -161,7 +161,7 @@ internal fun cartOptions(
     category: CartBuilderCategory,
     current: MiniatureCartIdentity,
 ): List<CartIdentityOption> {
-    fun label(value: Enum<*>) = value.name.lowercase().replaceFirstChar { it.uppercase() }
+    fun label(value: Enum<*>) = value.name.lowercase().split("_").joinToString(" ") { it.replaceFirstChar { ch -> ch.uppercase() } }
     return when (category) {
         CartBuilderCategory.BODY -> CartBody.values().map { CartIdentityOption(label(it), current.copy(body = it)) }
         CartBuilderCategory.EXPRESSION ->
@@ -256,6 +256,49 @@ internal fun ProfileDataReviewPanel(
                 Text(label, style = MaterialTheme.typography.labelLarge)
                 Text(detail, style = MaterialTheme.typography.bodyMedium)
             }
+        }
+    }
+}
+
+@Composable
+internal fun CartIconPicker(
+    selected: CartIllustratedIcon?,
+    onSelect: (CartIllustratedIcon) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CartIllustratedIcon.values().toList().chunked(3).forEach { icons ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                icons.forEach { icon ->
+                    CartIdentityTile(icon == selected, true, { onSelect(icon) }, Modifier.weight(1f)) {
+                        Column(
+                            Modifier.padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            StandaloneCartIcon(icon, Modifier.size(56.dp))
+                            Text(icon.name.lowercase().replaceFirstChar { it.uppercase() })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StandardQuickPickPresetCard(
+    preset: StandardCartPreset,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CartIdentityTile(selected, true, onSelect, modifier) {
+        Column(
+            Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            MiniatureCartAvatar(preset.identity, preset.title, Modifier.size(80.dp))
+            Text(preset.title)
         }
     }
 }
