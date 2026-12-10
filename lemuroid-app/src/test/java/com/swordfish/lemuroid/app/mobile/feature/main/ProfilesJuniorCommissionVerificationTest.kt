@@ -659,4 +659,65 @@ class ProfilesJuniorCommissionVerificationTest {
             LegacySafeSaveAccess.permitted(context),
         )
     }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun activePlayerIdentityJourneyPersistsCartIconAndColour() {
+        val context = compose.activity.applicationContext
+        val host = Wave3ProfileHost(context)
+        val player = ManagedProfile(UUID.randomUUID().toString(), "Taylor", ProfileKind.STANDARD)
+        val owner =
+            ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
+        assertTrue(host.persist(ProfileRegistryState(listOf(owner, player), player.profileId)))
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ProfileManagerDestination(
+                    profileHost = host,
+                    managerVerified = false,
+                    onVerifyManager = {},
+                    onOpenPlayroom = {},
+                )
+            }
+        }
+        compose.onNodeWithText("My profile").performScrollTo().performClick()
+        captureScreen("d01-my-profile.png")
+        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build Your CART").performScrollTo().performClick()
+        captureScreen("d01-build-cart.png")
+        compose.onNodeWithText("Shield").performScrollTo().performClick()
+        compose.onNodeWithText("Save CART").performScrollTo().performClick()
+        val cart =
+            com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity(
+                com.swordfish.lemuroid.app.shared.profile.MiniatureCartIdentity(
+                    body = com.swordfish.lemuroid.app.shared.profile.CartBody.SHIELD,
+                ),
+            )
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == cart.encode()
+        }
+        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Choose an icon").performScrollTo().performClick()
+        captureScreen("d01-icon-selection.png")
+        compose.onNodeWithText("Whale").performScrollTo().performClick()
+        compose.onNodeWithText("Save icon").performScrollTo().performClick()
+        val icon = cart.copy(icon = com.swordfish.lemuroid.app.shared.profile.CartIllustratedIcon.WHALE)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == icon.encode()
+        }
+        compose.onNodeWithText("Profile colour").performScrollTo().performClick()
+        captureScreen("d01-profile-colour.png")
+        compose.onNodeWithText("Ocean").performScrollTo().performClick()
+        compose.onNodeWithText("Save colour").performScrollTo().performClick()
+        val coloured =
+            icon.copy(
+                cart = icon.cart.copy(colours = com.swordfish.lemuroid.app.shared.profile.CartColourway.OCEAN),
+            )
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == coloured.encode()
+        }
+        val reopened = Wave3ProfileHost(context).state
+        assertEquals(player.profileId, reopened.activeProfileId)
+        assertEquals(player.copy(identityRecipe = coloured.encode()), reopened.active())
+        assertEquals(owner, reopened.profile(owner.profileId))
+    }
 }
