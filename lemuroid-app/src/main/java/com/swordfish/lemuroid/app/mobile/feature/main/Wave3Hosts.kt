@@ -803,6 +803,22 @@ internal fun ProfileManagerDestination(
             ?: activeProfile?.takeIf { it.kind == ProfileKind.JUNIOR }
             ?: juniorProfiles.firstOrNull()
     val inJuniorSession = activeProfile?.kind == ProfileKind.JUNIOR
+    var showMyProfile by remember(activeProfile?.profileId) { mutableStateOf(false) }
+    var editProfileName by remember(activeProfile?.profileId) { mutableStateOf(false) }
+    var draftProfileName by remember(activeProfile?.profileId) {
+        mutableStateOf(activeProfile?.displayName.orEmpty())
+    }
+    androidx.activity.compose.BackHandler(
+        enabled = showMyProfile && !inJuniorSession && selectedTab == ProfileSurfaceTab.PLAYERS,
+    ) {
+        if (!busy) {
+            if (editProfileName) {
+                editProfileName = false
+            } else {
+                showMyProfile = false
+            }
+        }
+    }
 
     val clearTarget = confirmClearApprovals
     if (clearTarget != null) {
@@ -852,7 +868,11 @@ internal fun ProfileManagerDestination(
                 ) {
                     androidx.compose.material3.FilterChip(
                         selected = selectedTab == ProfileSurfaceTab.PLAYERS,
-                        onClick = { selectedTab = ProfileSurfaceTab.PLAYERS },
+                        onClick = {
+                            editProfileName = false
+                            showMyProfile = false
+                            selectedTab = ProfileSurfaceTab.PLAYERS
+                        },
                         label = { Text("Who's playing") },
                         modifier = Modifier.weight(1f),
                     )
@@ -922,7 +942,95 @@ internal fun ProfileManagerDestination(
                     }
                 }
 
-                if (selectedTab == ProfileSurfaceTab.PLAYERS) {
+                if (selectedTab == ProfileSurfaceTab.PLAYERS && showMyProfile && !inJuniorSession) {
+                    val profile = activeProfile
+                    val ownerId = com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+                    Text(
+                        if (editProfileName) "Edit name" else "My profile",
+                        style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(profile?.displayName ?: "Owner")
+                    com.swordfish.lemuroid.app.shared.profile.ProfileRoleMarker(
+                        profile?.kind ?: ProfileKind.MANAGER,
+                        profile == null || profile.profileId == ownerId,
+                    )
+                    if (profile == null || profile.profileId == ownerId) {
+                        Text("Protected Owner · This profile cannot be deleted.")
+                    }
+                    if (editProfileName && profile != null) {
+                        val name = draftProfileName.trim()
+                        val unique =
+                            currentState.profiles.none {
+                                it.profileId != profile.profileId && it.displayName.equals(name, ignoreCase = true)
+                            }
+                        val mayRename = profile.kind == ProfileKind.STANDARD || managerVerified
+                        androidx.compose.material3.OutlinedTextField(
+                            value = draftProfileName,
+                            onValueChange = { draftProfileName = it.take(32) },
+                            label = { Text("Display name") },
+                            singleLine = true,
+                            isError = name.isEmpty() || !unique,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("Your profile ID and game progress stay the same.")
+                        androidx.compose.material3.Button(
+                            enabled = !busy && mayRename && name.isNotEmpty() && unique,
+                            onClick = {
+                                if (!busy && profileHost.activeProfile?.profileId == profile.profileId) {
+                                    busy = true
+                                    statusNotice = null
+                                    switchBlocked = null
+                                    val renameCore =
+                                        ProfileManagerScreenCore(
+                                            Wave3JuniorPolicyConfig,
+                                            ManagerCredentialGate { managerVerified },
+                                            profileHost.state,
+                                        )
+                                    renameCore.rename(profile.profileId, name)
+                                    val refusal = renameCore.lastResultText
+                                    if (refusal != null) {
+                                        switchBlocked = refusal
+                                        busy = false
+                                    } else {
+                                        scope.launch {
+                                            persistFailed = !profileHost.persistAsync(renameCore.state)
+                                            if (!persistFailed) {
+                                                stateRevision++
+                                                statusNotice = "Profile name saved."
+                                                editProfileName = false
+                                            }
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Save name") }
+                    } else {
+                        Text("CART identity not yet configured.")
+                        if (profile != null && (profile.kind == ProfileKind.STANDARD || managerVerified)) {
+                            androidx.compose.material3.Button(
+                                enabled = !busy,
+                                onClick = {
+                                    draftProfileName = profile.displayName
+                                    editProfileName = true
+                                },
+                            ) { Text("Edit name") }
+                        } else if (profile != null) {
+                            androidx.compose.material3.Button(onClick = onVerifyManager) {
+                                Text("Verify manager credential")
+                            }
+                        } else {
+                            Text("Set up the existing Owner profile before editing its name.")
+                        }
+                    }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            if (editProfileName) editProfileName = false else showMyProfile = false
+                        },
+                    ) { Text("Back") }
+                } else if (selectedTab == ProfileSurfaceTab.PLAYERS) {
                     // DEDICATED PLAYER SELECTION SURFACE (B1)
                     val currentDisplayName = activeProfile?.displayName ?: "Owner"
                     val currentKind = activeProfile?.kind ?: ProfileKind.MANAGER
@@ -959,6 +1067,9 @@ internal fun ProfileManagerDestination(
                                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                            }
+                            if (!inJuniorSession) {
+                                TextButton(onClick = { showMyProfile = true }) { Text("My profile") }
                             }
                         }
                     }
