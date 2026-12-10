@@ -682,13 +682,6 @@ internal fun ProfileManagerDestination(
         allowlists = withContext(Dispatchers.IO) { allowlistStore.readAll() }
     }
 
-    fun applyState(next: ProfileRegistryState) {
-        scope.launch {
-            persistFailed = !profileHost.persistAsync(next)
-            stateRevision++
-        }
-    }
-
     fun apply(block: () -> Unit) {
         if (busy) return
         switchBlocked = null
@@ -710,7 +703,9 @@ internal fun ProfileManagerDestination(
         if (busy || !latestManagerVerified || profileHost.activeProfile?.kind == ProfileKind.JUNIOR) return
         val name = rawName.trim()
         if (name.isEmpty() || name.length > 32 ||
-            profileHost.state.profiles.any { it.displayName.equals(name, ignoreCase = true) }
+            profileHost.ensureManagerBaseline(profileHost.state).profiles.any {
+                it.displayName.equals(name, ignoreCase = true)
+            }
         ) {
             switchBlocked = "Enter a unique name of 1–32 characters."
             return
@@ -927,11 +922,15 @@ internal fun ProfileManagerDestination(
                                 try {
                                     val allowed =
                                         switchFence.whileIdle {
-                                            val baseline = profileHost.ensureManagerBaseline(profileHost.state)
+                                            val current = profileHost.state
+                                            val baseline =
+                                                if (current.active() == null) {
+                                                    profileHost.ensureManagerBaseline(current)
+                                                } else {
+                                                    current
+                                                }
                                             val target = baseline.active()
-                                            if (target == null ||
-                                                (activeProfile != null && target.profileId != activeProfile.profileId)
-                                            ) {
+                                            if (target == null || current.activeProfileId != activeProfile?.profileId) {
                                                 switchBlocked = "The active profile changed."
                                             } else {
                                                 val lifecycle =
