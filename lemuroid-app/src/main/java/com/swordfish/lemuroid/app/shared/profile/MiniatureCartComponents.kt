@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.shared.profile
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ private fun CartIdentityTile(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionControl: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -46,11 +48,17 @@ private fun CartIdentityTile(
                     if (focused) 3.dp else 1.dp,
                     if (focused) colours.onSurface else if (selected) colours.primary else colours.outline,
                     shape,
-                ).selectable(
-                    selected = selected,
-                    enabled = enabled,
-                    role = Role.RadioButton,
-                    onClick = onClick,
+                ).then(
+                    if (selectionControl) {
+                        Modifier.selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = onClick,
+                        )
+                    } else {
+                        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                    },
                 ),
         shape = shape,
         color = if (selected) colours.secondaryContainer else colours.surface,
@@ -107,7 +115,7 @@ internal fun ActivePlayerIdentityPill(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CartIdentityTile(false, true, onOpen, modifier) {
+    CartIdentityTile(false, true, onOpen, modifier, selectionControl = false) {
         Row(
             Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +184,12 @@ internal fun CartOptionPicker(
         cartOptions(category, current).chunked(2).forEach { options ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { option ->
-                    CartIdentityTile(option.identity == current, true, { onSelect(option.identity) }, Modifier.weight(1f)) {
+                    CartIdentityTile(
+                        option.identity == current,
+                        true,
+                        { onSelect(option.identity) },
+                        Modifier.weight(1f),
+                    ) {
                         Column(
                             Modifier.padding(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
