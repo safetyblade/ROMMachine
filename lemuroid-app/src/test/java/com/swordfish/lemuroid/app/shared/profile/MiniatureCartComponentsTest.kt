@@ -78,6 +78,9 @@ class MiniatureCartComponentsTest {
             }
         }
         assertEquals(8, JuniorCartPreset.values().map { it.identity }.distinct().size)
+        assertEquals(2, StandardCartPreset.values().size)
+        assertEquals(12, CartIllustratedIcon.values().size)
+        assertEquals(listOf(5, 7, 8, 7, 11, 4), CartBuilderCategory.values().map { cartOptions(it, initial).size })
         assertEquals(MiniatureCartIdentity.randomise(Random(4)), MiniatureCartIdentity.randomise(Random(4)))
     }
 
@@ -100,9 +103,9 @@ class MiniatureCartComponentsTest {
                 }
             }
         }
-        compose.onNodeWithText("Classic").assertIsSelected()
-        compose.onNodeWithText("Pocket").performClick().assertIsSelected()
-        compose.runOnIdle { assertEquals(MiniatureCartIdentity(body = CartBody.POCKET), delivered) }
+        compose.onNodeWithText("Pocket").assertIsSelected()
+        compose.onNodeWithText("Shield").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(MiniatureCartIdentity(body = CartBody.SHIELD), delivered) }
         capture("d01-components-portrait")
     }
 
