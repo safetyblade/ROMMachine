@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +57,7 @@ internal fun MiniatureCartAvatar(
                     CartExpression.HAPPY -> drawCircle(accent, 3f, point(eye, 45f))
                 }
             }
-            drawArc(accent, 0f, 180f, false, point(46f, 47f), Size(8f, 7f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
+            drawArc(accent, 0f, 180f, false, point(46f, 47f), Size(8f, 7f), style = Stroke(1.5f))
             drawLine(ink, point(28f, 69f), point(38f, 69f), 3f)
             drawLine(ink, point(33f, 64f), point(33f, 74f), 3f)
             drawCircle(accent, 3f, point(67f, 69f))
@@ -67,24 +68,49 @@ internal fun MiniatureCartAvatar(
                     repeat(10) { i ->
                         val angle = i * kotlin.math.PI / 5 - kotlin.math.PI / 2
                         val radius = if (i % 2 == 0) 6f else 2.5f
-                        val p = point(50f + radius * kotlin.math.cos(angle).toFloat(), 69f + radius * kotlin.math.sin(angle).toFloat())
+                        val p = point(
+                            50f + radius * kotlin.math.cos(angle).toFloat(),
+                            69f + radius * kotlin.math.sin(angle).toFloat(),
+                        )
                         if (i == 0) star.moveTo(p.x, p.y) else star.lineTo(p.x, p.y)
                     }
                     star.close()
                     drawPath(star, accent)
                 }
-                CartDecal.WAVE -> drawArc(accent, 180f, 180f, false, point(43f, 66f), Size(14f, 7f), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+                CartDecal.WAVE -> drawArc(
+                    accent, 180f, 180f, false, point(43f, 66f), Size(14f, 7f), style = Stroke(2f),
+                )
                 CartDecal.TREASURE -> drawRoundRect(accent, point(44f, 65f), Size(12f, 8f), CornerRadius(2f))
                 CartDecal.RAINBOW -> {
                     listOf(Color(0xFFFF927A), accent, Color(0xFF75DEC4)).forEachIndexed { index, colour ->
                         val inset = index * 2f
-                        drawArc(colour, 180f, 180f, false, point(42f + inset, 65f + inset), Size(16f - inset * 2f, 13f - inset * 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+                        drawArc(
+                            colour,
+                            180f,
+                            180f,
+                            false,
+                            point(42f + inset, 65f + inset),
+                            Size(16f - inset * 2f, 13f - inset * 2f),
+                            style = Stroke(2f),
+                        )
                     }
                 }
             }
             when (identity.accessory) {
                 CartAccessory.NONE -> Unit
-                CartAccessory.DINO, CartAccessory.CROWN -> {
+                CartAccessory.DINO -> {
+                    for (i in 0..3) {
+                        val px = 28f + i * 11f
+                        val spike = Path().apply {
+                            moveTo(x + px, y + 25f)
+                            lineTo(x + px + 4f, y + 12f + i * 2f)
+                            lineTo(x + px + 12f, y + 25f)
+                            close()
+                        }
+                        drawPath(spike, accent)
+                    }
+                }
+                CartAccessory.CROWN -> {
                     val spikes = Path().apply {
                         moveTo(x + 32f, y + 25f)
                         lineTo(x + 35f, y + 10f)
