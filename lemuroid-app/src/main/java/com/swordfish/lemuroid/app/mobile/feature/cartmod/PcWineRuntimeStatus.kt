@@ -118,8 +118,8 @@ internal object PcWineRuntimeStatus {
         var repaired = false
         val acquired =
             GameProcessLock.withIdleAccess(context) {
-            repaired = clearRuntimeCache(context)
-        }
+                repaired = clearRuntimeCache(context)
+            }
         return acquired && repaired
     }
 

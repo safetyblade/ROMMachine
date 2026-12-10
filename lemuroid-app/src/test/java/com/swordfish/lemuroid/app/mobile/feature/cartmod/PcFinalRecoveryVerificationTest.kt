@@ -323,28 +323,28 @@ class PcFinalRecoveryVerificationTest {
     @Test
     fun runtimeStatusRepairClearsOnlyRuntimeCacheWithoutTouchingCartridgesOrSaves() =
         runBlocking {
-        val context = compose.activity
-        val pcCartridges = File(context.filesDir, "pc-cartridges-v1/keep-me").apply { mkdirs() }
-        val keepSave = File(pcCartridges, "save.dat").apply { writeText("intact") }
-        val runtimeCache = File(context.filesDir, "pc-wine-native/old-version").apply { mkdirs() }
-        File(runtimeCache, "dummy.txt").writeText("stale")
+            val context = compose.activity
+            val pcCartridges = File(context.filesDir, "pc-cartridges-v1/keep-me").apply { mkdirs() }
+            val keepSave = File(pcCartridges, "save.dat").apply { writeText("intact") }
+            val runtimeCache = File(context.filesDir, "pc-wine-native/old-version").apply { mkdirs() }
+            File(runtimeCache, "dummy.txt").writeText("stale")
 
-        val status = PcWineRuntimeStatus.inspect(context, buildEnabled = false)
-        assertEquals(PcWineRuntimeStatus.State.NOT_PACKAGED, status.state)
+            val status = PcWineRuntimeStatus.inspect(context, buildEnabled = false)
+            assertEquals(PcWineRuntimeStatus.State.NOT_PACKAGED, status.state)
 
-        assertTrue(
-            GameProcessLock.withIdleAccess(context) {
-                assertFalse(
-                    "Repair must refuse an active storage operation",
-                    PcWineRuntimeStatus.repairRuntimeCache(context),
-                )
-                assertTrue(runtimeCache.exists())
-            },
-        )
-        assertTrue(PcWineRuntimeStatus.repairRuntimeCache(context))
-        assertFalse("Stale runtime cache must be cleared", runtimeCache.exists())
-        assertTrue("Cartridges and saves must remain untouched", keepSave.isFile && keepSave.readText() == "intact")
-    }
+            assertTrue(
+                GameProcessLock.withIdleAccess(context) {
+                    assertFalse(
+                        "Repair must refuse an active storage operation",
+                        PcWineRuntimeStatus.repairRuntimeCache(context),
+                    )
+                    assertTrue(runtimeCache.exists())
+                },
+            )
+            assertTrue(PcWineRuntimeStatus.repairRuntimeCache(context))
+            assertFalse("Stale runtime cache must be cleared", runtimeCache.exists())
+            assertTrue("Cartridges and saves must remain untouched", keepSave.isFile && keepSave.readText() == "intact")
+        }
 
     @Test
     @Config(qualifiers = "w393dp-h852dp-port")
