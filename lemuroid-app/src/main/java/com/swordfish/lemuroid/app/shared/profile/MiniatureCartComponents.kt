@@ -46,7 +46,11 @@ private fun CartIdentityTile(
                 .onFocusChanged { focused = it.isFocused }
                 .border(
                     if (focused) 3.dp else 1.dp,
-                    if (focused) colours.onSurface else if (selected) colours.primary else colours.outline,
+                    when {
+                        focused -> colours.onSurface
+                        selected -> colours.primary
+                        else -> colours.outline
+                    },
                     shape,
                 ).then(
                     if (selectionControl) {
@@ -161,7 +165,11 @@ internal fun cartOptions(
     category: CartBuilderCategory,
     current: MiniatureCartIdentity,
 ): List<CartIdentityOption> {
-    fun label(value: Enum<*>) = value.name.lowercase().split("_").joinToString(" ") { it.replaceFirstChar { ch -> ch.uppercase() } }
+    fun label(value: Enum<*>): String =
+        value.name.lowercase().split("_").joinToString(" ") { word ->
+            word.replaceFirstChar { it.uppercase() }
+        }
+
     return when (category) {
         CartBuilderCategory.BODY -> CartBody.values().map { CartIdentityOption(label(it), current.copy(body = it)) }
         CartBuilderCategory.EXPRESSION ->
