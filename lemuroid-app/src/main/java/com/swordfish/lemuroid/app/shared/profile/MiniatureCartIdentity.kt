@@ -1,61 +1,88 @@
 package com.swordfish.lemuroid.app.shared.profile
 
 internal enum class CartBody {
-    CLASSIC,
     POCKET,
     ARCADE,
-    ORBIT,
+    SHIELD,
+    SPEED,
+    BUDDY,
 }
 
 internal enum class CartExpression {
     HAPPY,
-    CURIOUS,
-    COOL,
+    CALM,
+    EXCITED,
     SLEEPY,
-}
-
-internal enum class CartColourway(val shell: Long, val accent: Long) {
-    SIGNATURE(0xFF7654B8, 0xFFFFD477),
-    JUNGLE(0xFF438A62, 0xFFBDE68B),
-    OCEAN(0xFF397BB8, 0xFF9DE8F5),
-    SUNSET(0xFFE47765, 0xFFFFD477),
-    MOON(0xFF555D99, 0xFFC9CFFF),
-    RAINBOW(0xFFBC79CA, 0xFF8CE4D3),
+    BRAVE,
+    CHEEKY,
+    CURIOUS,
 }
 
 internal enum class CartAccessory {
     NONE,
-    DINO,
-    ROCKET,
-    CROWN,
-    LEAF,
-    MOON,
+    HEADPHONES,
+    ANTENNA,
+    CAPE,
+    EXPLORER_PACK,
+    RIBBON,
+    WHEELS,
 }
 
 internal enum class CartDecal {
     NONE,
     STAR,
+    ROCKET,
+    DINO,
     WAVE,
+    MOON,
+    HEART,
+    LIGHTNING,
     TREASURE,
+    PAW,
     RAINBOW,
 }
 
 internal enum class CartBackground {
-    NONE,
-    SPACE,
-    GARDEN,
-    SEA,
-    SUNRISE,
+    MIDNIGHT,
+    AMETHYST,
+    OCEAN,
+    SUNSET,
+}
+
+internal enum class CartIllustratedIcon {
+    DINO,
+    ROCKET,
+    STAR,
+    WHALE,
+    TURTLE,
+    CAT,
+    PAW,
+    RAINBOW,
+    MOON,
+    TREASURE,
+    CLOUD,
+    PUZZLE,
+}
+
+internal enum class CartColourway(val shell: Long, val accent: Long) {
+    GILDED(0xFFD9B477, 0xFF8B643D),
+    AMETHYST(0xFFB38EE7, 0xFF7454A5),
+    OCEAN(0xFF79D8D2, 0xFF397D88),
+    BERRY(0xFFED9AB7, 0xFFB85B88),
+    SKY(0xFF91BDF6, 0xFF4A76C4),
+    EMBER(0xFFF5A477, 0xFFB96243),
+    DINO(0xFFA3D687, 0xFF548F60),
+    MOON(0xFFD7D1F2, 0xFF8177B3),
 }
 
 /** Presentation only: never grants permissions or changes the immutable player ID. */
 internal data class MiniatureCartIdentity(
-    val body: CartBody = CartBody.CLASSIC,
+    val body: CartBody = CartBody.POCKET,
     val expression: CartExpression = CartExpression.HAPPY,
-    val colours: CartColourway = CartColourway.SIGNATURE,
+    val colours: CartColourway = CartColourway.GILDED,
     val accessory: CartAccessory = CartAccessory.NONE,
     val decal: CartDecal = CartDecal.NONE,
-    val background: CartBackground = CartBackground.NONE,
+    val background: CartBackground = CartBackground.MIDNIGHT,
 ) {
     companion object {
         fun randomise(random: kotlin.random.Random = kotlin.random.Random.Default) =
@@ -74,63 +101,114 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
     DINO(
         "Dino CART",
         MiniatureCartIdentity(
-            colours = CartColourway.JUNGLE,
-            accessory = CartAccessory.DINO,
+            CartBody.BUDDY,
+            CartExpression.HAPPY,
+            CartColourway.DINO,
+            CartAccessory.ANTENNA,
+            CartDecal.DINO,
+            CartBackground.OCEAN,
         ),
     ),
     ROCKET(
         "Rocket CART",
         MiniatureCartIdentity(
-            body = CartBody.ORBIT,
-            accessory = CartAccessory.ROCKET,
-            background = CartBackground.SPACE,
+            CartBody.SPEED,
+            CartExpression.EXCITED,
+            CartColourway.SKY,
+            CartAccessory.ANTENNA,
+            CartDecal.ROCKET,
+            CartBackground.AMETHYST,
         ),
     ),
     OCEAN(
         "Ocean CART",
         MiniatureCartIdentity(
-            colours = CartColourway.OCEAN,
-            decal = CartDecal.WAVE,
-            background = CartBackground.SEA,
+            CartBody.POCKET,
+            CartExpression.CURIOUS,
+            CartColourway.OCEAN,
+            CartAccessory.NONE,
+            CartDecal.WAVE,
+            CartBackground.OCEAN,
         ),
     ),
     STAR(
         "Star CART",
         MiniatureCartIdentity(
-            decal = CartDecal.STAR,
-            background = CartBackground.SPACE,
+            CartBody.BUDDY,
+            CartExpression.EXCITED,
+            CartColourway.GILDED,
+            CartAccessory.RIBBON,
+            CartDecal.STAR,
+            CartBackground.SUNSET,
         ),
     ),
     TREASURE(
         "Treasure CART",
         MiniatureCartIdentity(
-            colours = CartColourway.SUNSET,
-            decal = CartDecal.TREASURE,
-            accessory = CartAccessory.CROWN,
+            CartBody.SHIELD,
+            CartExpression.BRAVE,
+            CartColourway.EMBER,
+            CartAccessory.EXPLORER_PACK,
+            CartDecal.TREASURE,
+            CartBackground.SUNSET,
         ),
     ),
     JUNGLE(
         "Jungle CART",
         MiniatureCartIdentity(
-            colours = CartColourway.JUNGLE,
-            accessory = CartAccessory.LEAF,
-            background = CartBackground.GARDEN,
+            CartBody.BUDDY,
+            CartExpression.CHEEKY,
+            CartColourway.DINO,
+            CartAccessory.EXPLORER_PACK,
+            CartDecal.PAW,
+            CartBackground.OCEAN,
         ),
     ),
     MOON(
         "Moon CART",
         MiniatureCartIdentity(
-            colours = CartColourway.MOON,
-            accessory = CartAccessory.MOON,
-            background = CartBackground.SPACE,
+            CartBody.ARCADE,
+            CartExpression.SLEEPY,
+            CartColourway.MOON,
+            CartAccessory.HEADPHONES,
+            CartDecal.MOON,
+            CartBackground.AMETHYST,
         ),
     ),
     RAINBOW(
         "Rainbow CART",
         MiniatureCartIdentity(
-            colours = CartColourway.RAINBOW,
-            decal = CartDecal.RAINBOW,
-            background = CartBackground.SUNRISE,
+            CartBody.POCKET,
+            CartExpression.HAPPY,
+            CartColourway.BERRY,
+            CartAccessory.RIBBON,
+            CartDecal.RAINBOW,
+            CartBackground.SUNSET,
+        ),
+    ),
+}
+
+internal enum class StandardCartPreset(val title: String, val identity: MiniatureCartIdentity) {
+    GILDED(
+        "Gilded",
+        MiniatureCartIdentity(
+            CartBody.SHIELD,
+            CartExpression.BRAVE,
+            CartColourway.GILDED,
+            CartAccessory.HEADPHONES,
+            CartDecal.STAR,
+            CartBackground.MIDNIGHT,
+        ),
+    ),
+    RETRO_ARCADE(
+        "Retro Arcade",
+        MiniatureCartIdentity(
+            CartBody.ARCADE,
+            CartExpression.CALM,
+            CartColourway.AMETHYST,
+            CartAccessory.ANTENNA,
+            CartDecal.LIGHTNING,
+            CartBackground.AMETHYST,
         ),
     ),
 }
