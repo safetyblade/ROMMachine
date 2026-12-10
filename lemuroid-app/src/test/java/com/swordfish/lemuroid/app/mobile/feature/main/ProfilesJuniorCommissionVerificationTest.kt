@@ -29,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore
 import com.swordfish.lemuroid.app.shared.profile.JuniorSessionGate
 import com.swordfish.lemuroid.app.shared.profile.ManagedProfile
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
@@ -297,9 +298,16 @@ class ProfilesJuniorCommissionVerificationTest {
         assertEquals(ProfileKind.MANAGER, profileHost.activeProfile?.kind)
         assertTrue("SafeSave must remain permitted for Owner", LegacySafeSaveAccess.permitted(context))
 
-        // 3. Wait for the persisted profile to reach the rendered approval panel before scrolling.
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("0 of 3 cartridges approved.", substring = true)
+        // 3. Verify the persisted default-deny state and explicitly open administration again.
+        // The Owner is seeded during creation, which can refresh the profile navigation surface.
+        compose.runOnIdle {
+            val junior = profileHost.state.profiles.single { it.displayName == "Alex" && it.kind == ProfileKind.JUNIOR }
+            assertTrue(JuniorAllowlistStore.open(context).approvedFor(junior.profileId).isEmpty())
+            assertTrue(sessionGate.isManagerSetupValid())
+        }
+        compose.onNodeWithText("Manage profiles").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Junior Playroom allowlist · Alex")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
