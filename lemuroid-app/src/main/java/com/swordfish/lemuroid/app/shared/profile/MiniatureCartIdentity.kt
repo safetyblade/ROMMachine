@@ -212,3 +212,47 @@ internal enum class StandardCartPreset(val title: String, val identity: Miniatur
         ),
     ),
 }
+
+/** Stable named tokens, not enum ordinals. A null registry field represents a legacy identity. */
+internal data class CartProfileIdentity(
+    val cart: MiniatureCartIdentity = MiniatureCartIdentity(),
+    val icon: CartIllustratedIcon? = null,
+) {
+    fun encode(): String =
+        listOf(
+            "cart-v1",
+            cart.body.name,
+            cart.expression.name,
+            cart.colours.name,
+            cart.accessory.name,
+            cart.decal.name,
+            cart.background.name,
+            icon?.name ?: "-",
+        ).joinToString(":")
+
+    companion object {
+        fun decode(value: String): CartProfileIdentity? {
+            val parts = value.split(':')
+            if (parts.size != 8 || parts[0] != "cart-v1") return null
+            return runCatching {
+                CartProfileIdentity(
+                    MiniatureCartIdentity(
+                        CartBody.valueOf(parts[1]),
+                        CartExpression.valueOf(parts[2]),
+                        CartColourway.valueOf(parts[3]),
+                        CartAccessory.valueOf(parts[4]),
+                        CartDecal.valueOf(parts[5]),
+                        CartBackground.valueOf(parts[6]),
+                    ),
+                    if (parts[7] == "-") null else CartIllustratedIcon.valueOf(parts[7]),
+                )
+            }.getOrNull()
+        }
+
+        fun forProfile(profile: ManagedProfile?): CartProfileIdentity =
+            profile?.identityRecipe?.let(::decode)
+                ?: CartProfileIdentity(
+                    if (profile?.kind == ProfileKind.JUNIOR) JuniorCartPreset.DINO.identity else MiniatureCartIdentity(),
+                )
+    }
+}
