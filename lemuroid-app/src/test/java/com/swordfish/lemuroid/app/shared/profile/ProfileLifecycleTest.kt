@@ -79,4 +79,38 @@ class ProfileLifecycleTest {
         assertEquals(state, ProfileRegistryCodec.decode(ProfileRegistryCodec.encode(state)))
         assertEquals(null, ProfileRegistryCodec.decode("not a registry"))
     }
+
+    @Test
+    fun identityChangesAreAuthorisedAndPreserveProfileBindings() {
+        val state = twoProfiles()
+        val recipe = CartProfileIdentity(JuniorCartPreset.ROCKET.identity, CartIllustratedIcon.ROCKET)
+        assertTrue(manager.setIdentity(state, "p-2", recipe) is ProfileOperation.Refused)
+        managerAuthed = true
+        val next = applied(manager.setIdentity(state, "p-2", recipe))
+        assertEquals(state.activeProfileId, next.activeProfileId)
+        assertEquals(state.profile("p-2")?.copy(identityRecipe = recipe.encode()), next.profile("p-2"))
+        assertEquals(next, ProfileRegistryCodec.decode(ProfileRegistryCodec.encode(next)))
+        assertEquals(recipe, CartProfileIdentity.decode(recipe.encode()))
+        val junior = applied(manager.switch(next, "p-2"))
+        assertTrue(manager.setIdentity(junior, "p-2", recipe) is ProfileOperation.Refused)
+        val legacy = ProfileRegistryCodec.encode(state)
+        assertTrue(legacy.startsWith("cartdeck-profiles\t1\n"))
+        assertEquals(state, ProfileRegistryCodec.decode(legacy))
+    }
+
+    @Test
+    fun canonicalOwnerCannotBeArchivedOrConvertedWithAnotherManagerPresent() {
+        val owner = com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+        val registry =
+            ProfileRegistryState(
+                listOf(
+                    ManagedProfile(owner, "Owner", ProfileKind.MANAGER),
+                    ManagedProfile("manager-2", "Other", ProfileKind.MANAGER),
+                ),
+                "manager-2",
+            )
+        managerAuthed = true
+        assertTrue(manager.archive(registry, owner) is ProfileOperation.Refused)
+        assertTrue(manager.setJunior(registry, owner, true) is ProfileOperation.Refused)
+    }
 }
