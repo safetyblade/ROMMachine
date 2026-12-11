@@ -119,9 +119,10 @@ class ProfileLifecycleManager(
         if (!ownStandard && !managerAuthenticated()) return refused(state, "Manager verification required")
         return ProfileOperation.Applied(
             state.copy(
-                profiles = state.profiles.map {
-                    if (it.profileId == profileId) it.copy(identityRecipe = identity.encode()) else it
-                },
+                profiles =
+                    state.profiles.map {
+                        if (it.profileId == profileId) it.copy(identityRecipe = identity.encode()) else it
+                    },
             ),
         )
     }
