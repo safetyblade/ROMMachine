@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.profile
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -84,23 +84,48 @@ fun JuniorPlayroomScreen(
     val parentAccessAction = onRequestManagerExit ?: onOpenManagerSettings
     var showIdentity by remember(playerName) { mutableStateOf(false) }
     if (showIdentity && identityContent != null) {
-        AlertDialog(
-            onDismissRequest = { showIdentity = false },
-            title = { Text("My Playroom identity") },
-            text = {
+        BackHandler { showIdentity = false }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(playroomBackdropTop)
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "My Playroom identity",
+                style = MaterialTheme.typography.headlineSmall,
+                color = goldAccent,
+            )
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = stageCardColor,
+                border = BorderStroke(1.dp, subtleBorder),
+            ) {
                 Column(
+                    Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     identityContent()
-                    Text("Hi, ${playerName ?: "player"}!")
-                    Text("Ask your grown-up to change your CART. Your approved games stay the same.")
+                    Text("Hi, ${playerName ?: "player"}!", color = creamInk)
+                    Text(
+                        "Ask your grown-up to change your CART. Your approved games stay the same.",
+                        color = creamInk,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showIdentity = false }) { Text("Back to Playroom") }
-            },
-        )
+            }
+            Button(
+                onClick = { showIdentity = false },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = goldAccent, contentColor = onGoldInk),
+            ) { Text("Back to Playroom") }
+        }
+        return
     }
 
     Box(
