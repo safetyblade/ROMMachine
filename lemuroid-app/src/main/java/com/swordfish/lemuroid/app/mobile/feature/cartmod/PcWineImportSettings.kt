@@ -143,6 +143,21 @@ private fun formatByteSize(bytes: Long): String {
 }
 
 /**
+ * Persist the SAF read grant away from the UI thread. Some document providers perform
+ * synchronous binder work here; doing this on Main can freeze Compose before progress renders.
+ */
+internal suspend fun persistPcFolderReadPermission(
+    tree: Uri,
+    persist: (Uri, Int) -> Unit,
+) {
+    withContext(Dispatchers.IO) {
+        runCatching {
+            persist(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+}
+
+/**
  * PC-FINAL Folder-First PC Game Setup:
  * Add PC Game -> Select Game Folder -> Select Executable -> Confirm Cartridge -> Play.
  *
@@ -272,12 +287,10 @@ internal fun PcWineImportSettings(
             activeJob =
                 scope.launch {
                     try {
-                        // Persist read access when supported by the storage provider.
-                        runCatching {
-                            context.contentResolver.takePersistableUriPermission(
-                                tree,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                            )
+                        // Some SAF providers block during the synchronous permission grant.
+                        // Keep that binder call off Main so the scanning state can render immediately.
+                        persistPcFolderReadPermission(tree) { uri, flags ->
+                            context.contentResolver.takePersistableUriPermission(uri, flags)
                         }
                         val discovered =
                             withContext(Dispatchers.IO) {
