@@ -364,6 +364,7 @@ class ProfilesJuniorCommissionVerificationTest {
         captureScreen("junior-playroom-approved.png")
         compose.onNodeWithContentDescription("My CART identity").performClick()
         compose.onNodeWithText("My Playroom identity").assertIsDisplayed()
+        compose.onNodeWithContentDescription("My CART companion").assertIsDisplayed()
         captureScreen("d01-junior-identity-entry.png")
         compose.onNodeWithText("Back to Playroom").performClick()
         assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
@@ -818,6 +819,7 @@ class ProfilesJuniorCommissionVerificationTest {
         val (host, initial) = openBuilderForResponsiveTest()
         compose.onNodeWithText("Shield").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
+        compose.onNodeWithText("Save CART").assertIsDisplayed()
         captureScreen("d01-builder-landscape.png")
         compose.onNodeWithText("Randomise").performScrollTo().performClick()
         compose.onNodeWithText("Reset").performScrollTo().performClick()
@@ -854,7 +856,7 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
         captureScreen("d01-builder-tablet.png")
-        compose.onNodeWithText("Save CART").performScrollTo().performClick()
+        compose.onNodeWithText("Save CART").assertIsDisplayed().performClick()
         val expected = "cart-v1:SHIELD:BRAVE:OCEAN:HEADPHONES:STAR:AMETHYST:-"
         compose.waitUntil(timeoutMillis = 5_000) {
             host.state.active()?.identityRecipe == expected
