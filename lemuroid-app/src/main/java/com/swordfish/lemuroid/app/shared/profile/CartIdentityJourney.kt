@@ -277,7 +277,8 @@ internal fun CartIdentityJourney(
                                 )
                             }
                         }
-                        val valid = name.isNotBlank() && existingNames.none { it.equals(name.trim(), ignoreCase = true) }
+                        val valid =
+                            name.isNotBlank() && existingNames.none { it.equals(name.trim(), ignoreCase = true) }
                         OutlinedTextField(
                             value = name,
                             onValueChange = { name = it.take(32) },
