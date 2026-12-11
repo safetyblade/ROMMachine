@@ -846,12 +846,13 @@ internal fun ProfileManagerDestination(
     val managedIdentity = managedIdentityId?.let(currentState::profile)?.takeUnless { it.archived }
     val reviewProfile = removalReviewId?.let(currentState::profile)
     val mayEditIdentity =
-        !inJuniorSession &&
+        !inJuniorSession && (
             if (managedIdentityId != null) {
                 managerVerified && managedIdentity != null
             } else {
                 managerVerified || activeProfile?.kind == ProfileKind.STANDARD
             }
+        )
     val mayAddIdentity = !inJuniorSession && managerVerified
     androidx.compose.runtime.LaunchedEffect(mayEditIdentity, mayAddIdentity, addingIdentity) {
         if (!(if (addingIdentity) mayAddIdentity else mayEditIdentity)) {
@@ -940,6 +941,7 @@ internal fun ProfileManagerDestination(
                                 selectedTab = ProfileSurfaceTab.MANAGE
                             }
                         } else if (!busy && mayEditIdentity) {
+                            val requestedManagedId = managedIdentityId
                             busy = true
                             persistFailed = false
                             statusNotice = null
@@ -956,13 +958,13 @@ internal fun ProfileManagerDestination(
                                                     current
                                                 }
                                             val target =
-                                                if (managedIdentityId != null) {
-                                                    baseline.profile(requireNotNull(managedIdentityId))
+                                                if (requestedManagedId != null) {
+                                                    baseline.profile(requestedManagedId)
                                                 } else {
                                                     baseline.active()
                                                 }
                                             if (target == null || current.activeProfileId != activeProfile?.profileId ||
-                                                (managedIdentityId != null && !latestManagerVerified)
+                                                (requestedManagedId != null && !latestManagerVerified)
                                             ) {
                                                 switchBlocked = "Profile or Manager authority changed."
                                             } else {
@@ -1416,6 +1418,7 @@ internal fun ProfileManagerDestination(
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                             )
                             if (!managerVerified) {
+                                Text("Grown-Ups", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
                                 Text(
                                     "Verify your device credential to create profiles, edit JUNIOR " +
                                         "approvals, or manage existing players.",
