@@ -61,6 +61,7 @@ fun JuniorPlayroomScreen(
     consoleLabelLookup: ((String) -> String?)? = null,
     authNotice: String? = null,
     identityContent: (@Composable () -> Unit)? = null,
+    identityDetailContent: (@Composable () -> Unit)? = null,
 ) {
     val allItems =
         remember(model.shelf, model.recentlyPlayed, model.favourites) {
@@ -110,7 +111,7 @@ fun JuniorPlayroomScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    identityContent()
+                    (identityDetailContent ?: identityContent).invoke()
                     Text("Hi, ${playerName ?: "player"}!", color = creamInk)
                     Text(
                         "Ask your grown-up to change your CART. Your approved games stay the same.",
