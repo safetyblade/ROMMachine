@@ -156,13 +156,14 @@ internal fun CartIdentityJourney(
                 onClick = { encoded = baseline.copy(icon = null).encode() },
             ) { Text("Reset") }
         }
-        JourneyAction("Save CART", busy) {
-            encoded = identity.copy(icon = null).encode()
-            if (adding && kind == ProfileKind.JUNIOR) {
-                navigate(IdentityPage.JUNIOR_SETUP)
-            } else {
-                onSave(name.trim(), kind, identity.copy(icon = null))
-            }
+    }
+
+    val saveCart: () -> Unit = {
+        encoded = identity.copy(icon = null).encode()
+        if (adding && kind == ProfileKind.JUNIOR) {
+            navigate(IdentityPage.JUNIOR_SETUP)
+        } else {
+            onSave(name.trim(), kind, identity.copy(icon = null))
         }
     }
 
@@ -220,10 +221,16 @@ internal fun CartIdentityJourney(
                         Text("Provisional illustration", style = MaterialTheme.typography.labelSmall)
                     }
                     Column(
-                        Modifier.weight(1.2f).verticalScroll(scroll),
+                        Modifier.weight(1.2f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        builderControls(if (fontScale > 1.2f) 1 else 2)
+                        Column(
+                            Modifier.weight(1f).verticalScroll(scroll),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            builderControls(if (fontScale > 1.2f) 1 else 2)
+                        }
+                        JourneyAction("Save CART", busy, saveCart)
                     }
                 }
             }
@@ -336,7 +343,10 @@ internal fun CartIdentityJourney(
                         JourneyAction("Use this identity", busy) { commit() }
                         JourneyAction("Customise this CART", busy) { navigate(IdentityPage.BUILD) }
                     }
-                    IdentityPage.BUILD -> builderControls(if (fontScale > 1.2f) 1 else 2)
+                    IdentityPage.BUILD -> {
+                        builderControls(if (fontScale > 1.2f) 1 else 2)
+                        JourneyAction("Save CART", busy, saveCart)
+                    }
                     IdentityPage.ICON -> {
                         CartIconPicker(identity.icon, { if (!busy) encoded = identity.copy(icon = it).encode() })
                         Button(
