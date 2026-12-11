@@ -41,13 +41,21 @@ import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
 import com.swordfish.lemuroid.lib.library.pc.PcWineExecution
 import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
 
 internal data class CreatedPcCartridge(
     val cartridgeId: String,
@@ -142,20 +150,43 @@ private fun formatByteSize(bytes: Long): String {
     }
 }
 
-/**
- * Persist the SAF read grant away from the UI thread. Some document providers perform
- * synchronous binder work here; doing this on Main can freeze Compose before progress renders.
- */
-internal suspend fun persistPcFolderReadPermission(
-    tree: Uri,
-    persist: (Uri, Int) -> Unit,
-) {
-    withContext(Dispatchers.IO) {
-        runCatching {
-            persist(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+// A provider can ignore interruption while blocked in Binder or reading a stream.
+private val pcFolderReaders =
+    ThreadPoolExecutor(0, 2, 30, TimeUnit.SECONDS, SynchronousQueue()) { task ->
+        Thread(task, "CARTDECK PC folder scan").apply { isDaemon = true }
+    }
+
+internal suspend fun <T> readPcFolder(
+    timeoutMillis: Long = 90_000,
+    read: (() -> Unit) -> T,
+): T =
+    withTimeout(timeoutMillis) {
+        suspendCancellableCoroutine { continuation ->
+            try {
+                val task =
+                    pcFolderReaders.submit {
+                        val checkCancellation = {
+                            if (!continuation.isActive || Thread.currentThread().isInterrupted) {
+                                throw CancellationException("Folder scan cancelled")
+                            }
+                        }
+                        val result =
+                            runCatching {
+                                checkCancellation()
+                                read(checkCancellation)
+                            }
+                        continuation.resumeWith(result)
+                    }
+                continuation.invokeOnCancellation { task.cancel(true) }
+            } catch (_: RejectedExecutionException) {
+                continuation.resumeWithException(
+                    IllegalStateException(
+                        "Storage is still responding to earlier scans. Retry or choose a local folder.",
+                    ),
+                )
+            }
         }
     }
-}
 
 /**
  * PC-FINAL Folder-First PC Game Setup:
@@ -205,10 +236,14 @@ internal fun PcWineImportSettings(
 
     val busy = operation != PcOperationProgress.Idle
     val storageWritable = remember(context) { context.filesDir.canWrite() }
-    val runtimeStatus =
-        remember(context, nativeRuntimeBundled, runtimeRevision) {
-            PcWineRuntimeStatus.inspect(context, nativeRuntimeBundled)
-        }
+    val runtimeStatus by androidx.compose.runtime.produceState<PcWineRuntimeStatus.Snapshot?>(
+        null,
+        context,
+        nativeRuntimeBundled,
+        runtimeRevision,
+    ) {
+        value = withContext(Dispatchers.IO) { PcWineRuntimeStatus.inspect(context, nativeRuntimeBundled) }
+    }
     val installedPcGames =
         remember(games) {
             games.filter { it.systemId == com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname }
@@ -251,7 +286,7 @@ internal fun PcWineImportSettings(
         operation = PcOperationProgress.Idle
         feedback =
             PcFeedbackMessage(
-                "Operation cancelled. Existing cartridges and files are unchanged.",
+                "Operation cancelled. Check Installed PC Games before retrying an import.",
                 isError = false,
             )
     }
@@ -270,173 +305,114 @@ internal fun PcWineImportSettings(
             }
         }
 
-    val folderPicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-            if (tree == null) {
-                feedback =
-                    PcFeedbackMessage(
-                        "Folder selection cancelled. Tap Select Game Folder when ready.",
-                        isError = false,
-                    )
-                return@rememberLauncherForActivityResult
-            }
-            if (busy) return@rememberLauncherForActivityResult
-            created = null
-            feedback = null
-            operation = PcOperationProgress.Scanning(0, 0, "Opening folder…")
-            activeJob =
-                scope.launch {
-                    try {
-                        // Some SAF providers block during the synchronous permission grant.
-                        // Keep that binder call off Main so the scanning state can render immediately.
-                        persistPcFolderReadPermission(tree) { uri, flags ->
-                            context.contentResolver.takePersistableUriPermission(uri, flags)
-                        }
-                        val discovered =
-                            withContext(Dispatchers.IO) {
-                                PcWineFolderTree.scan(
-                                    context = context,
-                                    uri = tree,
-                                    onProgress = { progress ->
-                                        scope.launch(Dispatchers.Main) {
-                                            if (operation is PcOperationProgress.Scanning) {
-                                                operation =
-                                                    PcOperationProgress.Scanning(
-                                                        scannedFiles = progress.scannedFiles,
-                                                        discoveredExes = progress.discoveredExes,
-                                                        currentFolder = progress.currentFolder,
-                                                    )
-                                            }
+    fun startFolderScan(scan: ((PcWineFolderTree.ScanProgress) -> Unit, () -> Unit) -> PcWineFolderTree.Selection) {
+        if (activeJob != null) return
+        created = null
+        folder = null
+        folderExe = null
+        exeAutoSelected = false
+        cartridgeTitle = ""
+        feedback = null
+        operation = PcOperationProgress.Scanning(0, 0, "Opening folder…")
+        val task =
+            scope.launch(start = CoroutineStart.LAZY) {
+                val job = coroutineContext[Job]
+                try {
+                    val discovered =
+                        readPcFolder { checkCancellation ->
+                            scan(
+                                { progress ->
+                                    scope.launch {
+                                        if (activeJob === job && job?.isActive == true) {
+                                            operation =
+                                                PcOperationProgress.Scanning(
+                                                    progress.scannedFiles,
+                                                    progress.discoveredExes,
+                                                    progress.currentFolder,
+                                                )
                                         }
-                                    },
-                                    checkCancellation = { coroutineContext.ensureActive() },
+                                    }
+                                },
+                                checkCancellation,
+                            )
+                        }
+                    val preferred =
+                        choosePreferredPcExecutable(discovered.title, discovered.exePaths, discovered.exeCandidates)
+                    folder = discovered
+                    folderExe = preferred.selectedExe
+                    exeAutoSelected = preferred.autoSelected
+                    cartridgeTitle = discovered.title
+                    feedback =
+                        when {
+                            discovered.exeCandidates.none { it.supportedForWine } ->
+                                PcFeedbackMessage(
+                                    "No supported 32-bit Windows executable was found in this folder.",
+                                    true,
                                 )
-                            }
-                        val preferred =
-                            choosePreferredPcExecutable(
-                                discovered.title,
-                                discovered.exePaths,
-                                discovered.exeCandidates,
-                            )
-                        folder = discovered
-                        folderExe = preferred.selectedExe
-                        exeAutoSelected = preferred.autoSelected
-                        cartridgeTitle = discovered.title
-                        val compatibleCount = discovered.exeCandidates.count { it.supportedForWine }
-                        feedback =
-                            when {
-                                compatibleCount == 0 ->
-                                    PcFeedbackMessage(
-                                        "Scanned ${discovered.files.size} files in ${discovered.title}, " +
-                                            "but none of the ${discovered.exePaths.size} .exe files are " +
-                                            "32-bit Windows (PE32) executables supported by Wine 10 ARM64.",
-                                        isError = true,
-                                    )
-                                preferred.autoSelected && preferred.selectedExe != null ->
-                                    PcFeedbackMessage(
-                                        "Game folder scanned and ${preferred.selectedExe} selected. " +
-                                            "Confirm the cartridge name to create your PC cartridge.",
-                                        isError = false,
-                                    )
-                                else ->
-                                    PcFeedbackMessage(
-                                        "Game folder scanned (${discovered.files.size} files). " +
-                                            "Choose the game executable below to continue.",
-                                        isError = false,
-                                    )
-                            }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: PcWineFolderTree.ScanException) {
-                        folder = null
-                        folderExe = null
-                        exeAutoSelected = false
-                        cartridgeTitle = ""
-                        feedback = PcFeedbackMessage(error.message, isError = true)
-                    } catch (error: Exception) {
-                        folder = null
-                        folderExe = null
-                        exeAutoSelected = false
-                        cartridgeTitle = ""
-                        val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
-                        feedback =
-                            PcFeedbackMessage(
-                                "Folder could not be scanned ($detail). Ensure the folder is readable in " +
-                                    "Internal storage.",
-                                isError = true,
-                            )
-                    } finally {
+                            preferred.autoSelected ->
+                                PcFeedbackMessage(
+                                    "Game folder scanned. Review the selected executable and confirm the cartridge.",
+                                    false,
+                                )
+                            else ->
+                                PcFeedbackMessage(
+                                    "Scanned ${discovered.files.size} files. Choose the game executable below.",
+                                    false,
+                                )
+                        }
+                } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                    feedback =
+                        PcFeedbackMessage(
+                            "Storage did not finish scanning the folder. Retry or move the game to Internal storage.",
+                            true,
+                        )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: PcWineFolderTree.ScanException) {
+                    feedback = PcFeedbackMessage(error.message, true)
+                } catch (error: IllegalStateException) {
+                    feedback = PcFeedbackMessage(error.message ?: "Folder could not be opened.", true)
+                } catch (_: Exception) {
+                    feedback =
+                        PcFeedbackMessage(
+                            "Folder could not be opened. Check that it is readable in Files and try again.",
+                            true,
+                        )
+                } finally {
+                    if (activeJob === job) {
                         activeJob = null
                         operation = PcOperationProgress.Idle
                     }
                 }
+            }
+        activeJob = task
+        task.start()
+    }
+
+    val folderPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+            if (tree == null) {
+                feedback = PcFeedbackMessage("Folder selection cancelled.", false)
+            } else {
+                startFolderScan { progress, checkCancellation ->
+                    try {
+                        context.contentResolver.takePersistableUriPermission(
+                            tree,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    } catch (_: SecurityException) {
+                        // A non-persistable grant may still allow this immediate, read-only import.
+                    }
+                    checkCancellation()
+                    PcWineFolderTree.scan(context, tree, progress, checkCancellation)
+                }
+            }
         }
 
     LaunchedEffect(selectedFolder) {
         if (selectedFolder != null) {
-            created = null
-            feedback = null
-            operation = PcOperationProgress.Scanning(0, 0, selectedFolder.name ?: "Scanning folder…")
-            try {
-                val discovered =
-                    withContext(Dispatchers.IO) {
-                        PcWineFolderTree.scan(
-                            context = context,
-                            root = selectedFolder,
-                            onProgress = { progress ->
-                                scope.launch(Dispatchers.Main) {
-                                    if (operation is PcOperationProgress.Scanning) {
-                                        operation =
-                                            PcOperationProgress.Scanning(
-                                                scannedFiles = progress.scannedFiles,
-                                                discoveredExes = progress.discoveredExes,
-                                                currentFolder = progress.currentFolder,
-                                            )
-                                    }
-                                }
-                            },
-                            checkCancellation = { coroutineContext.ensureActive() },
-                        )
-                    }
-                val preferred =
-                    choosePreferredPcExecutable(
-                        discovered.title,
-                        discovered.exePaths,
-                        discovered.exeCandidates,
-                    )
-                folder = discovered
-                folderExe = preferred.selectedExe
-                exeAutoSelected = preferred.autoSelected
-                cartridgeTitle = discovered.title
-                feedback =
-                    if (preferred.autoSelected && preferred.selectedExe != null) {
-                        PcFeedbackMessage("Game folder ready with ${preferred.selectedExe} selected.", isError = false)
-                    } else {
-                        PcFeedbackMessage(
-                            "Select the game executable below. All supporting files and folders will be copied.",
-                            isError = false,
-                        )
-                    }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: PcWineFolderTree.ScanException) {
-                folder = null
-                folderExe = null
-                exeAutoSelected = false
-                cartridgeTitle = ""
-                feedback = PcFeedbackMessage(error.message, isError = true)
-            } catch (_: Exception) {
-                folder = null
-                folderExe = null
-                exeAutoSelected = false
-                cartridgeTitle = ""
-                feedback =
-                    PcFeedbackMessage(
-                        "Folder cannot be read or contains unsupported file names.",
-                        isError = true,
-                    )
-            } finally {
-                operation = PcOperationProgress.Idle
+            startFolderScan { progress, checkCancellation ->
+                PcWineFolderTree.scan(context, selectedFolder, progress, checkCancellation)
             }
         }
     }
@@ -445,11 +421,12 @@ internal fun PcWineImportSettings(
         val source = folder ?: return
         val executable = folderExe ?: return
         val finalTitle = cartridgeTitle.trim().ifBlank { source.title }
-        if (busy) return
+        if (activeJob != null) return
         feedback = null
         operation = PcOperationProgress.Copying(0, source.files.size, 0L)
-        activeJob =
-            scope.launch {
+        val task =
+            scope.launch(start = CoroutineStart.LAZY) {
+                val job = coroutineContext[Job]
                 try {
                     val entry =
                         withContext(Dispatchers.IO) {
@@ -463,7 +440,7 @@ internal fun PcWineImportSettings(
                                 selectedExecutable = executable,
                                 onProgress = { copiedFiles, totalFiles, copiedBytes ->
                                     scope.launch(Dispatchers.Main) {
-                                        if (operation is PcOperationProgress.Copying) {
+                                        if (activeJob === job && job?.isActive == true) {
                                             operation =
                                                 PcOperationProgress.Copying(
                                                     copiedFiles = copiedFiles,
@@ -505,18 +482,23 @@ internal fun PcWineImportSettings(
                             isError = true,
                         )
                 } finally {
-                    activeJob = null
-                    operation = PcOperationProgress.Idle
+                    if (activeJob === job) {
+                        activeJob = null
+                        operation = PcOperationProgress.Idle
+                    }
                 }
             }
+        activeJob = task
+        task.start()
     }
 
     fun importSingleExecutable(uri: Uri?) {
-        if (busy) return
+        if (activeJob != null) return
         feedback = null
         operation = PcOperationProgress.ImportingSingleExe
-        activeJob =
-            scope.launch {
+        val task =
+            scope.launch(start = CoroutineStart.LAZY) {
+                val job = coroutineContext[Job]
                 try {
                     withContext(Dispatchers.IO) {
                         check(!GameProcessLock.isHeldByAnotherProcess(context)) {
@@ -585,10 +567,14 @@ internal fun PcWineImportSettings(
                             isError = true,
                         )
                 } finally {
-                    activeJob = null
-                    operation = PcOperationProgress.Idle
+                    if (activeJob === job) {
+                        activeJob = null
+                        operation = PcOperationProgress.Idle
+                    }
                 }
             }
+        activeJob = task
+        task.start()
     }
 
     com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
@@ -626,7 +612,7 @@ internal fun PcWineImportSettings(
                                     PcWineCartridges.RuntimeType.DOSBOX_PURE ->
                                         "DOS PC · DOSBox Pure"
                                     null ->
-                                        if (runtimeStatus.runtimeAssetsPresent) {
+                                        if (runtimeStatus?.runtimeAssetsPresent == true) {
                                             "PC Cartridge · Wine 10 ARM64 / DOSBox Pure"
                                         } else {
                                             "PC Cartridge · Saved in CARTVAULT workspace"
@@ -957,9 +943,9 @@ internal fun PcWineImportSettings(
                                     when {
                                         !storageWritable ->
                                             "Local cartridge storage is not writable. Free space and retry."
-                                        runtimeStatus.state == PcWineRuntimeStatus.State.VERIFIED_READY ->
+                                        runtimeStatus?.state == PcWineRuntimeStatus.State.VERIFIED_READY ->
                                             "Storage ready · Wine runtime prepared; files are checked at launch."
-                                        runtimeStatus.runtimeAssetsPresent ->
+                                        runtimeStatus?.runtimeAssetsPresent == true ->
                                             "Storage ready · ARM64 Wine 10 runtime is bundled and prepares on " +
                                                 "first launch."
                                         else ->
@@ -1042,15 +1028,15 @@ internal fun PcWineImportSettings(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        runtimeStatus.headline,
+                        runtimeStatus?.headline ?: "Checking PC runtime…",
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        runtimeStatus.detail,
+                        runtimeStatus?.detail.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (runtimeStatus.canRepair) {
+                    if (runtimeStatus?.canRepair == true) {
                         OutlinedButton(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !busy,
@@ -1108,7 +1094,7 @@ internal fun PcWineImportSettings(
                 ) {
                     Text("Create Single-File Cartridge")
                 }
-                if (runtimeStatus.runtimeAssetsPresent) {
+                if (runtimeStatus?.runtimeAssetsPresent == true) {
                     OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && storageWritable,

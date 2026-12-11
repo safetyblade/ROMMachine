@@ -1,7 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartmod
 
 import android.app.Application
-import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.widget.TextView
@@ -25,9 +24,8 @@ import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
 import com.swordfish.lemuroid.lib.library.pc.PcWineExecution
 import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +43,8 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * PC-FINAL acceptance & recovery verification suite covering:
@@ -92,19 +92,38 @@ class PcFinalRecoveryVerificationTest {
     }
 
     @Test
-    fun folderTreeUriPermissionPersistenceRunsOffMainThread() = runBlocking {
-        var ranOnMainThread = true
-        var receivedFlags = 0
-        withContext(Dispatchers.Main) {
-            persistPcFolderReadPermission(Uri.parse("content://example.documents/tree/primary%3AGames")) {
-                    _, flags ->
-                ranOnMainThread = Looper.myLooper() == Looper.getMainLooper()
-                receivedFlags = flags
+    fun folderProviderWorkRunsOffMainThread() =
+        runBlocking {
+            assertEquals(Looper.getMainLooper(), Looper.myLooper())
+            val ranOnMainThread = readPcFolder { Looper.myLooper() == Looper.getMainLooper() }
+            assertFalse("SAF permission and folder reads must run off the Compose main thread", ranOnMainThread)
+        }
+
+    @Test
+    fun unresponsiveFolderProviderDoesNotHoldImportScreenPastDeadline() =
+        runBlocking {
+            val workerStarted = CountDownLatch(1)
+            val releaseProvider = CountDownLatch(1)
+            try {
+                val error =
+                    runCatching {
+                        readPcFolder(timeoutMillis = 500) {
+                            workerStarted.countDown()
+                            while (releaseProvider.count != 0L) {
+                                try {
+                                    releaseProvider.await(1, TimeUnit.SECONDS)
+                                } catch (_: InterruptedException) {
+                                    // Model a provider that ignores cancellation while in a blocking call.
+                                }
+                            }
+                        }
+                    }.exceptionOrNull()
+                assertEquals(0L, workerStarted.count)
+                assertTrue(error is TimeoutCancellationException)
+            } finally {
+                releaseProvider.countDown()
             }
         }
-        assertFalse("SAF permission persistence must not block the Compose main thread", ranOnMainThread)
-        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, receivedFlags)
-    }
 
     @Test
     fun classifiesPe32Pe64Arm64Ne16DosMzAndUnknownFormatsAccurately() {

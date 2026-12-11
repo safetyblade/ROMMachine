@@ -85,6 +85,15 @@ class SafeSaveCommissionVerificationTest {
         )
 
     @Test
+    fun customPaletteWithoutCuratedIdIsUsedByProductSurfaces() {
+        val appearance = ShelfAppearance(custom = mapOf("chassis" to 0xFFE8E0D2L, "focus" to 0xFF17543DL))
+        val materials = com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(appearance)
+        val palette = resolveSafeSavePalette(appearance, materials)
+        assertEquals(materials.roomBackdrop, palette.backdrop)
+        assertTrue(palette.backdrop != canonicalPurpleGoldCreamPalette().backdrop)
+    }
+
+    @Test
     @Config(qualifiers = "w393dp-h852dp-port")
     fun safeSaveCentreRendersCanonicalPurpleGoldCreamWithZeroTurquoise() {
         val canonicalBackdrop = canonicalPurpleGoldCreamPalette().backdrop.toArgb()

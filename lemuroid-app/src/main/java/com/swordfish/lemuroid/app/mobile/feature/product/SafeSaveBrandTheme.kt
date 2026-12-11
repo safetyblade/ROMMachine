@@ -101,7 +101,7 @@ internal fun resolveSafeSavePalette(
     // Whenever the player is on the default/legacy signature without custom colour overrides,
     // use the canonical CARTDECK purple, gold, and cream brand palette.
     val isLegacyTurquoiseDefault =
-        appearance.curatedDesignId == null ||
+        (appearance.curatedDesignId == null && appearance.custom.isEmpty()) ||
             (
                 appearance.curatedDesignId == CartdeckCuratedDesigns.SIGNATURE_ID &&
                     appearance.custom.isEmpty()

@@ -787,10 +787,12 @@ class MainActivity :
                         }
                     }
                     composable(MainRoute.CARTMOD) {
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
-                            games = gemRoster,
-                            modifier = Modifier.padding(padding),
-                        )
+                        com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+                            com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
+                                games = gemRoster,
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
                     }
                     composable(MainRoute.CARTVAULT) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
