@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -781,5 +785,92 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Return to profiles").performScrollTo().performClick()
         assertEquals(initial, host.state)
         assertEquals(initial, Wave3ProfileHost(context).state)
+    }
+
+    private fun openBuilderForResponsiveTest(fontScale: Float = 1f): Pair<Wave3ProfileHost, ProfileRegistryState> {
+        val host = Wave3ProfileHost(compose.activity.applicationContext)
+        val owner = ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
+        val player = ManagedProfile(UUID.randomUUID().toString(), "Taylor", ProfileKind.STANDARD)
+        val state = ProfileRegistryState(listOf(owner, player), player.profileId)
+        assertTrue(host.persist(state))
+        compose.setContent {
+            CartridgeLibraryTheme {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                    ProfileManagerDestination(
+                        profileHost = host,
+                        managerVerified = false,
+                        onVerifyManager = {},
+                        onOpenPlayroom = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("My profile").performScrollTo().performClick()
+        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build Your CART").performScrollTo().performClick()
+        return host to state
+    }
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun landscapeBuilderKeepsPreviewAndSupportsDraftDiscard() {
+        val (host, initial) = openBuilderForResponsiveTest()
+        compose.onNodeWithText("Shield").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
+        captureScreen("d01-builder-landscape.png")
+        compose.onNodeWithText("Randomise").performScrollTo().performClick()
+        compose.onNodeWithText("Reset").performScrollTo().performClick()
+        compose.onNodeWithText("Pocket").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Shield").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Discard changes?").assertIsDisplayed()
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.onNodeWithText("Shield").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Discard draft").performClick()
+        compose.onNodeWithText("My profile").assertIsDisplayed()
+        assertEquals(initial, host.state)
+        assertEquals(initial, Wave3ProfileHost(compose.activity.applicationContext).state)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp-land")
+    fun tabletBuilderCanSelectAllSixCategoriesAndSave() {
+        val (host, initial) = openBuilderForResponsiveTest()
+        val options =
+            listOf(
+                "Body" to "Shield",
+                "Expression" to "Brave",
+                "Colours" to "Ocean",
+                "Accessories" to "Headphones",
+                "Decals" to "Star",
+                "Background" to "Amethyst",
+            )
+        for ((category, option) in options) {
+            // The selected category also appears as the picker heading.
+            compose.onAllNodesWithText(category)[0].performScrollTo().performClick()
+            compose.onNodeWithText(option).performScrollTo().performClick().assertIsSelected()
+        }
+        compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
+        captureScreen("d01-builder-tablet.png")
+        compose.onNodeWithText("Save CART").performScrollTo().performClick()
+        val expected = "cart-v1:SHIELD:BRAVE:OCEAN:HEADPHONES:STAR:AMETHYST:-"
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == expected
+        }
+        assertEquals(initial.activeProfileId, host.state.activeProfileId)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun largeTextBuilderRetainsAccessibleOptionsAndCancel() {
+        val (host, initial) = openBuilderForResponsiveTest(fontScale = 1.5f)
+        compose.onAllNodesWithText("Expression")[0].performScrollTo().performClick()
+        compose.onNodeWithText("Happy").performScrollTo().assertIsSelected()
+        captureScreen("d01-builder-large-text.png")
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.onNodeWithText("My profile").assertIsDisplayed()
+        assertEquals(initial, host.state)
     }
 }
