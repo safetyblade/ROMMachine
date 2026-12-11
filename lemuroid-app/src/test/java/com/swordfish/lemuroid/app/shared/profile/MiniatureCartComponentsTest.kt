@@ -20,11 +20,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import org.junit.Assert.assertEquals
@@ -191,5 +198,38 @@ class MiniatureCartComponentsTest {
             assertEquals(JuniorCartPreset.ROCKET, delivered)
         }
         capture("d01-components-junior-presets")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun directionalFocusAndCentreActivationSelectCartBody() {
+        var delivered = MiniatureCartIdentity()
+        compose.setContent {
+            CartridgeLibraryTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    var current by remember { mutableStateOf(delivered) }
+                    CartOptionPicker(
+                        CartBuilderCategory.BODY,
+                        current,
+                        {
+                            current = it
+                            delivered = it
+                        },
+                    )
+                }
+            }
+        }
+        val pocket = compose.onNodeWithText("Pocket")
+        pocket.performKeyInput { pressKey(Key.Tab) }
+        pocket.performSemanticsAction(SemanticsActions.RequestFocus)
+        pocket.assertIsFocused()
+        pocket.performKeyInput { pressKey(Key.DirectionRight) }
+        val arcade = compose.onNodeWithText("Arcade")
+        arcade.assertIsFocused()
+        capture("d01-components-controller-focus")
+        arcade.performKeyInput { pressKey(Key.DirectionCenter) }
+        arcade.assertIsSelected()
+        compose.runOnIdle { assertEquals(CartBody.ARCADE, delivered.body) }
     }
 }
