@@ -769,3 +769,31 @@ All physical cases are **NOT TESTED** at engineering handover.
 6. Reopen existing owner and isolated saves using supported engines. Verify unsupported engines refuse non-owner launch, the Owner cannot be removed or demoted, and review and receipt leave profile data and bindings present. Verify recovery against a backed-up test dataset before approving rollback from a v2 registry.
 
 **ASSET-11 integration update.** The D01 candidate includes the verified approved design branch and imports the 102 registered D01 runtime PNGs. Architecture review of the Wheels/feet treatment and device memory acceptance remains open. D02 stays design-only. See the [D01 asset register](../commission-004/D01-asset-production-register.md#8-asset-11-source-and-runtime-integration).
+
+### Commission 005 — Stage 3D.02 PC-FINAL recovery
+
+Controlling draft [PR #469](https://github.com/safetyblade/ROMMachine/pull/469). The local consolidation starts with the authorised integration base `99101110c4d4129b7825dec2a7a8425281019c30`. It retains the original PC recovery history and brings in D01 candidate `9003799c514b9b728ac79a6dd973703ed5486aee` and its ASSET-11 ancestry. Protected branch and rollback positions remain at their existing revisions pending acceptance.
+
+| Retained commits | Delivery retained |
+|---|---|
+| `bd0ff6a1` | Wine extraction limits, PE routing, SAF import, readiness and recovery labels |
+| `762f9659`, `31b9d331` | JUNIOR regression fixtures, recovery activity cleanup and Android 14 controller setup |
+| `c8ed1420` | Runtime cache identity, storage preflight and protected repair |
+| `04c344fb`, `2d60345b` | Kotlin formatting corrections |
+| `308072cc`, `7bf5331f` | Off-Main tree grant and regression coverage. The revised test checks the worker boundary without blocking Robolectric's Main looper. |
+
+The PC folder picker and Files entry point share a bounded off-Main reader. A 90-second deadline releases the UI, even if the provider ignores interruption. The worker pool admits at most two blocked reads. Cancel clears the busy state and stale completions cannot update a replacement operation. Runtime readiness inspection also runs off Main. The pictured product surfaces resolve explicitly customised palettes, and CARTMOD receives the same theme scope as the Vault and SafeSave. No new CARTMOD features are in this candidate.
+
+Engineering evidence includes 78 focused automated passes and 24 local PC native-audit passes. Bundled DOSBox ELF passed ARM64 and 16 KiB checks. Scope of the Wine candidate remains PE32. PE64, ARM64 Windows binaries and legacy installers require separate evidence. The archive, Wine loading, Android graphics and audio, real SAF behaviour and game-produced saves require device evidence. The standard and Wine owner-test package identities remain separate.
+
+#### Physical acceptance matrix for Marcus Reid and Jonathan Prestwich
+
+| Check | Status |
+|---|---|
+| Install verified Wine owner-test build in place. Compare package, version, signing certificate and checksum. Preserve the earlier installer and app data. | NOT TESTED |
+| CARTVAULT → PC Games → select the existing Shandalar folder in Samsung Files. Check ready, timeout, cancel, retry and manual executable selection, then confirm the actual PE32 executable and import once. | NOT TESTED |
+| Launch from PC Games and Shelf. Record visible gameplay, input, audio, display and the actual guest progress, including an overworld and duel checkpoint where available. | NOT TESTED |
+| Create a save, exit to CARTDECK, relaunch and resume. Repeat after process termination, reboot, compatible update and supported runtime repair. | NOT TESTED |
+| Check a DOS cartridge still takes the DOSBox pathway, unsupported binaries show a clear explanation, profile restrictions hold and no duplicate import overwrites progress. | NOT TESTED |
+
+Keep both PRs draft pending their gates. PC-FINAL acceptance requires observed Shandalar play, save and resume. Keep installed user data and rollback APKs intact. CARTMOD remains a separate assignment.
