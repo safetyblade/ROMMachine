@@ -272,7 +272,10 @@ internal fun CartIdentityJourney(
                         enabled = !busy,
                         onClick = { encoded = CartProfileIdentity(MiniatureCartIdentity.randomise()).encode() },
                     ) { Text("Randomise") }
-                    TextButton(enabled = !busy, onClick = { encoded = baseline.copy(icon = null).encode() }) { Text("Reset") }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { encoded = baseline.copy(icon = null).encode() },
+                    ) { Text("Reset") }
                 }
                 JourneyAction("Save CART", busy) {
                     encoded = identity.copy(icon = null).encode()
