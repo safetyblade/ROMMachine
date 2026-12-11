@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -286,7 +287,9 @@ class ProfilesJuniorCommissionVerificationTest {
 
         // 2. Switch to Manage profiles -> Verify Manager -> Create JUNIOR profile while preserving Owner
         compose.onNodeWithText("Manage profiles").performScrollTo().performClick()
-        compose.onNodeWithText("Verify manager credential").performScrollTo().performClick()
+        compose.onNodeWithText("Verify manager credential").performScrollTo()
+        captureScreen("d01-manager-gate.png")
+        compose.onNodeWithText("Verify manager credential").performClick()
         compose.onNodeWithText("Add player").performScrollTo().performClick()
         captureScreen("d01-add-player.png")
         compose.onNodeWithText("New player name").performScrollTo().performTextInput("Alex")
@@ -354,6 +357,11 @@ class ProfilesJuniorCommissionVerificationTest {
             compose.onAllNodesWithText("Ape Escape").fetchSemanticsNodes().isEmpty(),
         )
         captureScreen("junior-playroom-approved.png")
+        compose.onNodeWithContentDescription("My CART identity").performClick()
+        compose.onNodeWithText("My Playroom identity").assertIsDisplayed()
+        captureScreen("d01-junior-identity-entry.png")
+        compose.onNodeWithText("Back to Playroom").performClick()
+        assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
 
         // 5. Launch approved cartridge
         compose.onNodeWithText("Play").performClick()
@@ -719,5 +727,45 @@ class ProfilesJuniorCommissionVerificationTest {
         assertEquals(player.profileId, reopened.activeProfileId)
         assertEquals(player.copy(identityRecipe = coloured.encode()), reopened.active())
         assertEquals(owner, reopened.profile(owner.profileId))
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun managerRemovalReviewLeavesRegistryAndDataReferencesUntouched() {
+        val context = compose.activity.applicationContext
+        val host = Wave3ProfileHost(context)
+        val owner = ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
+        val player =
+            ManagedProfile(
+                UUID.randomUUID().toString(),
+                "Morgan",
+                ProfileKind.STANDARD,
+                dataRefs = setOf("saves/morgan"),
+            )
+        val initial = ProfileRegistryState(listOf(owner, player), owner.profileId)
+        assertTrue(host.persist(initial))
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ProfileManagerDestination(
+                    profileHost = host,
+                    managerVerified = true,
+                    onVerifyManager = {},
+                    onOpenPlayroom = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Manage player identities").performScrollTo()
+        captureScreen("d01-manage-profiles.png")
+        assertTrue(compose.onAllNodesWithText("Review removal · Owner").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Review removal · Morgan").performScrollTo().performClick()
+        captureScreen("d01-removal-review.png")
+        compose.onNodeWithText("Continue to review").performScrollTo().performClick()
+        captureScreen("d01-final-confirmation.png")
+        compose.onNodeWithText("Complete review only").performScrollTo().performClick()
+        compose.onNodeWithText("Review outcome: NOT EXECUTED").assertIsDisplayed()
+        captureScreen("d01-removal-receipt.png")
+        compose.onNodeWithText("Return to profiles").performScrollTo().performClick()
+        assertEquals(initial, host.state)
+        assertEquals(initial, Wave3ProfileHost(context).state)
     }
 }
