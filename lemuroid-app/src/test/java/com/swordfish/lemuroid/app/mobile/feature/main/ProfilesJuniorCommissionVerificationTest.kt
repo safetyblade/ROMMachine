@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,13 +17,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -287,13 +293,37 @@ class ProfilesJuniorCommissionVerificationTest {
 
         // 2. Switch to Manage profiles -> Verify Manager -> Create JUNIOR profile while preserving Owner
         compose.onNodeWithText("Manage profiles").performScrollTo().performClick()
-        compose.onNodeWithText("Verify manager credential").performScrollTo().performClick()
+        compose.onNodeWithText("Verify manager credential").performScrollTo()
+        captureScreen("d01-manager-gate.png")
+        compose.onNodeWithText("Verify manager credential").performClick()
+        compose.onNodeWithText("Add player").performScrollTo().performClick()
+        captureScreen("d01-add-player.png")
         compose.onNodeWithText("New player name").performScrollTo().performTextInput("Alex")
-        compose.onNodeWithText("Create JUNIOR profile").performScrollTo().performClick()
+        compose.onNodeWithText("Choose identity").performScrollTo().performClick()
+        captureScreen("d01-choose-identity.png")
+        compose.onNodeWithText("Quick Pick").performScrollTo().performClick()
+        compose.onNodeWithText("Rocket CART").performScrollTo().performClick()
+        captureScreen("d01-quick-pick.png")
+        compose.onNodeWithText("Use this identity").performScrollTo().performClick()
+        captureScreen("d01-junior-setup.png")
+        compose.onNodeWithText("Create with no games").performScrollTo().performClick()
 
         compose.waitUntil(timeoutMillis = 5_000) {
             profileHost.state.profiles.any { it.displayName == "Alex" && it.kind == ProfileKind.JUNIOR }
         }
+        val createdIdentity =
+            profileHost.state.profiles.first { it.displayName == "Alex" }.identityRecipe
+        assertEquals(
+            com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity(
+                com.swordfish.lemuroid.app.shared.profile.JuniorCartPreset.ROCKET.identity,
+            ).encode(),
+            createdIdentity,
+        )
+        assertEquals(
+            createdIdentity,
+            Wave3ProfileHost(context).state.profiles.first { it.displayName == "Alex" }.identityRecipe,
+        )
+
         assertTrue("Owner (Manager) must be seeded automatically", profileHost.hasManagerProfile)
         assertEquals(ProfileKind.MANAGER, profileHost.activeProfile?.kind)
         assertTrue("SafeSave must remain permitted for Owner", LegacySafeSaveAccess.permitted(context))
@@ -346,6 +376,12 @@ class ProfilesJuniorCommissionVerificationTest {
             compose.onAllNodesWithText("Ape Escape").fetchSemanticsNodes().isEmpty(),
         )
         captureScreen("junior-playroom-approved.png")
+        compose.onNodeWithContentDescription("My CART identity").performClick()
+        compose.onNodeWithText("My Playroom identity").assertIsDisplayed()
+        compose.onNodeWithContentDescription("My CART companion").assertIsDisplayed()
+        captureScreen("d01-junior-identity-entry.png")
+        compose.onNodeWithText("Back to Playroom").performClick()
+        assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
 
         // 5. Launch approved cartridge
         compose.onNodeWithText("Play").performClick()
@@ -650,5 +686,207 @@ class ProfilesJuniorCommissionVerificationTest {
             "SafeSave must become accessible again after Owner recovery",
             LegacySafeSaveAccess.permitted(context),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun activePlayerIdentityJourneyPersistsCartIconAndColour() {
+        val context = compose.activity.applicationContext
+        val host = Wave3ProfileHost(context)
+        val player = ManagedProfile(UUID.randomUUID().toString(), "Taylor", ProfileKind.STANDARD)
+        val owner =
+            ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
+        assertTrue(host.persist(ProfileRegistryState(listOf(owner, player), player.profileId)))
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ProfileManagerDestination(
+                    profileHost = host,
+                    managerVerified = false,
+                    onVerifyManager = {},
+                    onOpenPlayroom = {},
+                )
+            }
+        }
+        compose.onNodeWithText("My profile").performScrollTo().performClick()
+        captureScreen("d01-my-profile.png")
+        compose.onNodeWithText("Edit name").performScrollTo().performClick()
+        captureScreen("d01-edit-name.png")
+        compose.onNodeWithText("Display name").performScrollTo().performTextClearance()
+        compose.onNodeWithText("Display name").performTextInput("Taylor revised")
+        compose.onNodeWithText("Save name").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.displayName == "Taylor revised"
+        }
+        assertEquals(player.profileId, host.state.activeProfileId)
+
+        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build Your CART").performScrollTo().performClick()
+        captureScreen("d01-build-cart.png")
+        compose.onNodeWithText("Shield").performScrollTo().performClick()
+        compose.onNodeWithText("Save CART").performScrollTo().performClick()
+        val cart =
+            com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity(
+                com.swordfish.lemuroid.app.shared.profile.MiniatureCartIdentity(
+                    body = com.swordfish.lemuroid.app.shared.profile.CartBody.SHIELD,
+                ),
+            )
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == cart.encode()
+        }
+        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Choose an icon").performScrollTo().performClick()
+        captureScreen("d01-icon-selection.png")
+        compose.onNodeWithText("Whale").performScrollTo().performClick()
+        compose.onNodeWithText("Save icon").performScrollTo().performClick()
+        val icon = cart.copy(icon = com.swordfish.lemuroid.app.shared.profile.CartIllustratedIcon.WHALE)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == icon.encode()
+        }
+        compose.onNodeWithText("Profile colour").performScrollTo().performClick()
+        captureScreen("d01-profile-colour.png")
+        compose.onNodeWithText("Ocean").performScrollTo().performClick()
+        compose.onNodeWithText("Save colour").performScrollTo().performClick()
+        val coloured =
+            icon.copy(
+                cart = icon.cart.copy(colours = com.swordfish.lemuroid.app.shared.profile.CartColourway.OCEAN),
+            )
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == coloured.encode()
+        }
+        val reopened = Wave3ProfileHost(context).state
+        assertEquals(player.profileId, reopened.activeProfileId)
+        assertEquals(
+            player.copy(displayName = "Taylor revised", identityRecipe = coloured.encode()),
+            reopened.active(),
+        )
+        assertEquals(owner, reopened.profile(owner.profileId))
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun managerRemovalReviewLeavesRegistryAndDataReferencesUntouched() {
+        val context = compose.activity.applicationContext
+        val host = Wave3ProfileHost(context)
+        val owner = ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
+        val player =
+            ManagedProfile(
+                UUID.randomUUID().toString(),
+                "Morgan",
+                ProfileKind.STANDARD,
+                dataRefs = setOf("saves/morgan"),
+            )
+        val initial = ProfileRegistryState(listOf(owner, player), owner.profileId)
+        assertTrue(host.persist(initial))
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ProfileManagerDestination(
+                    profileHost = host,
+                    managerVerified = true,
+                    onVerifyManager = {},
+                    onOpenPlayroom = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Manage player identities").performScrollTo()
+        captureScreen("d01-manage-profiles.png")
+        assertTrue(compose.onAllNodesWithText("Review removal · Owner").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Review removal · Morgan").performScrollTo().performClick()
+        captureScreen("d01-removal-review.png")
+        compose.onNodeWithText("Continue to review").performScrollTo().performClick()
+        captureScreen("d01-final-confirmation.png")
+        compose.onNodeWithText("Complete review only").performScrollTo().performClick()
+        compose.onNodeWithText("Review outcome: NOT EXECUTED").assertIsDisplayed()
+        captureScreen("d01-removal-receipt.png")
+        compose.onNodeWithText("Return to profiles").performScrollTo().performClick()
+        assertEquals(initial, host.state)
+        assertEquals(initial, Wave3ProfileHost(context).state)
+    }
+
+    private fun openBuilderForResponsiveTest(fontScale: Float = 1f): Pair<Wave3ProfileHost, ProfileRegistryState> {
+        val host = Wave3ProfileHost(compose.activity.applicationContext)
+        val owner = ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
+        val player = ManagedProfile(UUID.randomUUID().toString(), "Taylor", ProfileKind.STANDARD)
+        val state = ProfileRegistryState(listOf(owner, player), player.profileId)
+        assertTrue(host.persist(state))
+        compose.setContent {
+            CartridgeLibraryTheme {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                    ProfileManagerDestination(
+                        profileHost = host,
+                        managerVerified = false,
+                        onVerifyManager = {},
+                        onOpenPlayroom = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("My profile").performScrollTo().performClick()
+        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build Your CART").performScrollTo().performClick()
+        return host to state
+    }
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun landscapeBuilderKeepsPreviewAndSupportsDraftDiscard() {
+        val (host, initial) = openBuilderForResponsiveTest()
+        compose.onNodeWithText("Shield").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
+        compose.onNodeWithText("Save CART").assertIsDisplayed()
+        captureScreen("d01-builder-landscape.png")
+        compose.onNodeWithText("Randomise").performScrollTo().performClick()
+        compose.onNodeWithText("Reset").performScrollTo().performClick()
+        compose.onNodeWithText("Pocket").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Shield").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Discard changes?").assertIsDisplayed()
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.onNodeWithText("Shield").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Discard draft").performClick()
+        compose.onNodeWithText("My profile").assertIsDisplayed()
+        assertEquals(initial, host.state)
+        assertEquals(initial, Wave3ProfileHost(compose.activity.applicationContext).state)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp-land")
+    fun tabletBuilderCanSelectAllSixCategoriesAndSave() {
+        val (host, initial) = openBuilderForResponsiveTest()
+        val options =
+            listOf(
+                "Body" to "Shield",
+                "Expression" to "Brave",
+                "Colours" to "Ocean",
+                "Accessories" to "Headphones",
+                "Decals" to "Star",
+                "Background" to "Amethyst",
+            )
+        for ((category, option) in options) {
+            // The selected category also appears as the picker heading.
+            compose.onAllNodesWithText(category)[0].performScrollTo().performClick()
+            compose.onNodeWithText(option).performScrollTo().performClick().assertIsSelected()
+        }
+        compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
+        captureScreen("d01-builder-tablet.png")
+        compose.onNodeWithText("Save CART").assertIsDisplayed().performClick()
+        val expected = "cart-v1:SHIELD:BRAVE:OCEAN:HEADPHONES:STAR:AMETHYST:-"
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.identityRecipe == expected
+        }
+        assertEquals(initial.activeProfileId, host.state.activeProfileId)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun largeTextBuilderRetainsAccessibleOptionsAndCancel() {
+        val (host, initial) = openBuilderForResponsiveTest(fontScale = 1.5f)
+        compose.onAllNodesWithText("Expression")[0].performScrollTo().performClick()
+        compose.onNodeWithText("Happy").performScrollTo().assertIsSelected()
+        captureScreen("d01-builder-large-text.png")
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.onNodeWithText("My profile").assertIsDisplayed()
+        assertEquals(initial, host.state)
     }
 }

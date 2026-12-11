@@ -7,7 +7,7 @@ package com.swordfish.lemuroid.app.shared.profile
 // corrupt registry. Field values escape backslash, newline and the separators.
 
 object ProfileRegistryCodec {
-    const val VERSION = 1
+    const val VERSION = 2
 
     private const val HEADER = "cartdeck-profiles"
     private const val FIELD_SEPARATOR = '\t'
@@ -18,7 +18,7 @@ object ProfileRegistryCodec {
         builder
             .append(HEADER)
             .append(FIELD_SEPARATOR)
-            .append(VERSION)
+            .append(if (state.profiles.any { it.identityRecipe != null }) VERSION else 1)
             .append('\n')
         builder
             .append("active")
@@ -40,7 +40,10 @@ object ProfileRegistryCodec {
                 .append(profile.createdAt)
                 .append(FIELD_SEPARATOR)
                 .append(profile.dataRefs.sorted().joinToString(LIST_SEPARATOR.toString()) { escape(it) })
-                .append('\n')
+            if (state.profiles.any { it.identityRecipe != null }) {
+                builder.append(FIELD_SEPARATOR).append(escape(profile.identityRecipe.orEmpty()))
+            }
+            builder.append('\n')
         }
         return builder.toString()
     }
@@ -50,14 +53,19 @@ object ProfileRegistryCodec {
         val lines = text.split('\n').filter { it.isNotEmpty() }
         if (lines.size < 2) return null
         val header = lines[0].split(FIELD_SEPARATOR)
-        if (header.size != 2 || header[0] != HEADER || header[1].toIntOrNull() != VERSION) return null
+        if (header.size != 2 || header[0] != HEADER) return null
+        val version = header[1].toIntOrNull()
+        if (version != 1 && version != VERSION) return null
         val activeFields = lines[1].split(FIELD_SEPARATOR)
         if (activeFields.size != 2 || activeFields[0] != "active") return null
         val activeId = unescape(activeFields[1]).takeIf { it.isNotEmpty() }
         val profiles = mutableListOf<ManagedProfile>()
         for (line in lines.drop(2)) {
             val fields = line.split(FIELD_SEPARATOR)
-            if (fields.size != 7 || fields[0] != "profile") return null
+            val expectedFields = if (version == 1) 7 else 8
+            if (fields.size != expectedFields || fields[0] != "profile") return null
+            val identity = fields.getOrNull(7)?.let(::unescape)?.takeIf { it.isNotEmpty() }
+            if (identity != null && CartProfileIdentity.decode(identity) == null) return null
             val kind = runCatching { ProfileKind.valueOf(fields[3]) }.getOrNull() ?: return null
             val archived =
                 when (fields[4]) {
@@ -80,6 +88,7 @@ object ProfileRegistryCodec {
                     archived = archived,
                     dataRefs = refs,
                     createdAt = createdAt,
+                    identityRecipe = identity,
                 )
         }
         if (profiles.isEmpty()) return null

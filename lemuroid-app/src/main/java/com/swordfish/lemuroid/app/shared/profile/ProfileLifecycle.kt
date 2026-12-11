@@ -25,6 +25,7 @@ data class ManagedProfile(
     val archived: Boolean = false,
     val dataRefs: Set<String> = emptySet(),
     val createdAt: Long = 0L,
+    val identityRecipe: String? = null,
 )
 
 /** The whole registry. [activeProfileId] always names a non-archived profile in [profiles]. */
@@ -105,11 +106,35 @@ class ProfileLifecycleManager(
         )
     }
 
+    /** Identity-only updates never alter profile ID, permissions or data references. */
+    internal fun setIdentity(
+        state: ProfileRegistryState,
+        profileId: String,
+        identity: CartProfileIdentity,
+    ): ProfileOperation {
+        val target = state.profile(profileId) ?: return refused(state, "Profile not found")
+        if (target.archived) return refused(state, "Archived profile cannot be edited")
+        if (state.active()?.kind == ProfileKind.JUNIOR) return refused(state, "Manager verification required")
+        val ownStandard = target.kind == ProfileKind.STANDARD && state.activeProfileId == profileId
+        if (!ownStandard && !managerAuthenticated()) return refused(state, "Manager verification required")
+        return ProfileOperation.Applied(
+            state.copy(
+                profiles =
+                    state.profiles.map {
+                        if (it.profileId == profileId) it.copy(identityRecipe = identity.encode()) else it
+                    },
+            ),
+        )
+    }
+
     fun archive(
         state: ProfileRegistryState,
         profileId: String,
     ): ProfileOperation {
         val target = state.profile(profileId) ?: return refused(state, "No profile with id $profileId")
+        if (profileId == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID) {
+            return refused(state, "The Owner profile is protected")
+        }
         if (target.archived) return refused(state, "Profile $profileId is already archived")
         if (profileId == state.activeProfileId) {
             return refused(state, "The active profile cannot be archived; switch first")
@@ -153,6 +178,9 @@ class ProfileLifecycleManager(
         junior: Boolean,
     ): ProfileOperation {
         val target = state.profile(profileId) ?: return refused(state, "No profile with id $profileId")
+        if (junior && profileId == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID) {
+            return refused(state, "The Owner profile is protected")
+        }
         val isJunior = target.kind == ProfileKind.JUNIOR
         if (junior == isJunior) return ProfileOperation.Applied(state)
         if (junior &&

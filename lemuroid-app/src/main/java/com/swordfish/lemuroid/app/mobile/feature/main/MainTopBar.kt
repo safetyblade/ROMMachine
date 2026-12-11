@@ -49,6 +49,8 @@ import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
+import com.swordfish.lemuroid.app.shared.profile.ActivePlayerIdentityPill
+import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 
 @Composable
@@ -161,32 +163,12 @@ fun LemuroidTopAppBar(
                         isJuniorSession -> "JUNIOR · ${activeProfile.displayName}"
                         else -> activeProfile.displayName
                     }
-                val chipBackground =
-                    if (isJuniorSession) {
-                        materials.shelfDeck
-                    } else {
-                        materials.shelfDeck.copy(alpha = 0.85f)
-                    }
-                val chipInk =
-                    if (isJuniorSession) {
-                        readableColor(topBarAccent, listOf(chipBackground, topBarColor), 4.5f)
-                    } else {
-                        readableColor(topBarInk, listOf(chipBackground, topBarColor), 4.5f)
-                    }
-                Surface(
-                    onClick = onOpenProfiles,
-                    shape = RoundedCornerShape(16.dp),
-                    color = chipBackground,
-                    contentColor = chipInk,
+                ActivePlayerIdentityPill(
+                    name = badgeLabel,
+                    identity = CartProfileIdentity.forProfile(activeProfile),
+                    onOpen = onOpenProfiles,
                     modifier = Modifier.padding(end = 8.dp),
-                ) {
-                    Text(
-                        text = badgeLabel.take(18),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
+                )
             }
         },
     )

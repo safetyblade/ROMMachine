@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.profile
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +60,8 @@ fun JuniorPlayroomScreen(
     onRequestManagerExit: (() -> Unit)? = null,
     consoleLabelLookup: ((String) -> String?)? = null,
     authNotice: String? = null,
+    identityContent: (@Composable () -> Unit)? = null,
+    identityDetailContent: (@Composable () -> Unit)? = null,
 ) {
     val allItems =
         remember(model.shelf, model.recentlyPlayed, model.favourites) {
@@ -79,6 +83,51 @@ fun JuniorPlayroomScreen(
     val subtleBorder = Color(0x55E7C67F)
 
     val parentAccessAction = onRequestManagerExit ?: onOpenManagerSettings
+    var showIdentity by remember(playerName) { mutableStateOf(false) }
+    if (showIdentity && identityContent != null) {
+        BackHandler { showIdentity = false }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(playroomBackdropTop)
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "My Playroom identity",
+                style = MaterialTheme.typography.headlineSmall,
+                color = goldAccent,
+            )
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = stageCardColor,
+                border = BorderStroke(1.dp, subtleBorder),
+            ) {
+                Column(
+                    Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    (identityDetailContent ?: identityContent).invoke()
+                    Text("Hi, ${playerName ?: "player"}!", color = creamInk)
+                    Text(
+                        "Ask your grown-up to change your CART. Your approved games stay the same.",
+                        color = creamInk,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            Button(
+                onClick = { showIdentity = false },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = goldAccent, contentColor = onGoldInk),
+            ) { Text("Back to Playroom") }
+        }
+        return
+    }
 
     Box(
         modifier =
@@ -106,19 +155,29 @@ fun JuniorPlayroomScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                     shape = RoundedCornerShape(20.dp),
                     color = stageCardColor,
                     border = BorderStroke(1.dp, subtleBorder),
                 ) {
-                    Text(
-                        text = if (playerName != null) "$playerName's Playroom" else "JUNIOR Playroom",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = goldAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (identityContent != null) {
+                            TextButton(onClick = { showIdentity = true }) {
+                                identityContent()
+                            }
+                        }
+                        Text(
+                            text = if (playerName != null) "$playerName's Playroom" else "JUNIOR Playroom",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = goldAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
                 }
                 OutlinedButton(
                     onClick = parentAccessAction,
