@@ -453,7 +453,7 @@ internal fun PcWineImportSettings(
                                 checkCancellation = { coroutineContext.ensureActive() },
                             )
                         }
-                    LibraryIndexScheduler.scheduleLibrarySync(context)
+                    val indexQueued = runCatching { LibraryIndexScheduler.scheduleLibrarySync(context) }.isSuccess
                     created =
                         CreatedPcCartridge(
                             cartridgeId = entry.id.toString(),
@@ -469,8 +469,12 @@ internal fun PcWineImportSettings(
                     onImported()
                     feedback =
                         PcFeedbackMessage(
-                            "PC cartridge created for ${entry.title}. Saves stay preserved in its isolated workspace.",
-                            isError = false,
+                            if (indexQueued) {
+                                "PC cartridge created for ${entry.title}."
+                            } else {
+                                "PC cartridge saved for ${entry.title}. Refresh the Shelf to make it visible."
+                            },
+                            isError = !indexQueued,
                         )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -542,20 +546,22 @@ internal fun PcWineImportSettings(
                             }
                         }
                     }
-                    LibraryIndexScheduler.scheduleLibrarySync(context)
+                    val indexQueued = runCatching { LibraryIndexScheduler.scheduleLibrarySync(context) }.isSuccess
                     selected = null
                     runtimeRevision++
                     onImported()
                     feedback =
                         PcFeedbackMessage(
-                            if (uri == null) {
+                            if (!indexQueued) {
+                                "PC cartridge saved. Refresh the Shelf to make it visible."
+                            } else if (uri == null) {
                                 "PC runtime check cartridge created (Wine 10 ARM64). Open it from Shelf " +
                                     "or Installed PC Games."
                             } else {
                                 "Single-executable PC cartridge created (Wine 10 ARM64). Open it from " +
                                     "Shelf after indexing."
                             },
-                            isError = false,
+                            isError = !indexQueued,
                         )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -992,7 +998,7 @@ internal fun PcWineImportSettings(
                                 )
                                 Text(
                                     "Runtime: Windows PC (Wine 10 ARM64) · Executable: ${item.executable} · " +
-                                        "${item.fileCount} files imported. In-game saves persist across cold reopen.",
+                                        "${item.fileCount} files imported. Saves use this cartridge workspace.",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

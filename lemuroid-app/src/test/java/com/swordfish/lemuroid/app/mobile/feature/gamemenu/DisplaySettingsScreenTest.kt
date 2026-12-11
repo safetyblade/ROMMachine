@@ -46,6 +46,9 @@ class DisplaySettingsScreenTest {
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.imageQuality == ImageQuality.ENHANCED_PLUS }
         compose.onNodeWithText("CRT").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.imageQuality == ImageQuality.CRT }
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Saved visual style: CRT").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Saved visual style: CRT").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use Global Default").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.landscapeBorder == null }

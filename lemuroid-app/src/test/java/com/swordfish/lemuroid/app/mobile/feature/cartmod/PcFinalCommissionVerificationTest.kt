@@ -226,6 +226,16 @@ class PcFinalCommissionVerificationTest {
         compose.onNodeWithText("Select: DECK.EXE").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Selected: DECK.EXE").assertIsDisplayed()
+        compose.onNodeWithText("Select: SHANDALAR.EXE").performClick()
+        compose.onNodeWithText("Confirm & Create Cartridge").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Cartridge ready: Shandalar").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Cartridge ready: Shandalar").assertIsDisplayed()
+        val persisted = PcCartridgeStore(compose.activity.filesDir).entries().single()
+        assertTrue(PcWineCartridges.isWine(persisted))
+        assertEquals("Shandalar", persisted.title)
+        capture("pc-add-game-cartridge-ready")
     }
 
     @Test
