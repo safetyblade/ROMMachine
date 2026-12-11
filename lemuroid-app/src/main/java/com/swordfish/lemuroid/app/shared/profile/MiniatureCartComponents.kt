@@ -24,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
@@ -45,6 +48,18 @@ private fun CartIdentityTile(
             modifier
                 .heightIn(min = 48.dp)
                 .onFocusChanged { focused = it.isFocused }
+                .onKeyEvent { event ->
+                    if (
+                        enabled &&
+                        event.type == KeyEventType.KeyUp &&
+                        event.key in setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+                    ) {
+                        onClick()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .focusable(enabled)
                 .border(
                     if (focused) 3.dp else 1.dp,
