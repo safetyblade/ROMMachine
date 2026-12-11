@@ -1870,6 +1870,18 @@ internal fun JuniorPlayroomDestination(
                 } else {
                     null
                 },
+            identityDetailContent =
+                if (activeKind == ProfileKind.JUNIOR) {
+                    {
+                        ProfileIdentityArtwork(
+                            CartProfileIdentity.forProfile(activeProfile),
+                            "My CART companion",
+                            Modifier.size(176.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
 }
