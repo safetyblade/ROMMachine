@@ -846,13 +846,11 @@ internal fun ProfileManagerDestination(
     val managedIdentity = managedIdentityId?.let(currentState::profile)?.takeUnless { it.archived }
     val reviewProfile = removalReviewId?.let(currentState::profile)
     val mayEditIdentity =
-        !inJuniorSession && (
-            if (managedIdentityId != null) {
-                managerVerified && managedIdentity != null
-            } else {
-                managerVerified || activeProfile?.kind == ProfileKind.STANDARD
-            }
-        )
+        when {
+            inJuniorSession -> false
+            managedIdentityId != null -> managerVerified && managedIdentity != null
+            else -> managerVerified || activeProfile?.kind == ProfileKind.STANDARD
+        }
     val mayAddIdentity = !inJuniorSession && managerVerified
     androidx.compose.runtime.LaunchedEffect(mayEditIdentity, mayAddIdentity, addingIdentity) {
         if (!(if (addingIdentity) mayAddIdentity else mayEditIdentity)) {
@@ -861,6 +859,7 @@ internal fun ProfileManagerDestination(
     }
     androidx.compose.runtime.LaunchedEffect(managerVerified, inJuniorSession) {
         if (!managerVerified || inJuniorSession) {
+            if (managedIdentityId != null) showIdentityJourney = false
             managedIdentityId = null
             removalReviewId = null
         }
@@ -1418,7 +1417,10 @@ internal fun ProfileManagerDestination(
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                             )
                             if (!managerVerified) {
-                                Text("Grown-Ups", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                                Text(
+                                    "Grown-Ups",
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                                )
                                 Text(
                                     "Verify your device credential to create profiles, edit JUNIOR " +
                                         "approvals, or manage existing players.",
