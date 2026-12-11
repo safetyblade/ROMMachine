@@ -79,6 +79,8 @@ import com.swordfish.lemuroid.app.shared.profile.ProfileManagerScreenCore
 import com.swordfish.lemuroid.app.shared.profile.ProfileOperation
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryState
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryStore
+import com.swordfish.lemuroid.app.shared.profile.ProfileRemovalReview
+import com.swordfish.lemuroid.app.shared.profile.ProfileRoleMarker
 import com.swordfish.lemuroid.app.shared.screen.StatusKind
 import com.swordfish.lemuroid.app.shared.screen.StatusLine
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
@@ -839,11 +841,27 @@ internal fun ProfileManagerDestination(
     var showIdentityJourney by remember(activeProfile?.profileId) { mutableStateOf(false) }
     var addingIdentity by remember(activeProfile?.profileId) { mutableStateOf(false) }
     var colourOnly by remember(activeProfile?.profileId) { mutableStateOf(false) }
-    val mayEditIdentity = !inJuniorSession && (managerVerified || activeProfile?.kind == ProfileKind.STANDARD)
+    var managedIdentityId by remember(activeProfile?.profileId) { mutableStateOf<String?>(null) }
+    var removalReviewId by remember(activeProfile?.profileId) { mutableStateOf<String?>(null) }
+    val managedIdentity = managedIdentityId?.let(currentState::profile)?.takeUnless { it.archived }
+    val reviewProfile = removalReviewId?.let(currentState::profile)
+    val mayEditIdentity =
+        !inJuniorSession &&
+            if (managedIdentityId != null) {
+                managerVerified && managedIdentity != null
+            } else {
+                managerVerified || activeProfile?.kind == ProfileKind.STANDARD
+            }
     val mayAddIdentity = !inJuniorSession && managerVerified
     androidx.compose.runtime.LaunchedEffect(mayEditIdentity, mayAddIdentity, addingIdentity) {
         if (!(if (addingIdentity) mayAddIdentity else mayEditIdentity)) {
             showIdentityJourney = false
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(managerVerified, inJuniorSession) {
+        if (!managerVerified || inJuniorSession) {
+            managedIdentityId = null
+            removalReviewId = null
         }
     }
     var showMyProfile by remember(activeProfile?.profileId) { mutableStateOf(false) }
@@ -900,10 +918,18 @@ internal fun ProfileManagerDestination(
             color = brandPalette.backdrop,
             contentColor = brandPalette.creamInk,
         ) {
+            if (reviewProfile != null && mayAddIdentity && !inJuniorSession) {
+                ProfileRemovalReview(
+                    profile = reviewProfile,
+                    active = reviewProfile.profileId == currentState.activeProfileId,
+                    onExit = { removalReviewId = null },
+                )
+                return@Surface
+            }
             if (showIdentityJourney && (if (addingIdentity) mayAddIdentity else mayEditIdentity)) {
                 CartIdentityJourney(
                     adding = addingIdentity,
-                    profile = if (addingIdentity) null else activeProfile,
+                    profile = if (addingIdentity) null else managedIdentity ?: activeProfile,
                     existingNames = currentState.profiles.map { it.displayName },
                     busy = busy,
                     notice = if (persistFailed) "Profile changes could not be saved to storage." else switchBlocked,
@@ -929,9 +955,16 @@ internal fun ProfileManagerDestination(
                                                 } else {
                                                     current
                                                 }
-                                            val target = baseline.active()
-                                            if (target == null || current.activeProfileId != activeProfile?.profileId) {
-                                                switchBlocked = "The active profile changed."
+                                            val target =
+                                                if (managedIdentityId != null) {
+                                                    baseline.profile(requireNotNull(managedIdentityId))
+                                                } else {
+                                                    baseline.active()
+                                                }
+                                            if (target == null || current.activeProfileId != activeProfile?.profileId ||
+                                                (managedIdentityId != null && !latestManagerVerified)
+                                            ) {
+                                                switchBlocked = "Profile or Manager authority changed."
                                             } else {
                                                 val lifecycle =
                                                     ProfileLifecycleManager(Wave3JuniorPolicyConfig) {
@@ -946,6 +979,7 @@ internal fun ProfileManagerDestination(
                                                             stateRevision++
                                                             statusNotice = "Profile identity saved."
                                                             showIdentityJourney = false
+                                                            managedIdentityId = null
                                                         }
                                                     }
                                                 }
@@ -960,6 +994,7 @@ internal fun ProfileManagerDestination(
                     },
                     onExit = {
                         showIdentityJourney = false
+                        managedIdentityId = null
                         switchBlocked = null
                         persistFailed = false
                     },
@@ -1642,8 +1677,50 @@ internal fun ProfileManagerDestination(
                         }
                     }
 
-                    // COLLAPSIBLE ADVANCED PROFILE CONTROLS (Rename / Archive / Unarchive)
-                    if (managerVerified && currentState.profiles.isNotEmpty()) {
+                    if (mayAddIdentity && activeProfiles.isNotEmpty()) {
+                        Text(
+                            "Manage player identities",
+                            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                        )
+                        val ownerId = com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+                        activeProfiles.forEach { profile ->
+                            androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ProfileIdentityArtwork(
+                                        CartProfileIdentity.forProfile(profile),
+                                        "Identity for ${profile.displayName}",
+                                        Modifier.size(72.dp),
+                                    )
+                                    Text(profile.displayName)
+                                    ProfileRoleMarker(profile.kind, profile.profileId == ownerId)
+                                    if (profile.profileId == ownerId) {
+                                        Text("Protected Owner · cannot be removed")
+                                    }
+                                    androidx.compose.material3.Button(
+                                        enabled = !busy,
+                                        onClick = {
+                                            managedIdentityId = profile.profileId
+                                            addingIdentity = false
+                                            colourOnly = false
+                                            showIdentityJourney = true
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("Edit identity · ${profile.displayName}") }
+                                    if (profile.profileId != ownerId) {
+                                        TextButton(
+                                            enabled = !busy,
+                                            onClick = { removalReviewId = profile.profileId },
+                                        ) { Text("Review removal · ${profile.displayName}") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Existing archive controls remain separate from removal review.
+                    if (managerVerified && currentState.profiles.isNotEmpty() && !inJuniorSession) {
                         TextButton(onClick = { showAdvancedAdmin = !showAdvancedAdmin }) {
                             Text(
                                 if (showAdvancedAdmin) {
@@ -1776,6 +1853,18 @@ internal fun JuniorPlayroomDestination(
                 }
             },
             authNotice = authNotice,
+            identityContent =
+                if (activeKind == ProfileKind.JUNIOR) {
+                    {
+                        ProfileIdentityArtwork(
+                            CartProfileIdentity.forProfile(activeProfile),
+                            "My CART identity",
+                            Modifier.size(56.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
 }
