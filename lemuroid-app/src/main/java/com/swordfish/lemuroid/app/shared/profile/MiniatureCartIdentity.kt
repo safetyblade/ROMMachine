@@ -252,7 +252,11 @@ internal data class CartProfileIdentity(
         fun forProfile(profile: ManagedProfile?): CartProfileIdentity =
             profile?.identityRecipe?.let(::decode)
                 ?: CartProfileIdentity(
-                    if (profile?.kind == ProfileKind.JUNIOR) JuniorCartPreset.DINO.identity else MiniatureCartIdentity(),
+                    if (profile?.kind == ProfileKind.JUNIOR) {
+                        JuniorCartPreset.DINO.identity
+                    } else {
+                        MiniatureCartIdentity()
+                    },
                 )
     }
 }
