@@ -1,7 +1,9 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartmod
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +25,9 @@ import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
 import com.swordfish.lemuroid.lib.library.pc.PcWineExecution
 import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +89,21 @@ class PcFinalRecoveryVerificationTest {
         "CD001".toByteArray(Charsets.US_ASCII).copyInto(bytes, 0x8001)
         bytes[0x8006] = 1
         return bytes
+    }
+
+    @Test
+    fun folderTreeUriPermissionPersistenceRunsOffMainThread() = runBlocking {
+        var ranOnMainThread = true
+        var receivedFlags = 0
+        withContext(Dispatchers.Main) {
+            persistPcFolderReadPermission(Uri.parse("content://example.documents/tree/primary%3AGames")) {
+                    _, flags ->
+                ranOnMainThread = Looper.myLooper() == Looper.getMainLooper()
+                receivedFlags = flags
+            }
+        }
+        assertFalse("SAF permission persistence must not block the Compose main thread", ranOnMainThread)
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, receivedFlags)
     }
 
     @Test
