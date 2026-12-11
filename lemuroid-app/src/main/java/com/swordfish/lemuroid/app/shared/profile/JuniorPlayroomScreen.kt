@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +82,26 @@ fun JuniorPlayroomScreen(
     val subtleBorder = Color(0x55E7C67F)
 
     val parentAccessAction = onRequestManagerExit ?: onOpenManagerSettings
+    var showIdentity by remember(playerName) { mutableStateOf(false) }
+    if (showIdentity && identityContent != null) {
+        AlertDialog(
+            onDismissRequest = { showIdentity = false },
+            title = { Text("My Playroom identity") },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    identityContent()
+                    Text("Hi, ${playerName ?: "player"}!")
+                    Text("Ask your grown-up to change your CART. Your approved games stay the same.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showIdentity = false }) { Text("Back to Playroom") }
+            },
+        )
+    }
 
     Box(
         modifier =
@@ -115,7 +137,11 @@ fun JuniorPlayroomScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        identityContent?.invoke()
+                        if (identityContent != null) {
+                            TextButton(onClick = { showIdentity = true }) {
+                                identityContent()
+                            }
+                        }
                         Text(
                             text = if (playerName != null) "$playerName's Playroom" else "JUNIOR Playroom",
                             style = MaterialTheme.typography.titleMedium,
