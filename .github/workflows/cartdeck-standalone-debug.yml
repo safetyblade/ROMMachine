@@ -17,14 +17,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  native-preflight:
-    name: Preflight native (${{ matrix.engine }})
+  native-inventory:
+    name: Discover retained native artifacts
     if: >-
       (github.ref == 'refs/heads/master' && github.event_name != 'pull_request') ||
       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
         !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        with:
+          retries: 3
+          script: |
+            const policy = require('./scripts/ci/native_preflight.cjs');
+            await policy.writeInventory({github,context,core});
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-inventory
+          path: work/native-inventory.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+
+  native-preflight:
+    name: Preflight native (${{ matrix.engine }})
+    needs: native-inventory
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -49,6 +72,10 @@ jobs:
         run: |
           python3 -c 'import sys; sys.path.insert(0,"scripts/ci"); import verify_native_preflight'
           node --test scripts/ci/test_native_preflight.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-inventory
+          path: work
       - name: Select only an independently verified current native recipe
         uses: actions/github-script@v7
         env:

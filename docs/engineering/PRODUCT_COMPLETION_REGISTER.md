@@ -748,3 +748,22 @@ Verdict: PARTIAL — source corrections staged for one PR update; exact-head vis
 
 
 
+
+### Commission 004 D01 — Profile Identity, PR #470
+
+- Starting source `4bb678188111fbbb571e85f6f52980e25876bafc`, base `integration/stage3a-smartvisual-polish` at `99101110c4d4129b7825dec2a7a8425281019c30`.
+- D01.05 uses the existing Compose selection and click actions for one focus target per tile. The active player pill, chooser, management and JUNIOR surfaces use the saved CART or standalone icon. CARTVAULT uses the shared top bar. Layered fallback artwork is tracked in [the D01 asset production register](../commission-004/D01-asset-production-register.md).
+- D01.06 requires final candidate screens, profile and save-isolation tests, and the existing Kotlin, Room and native gates. The native workflow shares artifact discovery across the ten components and retains provenance and binary verification.
+- D01.07 requires the signed connected ARM64 artifact and matching package, version, checksum and certificate evidence. Preserve protected rollback packages and existing saves. An older APK using the v1 registry reader cannot interpret identity-bearing v2 records. A working rollback after v2 writes needs independent data-recovery acceptance.
+- D01.08 stays on draft PR #470 pending engineering evidence, Marcus Reid’s physical QA and Jonathan Prestwich’s owner acceptance. Profile removal remains a read-only review with a blocked receipt pending Daniel Mercer’s retention and recovery contract. Approved layered artwork remains with Sienna Vale.
+
+#### Physical-device acceptance for Marcus Reid and Jonathan Prestwich
+
+All physical cases are **NOT TESTED** at engineering handover.
+
+1. Compare the candidate APK checksum, package ID, version and certificate against the published evidence and installed owner-test build. Install in place on an ARM64 device while retaining app data. Preserve the existing rollback package and recoverable save baseline.
+2. On phone portrait, phone landscape, tablet and large Android font settings, walk all 16 screens. Check readable previews, scroll reachability and the pinned landscape Save action.
+3. On Android TV or a controller-connected device, verify visible focus, directional movement, one activation per D-pad centre or keyboard Enter press, touch parity and back navigation.
+4. Create a Standard player and a JUNIOR player. Exercise Quick Pick, every builder category, randomise, reset, icon, colour, rename, save, discard and reopen after a process restart. Compare the saved identity across the pill, chooser, management, Playroom and CARTVAULT while confirming the theme and role stay independent.
+5. Confirm a new JUNIOR sees zero approvals. Approve one cartridge and confirm it remains the only playable cartridge while opening and closing the enlarged identity view. Try Back, a deep link, recreation and cancelled or stale authentication. Complete a fresh Manager challenge to exit.
+6. Reopen existing owner and isolated saves using supported engines. Verify unsupported engines refuse non-owner launch, the Owner cannot be removed or demoted, and review and receipt leave profile data and bindings present. Verify recovery against a backed-up test dataset before approving rollback from a v2 registry.

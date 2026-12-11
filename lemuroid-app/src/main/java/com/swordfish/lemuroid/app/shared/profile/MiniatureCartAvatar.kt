@@ -6,10 +6,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
@@ -43,7 +47,16 @@ internal fun MiniatureCartAvatar(
                 py: Float,
             ) = Offset(x + px, y + py)
 
-            drawCircle(background, 48f, point(50f, 50f))
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(lerp(background, Color.White, 0.15f), background, ink),
+                    center = point(44f, 35f),
+                    radius = 58f,
+                ),
+                48f,
+                point(50f, 50f),
+            )
+            drawCircle(accent.copy(alpha = 0.35f), 47f, point(50f, 50f), style = Stroke(1f))
             if (identity.accessory == CartAccessory.CAPE) {
                 drawPath(
                     Path().apply {
@@ -59,10 +72,10 @@ internal fun MiniatureCartAvatar(
             if (identity.accessory == CartAccessory.EXPLORER_PACK) {
                 drawRoundRect(accent, point(13f, 38f), Size(74f, 36f), CornerRadius(9f))
             }
-            drawLine(accent, point(25f, 48f), point(14f, 64f), 7f)
-            drawLine(accent, point(75f, 48f), point(86f, 64f), 7f)
-            drawLine(ink, point(36f, 76f), point(36f, 87f), 8f)
-            drawLine(ink, point(64f, 76f), point(64f, 87f), 8f)
+            drawLine(accent, point(25f, 48f), point(14f, 64f), 7f, cap = StrokeCap.Round)
+            drawLine(accent, point(75f, 48f), point(86f, 64f), 7f, cap = StrokeCap.Round)
+            drawLine(ink, point(36f, 76f), point(36f, 87f), 8f, cap = StrokeCap.Round)
+            drawLine(ink, point(64f, 76f), point(64f, 87f), 8f, cap = StrokeCap.Round)
             val body =
                 when (identity.body) {
                     CartBody.POCKET -> listOf(26f, 18f, 74f, 18f, 74f, 80f, 26f, 80f)
@@ -71,12 +84,25 @@ internal fun MiniatureCartAvatar(
                     CartBody.SPEED -> listOf(30f, 18f, 76f, 18f, 86f, 35f, 71f, 80f, 20f, 80f, 14f, 58f)
                     CartBody.BUDDY -> emptyList()
                 }
+            val shellFinish =
+                Brush.verticalGradient(
+                    listOf(lerp(shell, Color.White, 0.20f), shell, accent),
+                    startY = y + 17f,
+                    endY = y + 102f,
+                )
             if (body.isEmpty()) {
-                drawRoundRect(shell, point(19f, 17f), Size(62f, 65f), CornerRadius(23f))
+                drawRoundRect(shellFinish, point(19f, 17f), Size(62f, 65f), CornerRadius(23f))
             } else {
-                drawPath(polygon(body, point(0f, 0f)), shell)
+                drawPath(polygon(body, point(0f, 0f)), shellFinish)
             }
+            drawRoundRect(
+                ink.copy(alpha = 0.42f),
+                point(28f, 28f),
+                Size(44f, 33f),
+                CornerRadius(10f),
+            )
             drawRoundRect(ink, point(30f, 30f), Size(40f, 29f), CornerRadius(8f))
+            drawLine(light.copy(alpha = 0.24f), point(37f, 33f), point(63f, 33f), 1.5f, cap = StrokeCap.Round)
             for (eye in listOf(41f, 59f)) {
                 when (identity.expression) {
                     CartExpression.CALM -> drawLine(light, point(eye - 4f, 42f), point(eye + 4f, 42f), 2f)

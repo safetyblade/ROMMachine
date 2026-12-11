@@ -1,10 +1,10 @@
 # CARTDECK Commission 004 — D01 Asset Production Register
 
 **Status:** Requirements baselined from the implemented D01 Compose screens and renderer.  
-**Artwork status:** Not produced. Existing visuals are provisional Kotlin Canvas vectors.  
+**Artwork status:** Final artwork pending. Production screens use the replaceable Kotlin Canvas fallback.
 **Authority:** Jonathan Prestwich — Product Owner  
 **Design owner:** Sienna Vale  
-**Engineering:** Elliot Shaw / Claire  
+**Engineering:** Elliot Shaw / Codex
 **Architecture:** Daniel Mercer
 
 ## 1. Production rules
@@ -122,3 +122,15 @@ This register is derived from the D01 screen implementation and current renderer
 - `lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/main/ProfilesJuniorCommissionVerificationTest.kt`
 
 **Register status:** Requirements complete for engineering handover; design approval and final artwork production outstanding.
+
+## 8. Integrated fallback and outstanding source assets
+
+The D01 branch contains the registered catalogue and no approved external D01 artwork. The drawable and editable-source paths above remain proposed destinations.
+
+| Registered IDs | Integrated source | Outstanding approved assets |
+|---|---|---|
+| BG, BODY, HW, FACE, EYE, MOUTH and ACC families | `MiniatureCartAvatar.kt` draws aligned layers on the registered 100 × 100 canvas. The fallback adds a palette-derived shell finish, a rim on the backdrop and a faceplate bevel. | Editable body, face, expression, hardware and accessory layers |
+| SYM and ICON families | `MiniatureCartAvatar.kt` shares symbol paths between decals and standalone badges. `CartIdentityJourney.kt` selects the saved icon or layered CART at the point of display. | Approved transparent symbols and badge treatment |
+| PALETTE, BG-TOKEN and PRESET families | `MiniatureCartIdentity.kt` supplies recipe and colourway tokens. Backdrop tokens are drawn by `MiniatureCartAvatar.kt`. | Sienna’s contrast, alignment and small-size sign-off |
+
+All ten Quick Picks remain recipes over shared layers. Foreground geometry and attachment positions retain the registered coordinate system. Final artwork replacement and approval remain open.

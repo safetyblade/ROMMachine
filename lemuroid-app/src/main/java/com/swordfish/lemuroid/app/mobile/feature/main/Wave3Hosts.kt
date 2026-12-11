@@ -595,44 +595,6 @@ private enum class ProfileSurfaceTab {
 }
 
 @Composable
-private fun ProfileMonogramBadge(
-    name: String,
-    kind: ProfileKind,
-    identityRecipe: String? = null,
-) {
-    val identity = identityRecipe?.let { CartProfileIdentity.decode(it) }
-    if (identity != null) {
-        ProfileIdentityArtwork(identity, "CART for $name", Modifier.size(56.dp))
-        return
-    }
-    val badgeColor =
-        when (kind) {
-            ProfileKind.MANAGER -> androidx.compose.ui.graphics.Color(0xFFE7C67F)
-            ProfileKind.JUNIOR -> androidx.compose.ui.graphics.Color(0xFF7FD1AE)
-            ProfileKind.STANDARD -> androidx.compose.ui.graphics.Color(0xFFB59CF6)
-        }
-    val inkColor = androidx.compose.ui.graphics.Color(0xFF17101F)
-    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "P"
-    androidx.compose.material3.Surface(
-        shape = androidx.compose.foundation.shape.CircleShape,
-        color = badgeColor,
-        contentColor = inkColor,
-        modifier = Modifier.size(44.dp),
-    ) {
-        androidx.compose.foundation.layout.Box(
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Text(
-                text = initial,
-                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun ProfileManagerDestination(
     profileHost: Wave3ProfileHost,
     games: List<Game> = emptyList(),
@@ -1110,6 +1072,11 @@ internal fun ProfileManagerDestination(
                                 it.profileId != profile.profileId && it.displayName.equals(name, ignoreCase = true)
                             }
                         val mayRename = profile.kind == ProfileKind.STANDARD || managerVerified
+                        ProfileIdentityArtwork(
+                            CartProfileIdentity.forProfile(profile),
+                            "Profile identity",
+                            Modifier.size(164.dp),
+                        )
                         androidx.compose.material3.OutlinedTextField(
                             value = draftProfileName,
                             onValueChange = { draftProfileName = it.take(32) },
@@ -1222,7 +1189,11 @@ internal fun ProfileManagerDestination(
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                ProfileMonogramBadge(currentDisplayName, currentKind, activeProfile?.identityRecipe)
+                                ProfileIdentityArtwork(
+                                    CartProfileIdentity.forProfile(activeProfile),
+                                    "CART for $currentDisplayName",
+                                    Modifier.size(56.dp),
+                                )
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         currentDisplayName,
@@ -1302,7 +1273,11 @@ internal fun ProfileManagerDestination(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                     ) {
-                                        ProfileMonogramBadge(profile.displayName, profile.kind, profile.identityRecipe)
+                                        ProfileIdentityArtwork(
+                                            CartProfileIdentity.forProfile(profile),
+                                            "CART for ${profile.displayName}",
+                                            Modifier.size(72.dp),
+                                        )
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 profile.displayName,
