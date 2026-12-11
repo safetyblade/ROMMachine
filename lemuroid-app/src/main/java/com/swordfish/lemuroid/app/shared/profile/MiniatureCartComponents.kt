@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.shared.profile
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ private fun CartIdentityTile(
             modifier
                 .heightIn(min = 48.dp)
                 .onFocusChanged { focused = it.isFocused }
+                .focusable(enabled)
                 .border(
                     if (focused) 3.dp else 1.dp,
                     when {
