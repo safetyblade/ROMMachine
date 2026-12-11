@@ -47,18 +47,18 @@ jobs:
           python3 -m py_compile spikes/pc/wine-android/*.py
           tree_sha="$(git ls-files spikes/pc/wine-android | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print $1}')"
           echo "Current spikes/pc/wine-android tree SHA-256: $tree_sha"
-          if [ "$tree_sha" = "fc2c04ccbf330244314d334453a145a104f11ee104e113529b90aaf6b1a37eba" ]; then
+          if [ "$tree_sha" = "97b43514e1ec7a485b7dc98ddf68bd297a2b7a8e31212229d3124013a8b7989c" ]; then
             echo "reused=true" >> "$GITHUB_OUTPUT"
           else
             echo "reused=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Reuse verified Wine 10 ARM64 runtime from run 47332363881
+      - name: Reuse verified Wine 10 ARM64 runtime from run 48747154290
         if: steps.check-reuse.outputs.reused == 'true'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 47332363881
-          name: pc-wine-native-runtime-d223efd36383d0f24232a25205cb5f409f15e139
+          run-id: 48747154290
+          name: pc-wine-native-runtime-36413cddea86afa945a4a7b2a21d4b4cb3c01281
           path: ${{ runner.temp }}/pc-native-wine/delivery
       - name: Prepare Android NDK and cross-compilation host
         if: steps.check-reuse.outputs.reused != 'true'
