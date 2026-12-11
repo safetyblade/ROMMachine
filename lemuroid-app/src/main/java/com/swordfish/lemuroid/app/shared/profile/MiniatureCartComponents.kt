@@ -154,7 +154,6 @@ internal fun CartBuilderPreview(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         MiniatureCartAvatar(identity, "Live CART preview", Modifier.size(176.dp))
-        Text("Provisional CART illustration", style = MaterialTheme.typography.labelSmall)
     }
 }
 

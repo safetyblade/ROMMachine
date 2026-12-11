@@ -1,7 +1,7 @@
 # CARTDECK Commission 004 — D01 Asset Production Register
 
 **Status:** Requirements baselined from the implemented D01 Compose screens and renderer.  
-**Artwork status:** Final artwork pending. Production screens use the replaceable Kotlin Canvas fallback.
+**Artwork status:** Owner-approved ASSET-11 artwork imported. Android acceptance and Wheels geometry review remain open.
 **Authority:** Jonathan Prestwich — Product Owner  
 **Design owner:** Sienna Vale  
 **Engineering:** Elliot Shaw / Codex
@@ -121,16 +121,12 @@ This register is derived from the D01 screen implementation and current renderer
 - `lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/profile/ProfileRemovalReview.kt`
 - `lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/main/ProfilesJuniorCommissionVerificationTest.kt`
 
-**Register status:** Requirements complete for engineering handover; design approval and final artwork production outstanding.
+**Register status:** Owner-approved D01 artwork received from ASSET-11. Production integration and device evidence are tracked below.
 
-## 8. Integrated fallback and outstanding source assets
+## 8. ASSET-11 source and runtime integration
 
-The D01 branch contains the registered catalogue and no approved external D01 artwork. The drawable and editable-source paths above remain proposed destinations.
+The [ASSET-11 transport directory](../../design-assets/commission-004/asset11/) preserves the editable sources and approved archive for independent extraction. Source commit `64ca2fb6ec47ca514b28f266af237ec3deecf693` and the unpacker verified the complete archive and 335 file hashes. The runtime import uses all 102 entries in `runtime_import.csv` as byte-identical `drawable-nodpi` PNGs. D02 specimens, full character masters and preset previews remain design materials.
 
-| Registered IDs | Integrated source | Outstanding approved assets |
-|---|---|---|
-| BG, BODY, HW, FACE, EYE, MOUTH and ACC families | `MiniatureCartAvatar.kt` draws aligned layers on the registered 100 × 100 canvas. The fallback adds a palette-derived shell finish, a rim on the backdrop and a faceplate bevel. | Editable body, face, expression, hardware and accessory layers |
-| SYM and ICON families | `MiniatureCartAvatar.kt` shares symbol paths between decals and standalone badges. `CartIdentityJourney.kt` selects the saved icon or layered CART at the point of display. | Approved transparent symbols and badge treatment |
-| PALETTE, BG-TOKEN and PRESET families | `MiniatureCartIdentity.kt` supplies recipe and colourway tokens. Backdrop tokens are drawn by `MiniatureCartAvatar.kt`. | Sienna’s contrast, alignment and small-size sign-off |
+`ApprovedCartArtwork.kt` composes registered layers on one square destination with shell and accent masks. It uses demand decoding, size sampling and a shared 12 MiB cache. `MiniatureCartAvatar.kt` retains the Canvas renderer when the required layers are unavailable. Recipes with Wheels retain the Canvas presentation pending Daniel Mercer’s Wheels and feet decision. The approved Wheels layer is included in the registered import and does not replace the current composition while that gate is open.
 
-All ten Quick Picks remain recipes over shared layers. Foreground geometry and attachment positions retain the registered coordinate system. Final artwork replacement and approval remain open.
+Runtime legibility, attachment fit, contrast and decoded memory on Marcus’s devices remain acceptance checks. Identity encoding and the ten shared-layer Quick Picks retain their existing definitions.

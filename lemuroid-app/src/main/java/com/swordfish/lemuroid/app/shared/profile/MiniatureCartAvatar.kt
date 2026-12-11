@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.shared.profile
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -14,17 +15,21 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
-/** Provisional vector artwork, not final production assets. */
+/** Renders the approved layers with the original Canvas art available as fallback. */
 @Composable
 internal fun MiniatureCartAvatar(
     identity: MiniatureCartIdentity,
     description: String,
     modifier: Modifier = Modifier,
 ) {
+    val resources = LocalContext.current.resources
+    val layers = remember(identity) { approvedCartLayers(identity) }
     Canvas(modifier.semantics { contentDescription = description }) {
+        if (drawApprovedCartArtwork(resources, layers)) return@Canvas
         val unit = minOf(size.width, size.height) / 100f
         val origin = center
         scale(unit, unit, origin) {
@@ -328,7 +333,10 @@ internal fun StandaloneCartIcon(
     modifier: Modifier = Modifier,
     colourway: CartColourway = CartColourway.GILDED,
 ) {
+    val resources = LocalContext.current.resources
+    val layers = remember(icon, colourway) { approvedIconLayers(icon, colourway) }
     Canvas(modifier.semantics { contentDescription = icon.name.lowercase() + " illustrated icon" }) {
+        if (drawApprovedCartArtwork(resources, layers)) return@Canvas
         val ink = Color(0xFF252138)
         drawCircle(ink, size.minDimension * 0.48f, center)
         drawCartSymbol(icon.name, center, size.minDimension * 0.36f, Color(colourway.shell), ink)

@@ -218,7 +218,6 @@ internal fun CartIdentityJourney(
                     ) {
                         ProfileIdentityArtwork(identity, "Live profile identity preview", Modifier.size(176.dp))
                         Text(name.ifBlank { "Your CART" }, style = MaterialTheme.typography.titleLarge)
-                        Text("Provisional illustration", style = MaterialTheme.typography.labelSmall)
                     }
                     Column(
                         Modifier.weight(1.2f),
@@ -260,7 +259,6 @@ internal fun CartIdentityJourney(
                     ) {
                         ProfileIdentityArtwork(identity, "Live profile identity preview", Modifier.size(164.dp))
                         Text(name.ifBlank { "Your CART" }, style = MaterialTheme.typography.titleLarge)
-                        Text("Provisional illustration", style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 when (page) {
