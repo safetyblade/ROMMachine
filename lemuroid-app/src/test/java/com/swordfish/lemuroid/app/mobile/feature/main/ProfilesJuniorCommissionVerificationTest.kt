@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -689,6 +690,16 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         compose.onNodeWithText("My profile").performScrollTo().performClick()
         captureScreen("d01-my-profile.png")
+        compose.onNodeWithText("Edit name").performScrollTo().performClick()
+        captureScreen("d01-edit-name.png")
+        compose.onNodeWithText("Display name").performScrollTo().performTextClearance()
+        compose.onNodeWithText("Display name").performTextInput("Taylor revised")
+        compose.onNodeWithText("Save name").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            host.state.active()?.displayName == "Taylor revised"
+        }
+        assertEquals(player.profileId, host.state.activeProfileId)
+
         compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
         compose.onNodeWithText("Build Your CART").performScrollTo().performClick()
         captureScreen("d01-build-cart.png")
@@ -725,7 +736,10 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         val reopened = Wave3ProfileHost(context).state
         assertEquals(player.profileId, reopened.activeProfileId)
-        assertEquals(player.copy(identityRecipe = coloured.encode()), reopened.active())
+        assertEquals(
+            player.copy(displayName = "Taylor revised", identityRecipe = coloured.encode()),
+            reopened.active(),
+        )
         assertEquals(owner, reopened.profile(owner.profileId))
     }
 
