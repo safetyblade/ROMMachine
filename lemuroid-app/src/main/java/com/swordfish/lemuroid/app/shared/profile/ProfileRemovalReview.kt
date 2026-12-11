@@ -31,6 +31,7 @@ internal fun ProfileRemovalReview(
 ) {
     var page by remember(profile.profileId) { mutableIntStateOf(0) }
     val owner = profile.profileId == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+
     fun back() {
         if (page == 0) onExit() else page--
     }
