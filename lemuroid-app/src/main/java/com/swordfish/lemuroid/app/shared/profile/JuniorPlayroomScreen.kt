@@ -58,6 +58,7 @@ fun JuniorPlayroomScreen(
     onRequestManagerExit: (() -> Unit)? = null,
     consoleLabelLookup: ((String) -> String?)? = null,
     authNotice: String? = null,
+    identityContent: (@Composable () -> Unit)? = null,
 ) {
     val allItems =
         remember(model.shelf, model.recentlyPlayed, model.favourites) {
@@ -106,19 +107,25 @@ fun JuniorPlayroomScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                     shape = RoundedCornerShape(20.dp),
                     color = stageCardColor,
                     border = BorderStroke(1.dp, subtleBorder),
                 ) {
-                    Text(
-                        text = if (playerName != null) "$playerName's Playroom" else "JUNIOR Playroom",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = goldAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        identityContent?.invoke()
+                        Text(
+                            text = if (playerName != null) "$playerName's Playroom" else "JUNIOR Playroom",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = goldAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
                 }
                 OutlinedButton(
                     onClick = parentAccessAction,
