@@ -9,6 +9,9 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.widget.TextView
+import android.widget.Button
+import android.widget.LinearLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.BuildConfig
@@ -35,6 +38,32 @@ import java.io.File
 /** Gate and real Vita3K renderer share one private process and game/save lease. */
 class VitaRuntimeGateActivity : ComponentActivity() {
     private val started = SystemClock.elapsedRealtime()
+    private lateinit var operationStatus: TextView
+    private lateinit var cancelOperation: Button
+    private val installPhase = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private fun requestOperationCancellation() {
+        if (installPhase.compareAndSet(0, 1)) {
+            operationStatus.text = "Cancelling preparation…"
+            cancelOperation.isEnabled = false
+        } else if (installPhase.get() == 2) {
+            operationStatus.text = "Native installation is active. Finishing safely; do not close the app."
+        }
+    }
+
+    private fun ensurePreparing() {
+        if (installPhase.get() == 1) throw VitaInstallRejected("Installation cancelled before native changes.")
+    }
+
+    private fun beginNativeOperation() {
+        if (!installPhase.compareAndSet(0, 2)) {
+            throw VitaInstallRejected("Installation cancelled before native changes.")
+        }
+        runOnUiThread {
+            cancelOperation.isEnabled = false
+            operationStatus.text = "Native operation in progress…"
+        }
+    }
     private val game: Game? by lazy { intent.getSerializableExtra("cartdeck.game") as? Game }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +72,24 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         if (intent.getBooleanExtra(VitaLaunchContract.EXTRA_DISCOVER, false) ||
             intent.hasExtra(VitaLaunchContract.EXTRA_OPERATION)
         ) {
+            operationStatus = TextView(this).apply { text = "Preparing PlayStation Vita…" }
+            cancelOperation = Button(this).apply {
+                text = "Cancel preparation"
+                setOnClickListener { requestOperationCancellation() }
+            }
+            setContentView(
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(operationStatus)
+                    addView(cancelOperation)
+                },
+            )
+            onBackPressedDispatcher.addCallback(
+                this,
+                object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() = requestOperationCancellation()
+                },
+            )
             discover(savedInstanceState == null)
             return
         }
@@ -113,6 +160,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         var receipt = "Vita catalogue refreshed."
                         check(
                             GameProcessLock.withIdleAccess(this@VitaRuntimeGateActivity) {
+                                ensurePreparing()
                                 val ready = initialiseNative()
                                 val operation = intent.getStringExtra(VitaLaunchContract.EXTRA_OPERATION)
                                 if (operation != null) {
@@ -120,6 +168,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                         throw VitaInstallRejected("Install required firmware and fonts first.")
                                     }
                                     receipt = install(operation)
+                                } else {
+                                    beginNativeOperation()
                                 }
                                 val currentReady =
                                     FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask()).hasRequiredComponents
@@ -140,6 +190,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     val prefix = reason ?: "Vita operation failed."
                     "$prefix Existing cartridge records and source files retained."
                 }
+            installPhase.set(3)
             setResult(
                 if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
                 Intent().putExtra(VitaLaunchContract.EXTRA_RECEIPT, message),
@@ -173,6 +224,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     val buffer = ByteArray(128 * 1024)
                     var total = 0L
                     while (true) {
+                        ensurePreparing()
                         val count = input.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
@@ -194,18 +246,19 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     override fun onProgress(percent: Int, status: String) {
                         runOnUiThread {
                             if (!isFinishing) {
-                                (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? TextView)
-                                    ?.text = "Installing Vita content: $percent%"
+                                operationStatus.text = "Installing Vita content: $percent% — $status"
                             }
                         }
                     }
                 }
             return when (operation) {
                 VitaLaunchContract.FIRMWARE -> {
+                    beginNativeOperation()
                     check(NativeLib.installFirmware(staged.absolutePath, callback).isNotBlank())
                     "Vita firmware installation completed."
                 }
                 VitaLaunchContract.LICENSE -> {
+                    beginNativeOperation()
                     check(NativeLib.copyLicense(staged.absolutePath))
                     "Vita license imported."
                 }
@@ -216,8 +269,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             if (license.isBlank()) {
                                 throw VitaInstallRejected("Import the matching PKG license first, then retry installation.")
                             }
+                            beginNativeOperation()
                             NativeLib.installPkg(staged.absolutePath, license, callback)
                         } else {
+                            beginNativeOperation()
                             NativeLib.installArchive(staged.absolutePath, callback, false)
                         }
                     if (!installed) throw VitaInstallRejected("Vita3K rejected the game installation.")
@@ -262,7 +317,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) Process.killProcess(Process.myPid())
+        if (isFinishing && installPhase.get() != 2) Process.killProcess(Process.myPid())
     }
 
     private class VitaInstallRejected(message: String) : IllegalStateException(message)
