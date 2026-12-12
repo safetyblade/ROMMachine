@@ -17,7 +17,7 @@ REVISION = "d9c2be18a3df779e0cd06301737251bd80edc99d"
 VCPKG = "77df67cfff9c12ccfdb52284e07c87c75092f723"
 SYSTEM_LIBRARIES = {
     "libandroid.so", "libaaudio.so", "libc.so", "libdl.so", "libEGL.so",
-    "libGLESv2.so", "libGLESv3.so", "libjnigraphics.so", "liblog.so", "libm.so",
+    "libGLESv1_CM.so", "libGLESv2.so", "libGLESv3.so", "libjnigraphics.so", "liblog.so", "libm.so",
     "libmediandk.so", "libOpenSLES.so", "libvulkan.so", "libz.so",
 }
 ASSET_DIRECTORIES = ("data", "shaders-builtin", "icons")
@@ -56,6 +56,9 @@ def stage(binary, source, vcpkg, destination, isolation_evidence=None):
     library = destination / "jniLibs/arm64-v8a/libVita3K.so"
     library.parent.mkdir(parents=True)
     shutil.copyfile(binary, library)
+    manifest = destination / "assets/cartdeck/vita3k.properties"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(f"revision={revision}\nlibrary.libVita3K.so.sha256={sha256(library)}\n")
     assets = source / "android/app/assets"
     for directory in ASSET_DIRECTORIES:
         shutil.copytree(assets / directory, destination / "assets" / directory)

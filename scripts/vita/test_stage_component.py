@@ -43,12 +43,15 @@ class StageComponentTest(unittest.TestCase):
             stage_component.stage(self.binary, self.source, self.vcpkg, self.destination)
 
     def test_stages_binary_assets_and_hashes(self):
-        self.stage()
+        self.stage("libGLESv1_CM.so")
         receipt = json.loads((self.destination / "component.json").read_text())
         library = "jniLibs/arm64-v8a/libVita3K.so"
         self.assertEqual(receipt["files"][library], stage_component.sha256(self.binary))
-        self.assertEqual(receipt["system_dependencies"], ["libc.so"])
-        self.assertEqual(len(receipt["files"]), 5)
+        self.assertEqual(receipt["system_dependencies"], ["libGLESv1_CM.so"])
+        self.assertEqual(len(receipt["files"]), 6)
+        manifest = self.destination / "assets/cartdeck/vita3k.properties"
+        self.assertEqual(manifest.read_text(), f"revision={stage_component.REVISION}\n"
+                         f"library.libVita3K.so.sha256={stage_component.sha256(self.binary)}\n")
 
     def test_rejects_unbundled_dependency(self):
         with self.assertRaisesRegex(ValueError, "Unexpected Android dependency closure"):

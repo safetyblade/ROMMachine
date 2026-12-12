@@ -33,6 +33,7 @@ NATIVE = {
     "hakux": (["xbox"], ["libhakuxcore.so"], "cartdeck/hakux.properties"),
     "xenia": (["xbox360"], ["libcartdeck_xenia.so"], "cartdeck/xenia.properties"),
     "cemu": (["wiiu"], ["libcemu_libretro_android.so"], "cartdeck/cemu.properties"),
+    "vita3k": (["vita"], ["libVita3K.so"], "cartdeck/vita3k.properties"),
     "armsx3": (["ps3"], ["libarmsx3-core.so"], "cartdeck/ps3/armsx3.properties"),
     "rpcs3-libretro": (["ps3"], ["librpcs3_libretro.so"], "cartdeck/ps3/rpcs3-libretro.properties"),
 }
