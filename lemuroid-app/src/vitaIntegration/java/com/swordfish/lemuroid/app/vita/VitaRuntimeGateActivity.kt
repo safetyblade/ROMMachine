@@ -9,6 +9,8 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.widget.TextView
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.widget.Button
 import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
@@ -23,12 +25,14 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import dagger.Lazy
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import dev.prestwich.cartdeck.vita.sdl.SDLActivity
+import dev.prestwich.cartdeck.vita.sdl.SDLControllerManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -409,8 +413,115 @@ class VitaGameplayActivity : Emulator() {
         }
     }
 
+    private val lastJoystickEvents = mutableMapOf<Int, MotionEvent>()
+
+    private fun calibratedJoystick(event: MotionEvent, neutral: Boolean): MotionEvent {
+        val ranges = PhysicalControllerInput.eventRanges(event)
+        val profile = controllerManager.calibration(event.device)
+        val axes = listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y)
+        val signed = ranges.filterValues { it.minimum < 0f && it.maximum > 0f }.keys
+        val right = PhysicalControllerInput.rightAxes(signed)
+        val outputToSample = mapOf(
+            axes[0] to MotionEvent.AXIS_X,
+            axes[1] to MotionEvent.AXIS_Y,
+            right.first to MotionEvent.AXIS_Z,
+            right.second to MotionEvent.AXIS_RZ,
+        )
+        val properties = Array(event.pointerCount) { index ->
+            MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
+        }
+        val coordinates = Array(event.pointerCount) { index ->
+            MotionEvent.PointerCoords().also { coords ->
+                event.getPointerCoords(index, coords)
+                for ((axis, range) in ranges) {
+                    if (!range.minimum.isFinite() || !range.maximum.isFinite() || range.maximum <= range.minimum) continue
+                    val requested = outputToSample[axis]
+                    val trigger = axis in setOf(
+                        MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER,
+                        MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_GAS, MotionEvent.AXIS_THROTTLE,
+                    )
+                    if (requested != null && axis in signed) {
+                        val normalized =
+                            if (neutral) 0f else PhysicalControllerInput.sample(event, requested, profile)
+                        // SDL normalises from the advertised driver range itself. Re-encode the
+                        // calibrated value in that same range, rather than normalising twice.
+                        val raw = range.minimum + (normalized + 1f) * (range.maximum - range.minimum) / 2f
+                        coords.setAxisValue(axis, raw)
+                    } else if (neutral) {
+                        val raw = when {
+                            trigger -> range.minimum
+                            axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y -> 0f
+                            else -> (range.minimum + range.maximum) / 2f
+                        }
+                        coords.setAxisValue(axis, raw)
+                    }
+                }
+            }
+        }
+        return MotionEvent.obtain(
+            event.downTime,
+            if (neutral) SystemClock.uptimeMillis() else event.eventTime,
+            MotionEvent.ACTION_MOVE,
+            event.pointerCount,
+            properties,
+            coordinates,
+            event.metaState,
+            event.buttonState,
+            event.xPrecision,
+            event.yPrecision,
+            event.deviceId,
+            event.edgeFlags,
+            event.source,
+            event.flags,
+        )
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.actionMasked != MotionEvent.ACTION_MOVE) {
+            return super.dispatchGenericMotionEvent(event)
+        }
+        if (runCatching { NativeLib.isAppPaused() }.getOrDefault(true)) {
+            releaseJoystickAxes()
+            return super.dispatchGenericMotionEvent(event)
+        }
+        val resolver = bindings ?: return true
+        val device = event.device ?: return true
+        if (resolver(device).isEmpty()) return true
+        val outgoing = calibratedJoystick(event, neutral = false)
+        try {
+            lastJoystickEvents.put(event.deviceId, MotionEvent.obtain(event))?.recycle()
+            // The isolated SDL frontend exposes this exact public physical pad route.
+            return SDLControllerManager.handleJoystickMotionEvent(outgoing)
+        } finally {
+            outgoing.recycle()
+        }
+    }
+
+    private fun releaseJoystickAxes() {
+        val held = lastJoystickEvents.values.toList()
+        lastJoystickEvents.clear()
+        for (event in held) {
+            try {
+                val neutral = calibratedJoystick(event, neutral = true)
+                try {
+                    SDLControllerManager.handleJoystickMotionEvent(neutral)
+                } finally {
+                    neutral.recycle()
+                }
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
+    private fun releaseGameplayInputs() {
+        releaseControllerKeys()
+        releaseJoystickAxes()
+        releaseControllerOverlayInputs()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) releaseControllerKeys()
+        if (!hasFocus) releaseGameplayInputs()
         super.onWindowFocusChanged(hasFocus)
     }
     @Volatile private var observedRunning = false
@@ -436,7 +547,7 @@ class VitaGameplayActivity : Emulator() {
         mappingJob?.cancel()
         mappingJob = lifecycleScope.launch {
             controllerManager.getInputBindingsObservable(cartridgeId).collect { updated ->
-                releaseControllerKeys()
+                releaseGameplayInputs()
                 bindings = updated
             }
         }
@@ -446,13 +557,14 @@ class VitaGameplayActivity : Emulator() {
     override fun onPause() {
         mappingJob?.cancel()
         bindings = null
-        releaseControllerKeys()
+        releaseGameplayInputs()
         GameSessionCheckpoint(this).lifecycle(VitaLaunchContract.ACTIVITY, false)
         super.onPause()
     }
 
     override fun requestNativeQuit() {
         if (quitRequested) return
+        releaseGameplayInputs()
         quitRequested = true
         EngineShutdownDeadline.arm(applicationContext)
         if (!runCatching { NativeLib.requestAppQuit() }.getOrDefault(false)) {
@@ -471,7 +583,8 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onDestroy() {
-        releaseControllerKeys()
+        mappingJob?.cancel()
+        releaseGameplayInputs()
         handler.removeCallbacks(probe)
         super.onDestroy()
     }
