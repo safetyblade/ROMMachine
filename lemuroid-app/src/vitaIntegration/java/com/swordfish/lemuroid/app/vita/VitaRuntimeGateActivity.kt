@@ -116,7 +116,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 val ready = initialiseNative()
                                 val operation = intent.getStringExtra(VitaLaunchContract.EXTRA_OPERATION)
                                 if (operation != null) {
-                                    if (operation == VitaLaunchContract.GAME) check(ready) { "Install firmware first." }
+                                    if (operation == VitaLaunchContract.GAME && !ready) {
+                                        throw VitaInstallRejected("Install required firmware and fonts first.")
+                                    }
                                     receipt = install(operation)
                                 }
                                 val currentReady =
@@ -132,7 +134,12 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         receipt
                     }
                 }
-            val message = result.getOrElse { "Vita operation failed. Existing cartridge records and source files retained." }
+            val message =
+                result.getOrElse { failure ->
+                    val reason = (failure as? VitaInstallRejected)?.message
+                    val prefix = reason ?: "Vita operation failed."
+                    "$prefix Existing cartridge records and source files retained."
+                }
             setResult(
                 if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
                 Intent().putExtra(VitaLaunchContract.EXTRA_RECEIPT, message),
@@ -156,7 +163,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                 VitaLaunchContract.LICENSE -> setOf("rif", "bin")
                 else -> error("Unknown operation")
             }
-        require(extension in accepted)
+        if (extension !in accepted) {
+            throw VitaInstallRejected("Unsupported file type. Select ${accepted.sorted().joinToString()} content.")
+        }
         val staged = File.createTempFile("vita-import-", ".$extension", cacheDir)
         try {
             requireNotNull(contentResolver.openInputStream(uri)).use { input ->
@@ -168,10 +177,15 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         if (count < 0) break
                         if (count == 0) continue
                         total += count
-                        check(total <= 16L * 1024 * 1024 * 1024 && cacheDir.usableSpace > 256L * 1024 * 1024)
+                        if (total > 16L * 1024 * 1024 * 1024) {
+                            throw VitaInstallRejected("Selected package exceeds the supported staging limit.")
+                        }
+                        if (cacheDir.usableSpace <= 256L * 1024 * 1024 + count) {
+                            throw VitaInstallRejected("Insufficient free storage to stage the selected package.")
+                        }
                         output.write(buffer, 0, count)
                     }
-                    check(total > 0)
+                    if (total == 0L) throw VitaInstallRejected("Selected package is empty.")
                     output.fd.sync()
                 }
             }
@@ -199,12 +213,14 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     val installed =
                         if (extension == "pkg") {
                             val license = NativeLib.findPkgZrif(staged.absolutePath)
-                            check(license.isNotBlank()) { "Import the matching license first." }
+                            if (license.isBlank()) {
+                                throw VitaInstallRejected("Import the matching PKG license first, then retry installation.")
+                            }
                             NativeLib.installPkg(staged.absolutePath, license, callback)
                         } else {
                             NativeLib.installArchive(staged.absolutePath, callback, false)
                         }
-                    check(installed)
+                    if (!installed) throw VitaInstallRejected("Vita3K rejected the game installation.")
                     "Vita game installation completed."
                 }
             }
@@ -248,6 +264,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         super.onDestroy()
         if (isFinishing) Process.killProcess(Process.myPid())
     }
+
+    private class VitaInstallRejected(message: String) : IllegalStateException(message)
 
     companion object {
         private const val REQUEST_RUNTIME = 912
