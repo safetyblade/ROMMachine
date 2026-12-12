@@ -93,8 +93,8 @@ jobs:
           cp upstream/COPYING.txt evidence/
           llvm="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
           "$llvm/llvm-strip" --strip-debug -o "$RUNNER_TEMP/libVita3K.so" "$binary"
-          python3 scripts/vita/stage_component.py --binary "$RUNNER_TEMP/libVita3K.so" \
-            --source upstream --vcpkg "$VCPKG_ROOT" --destination component
+          python3 scripts/vita/stage_component.py "$RUNNER_TEMP/libVita3K.so" \
+            upstream "$VCPKG_ROOT" component
       - name: Retain verified Vita3K binary and host assets
         uses: actions/upload-artifact@v4
         with:
