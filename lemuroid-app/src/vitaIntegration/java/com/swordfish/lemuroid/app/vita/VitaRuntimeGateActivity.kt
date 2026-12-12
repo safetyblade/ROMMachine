@@ -48,10 +48,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         val selected = requireNotNull(game)
                         val titleId = requireNotNull(VitaLaunchContract.titleId(selected.systemId, selected.fileUri))
                         check(intent.getStringExtra(VitaLaunchContract.EXTRA_TITLE_ID) == titleId)
-                        check(
-                            ProfileRuntimeResolver.activeIdentity(this@VitaRuntimeGateActivity) is
-                                ProfileRuntimeResolver.ActiveIdentity.LegacyOwner,
-                        )
+                        check(ProfileRuntimeResolver.canPlay(this@VitaRuntimeGateActivity, selected))
                         GameProcessLock.acquireExclusive(this@VitaRuntimeGateActivity)
                         check(GameSessionCheckpoint(this@VitaRuntimeGateActivity).current()?.getProperty("cartridgeId") == selected.cartridgeId)
                         val root = File(filesDir, "cartdeck/vita-owner").canonicalFile

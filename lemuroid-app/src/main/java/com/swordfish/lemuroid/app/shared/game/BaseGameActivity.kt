@@ -144,6 +144,12 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                     .LaunchResolution.UseLegacyOwner,
                 -> null
                 is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseSharedSave,
+                -> {
+                    android.widget.Toast.makeText(this, "Using shared game saves", android.widget.Toast.LENGTH_LONG).show()
+                    null
+                }
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
                     .LaunchResolution.UseIsolatedProfile,
                 -> saveResolution.runtime
                 is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver

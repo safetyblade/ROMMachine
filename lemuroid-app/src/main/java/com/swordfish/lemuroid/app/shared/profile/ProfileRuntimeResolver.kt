@@ -20,8 +20,8 @@ import java.security.MessageDigest
  *   retains its existing save directories untouched — zero data loss across upgrades.
  * - Any secondary player (Standard or JUNIOR with a distinct UUID) MUST use isolated
  *   [ProfileSaveStorage] under `filesDir/cartdeck/player-saves-v1/<profileId>/<cartridgeId>/<core>/`.
- * - Any system/engine that cannot yet guarantee per-profile save isolation fails closed
- *   instead of silently writing into Owner's live save storage.
+ * - Engines without supported profile isolation use existing shared native storage.
+ *   Actual storage preparation failures remain errors.
  */
 object ProfileRuntimeResolver {
     sealed interface ActiveIdentity {
@@ -48,6 +48,9 @@ object ProfileRuntimeResolver {
     sealed interface LaunchResolution {
         /** Owner retains existing legacy save bindings untouched. */
         data object UseLegacyOwner : LaunchResolution
+
+        /** Unsupported isolation uses existing shared saves without moving any files. */
+        data object UseSharedSave : LaunchResolution
 
         /** Non-Owner profile runs strictly against isolated [ProfileRuntimeSaves]. */
         data class UseIsolatedProfile(
@@ -76,19 +79,20 @@ object ProfileRuntimeResolver {
         return ActiveIdentity.SecondaryProfile(active)
     }
 
-    /**
-     * Checks whether a non-Owner profile is permitted to launch a non-Libretro native engine
-     * (PS2/ARMSX2, PS3, Wii U, Xbox, Xbox 360, PC/Wine/DOSBox). Fails closed for non-Owner
-     * profiles to guarantee Owner's native console storage is never modified or leaked.
-     */
+    /** Native hosts currently use shared engine-owned saves. Content authorization is separate. */
     fun checkNativeEngineAccess(
         context: Context,
         system: GameSystem,
-    ): String? {
+    ): String? = null
+
+    /** Whether a Junior cartridge is actually approved, independent of save scope. */
+    fun canPlay(
+        context: Context,
+        game: Game,
+    ): Boolean {
         val identity = activeIdentity(context)
-        if (identity is ActiveIdentity.LegacyOwner) return null
-        return "${system.id.dbname.uppercase()} cannot isolate saves per profile yet. " +
-            "Switch to Owner to play ${system.id.dbname.uppercase()} without mixing saves."
+        if (identity.kind != ProfileKind.JUNIOR) return true
+        return game.cartridgeId in JuniorAllowlistStore.open(context).approvedFor(identity.profileId)
     }
 
     /**
@@ -117,13 +121,7 @@ object ProfileRuntimeResolver {
                 )
         val core = coreConfig.coreID
         if (!ProfileSaveStorage.supportsCandidate(system, core) || coreConfig.stateNamespace != core.coreName) {
-            return LaunchResolution.BlockedUnsupportedIsolation(
-                profile = profile,
-                systemName = system.dbname.uppercase(),
-                reason =
-                    "${system.dbname.uppercase()} (${core.coreName}) does not yet support isolated saves " +
-                        "for ${profile.displayName}. Switch to Owner to play safely without mixing saves.",
-            )
+            return LaunchResolution.UseSharedSave
         }
         val app = context.applicationContext
         val directories = DirectoriesManager(app)

@@ -96,6 +96,9 @@ class GameLauncher(
         GlobalScope.launch(Dispatchers.Main) {
             var engineId: String? = null
             try {
+                check(withContext(Dispatchers.IO) { ProfileRuntimeResolver.canPlay(activity, game) }) {
+                    "This cartridge is not approved for the active player."
+                }
                 if (game.systemId == VitaLaunchContract.SYSTEM_ID) {
                     engineId = VitaLaunchContract.ENGINE_ID
                     check(
@@ -112,12 +115,7 @@ class GameLauncher(
                             ProfileRuntimeResolver.activeIdentity(activity.applicationContext)
                         }
                     if (identity !is ProfileRuntimeResolver.ActiveIdentity.LegacyOwner) {
-                        Toast.makeText(
-                            activity,
-                            "Switch to Owner to play Vita without mixing saves.",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        return@launch
+                        Toast.makeText(activity, "Using shared Vita saves", Toast.LENGTH_LONG).show()
                     }
                     GameSessionCheckpoint.launch(
                         activity,
