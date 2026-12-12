@@ -61,12 +61,15 @@ import java.util.concurrent.TimeUnit
 class PcFinalRecoveryVerificationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun peBytes(machine: Int): ByteArray =
-        ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN).apply {
+    private fun peBytes(
+        machine: Int,
+        offset: Int = 64,
+    ): ByteArray =
+        ByteBuffer.allocate(offset + 64).order(ByteOrder.LITTLE_ENDIAN).apply {
             putShort(0, 0x5a4d.toShort())
-            putInt(60, 64)
-            putInt(64, 0x00004550)
-            putShort(68, machine.toShort())
+            putInt(60, offset)
+            putInt(offset, 0x00004550)
+            putShort(offset + 4, machine.toShort())
         }.array()
 
     private fun ne16Bytes(): ByteArray =
@@ -151,6 +154,26 @@ class PcFinalRecoveryVerificationTest {
             PcWineExecution.ExecutableFormat.UNKNOWN,
             PcWineExecution.classifyExecutable("plain text".toByteArray().inputStream()),
         )
+    }
+
+    @Test
+    fun findsWindowsGameAfterManyUnsupportedExecutablesAndALargeDosStub() {
+        val folder = Files.createTempDirectory("pc-late-executable").toFile()
+        try {
+            repeat(49) { index -> File(folder, "Helper$index.EXE").writeBytes(dosMzBytes()) }
+            File(folder, "Shandalar.exe").writeBytes(peBytes(0x014c, offset = 8192))
+            val selection = PcWineFolderTree.scan(compose.activity, DocumentFile.fromFile(folder))
+            assertEquals(
+                listOf("Shandalar.exe"),
+                selection.exeCandidates.filter { it.supportedForWine }.map { it.path },
+            )
+            assertEquals(
+                "Shandalar.exe",
+                choosePreferredPcExecutable(selection.title, selection.exePaths, selection.exeCandidates).selectedExe,
+            )
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test

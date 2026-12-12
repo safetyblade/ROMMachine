@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.lib.library.pc.PcWineExecution
 import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
+import java.io.IOException
 import java.util.Locale
 
 /** Read-only SAF snapshot; all files are copied before publishing the cartridge. */
@@ -58,7 +59,6 @@ internal object PcWineFolderTree {
     private val ignoredMetadataNames = setOf(".ds_store", "thumbs.db", "desktop.ini")
     private val ignoredMetadataDirs = setOf("__macosx", ".spotlight-v100", ".trashes")
     private const val MAX_DEPTH = 12
-    private const val MAX_EXE_PROBES = 48
 
     fun scan(
         context: Context,
@@ -235,9 +235,8 @@ internal object PcWineFolderTree {
                         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
                         candidates +=
                             PcWineFolderBundle.Source(relative) {
-                                checkNotNull(resolver.openInputStream(docUri)) {
-                                    "Game folder file no longer available: $relative"
-                                }
+                                resolver.openInputStream(docUri)
+                                    ?: throw IOException("Game folder file no longer available: $relative")
                             }
                         if (relative.endsWith(".exe", ignoreCase = true)) {
                             exeSizes[relative] = size
@@ -372,9 +371,8 @@ internal object PcWineFolderTree {
                         val sourceUri = child.uri
                         candidates +=
                             PcWineFolderBundle.Source(relative) {
-                                checkNotNull(context.contentResolver.openInputStream(sourceUri)) {
-                                    "Game folder file no longer available: $relative"
-                                }
+                                context.contentResolver.openInputStream(sourceUri)
+                                    ?: throw IOException("Game folder file no longer available: $relative")
                             }
                         if (relative.endsWith(".exe", ignoreCase = true)) {
                             exeSizes[relative] = size
@@ -438,16 +436,14 @@ internal object PcWineFolderTree {
         }
         val sourceByPath = candidates.associateBy { it.path }
         val exeCandidates =
-            sortedExePaths.mapIndexed { index, exePath ->
+            sortedExePaths.map { exePath ->
                 checkCancellation()
                 val format =
-                    if (index < MAX_EXE_PROBES) {
-                        runCatching {
-                            sourceByPath[exePath]?.open?.invoke()?.use { stream ->
-                                PcWineExecution.classifyExecutable(stream)
-                            } ?: PcWineExecution.ExecutableFormat.UNKNOWN
-                        }.getOrDefault(PcWineExecution.ExecutableFormat.UNKNOWN)
-                    } else {
+                    try {
+                        sourceByPath.getValue(exePath).open().use(PcWineExecution::classifyExecutable)
+                    } catch (_: IOException) {
+                        PcWineExecution.ExecutableFormat.UNKNOWN
+                    } catch (_: SecurityException) {
                         PcWineExecution.ExecutableFormat.UNKNOWN
                     }
                 ExecutableCandidate(

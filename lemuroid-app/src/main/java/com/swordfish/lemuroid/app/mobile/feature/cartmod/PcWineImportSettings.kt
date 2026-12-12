@@ -105,7 +105,7 @@ internal fun choosePreferredPcExecutable(
     val compatiblePaths =
         if (exeCandidates.isNotEmpty()) {
             val supported = exeCandidates.filter { it.supportedForWine }.map { it.path }
-            if (supported.isNotEmpty()) supported else exePaths
+            supported
         } else {
             exePaths
         }
@@ -346,7 +346,8 @@ internal fun PcWineImportSettings(
                         when {
                             discovered.exeCandidates.none { it.supportedForWine } ->
                                 PcFeedbackMessage(
-                                    "No supported 32-bit Windows executable was found in this folder.",
+                                    "Found ${discovered.exePaths.size} .exe files, but none could be verified as " +
+                                        "supported 32-bit Windows executables. Review the file types below.",
                                     true,
                                 )
                             preferred.autoSelected ->
@@ -842,6 +843,8 @@ internal fun PcWineImportSettings(
                     // Step 2 & 3: Executable selection + Cartridge confirmation
                     folder?.let { game ->
                         val candidateByPath = game.exeCandidates.associateBy { it.path }
+                        val visibleExecutables =
+                            game.exePaths.sortedByDescending { candidateByPath[it]?.supportedForWine == true }.take(24)
                         val selectedCandidate = folderExe?.let { candidateByPath[it] }
                         val selectedFormatSupported = selectedCandidate?.supportedForWine ?: (folderExe != null)
                         Surface(
@@ -875,7 +878,7 @@ internal fun PcWineImportSettings(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                for (exe in game.exePaths.take(24)) {
+                                for (exe in visibleExecutables) {
                                     val chosen = folderExe == exe
                                     val info = candidateByPath[exe]
                                     OutlinedButton(
