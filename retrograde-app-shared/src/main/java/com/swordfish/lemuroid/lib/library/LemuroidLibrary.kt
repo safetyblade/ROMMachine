@@ -555,8 +555,12 @@ class LemuroidLibrary(
     }
 
     private fun retireAndRemoveDeletedGames(startedAtMs: Long) {
-        val games = retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
-            .filterNot { it.systemId == SystemID.PLAYSTATION_VITA.dbname && it.fileUri.startsWith("cartdeck-vita://title/") }
+        val games =
+            retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
+                .filterNot {
+                    it.systemId == SystemID.PLAYSTATION_VITA.dbname &&
+                        it.fileUri.startsWith("cartdeck-vita://title/")
+                }
         if (games.isEmpty()) return
         // This happens inside the same Room transaction as scan cleanup.
         // Lost ROM access never makes player identity or frozen aliases vanish.
