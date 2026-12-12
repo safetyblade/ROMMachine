@@ -90,6 +90,7 @@ class PivotArcFamilyRenderingTest {
             }
             add(Mode(SystemID.PLAYSTATION_2, TouchControllerID.PSX_DUALSHOCK, native = true))
             add(Mode(SystemID.PLAYSTATION_3, TouchControllerID.PSX_DUALSHOCK, native = true))
+            add(Mode(SystemID.PLAYSTATION_VITA, TouchControllerID.PSX_DUALSHOCK, native = true))
             add(Mode(SystemID.WII_U, TouchControllerID.WII_CLASSIC, native = true))
             add(Mode(SystemID.XBOX, TouchControllerID.XBOX, native = true))
             add(Mode(SystemID.XBOX360, TouchControllerID.XBOX360, native = true))

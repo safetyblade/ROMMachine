@@ -553,7 +553,7 @@ object PivotArcSoloProfiles {
         when (system) {
             SystemID.XBOX -> if (controller == TouchControllerID.XBOX) forNativeXbox(controller) else null
             SystemID.XBOX360 -> if (controller == TouchControllerID.XBOX360) forNativeXbox(controller) else null
-            SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3 ->
+            SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA ->
                 if (controller == TouchControllerID.PSX_DUALSHOCK) sony(true) else null
             SystemID.WII_U ->
                 if (controller == TouchControllerID.WII_CLASSIC) {
@@ -596,6 +596,7 @@ object PivotArcSoloProfiles {
                 SystemID.XBOX,
                 SystemID.XBOX360,
                 SystemID.PLAYSTATION_3,
+                SystemID.PLAYSTATION_VITA,
                 SystemID.WII_U,
                 SystemID.PSP,
                 SystemID.WS,
