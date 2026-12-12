@@ -13,9 +13,9 @@ import com.swordfish.lemuroid.app.shared.game.pc.PcManagedSession
 import com.swordfish.lemuroid.app.shared.game.ps2next.Ps2Onboarding
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
-import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.app.shared.gamecrash.GameCrashActivity
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
+import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.common.displayToast
 import com.swordfish.lemuroid.lib.core.CoresSelection
 import com.swordfish.lemuroid.lib.core.NativeCoreProvisioner
@@ -98,18 +98,25 @@ class GameLauncher(
             try {
                 if (game.systemId == VitaLaunchContract.SYSTEM_ID) {
                     engineId = VitaLaunchContract.ENGINE_ID
-                    check(BuildConfig.DEBUG && BuildConfig.VITA_HOST_ENABLED && android.os.Build.VERSION.SDK_INT >= 28) {
+                    check(
+                        BuildConfig.DEBUG && BuildConfig.VITA_HOST_ENABLED && android.os.Build.VERSION.SDK_INT >= 28,
+                    ) {
                         "The embedded Vita runtime is unavailable in this build."
                     }
-                    val titleId = requireNotNull(VitaLaunchContract.titleId(game.systemId, game.fileUri)) {
-                        "The Vita cartridge is not bound to an installed title."
-                    }
+                    val titleId =
+                        requireNotNull(VitaLaunchContract.titleId(game.systemId, game.fileUri)) {
+                            "The Vita cartridge is not bound to an installed title."
+                        }
                     val identity =
                         withContext(Dispatchers.IO) {
                             ProfileRuntimeResolver.activeIdentity(activity.applicationContext)
                         }
                     if (identity !is ProfileRuntimeResolver.ActiveIdentity.LegacyOwner) {
-                        Toast.makeText(activity, "Switch to Owner to play Vita without mixing saves.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            activity,
+                            "Switch to Owner to play Vita without mixing saves.",
+                            Toast.LENGTH_LONG,
+                        ).show()
                         return@launch
                     }
                     GameSessionCheckpoint.launch(
