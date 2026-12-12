@@ -179,3 +179,177 @@ replace_once(
 """
 )
 input_overlay.write_text(source)
+
+# Render the established CARTDECK control masters into bitmaps at runtime.
+# Upstream uses BitmapFactory (not VectorDrawable), so keep its exact hit
+# geometry and paint only the existing bitmap canvas.
+source = input_overlay.read_text()
+replace_once(
+    "    final Bitmap defaultStateBitmap =\n            resizeBitmap(context, BitmapFactory.decodeResource(res, defaultResId), scale);\n    final Bitmap pressedStateBitmap =\n            resizeBitmap(context, BitmapFactory.decodeResource(res, pressedResId), scale);",
+    """    final Bitmap defaultStateBitmap =
+            resizeBitmap(context, CartdeckControlArt.button(BitmapFactory.decodeResource(res, defaultResId), legacyId, false), scale);
+    final Bitmap pressedStateBitmap =
+            resizeBitmap(context, CartdeckControlArt.button(BitmapFactory.decodeResource(res, pressedResId), legacyId, true), scale);"""
+)
+replace_once(
+    """    final Bitmap defaultStateBitmap =
+            resizeBitmap(context, BitmapFactory.decodeResource(res, defaultResId), scale);
+    final Bitmap pressedOneDirectionStateBitmap =
+            resizeBitmap(context, BitmapFactory.decodeResource(res, pressedOneDirectionResId),
+                    scale);
+    final Bitmap pressedTwoDirectionsStateBitmap =
+            resizeBitmap(context, BitmapFactory.decodeResource(res, pressedTwoDirectionsResId),
+                    scale);""",
+    """    final Bitmap defaultStateBitmap =
+            resizeBitmap(context, CartdeckControlArt.dpad(BitmapFactory.decodeResource(res, defaultResId), 0), scale);
+    final Bitmap pressedOneDirectionStateBitmap =
+            resizeBitmap(context, CartdeckControlArt.dpad(BitmapFactory.decodeResource(res, pressedOneDirectionResId), 1), scale);
+    final Bitmap pressedTwoDirectionsStateBitmap =
+            resizeBitmap(context, CartdeckControlArt.dpad(BitmapFactory.decodeResource(res, pressedTwoDirectionsResId), 2), scale);"""
+)
+replace_once(
+    """    final Bitmap bitmapOuter =
+            resizeBitmap(context, BitmapFactory.decodeResource(res, resOuter), scale);
+    final Bitmap bitmapInnerDefault = BitmapFactory.decodeResource(res, defaultResInner);
+    final Bitmap bitmapInnerPressed = BitmapFactory.decodeResource(res, pressedResInner);""",
+    """    final Bitmap bitmapOuter =
+            resizeBitmap(context, CartdeckControlArt.stick(BitmapFactory.decodeResource(res, resOuter), true, false), scale);
+    final Bitmap bitmapInnerDefault = CartdeckControlArt.stick(BitmapFactory.decodeResource(res, defaultResInner), false, false);
+    final Bitmap bitmapInnerPressed = CartdeckControlArt.stick(BitmapFactory.decodeResource(res, pressedResInner), false, true);"""
+)
+input_overlay.write_text(source)
+art = input_overlay.with_name("CartdeckControlArt.java")
+art.write_text("""package org.vita3k.emulator.overlay;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+
+/** Original CARTDECK master geometry, adapted without changing native input bounds. */
+final class CartdeckControlArt {
+    private static final int BEZEL = 0xff0d1721;
+    private static final int BUTTON = 0xff111923;
+    private static final int SECONDARY = 0xff1c2430;
+    private static final int ACCENT = 0xff4ed8c4;
+    private static final int INK = 0xffedf6f2;
+    private static final int EDGE = 0xff626f7a;
+
+    private final Bitmap bitmap;
+    private final Canvas canvas;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private CartdeckControlArt(Bitmap source, float width, float height) {
+        bitmap = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
+        canvas = new Canvas(bitmap);
+        canvas.scale(bitmap.getWidth() / width, bitmap.getHeight() / height);
+    }
+
+    private void circle(float x, float y, float radius, int fill, int stroke, float thickness) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(fill);
+        canvas.drawCircle(x, y, radius, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(stroke);
+        paint.setStrokeWidth(thickness);
+        canvas.drawCircle(x, y, radius, paint);
+    }
+
+    private void line(float x1, float y1, float x2, float y2, int color, float width) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(color);
+        paint.setStrokeWidth(width);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        canvas.drawLine(x1, y1, x2, y2, paint);
+    }
+
+    private void label(String text, float x, float y, float size) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(INK);
+        paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(size);
+        canvas.drawText(text, x, y - (paint.ascent() + paint.descent()) / 2, paint);
+    }
+
+    private void box(RectF bounds, int fill, int stroke) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(fill);
+        canvas.drawRoundRect(bounds, 12, 12, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2.5f);
+        paint.setColor(stroke);
+        canvas.drawRoundRect(bounds, 12, 12, paint);
+    }
+
+    static Bitmap button(Bitmap original, int id, boolean pressed) {
+        final int face = pressed ? 0xff245c59 : BUTTON;
+        String glyph;
+        boolean shoulder = false;
+        switch (id) {
+            case InputOverlay.ButtonType.BUTTON_CROSS: glyph = "×"; break;
+            case InputOverlay.ButtonType.BUTTON_CIRCLE: glyph = "○"; break;
+            case InputOverlay.ButtonType.BUTTON_SQUARE: glyph = "□"; break;
+            case InputOverlay.ButtonType.BUTTON_TRIANGLE: glyph = "△"; break;
+            case InputOverlay.ButtonType.TRIGGER_L: glyph = "L"; shoulder = true; break;
+            case InputOverlay.ButtonType.TRIGGER_R: glyph = "R"; shoulder = true; break;
+            case InputOverlay.ButtonType.BUTTON_SELECT: glyph = "SELECT"; shoulder = true; break;
+            case InputOverlay.ButtonType.BUTTON_START: glyph = "START"; shoulder = true; break;
+            case InputOverlay.ButtonType.BUTTON_PS: glyph = "MENU"; break;
+            case InputOverlay.ButtonType.BUTTON_TOUCH_SWITCH: glyph = pressed ? "REAR" : "TOUCH"; break;
+            case InputOverlay.ButtonType.BUTTON_TOUCH_HIDE: glyph = "HIDE"; break;
+            default: return original;
+        }
+        if (shoulder) {
+            CartdeckControlArt art = new CartdeckControlArt(original, 192, 80);
+            art.box(new RectF(11, 13, 181, 71), BEZEL, SECONDARY);
+            art.box(new RectF(21, 21, 171, 55), face, ACCENT);
+            art.line(31, 29, 161, 29, 0x66edf6f2, 3);
+            art.label(glyph, 96, 40, glyph.length() > 2 ? 21 : 30);
+            return art.bitmap;
+        }
+        CartdeckControlArt art = new CartdeckControlArt(original, 128, 128);
+        art.circle(64, 66, 58, BEZEL, SECONDARY, 2.5f);
+        art.circle(64, 60, 47, face, ACCENT, 2.2f);
+        art.circle(64, 60, 43, face, SECONDARY, 2);
+        art.line(38, 27, 90, 27, 0x59edf6f2, 3);
+        art.label(glyph, 64, 60, glyph.length() > 2 ? 20 : 48);
+        return art.bitmap;
+    }
+
+    static Bitmap stick(Bitmap original, boolean base, boolean pressed) {
+        CartdeckControlArt art = new CartdeckControlArt(original, 100, 100);
+        art.circle(50, 50, 46, BEZEL, SECONDARY, 2);
+        art.circle(50, 47, 38, base ? SECONDARY : pressed ? 0xff245c59 : BUTTON, ACCENT, 1.8f);
+        art.circle(50, 47, 32, BUTTON, EDGE, 1.5f);
+        art.line(27, 33, 74, 33, 0x59edf6f2, 3);
+        return art.bitmap;
+    }
+
+    static Bitmap dpad(Bitmap original, int pressed) {
+        CartdeckControlArt art = new CartdeckControlArt(original, 128, 128);
+        Path cross = new Path();
+        float[] xy = {48,9,80,9,83,12,83,44,116,44,119,47,119,81,116,84,83,84,83,116,
+            80,119,48,119,45,116,45,84,12,84,9,81,9,47,12,44,45,44,45,12};
+        cross.moveTo(xy[0], xy[1]);
+        for (int i = 2; i < xy.length; i += 2) cross.lineTo(xy[i], xy[i+1]);
+        cross.close();
+        art.paint.setStyle(Paint.Style.FILL);
+        art.paint.setColor(BUTTON);
+        art.canvas.drawPath(cross, art.paint);
+        art.paint.setStyle(Paint.Style.STROKE);
+        art.paint.setColor(EDGE);
+        art.paint.setStrokeWidth(2.7f);
+        art.canvas.drawPath(cross, art.paint);
+        art.line(56, 31, 72, 31, pressed > 0 ? ACCENT : EDGE, 3);
+        art.line(56, 97, 72, 97, EDGE, 3);
+        art.line(22, 64, 35, 64, pressed == 2 ? ACCENT : EDGE, 3);
+        art.line(93, 64, 106, 64, EDGE, 3);
+        art.circle(64, 64, 7.1f, BUTTON, EDGE, 2.7f);
+        return art.bitmap;
+    }
+}
+""")
