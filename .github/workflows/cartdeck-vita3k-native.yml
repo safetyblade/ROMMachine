@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/cartdeck-vita3k-native.yml'
+      - 'scripts/vita/**'
 
 concurrency:
   group: cartdeck-vita-native-${{ github.ref }}
@@ -25,6 +26,11 @@ jobs:
       ANDROID_NDK_VERSION: 30.0.16248370
       CMAKE_VERSION: 3.30.3
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test component verification
+        run: python3 -m unittest discover -s scripts/vita -v
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -54,7 +60,7 @@ jobs:
           # requires a Gradle plugin that the runner cannot resolve.
           cmake -S . -B "$RUNNER_TEMP/vita-android-native" -G Ninja \
             -DCMAKE_SYSTEM_NAME=Android -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-28 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+            -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=RelWithDebInfo
           cmake --build "$RUNNER_TEMP/vita-android-native" --target vita3k --parallel 2
       - name: Verify ARM64, 16 KiB segments and the JNI ABI
         run: |
@@ -85,6 +91,16 @@ jobs:
           git -C upstream submodule status --recursive > evidence/submodules.txt
           git -C "$VCPKG_ROOT" rev-parse HEAD > evidence/vcpkg-sha.txt
           cp upstream/COPYING.txt evidence/
+          llvm="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$llvm/llvm-strip" --strip-debug -o "$RUNNER_TEMP/libVita3K.so" "$binary"
+          python3 scripts/vita/stage_component.py --binary "$RUNNER_TEMP/libVita3K.so" \
+            --source upstream --vcpkg "$VCPKG_ROOT" --destination component
+      - name: Retain verified Vita3K binary and host assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: vita3k-android-arm64-component-${{ github.sha }}
+          path: component/
+          if-no-files-found: error
       - name: Retain verification receipts
         uses: actions/upload-artifact@v4
         with:
