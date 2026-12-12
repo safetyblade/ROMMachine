@@ -7,6 +7,11 @@ object VitaLaunchContract {
     const val ACTIVITY = "com.swordfish.lemuroid.app.vita.VitaRuntimeGateActivity"
     const val EXTRA_TITLE_ID = "title_id"
     const val EXTRA_DISCOVER = "cartdeck.vita.discover"
+    const val EXTRA_OPERATION = "cartdeck.vita.operation"
+    const val EXTRA_RECEIPT = "cartdeck.vita.receipt"
+    const val FIRMWARE = "firmware"
+    const val GAME = "game"
+    const val LICENSE = "license"
     private const val PREFIX = "cartdeck-vita://title/"
     private val titleIdPattern = Regex("[A-Za-z0-9_-]{1,64}")
 

@@ -3,6 +3,12 @@ package com.swordfish.lemuroid.app.shared.game.vita
 import android.content.Context
 import android.util.AtomicFile
 import androidx.room.withTransaction
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
+import com.swordfish.lemuroid.app.shared.library.LibraryRefreshJournal
+import com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import org.json.JSONArray
@@ -62,6 +68,26 @@ object VitaInstalledCatalogue {
                 Title(row.getString("id"), row.getString("name"))
             })
         }.getOrNull()
+
+    /** Explicit installs are admitted even if automatic discovery is disabled. */
+    suspend fun reconcileFromProduct(
+        context: Context,
+        database: RetrogradeDatabase,
+        explicit: Boolean,
+    ): Int =
+        LibraryIndexWork.refreshLock.withLock {
+            val journal = LibraryRefreshJournal(context)
+            val shelf = ShelfStore(context)
+            val games = database.gameDao().selectShelfGames().first()
+            val retired = database.retiredCartridgeDao().selectAll()
+            journal.reconcile(games, shelf, retired)
+            journal.prepare(games, retired)
+            val admission = explicit || VitaLaunchContract.SYSTEM_ID !in
+                SystemExclusionStore.open(context).load().automaticImportExcluded
+            val added = reconcile(context, database, admission)
+            journal.reconcile(database.gameDao().selectShelfGames().first(), shelf, database.retiredCartridgeDao().selectAll())
+            added
+        }
 
     /** Additive reconciliation: missing or stale evidence never deletes a cartridge or its saves. */
     suspend fun reconcile(

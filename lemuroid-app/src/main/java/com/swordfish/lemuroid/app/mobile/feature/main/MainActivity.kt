@@ -866,6 +866,7 @@ class MainActivity :
                         com.swordfish.lemuroid.app.shared.setup.SystemManagementDestination(
                             modifier = Modifier.padding(padding),
                             authoriseChange = { authoriseDevicePolicyChange(profileHost) },
+                            onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
@@ -995,6 +996,16 @@ class MainActivity :
                                 ),
                             onOpenFileManager = {
                                 navController.navigate("files/${FileManagerEntry.FIRMWARE_BIOS.name}")
+                            },
+                            authoriseVita = { authoriseDevicePolicyChange(profileHost) },
+                            onVitaCatalogueChanged = { explicit ->
+                                withContext(Dispatchers.IO) {
+                                    com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.reconcileFromProduct(
+                                        applicationContext,
+                                        retrogradeDb,
+                                        explicit,
+                                    )
+                                }
                             },
                         )
                     }

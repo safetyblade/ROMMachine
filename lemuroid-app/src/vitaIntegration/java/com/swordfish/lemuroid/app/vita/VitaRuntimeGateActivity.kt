@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.vita
 
 import android.app.Activity
 import android.content.Intent
+import android.provider.OpenableColumns
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +29,7 @@ import kotlinx.coroutines.withContext
 import org.vita3k.emulator.Emulator
 import org.vita3k.emulator.NativeLib
 import org.vita3k.emulator.data.FirmwareInstallState
+import org.vita3k.emulator.data.InstallCallback
 import java.io.File
 
 /** Gate and real Vita3K renderer share one private process and game/save lease. */
@@ -38,7 +40,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply { text = "Preparing PlayStation Vita…" })
-        if (intent.getBooleanExtra(VitaLaunchContract.EXTRA_DISCOVER, false)) {
+        if (intent.getBooleanExtra(VitaLaunchContract.EXTRA_DISCOVER, false) ||
+            intent.hasExtra(VitaLaunchContract.EXTRA_OPERATION)
+        ) {
             discover(savedInstanceState == null)
             return
         }
@@ -101,19 +105,111 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 
     private fun discover(fresh: Boolean) {
         lifecycleScope.launch {
-            val success =
+            val result =
                 withContext(Dispatchers.IO) {
                     runCatching {
                         check(fresh)
                         check(ProfileRuntimeResolver.activeIdentity(this@VitaRuntimeGateActivity).kind == ProfileKind.MANAGER)
-                        check(GameProcessLock.withIdleAccess(this@VitaRuntimeGateActivity) {
-                            check(initialiseNative())
-                            VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
-                        })
-                    }.isSuccess
+                        var receipt = "Vita catalogue refreshed."
+                        check(
+                            GameProcessLock.withIdleAccess(this@VitaRuntimeGateActivity) {
+                                val ready = initialiseNative()
+                                val operation = intent.getStringExtra(VitaLaunchContract.EXTRA_OPERATION)
+                                if (operation != null) {
+                                    if (operation == VitaLaunchContract.GAME) check(ready) { "Install firmware first." }
+                                    receipt = install(operation)
+                                }
+                                val currentReady =
+                                    FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask()).hasRequiredComponents
+                                VitaReadiness.recordFirmwareObservation(this@VitaRuntimeGateActivity, currentReady)
+                                if (currentReady) {
+                                    VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
+                                } else {
+                                    receipt += " Required firmware or fonts still missing."
+                                }
+                            },
+                        ) { "Another game or storage operation is active." }
+                        receipt
+                    }
                 }
-            setResult(if (success) Activity.RESULT_OK else Activity.RESULT_CANCELED)
+            val message = result.getOrElse { "Vita operation failed. Existing cartridge records and source files retained." }
+            setResult(
+                if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+                Intent().putExtra(VitaLaunchContract.EXTRA_RECEIPT, message),
+            )
             finish()
+        }
+    }
+
+    private fun install(operation: String): String {
+        val uri = requireNotNull(intent.data)
+        require(uri.scheme == "content")
+        val name =
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: error("File name unavailable")
+        val extension = name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
+        val accepted =
+            when (operation) {
+                VitaLaunchContract.FIRMWARE -> setOf("pup")
+                VitaLaunchContract.GAME -> setOf("vpk", "zip", "pkg")
+                VitaLaunchContract.LICENSE -> setOf("rif", "bin")
+                else -> error("Unknown operation")
+            }
+        require(extension in accepted)
+        val staged = File.createTempFile("vita-import-", ".$extension", cacheDir)
+        try {
+            requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                staged.outputStream().use { output ->
+                    val buffer = ByteArray(128 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        total += count
+                        check(total <= 16L * 1024 * 1024 * 1024 && cacheDir.usableSpace > 256L * 1024 * 1024)
+                        output.write(buffer, 0, count)
+                    }
+                    check(total > 0)
+                    output.fd.sync()
+                }
+            }
+            val callback =
+                object : InstallCallback {
+                    override fun onProgress(percent: Int, status: String) {
+                        runOnUiThread {
+                            if (!isFinishing) {
+                                (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? TextView)
+                                    ?.text = "Installing Vita content: $percent%"
+                            }
+                        }
+                    }
+                }
+            return when (operation) {
+                VitaLaunchContract.FIRMWARE -> {
+                    check(NativeLib.installFirmware(staged.absolutePath, callback).isNotBlank())
+                    "Vita firmware installation completed."
+                }
+                VitaLaunchContract.LICENSE -> {
+                    check(NativeLib.copyLicense(staged.absolutePath))
+                    "Vita license imported."
+                }
+                else -> {
+                    val installed =
+                        if (extension == "pkg") {
+                            val license = NativeLib.findPkgZrif(staged.absolutePath)
+                            check(license.isNotBlank()) { "Import the matching license first." }
+                            NativeLib.installPkg(staged.absolutePath, license, callback)
+                        } else {
+                            NativeLib.installArchive(staged.absolutePath, callback, false)
+                        }
+                    check(installed)
+                    "Vita game installation completed."
+                }
+            }
+        } finally {
+            staged.delete()
         }
     }
 

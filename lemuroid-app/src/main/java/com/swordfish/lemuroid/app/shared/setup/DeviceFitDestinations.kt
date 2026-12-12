@@ -218,6 +218,7 @@ internal fun DeviceFitProductSurface(
 internal fun SystemManagementDestination(
     modifier: Modifier = Modifier,
     authoriseChange: suspend () -> Boolean = { false },
+    onOpenFirmware: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember(context) { SystemExclusionStore.open(context) }
@@ -254,6 +255,7 @@ internal fun SystemManagementDestination(
         busy = busy,
         notice = notice,
         onReassess = reassess,
+        onOpenFirmware = onOpenFirmware,
         onExclude = { id -> update { it.copy(excluded = it.excluded + id) } },
         onRestore = { id -> update { it.copy(excluded = it.excluded - id) } },
         onRestoreAll = { update(SystemManagement::restoreAll) },
@@ -292,6 +294,7 @@ internal fun SystemManagementProductSurface(
     onRestoreDiscovery: () -> Unit,
     onPreset: (Set<String>, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenFirmware: () -> Unit = {},
 ) {
     var preset by remember { mutableStateOf(SystemSelectionPreset.ALL) }
     var discovery by remember { mutableStateOf(false) }
@@ -317,6 +320,9 @@ internal fun SystemManagementProductSurface(
         ) {
             Text("Make your collection yours", style = MaterialTheme.typography.headlineSmall)
             Text("Choose what appears on your Shelf and what CARTDECK discovers next.")
+            if ("vita" in systems) {
+                TextButton(onClick = onOpenFirmware) { Text("PlayStation Vita · firmware and installed games") }
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceVariant,
