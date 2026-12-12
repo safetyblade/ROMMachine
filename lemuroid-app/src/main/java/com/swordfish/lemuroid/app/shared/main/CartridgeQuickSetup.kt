@@ -56,7 +56,9 @@ internal class CartridgeQuickSetup {
         if (dialog?.isShowing == true) return true
         val lifecycle = activity as? LifecycleOwner ?: return false
         val system = SystemID.entries.firstOrNull { it.dbname == game.systemId } ?: return false
-        if (system in setOf(SystemID.DOS, SystemID.NINTENDO_3DS, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA)) return false
+        if (system in setOf(SystemID.DOS, SystemID.NINTENDO_3DS, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA)) {
+            return false
+        }
         if (game.lastPlayedAt != null || game.cartridgeId.isBlank()) return false
         val preferences = activity.getSharedPreferences("cartdeck_quick_setup", Context.MODE_PRIVATE)
         val player = runCatching { GemRatingLocalStore.open(activity).session.profileId }.getOrNull() ?: return false
