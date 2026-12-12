@@ -197,7 +197,7 @@ internal fun CartIdentityJourney(
                 ) {
                     TextButton(onClick = { back() }, enabled = !busy) { Text("Back") }
                     Text(
-                        "Build Your CART",
+                        "Build Your CARTY",
                         style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.weight(1f),
                     )
@@ -217,7 +217,7 @@ internal fun CartIdentityJourney(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ProfileIdentityArtwork(identity, "Live profile identity preview", Modifier.size(176.dp))
-                        Text(name.ifBlank { "Your CART" }, style = MaterialTheme.typography.titleLarge)
+                        Text(name.ifBlank { "Your CARTY" }, style = MaterialTheme.typography.titleLarge)
                     }
                     Column(
                         Modifier.weight(1.2f),
@@ -229,7 +229,7 @@ internal fun CartIdentityJourney(
                         ) {
                             builderControls(if (fontScale > 1.2f) 1 else 2)
                         }
-                        JourneyAction("Save CART", busy, saveCart)
+                        JourneyAction("Save CARTY", busy, saveCart)
                     }
                 }
             }
@@ -244,7 +244,7 @@ internal fun CartIdentityJourney(
                         IdentityPage.ADD -> "Add a player"
                         IdentityPage.CHOOSE -> "Choose your identity"
                         IdentityPage.QUICK -> "Quick Pick"
-                        IdentityPage.BUILD -> "Build Your CART"
+                        IdentityPage.BUILD -> "Build Your CARTY"
                         IdentityPage.ICON -> if (kind == ProfileKind.JUNIOR) "Pick a fun icon" else "Choose an icon"
                         IdentityPage.COLOUR -> "Profile colour"
                         IdentityPage.JUNIOR_SETUP -> "JUNIOR game access"
@@ -258,7 +258,7 @@ internal fun CartIdentityJourney(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ProfileIdentityArtwork(identity, "Live profile identity preview", Modifier.size(164.dp))
-                        Text(name.ifBlank { "Your CART" }, style = MaterialTheme.typography.titleLarge)
+                        Text(name.ifBlank { "Your CARTY" }, style = MaterialTheme.typography.titleLarge)
                     }
                 }
                 when (page) {
@@ -307,9 +307,9 @@ internal fun CartIdentityJourney(
                         ) { Text("Choose identity") }
                     }
                     IdentityPage.CHOOSE -> {
-                        Text("Make your own CART or choose a ready-made favourite.")
+                        Text("Make your own CARTY or choose a ready-made favourite.")
                         JourneyAction("Quick Pick", busy) { navigate(IdentityPage.QUICK) }
-                        JourneyAction("Build Your CART", busy) { navigate(IdentityPage.BUILD) }
+                        JourneyAction("Build Your CARTY", busy) { navigate(IdentityPage.BUILD) }
                         JourneyAction("Choose an icon", busy) { navigate(IdentityPage.ICON) }
                         JourneyAction("Profile colour", busy) { navigate(IdentityPage.COLOUR) }
                     }
@@ -339,11 +339,11 @@ internal fun CartIdentityJourney(
                             }
                         }
                         JourneyAction("Use this identity", busy) { commit() }
-                        JourneyAction("Customise this CART", busy) { navigate(IdentityPage.BUILD) }
+                        JourneyAction("Customise this CARTY", busy) { navigate(IdentityPage.BUILD) }
                     }
                     IdentityPage.BUILD -> {
                         builderControls(if (fontScale > 1.2f) 1 else 2)
-                        JourneyAction("Save CART", busy, saveCart)
+                        JourneyAction("Save CARTY", busy, saveCart)
                     }
                     IdentityPage.ICON -> {
                         CartIconPicker(identity.icon, { if (!busy) encoded = identity.copy(icon = it).encode() })

@@ -153,6 +153,7 @@ object DeviceFitAssessment {
             when {
                 availability == null -> "Runtime readiness not verified"
                 !availability.eligible -> availability.reason ?: "Runtime unavailable"
+                engine.host == NativeEngineRegistry.Host.VITA3K_ANDROID -> "Packaged Vita host; gameplay not verified"
                 engine.manifest == null -> "Hardware eligible; provisioned core not verified"
                 else -> "Packaged runtime eligible; gameplay not verified"
             }
@@ -162,6 +163,8 @@ object DeviceFitAssessment {
                 NativeEngineRegistry.Host.ARMSX2_ANDROID -> Armsx2Storage.hasUserBios(context.filesDir)
                 NativeEngineRegistry.Host.ARMSX3_ANDROID, NativeEngineRegistry.Host.RPCS3_LIBRETRO ->
                     Ps3Storage(context.filesDir, engine.id).firmwareInstalled()
+                NativeEngineRegistry.Host.VITA3K_ANDROID ->
+                    com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness.lastFirmwareObservation(context)
                 NativeEngineRegistry.Host.CEMU_VULKAN -> null // Keys are cartridge-specific, not system-wide.
                 else -> {
                     if (config == null) {
@@ -190,7 +193,11 @@ object DeviceFitAssessment {
                         when (firmwareReady) {
                             true -> "engine-owned firmware present; runtime validation still required"
                             false -> "not installed"
-                            null -> "cartridge-specific; check during launch"
+                            null -> if (engine.host == NativeEngineRegistry.Host.VITA3K_ANDROID) {
+                                "not yet verified by native runtime"
+                            } else {
+                                "cartridge-specific; check during launch"
+                            }
                         }
                     "$it: $status"
                 }

@@ -16,6 +16,7 @@ import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import dev.prestwich.cartdeck.vita.sdl.SDLActivity
@@ -61,7 +62,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         check(!NativeLib.isInitialized())
                         check(NativeLib.init(root.absolutePath))
                         check(File(NativeLib.getCurrentEmulatorPath()).canonicalFile == File(root, "vita").canonicalFile)
-                        check(FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask()).hasRequiredComponents)
+                        val firmwareReady =
+                            FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask()).hasRequiredComponents
+                        VitaReadiness.recordFirmwareObservation(this@VitaRuntimeGateActivity, firmwareReady)
+                        check(firmwareReady)
                         NativeLib.refreshAppsList()
                         check(NativeLib.getAppListDetailed().any { it.titleId == titleId })
                         titleId

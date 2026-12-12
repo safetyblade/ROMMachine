@@ -108,7 +108,7 @@ internal fun ProfileIdentityCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MiniatureCartAvatar(identity, "CART for $name", Modifier.size(72.dp))
+            MiniatureCartAvatar(identity, "CARTY for $name", Modifier.size(72.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 ProfileRoleMarker(kind, owner)
@@ -153,7 +153,7 @@ internal fun CartBuilderPreview(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        MiniatureCartAvatar(identity, "Live CART preview", Modifier.size(176.dp))
+        MiniatureCartAvatar(identity, "Live CARTY preview", Modifier.size(176.dp))
     }
 }
 
