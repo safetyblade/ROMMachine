@@ -32,7 +32,7 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def stage(binary, source, vcpkg, destination):
+def stage(binary, source, vcpkg, destination, isolation_evidence=None):
     revision = output("git", "-C", str(source), "rev-parse", "HEAD")
     baseline = output("git", "-C", str(vcpkg), "rev-parse", "HEAD")
     if revision != REVISION or baseline != VCPKG:
@@ -60,6 +60,18 @@ def stage(binary, source, vcpkg, destination):
     for directory in ASSET_DIRECTORIES:
         shutil.copytree(assets / directory, destination / "assets" / directory)
     shutil.copyfile(source / "COPYING.txt", destination / "COPYING.txt")
+    if isolation_evidence is not None:
+        metadata = json.loads((isolation_evidence / "isolation.json").read_text())
+        if metadata["vita_revision"] != REVISION or metadata["java_namespace"] != "dev.prestwich.cartdeck.vita.sdl":
+            raise ValueError("Unexpected Vita SDL isolation provenance")
+        target = destination / "source-patches"
+        target.mkdir()
+        for name in ("vita.patch", "sdl.patch"):
+            patch_file = isolation_evidence / name
+            if sha256(patch_file) != metadata["patches"][name]:
+                raise ValueError("SDL isolation patch checksum mismatch")
+            shutil.copyfile(patch_file, target / name)
+        shutil.copyfile(isolation_evidence / "isolation.json", target / "isolation.json")
     files = {p.relative_to(destination).as_posix(): sha256(p)
              for p in sorted(destination.rglob("*")) if p.is_file()}
     receipt = {"source": "https://github.com/Vita3K/Vita3K", "revision": revision,
@@ -72,5 +84,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for argument in ("binary", "source", "vcpkg", "destination"):
         parser.add_argument(argument, type=Path)
+    parser.add_argument("--isolation-evidence", type=Path)
     args = parser.parse_args()
-    stage(args.binary, args.source, args.vcpkg, args.destination)
+    stage(args.binary, args.source, args.vcpkg, args.destination, args.isolation_evidence)
