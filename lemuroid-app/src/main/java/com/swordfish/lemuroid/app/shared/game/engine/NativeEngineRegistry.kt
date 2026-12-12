@@ -16,7 +16,16 @@ import java.util.Properties
 
 /** Describes actual integrated implementations. Unbuilt upstream projects are never selectable engines. */
 object NativeEngineRegistry {
-    enum class Host { LIBRETRO, HAKUX_SDL3, XENIA_ANDROID, CEMU_VULKAN, ARMSX2_ANDROID, ARMSX3_ANDROID, RPCS3_LIBRETRO, VITA3K_ANDROID }
+    enum class Host {
+        LIBRETRO,
+        HAKUX_SDL3,
+        XENIA_ANDROID,
+        CEMU_VULKAN,
+        ARMSX2_ANDROID,
+        ARMSX3_ANDROID,
+        RPCS3_LIBRETRO,
+        VITA3K_ANDROID,
+    }
 
     data class Engine(
         val id: String,
