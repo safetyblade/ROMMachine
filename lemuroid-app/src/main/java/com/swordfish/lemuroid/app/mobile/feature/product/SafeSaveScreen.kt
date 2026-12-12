@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -115,6 +116,7 @@ internal fun SafeSaveScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var latestReceipt by remember { mutableStateOf<SaveImportReceipt?>(null) }
     var selected by remember { mutableStateOf<Game?>(null) }
+    var assignment by remember { mutableStateOf<UnassignedBackup?>(null) }
     var importPreview by remember { mutableStateOf<ImportPreview?>(null) }
     var unassigned by remember { mutableStateOf<List<File>>(emptyList()) }
     var unassignedNative by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -174,13 +176,17 @@ internal fun SafeSaveScreen(
     fun review(
         uri: Uri,
         alreadyStored: Boolean = false,
+        destinationId: String? = null,
     ) {
         busy = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { previewDocument(context, binding, games, uri) } }
+            val result =
+                withContext(
+                    Dispatchers.IO,
+                ) { runCatching { previewDocument(context, binding, games, uri, destinationId) } }
             result.onSuccess { importPreview = it }.onFailure { err ->
-                if (err is UnassignedBackup && !alreadyStored) {
-                    keepUnassigned = err
+                if (err is UnassignedBackup) {
+                    if (alreadyStored) assignment = err else keepUnassigned = err
                 } else {
                     val reason = (err as? RestoreRefused)?.message
                     latestReceipt =
@@ -1049,9 +1055,46 @@ internal fun SafeSaveScreen(
                 },
             )
         }
+        assignment?.let { backup ->
+            val group = backup.manifest.saveGroups.singleOrNull(::supportsManualArchiveAssignment)
+            val assignable = group != null && supportsManualArchiveAssignment(group)
+            val candidates = backup.compatibleGames
+            AlertDialog(
+                onDismissRequest = { assignment = null },
+                title = { Text("Inspect unassigned backup") },
+                text = {
+                    LazyColumn {
+                        item {
+                            Text("Snapshot ${backup.manifest.snapshotId}")
+                            Text(backup.message.orEmpty())
+                            backup.manifest.saveGroups.forEach {
+                                Text("${it.platformId} · ${it.engineId} · ${it.engineVersion}")
+                                Text(it.artifacts.map { artifact -> artifact.saveKind.name }.distinct().joinToString())
+                            }
+                            if (!assignable) {
+                                Text("Select a backup with one portable save group to assign it manually.")
+                            } else if (backup.manifest.saveGroups.size > 1) {
+                                Text("Manual assignment restores the portable group. Other groups stay in the archive.")
+                            }
+                            if (assignable && candidates.isEmpty()) {
+                                Text("No compatible cartridge is available for this save.")
+                            }
+                        }
+                        items(candidates.size) { index ->
+                            val game = candidates[index]
+                            TextButton(onClick = {
+                                assignment = null
+                                review(backup.uri, alreadyStored = true, destinationId = game.cartridgeId)
+                            }) { Text(game.title) }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { assignment = null }) { Text("Cancel") } },
+            )
+        }
         importPreview?.let { preview ->
             val manifest = preview.manifest
-            val files = manifest.saveGroups.flatMap { it.artifacts }
+            val files = groupsForRestore(manifest, preview.destinationId).flatMap { it.artifacts }
             val states =
                 files.count {
                     it.saveKind == CartSaveArchive.Kind.MANUAL_STATE || it.saveKind == CartSaveArchive.Kind.AUTOSAVE
@@ -1063,7 +1106,7 @@ internal fun SafeSaveScreen(
                 textContentColor = palette.creamInk,
                 title = { Text("Verified backup") },
                 text = {
-                    val groupCount = manifest.saveGroups.size
+                    val groupCount = groupsForRestore(manifest, preview.destinationId).size
                     val bytes = files.sumOf { it.byteLength }
                     val titles = preview.titles.take(3).joinToString()
                     val additional = (preview.titles.size - 3).coerceAtLeast(0)
@@ -1117,6 +1160,9 @@ internal fun SafeSaveScreen(
                                             readyToLoadNote =
                                                 "Archive restore confirmed. Launch the game to verify " +
                                                     "in-game progress.",
+                                            importedGame =
+                                                games.singleOrNull { it.cartridgeId == chosen.destinationId },
+                                            hasAutosaveConflict = chosen.hasAutosaveConflict,
                                         )
                                     },
                                     { error ->
@@ -1279,6 +1325,8 @@ private data class ImportPreview(
     val manifest: CartSaveArchive.Manifest,
     val titles: List<String>,
     val existingFiles: Map<File, String>,
+    val destinationId: String? = null,
+    val hasAutosaveConflict: Boolean = false,
 )
 
 private fun files(
@@ -1413,6 +1461,7 @@ private class UnassignedBackup(
     val uri: Uri,
     val manifest: CartSaveArchive.Manifest,
     reason: String,
+    val compatibleGames: List<Game> = emptyList(),
 ) : RestoreRefused(reason)
 
 private fun unassignedDirectory(context: Context): File = File(context.noBackupFilesDir, "safesave/unassigned")
@@ -1464,6 +1513,7 @@ private fun previewDocument(
     binding: CartridgeSaveBinding,
     games: List<Game>,
     uri: Uri,
+    destinationId: String? = null,
 ): ImportPreview {
     val manifest = inspectDocument(context, uri)
     val lease = SaveStorageLease.acquire(context) ?: throw RestoreRefused("Close the game or wait for save sync.")
@@ -1475,9 +1525,21 @@ private fun previewDocument(
         val owner = GemRatingLocalStore.open(context).session.profileId
         val targets =
             try {
-                restoreTargets(context, binding, games, manifest, owner)
+                restoreTargets(context, binding, games, manifest, owner, destinationId)
             } catch (unmatched: UnmatchedBackupTarget) {
-                throw UnassignedBackup(uri, manifest, unmatched.message.orEmpty())
+                val group = manifest.saveGroups.singleOrNull(::supportsManualArchiveAssignment)
+                val compatible =
+                    if (group != null && supportsManualArchiveAssignment(group)) {
+                        games.filter { game ->
+                            game.systemId == group.platformId &&
+                                runCatching {
+                                    restoreTargets(context, binding, games, manifest, owner, game.cartridgeId)
+                                }.isSuccess
+                        }
+                    } else {
+                        emptyList()
+                    }
+                throw UnassignedBackup(uri, manifest, unmatched.message.orEmpty(), compatible)
             }
         ImportPreview(
             uri,
@@ -1486,6 +1548,13 @@ private fun previewDocument(
                 it.game.title
             }.distinct(),
             existingSaveFingerprints(targets.map { it.file }),
+            destinationId,
+            targets.any { target ->
+                target.artifact.saveKind == CartSaveArchive.Kind.GAME_SAVE &&
+                    files(context, binding, target.game).any { group ->
+                        group.files.any { it.kind == CartSaveArchive.Kind.AUTOSAVE && it.file.isFile }
+                    }
+            } && targets.none { it.artifact.saveKind == CartSaveArchive.Kind.AUTOSAVE },
         )
     }
 }
@@ -1520,7 +1589,7 @@ private fun restoreDocument(
             lease.use {
                 LegacySafeSaveAccess.requireOwner(context)
                 val owner = GemRatingLocalStore.open(context).session.profileId
-                val targets = restoreTargets(context, binding, games, manifest, owner)
+                val targets = restoreTargets(context, binding, games, manifest, owner, preview.destinationId)
                 if (existingSaveFingerprints(targets.map { it.file }) != preview.existingFiles) {
                     throw RestoreRefused(
                         "The destination changed. Open the backup again to review what will be replaced.",
@@ -1530,6 +1599,17 @@ private fun restoreDocument(
                     targets.map { target ->
                         val artifact = target.artifact
                         val source = File(extracted, artifact.path)
+                        if (preview.destinationId != null && artifact.saveKind == CartSaveArchive.Kind.GAME_SAVE) {
+                            val native = NativeSaveTarget.entries.firstOrNull { it.systemId == target.game.systemId }
+                            if (native == null || !native.validates(source) ||
+                                (
+                                    native.requiresExistingSize &&
+                                        (!target.file.isFile || target.file.length() != source.length())
+                                )
+                            ) {
+                                throw RestoreRefused("The save does not match the destination's native format.")
+                            }
+                        }
                         if (artifact.saveKind == CartSaveArchive.Kind.MEMORY_CARD) {
                             val isValid =
                                 if (target.engineId == Armsx2FileCards.ENGINE_ID) {
@@ -1573,26 +1653,56 @@ internal fun existingSaveFingerprints(destinations: List<File>): Map<File, Strin
         if (file.isFile) file to ModFiles.sha256(file) else null
     }.toMap()
 
+internal fun supportsManualArchiveAssignment(group: CartSaveArchive.Group): Boolean =
+    group.nativeUserRef == null && group.artifacts.isNotEmpty() &&
+        group.artifacts.all {
+            it.saveKind == CartSaveArchive.Kind.GAME_SAVE ||
+                it.saveKind == CartSaveArchive.Kind.MEMORY_CARD ||
+                it.saveKind == CartSaveArchive.Kind.VMU
+        }
+
+private fun groupsForRestore(
+    manifest: CartSaveArchive.Manifest,
+    destinationId: String?,
+): List<CartSaveArchive.Group> =
+    if (destinationId == null) {
+        manifest.saveGroups
+    } else {
+        listOfNotNull(manifest.saveGroups.singleOrNull(::supportsManualArchiveAssignment))
+    }
+
 private fun restoreTargets(
     context: Context,
     binding: CartridgeSaveBinding,
     games: List<Game>,
     manifest: CartSaveArchive.Manifest,
     owner: String,
-): List<RestoreTarget> =
-    manifest.saveGroups.flatMap { group ->
-        if (group.ownerId != owner || manifest.source.player?.id != owner) {
+    destinationId: String? = null,
+): List<RestoreTarget> {
+    val groups = groupsForRestore(manifest, destinationId)
+    if (groups.isEmpty()) {
+        throw RestoreRefused("Manual assignment requires exactly one portable save group.")
+    }
+    return groups.flatMap { group ->
+        if (destinationId == null && (group.ownerId != owner || manifest.source.player?.id != owner)) {
             throw UnmatchedBackupTarget("This backup belongs to a different local player.")
         }
-        val gameId = group.linkedCartridgeIds.singleOrNull()
+        val gameId = destinationId ?: group.linkedCartridgeIds.singleOrNull()
         val game =
             games.singleOrNull { it.cartridgeId == gameId && it.systemId == group.platformId }
                 ?: throw UnmatchedBackupTarget("A cartridge in this backup has no exact local match.")
+        val portableBattery =
+            destinationId != null && group.artifacts.all { it.saveKind == CartSaveArchive.Kind.GAME_SAVE } &&
+                group.engineVersion.matches(Regex("cartdeck-[0-9]+/state-protocol-null"))
         val destination =
             files(context, binding, game, includeMissing = true).singleOrNull {
                 it.engineId == group.engineId &&
-                    compatibility(it, group.artifacts) == group.engineVersion
-            } ?: throw UnmatchedBackupTarget("No compatible save binding.")
+                    (portableBattery || compatibility(it, group.artifacts) == group.engineVersion)
+            } ?: if (destinationId != null) {
+                throw RestoreRefused("This cartridge has no compatible save binding.")
+            } else {
+                throw UnmatchedBackupTarget("No compatible save binding.")
+            }
         val archivedNames = group.artifacts.map { it.relativePath }.toSet()
         val archivedSlots = group.artifacts.mapNotNull { it.slot }.toSet()
         if (destination.files.any {
@@ -1610,6 +1720,7 @@ private fun restoreTargets(
             RestoreTarget(game, target.file, artifact, destination.engineId)
         }
     }
+}
 
 private fun validateStateSize(source: File) {
     val limit = 128L * 1024 * 1024
