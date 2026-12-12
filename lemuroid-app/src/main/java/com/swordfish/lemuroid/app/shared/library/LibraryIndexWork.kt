@@ -102,6 +102,12 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                                     }
                                 },
                             ) { if (phase != it) publish(it) }
+                        publish("vita_catalogue")
+                        com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.reconcile(
+                            applicationContext,
+                            retrogradeDb,
+                            SystemManagement.admitsAutomaticImport(admission, "vita", authorised = true),
+                        )
                         publish("shelf_reconciliation")
                         journal.reconcile(
                             retrogradeDb.gameDao().selectShelfGames().first(),
