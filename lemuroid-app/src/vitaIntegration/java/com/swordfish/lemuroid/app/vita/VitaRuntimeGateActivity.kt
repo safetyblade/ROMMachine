@@ -430,7 +430,7 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        rearPad?.release()
+        releaseGameplayInputs()
         super.onConfigurationChanged(newConfig)
         rearPad?.post { positionRearPad() }
     }
