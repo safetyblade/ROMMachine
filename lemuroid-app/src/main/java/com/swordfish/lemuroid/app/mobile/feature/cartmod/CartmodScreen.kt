@@ -27,11 +27,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
+import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
@@ -121,19 +123,17 @@ internal fun CartvaultScreen(
                             R.drawable.cartdeck_action_controller,
                             "vita",
                         ),
-                        null,
-                    ) { page = it }
-                    if (visibility != null) {
-                        VaultDestinationRow(
+                        if (visibility != null) {
                             VaultDestination(
                                 "Recovery",
                                 "Hidden and deleted",
                                 R.drawable.cartdeck_action_refresh,
                                 "recovery",
-                            ),
-                            null,
-                        ) { page = it }
-                    }
+                            )
+                        } else {
+                            null
+                        },
+                    ) { page = it }
                     onOpenDeviceFit?.let {
                         OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("DeviceFit") }
                     }
@@ -212,21 +212,42 @@ internal fun CartvaultScreen(
                             CartmodFaq()
                         }
                         page == "vita" -> {
+                            val context = LocalContext.current
+                            var nativeTitles by remember {
+                                mutableStateOf(VitaInstalledCatalogue.read(context))
+                            }
                             VitaManagement(
                                 authorise = authoriseVita,
-                                onCatalogueChanged = onVitaCatalogueChanged,
+                                onCatalogueChanged = { explicit ->
+                                    nativeTitles = VitaInstalledCatalogue.read(context)
+                                    onVitaCatalogueChanged(explicit)
+                                },
                                 contentManagement = true,
                                 onOpenFirmware = onOpenVitaFirmware,
                             )
-                            Text("Installed Vita cartridges", style = MaterialTheme.typography.titleMedium)
-                            val vitaGames = games.filter { it.systemId == VitaLaunchContract.SYSTEM_ID }
-                            if (vitaGames.isEmpty()) Text("No Vita cartridges on Shelf yet.")
-                            vitaGames.forEach { game ->
-                                OutlinedButton(
-                                    onClick = { onOpenGuest(game) },
-                                    enabled = enabled,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text(game.title) }
+                            Text("Installed Vita games", style = MaterialTheme.typography.titleMedium)
+                            val titles = nativeTitles
+                            if (titles == null) {
+                                Text("Native inventory not verified. Refresh installed Vita games.")
+                            } else if (titles.isEmpty()) {
+                                Text("No installed Vita games reported by Vita3K.")
+                            } else {
+                                titles.forEach { title ->
+                                    val game = games.firstOrNull {
+                                        VitaLaunchContract.titleId(it.systemId, it.fileUri) == title.id
+                                    }
+                                    Text(title.name)
+                                    Text(title.id, style = MaterialTheme.typography.bodySmall)
+                                    if (game != null) {
+                                        OutlinedButton(
+                                            onClick = { onOpenGuest(game) },
+                                            enabled = enabled,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("Play") }
+                                    } else {
+                                        Text("Installed · not on Shelf")
+                                    }
+                                }
                             }
                             OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
                                 Text("Return to Shelf")
