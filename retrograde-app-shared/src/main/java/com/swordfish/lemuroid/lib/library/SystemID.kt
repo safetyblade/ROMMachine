@@ -34,4 +34,5 @@ enum class SystemID(val dbname: String) {
     XBOX360("xbox360"),
     WII_U("wiiu"),
     PLAYSTATION_3("ps3"),
+    PLAYSTATION_VITA("vita"),
 }

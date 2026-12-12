@@ -180,4 +180,6 @@
     <string name="game_system_abbr_xbox360">Xbox 360</string>
     <string name="game_system_title_ps3">PlayStation 3</string>
     <string name="game_system_abbr_ps3">PS3</string>
+    <string name="game_system_title_vita">PlayStation Vita</string>
+    <string name="game_system_abbr_vita">PS Vita</string>
 </resources>
