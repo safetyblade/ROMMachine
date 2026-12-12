@@ -98,6 +98,17 @@ object GripArcInputCatalog {
                     start,
                     select,
                 )
+            SystemID.PLAYSTATION_VITA ->
+                listOf(
+                    a.copy(label = "Circle"),
+                    b.copy(label = "Cross"),
+                    x.copy(label = "Triangle"),
+                    y.copy(label = "Square"),
+                    l.copy(label = "L"),
+                    r.copy(label = "R"),
+                    start,
+                    select,
+                )
             SystemID.PSX, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3 ->
                 listOf(
                     a.copy(label = "Circle"),
