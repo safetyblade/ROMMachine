@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.shared.game
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.swordfish.lemuroid.lib.library.SystemID
 
 /** Disc speed behaviour for disc based systems. Accurate timing is always the safe default. */
@@ -34,9 +35,11 @@ object DiscTimingResolution {
  * database identity.
  */
 class DiscTimingPreferences(
-    private val context: Context,
+    private val preferences: SharedPreferences,
 ) {
-    private val preferences = context.getSharedPreferences("cartdeck_disc_timing_v1", Context.MODE_PRIVATE)
+    constructor(context: Context) : this(
+        context.getSharedPreferences("cartdeck_disc_timing_v1", Context.MODE_PRIVATE),
+    )
 
     fun discSpeedProfile(
         systemId: SystemID,

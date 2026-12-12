@@ -7,6 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.security.MessageDigest
+import java.util.zip.CRC32
 
 class DiscImageChecksumTest {
     private fun streamOf(text: String) = ByteArrayInputStream(text.toByteArray(Charsets.UTF_8))
@@ -66,12 +68,46 @@ class DiscImageChecksumTest {
     }
 
     @Test
+    fun verifyWithNothingSuppliedNeverReportsAMatch() {
+        val checksums = DiscImageChecksum.compute(streamOf("123456789"))
+        val verification = DiscImageChecksum.verify(actual = checksums)
+        assertNull(verification.crc32Matched)
+        assertNull(verification.md5Matched)
+        assertNull(verification.sha1Matched)
+        assertFalse(verification.allSuppliedMatched)
+        assertFalse(verification.anySuppliedMismatched)
+
+        val empty = DiscImageChecksum.Verification(crc32Matched = null, md5Matched = null, sha1Matched = null)
+        assertFalse(empty.allSuppliedMatched)
+        assertFalse(empty.anySuppliedMismatched)
+    }
+
+    @Test
     fun largeInputStreamsAcrossBufferBoundaries() {
         val bytes = ByteArray(64 * 1024 + 7) { (it % 251).toByte() }
-        val first = DiscImageChecksum.compute(ByteArrayInputStream(bytes))
-        val second = DiscImageChecksum.compute(ByteArrayInputStream(bytes))
-        assertEquals(first, second)
-        val verification = DiscImageChecksum.verify(ByteArrayInputStream(bytes), first.crc32, first.md5, first.sha1)
+
+        // Known answers computed independently of the class under test, straight from the
+        // JDK primitives, so a buffer boundary bug in DiscImageChecksum cannot pass by
+        // agreeing with itself.
+        val crc = CRC32()
+        crc.update(bytes)
+        val expectedCrc32 = crc.value.toString(16).padStart(8, '0')
+        val expectedMd5 = MessageDigest.getInstance("MD5").digest(bytes).toHexString()
+        val expectedSha1 = MessageDigest.getInstance("SHA-1").digest(bytes).toHexString()
+
+        val checksums = DiscImageChecksum.compute(ByteArrayInputStream(bytes))
+        assertEquals(expectedCrc32, checksums.crc32)
+        assertEquals(expectedMd5, checksums.md5)
+        assertEquals(expectedSha1, checksums.sha1)
+
+        assertEquals(expectedCrc32, DiscImageChecksum.computeCrc32(ByteArrayInputStream(bytes)))
+        assertEquals(expectedMd5, DiscImageChecksum.computeMd5(ByteArrayInputStream(bytes)))
+        assertEquals(expectedSha1, DiscImageChecksum.computeSha1(ByteArrayInputStream(bytes)))
+
+        val verification =
+            DiscImageChecksum.verify(ByteArrayInputStream(bytes), expectedCrc32, expectedMd5, expectedSha1)
         assertTrue(verification.allSuppliedMatched)
     }
+
+    private fun ByteArray.toHexString(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }

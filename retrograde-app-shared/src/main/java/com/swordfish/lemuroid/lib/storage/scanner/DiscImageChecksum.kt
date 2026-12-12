@@ -34,8 +34,15 @@ object DiscImageChecksum {
         val md5Matched: Boolean?,
         val sha1Matched: Boolean?,
     ) {
+        /**
+         * True only when at least one expected value was supplied and every supplied value
+         * matched. A verification with nothing supplied never reports a match.
+         */
         val allSuppliedMatched: Boolean
-            get() = listOfNotNull(crc32Matched, md5Matched, sha1Matched).all { it }
+            get() {
+                val supplied = listOfNotNull(crc32Matched, md5Matched, sha1Matched)
+                return supplied.isNotEmpty() && supplied.all { it }
+            }
 
         val anySuppliedMismatched: Boolean
             get() = listOfNotNull(crc32Matched, md5Matched, sha1Matched).any { !it }
@@ -63,11 +70,37 @@ object DiscImageChecksum {
 
     fun compute(file: File): Checksums = file.inputStream().use { compute(it) }
 
-    fun computeCrc32(input: InputStream): String = compute(input).crc32
+    /** Computes only the CRC32 of [input] in a single streaming pass. Does not close [input]. */
+    fun computeCrc32(input: InputStream): String {
+        val crc = CRC32()
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            crc.update(buffer, 0, read)
+        }
+        return crc.value.toString(16).padStart(8, '0')
+    }
 
-    fun computeMd5(input: InputStream): String = compute(input).md5
+    /** Computes only the MD5 of [input] in a single streaming pass. Does not close [input]. */
+    fun computeMd5(input: InputStream): String = computeDigest(input, "MD5")
 
-    fun computeSha1(input: InputStream): String = compute(input).sha1
+    /** Computes only the SHA1 of [input] in a single streaming pass. Does not close [input]. */
+    fun computeSha1(input: InputStream): String = computeDigest(input, "SHA-1")
+
+    private fun computeDigest(
+        input: InputStream,
+        algorithm: String,
+    ): String {
+        val digest = MessageDigest.getInstance(algorithm)
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            digest.update(buffer, 0, read)
+        }
+        return digest.digest().toHexString()
+    }
 
     fun verify(
         actual: Checksums,
