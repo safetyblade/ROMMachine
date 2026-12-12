@@ -149,7 +149,7 @@ data class ShelfLayout(
     val version: Int = 1,
     val revision: Long = 0,
     val sections: List<ShelfSection> = listOf(ShelfSection(UNSORTED, "Unsorted")),
-    val appearance: ShelfAppearance = ShelfAppearance(),
+    val appearance: ShelfAppearance = CartdeckCuratedDesigns.defaultAppearance(),
 ) {
     companion object {
         const val UNSORTED = "unsorted"

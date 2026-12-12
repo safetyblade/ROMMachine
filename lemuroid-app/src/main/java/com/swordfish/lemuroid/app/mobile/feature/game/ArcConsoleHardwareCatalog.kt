@@ -42,7 +42,7 @@ internal object ArcConsoleHardwareCatalog {
             SystemID.WS, SystemID.WSC -> ArcHardwareFamily.HANDHELD_DUAL_DIRECTION
             SystemID.NDS, SystemID.NINTENDO_3DS -> ArcHardwareFamily.TOUCH_DUAL_SCREEN
             SystemID.PSP, SystemID.N64 -> ArcHardwareFamily.SINGLE_ANALOG
-            SystemID.PSX, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3,
+            SystemID.PSX, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA,
             SystemID.DREAMCAST, SystemID.GAMECUBE, SystemID.XBOX, SystemID.XBOX360,
             ->
                 ArcHardwareFamily.DUAL_ANALOG

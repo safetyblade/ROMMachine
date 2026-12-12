@@ -109,6 +109,9 @@ class SupportActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         androidx.core.view.WindowCompat
             .setDecorFitsSystemWindows(window, false)
+        SupportDesign.applyWindowBarContrast(this)
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         onBackPressedDispatcher.addCallback(this) { navigateBack() }
         attachmentFromEditor = savedInstanceState?.getBoolean("attachmentFromEditor") ?: false
         pendingExport =
@@ -188,12 +191,88 @@ class SupportActivity : ComponentActivity() {
     private var editorSnapshot: (() -> SupportReport?)? = null
     private var preview = false
 
+    private data class HelpFaqItem(
+        val category: String,
+        val question: String,
+        val answer: String,
+    )
+
+    private fun helpFaqItems(): List<HelpFaqItem> =
+        listOf(
+            HelpFaqItem(
+                category = "Saves & SafeSave",
+                question = "Why didn't my imported GBA or console .sav appear on resume?",
+                answer =
+                    "If the game already has an automatic resume state, normal Resume reloads that snapshot " +
+                        "instead of reading the battery save. Tap 'Launch Fresh (Load Imported Save)' on the " +
+                        "SafeSave receipt or restart the cartridge once to boot directly from your imported save.",
+            ),
+            HelpFaqItem(
+                category = "Saves & SafeSave",
+                question = "How do I undo a save import or recover older progress?",
+                answer =
+                    "SafeSave always backs up your existing save before replacing it. Open SafeSave -> " +
+                        "Backup library (or expand 'Technical details & rollback' on the import receipt) to " +
+                        "restore your previous progress byte-for-byte.",
+            ),
+            HelpFaqItem(
+                category = "Profiles & JUNIOR",
+                question = "How do Profiles and JUNIOR Playroom keep saves separate?",
+                answer =
+                    "Owner keeps your original saves untouched. Standard Player and JUNIOR profiles store " +
+                        "their own battery saves and save states in isolated per-player storage on supported " +
+                        "consoles. Leaving JUNIOR Playroom always requires fresh Parent / Manager authentication.",
+            ),
+            HelpFaqItem(
+                category = "Storage & ROMs",
+                question = "What does 'Clean safe cache' delete?",
+                answer =
+                    "Safe cache cleanup only removes disposable thumbnails and staged temporary ROM copies. " +
+                        "Your ROM folders, in-game saves, save states, SafeSave backups, PC game folders, " +
+                        "installed console content, and BIOS files are strictly protected.",
+            ),
+            HelpFaqItem(
+                category = "PC Games & Wine",
+                question = "How do I add a Windows PC game like Shandalar?",
+                answer =
+                    "Open CARTVAULT -> PC Games -> Select Game Folder and pick the installed game folder so " +
+                        "all DLLs, data, and subfolders are preserved. DOS games run via DOSBox; Windows .exe " +
+                        "games use Wine when the Windows runtime is available.",
+            ),
+            HelpFaqItem(
+                category = "SmartVisual",
+                question = "How do I enable HD 3D, Widescreen, or return to Authentic?",
+                answer =
+                    "Open the in-game menu -> SmartVisual. Modern Graphics options (HD 3D, HD Textures, " +
+                        "Edge Smoothing, Widescreen) appear per console capability, and you can switch back " +
+                        "to Authentic at any time without affecting saves.",
+            ),
+            HelpFaqItem(
+                category = "Consoles & BIOS",
+                question = "Where do PS1, PS2, or DS BIOS files belong?",
+                answer =
+                    "Use CARTVAULT -> Storage Browser -> Console storage (Firmware & BIOS) to inspect " +
+                        "missing BIOS files and import them safely into CARTDECK's managed BIOS directory.",
+            ),
+        )
+
     private fun showHome() {
         currentReport = null
         navigateBack = { finish() }
-        val column = screen("Support", "Get help with a game or CARTDECK.")
+        val palette = SupportDesign.paletteFor(this)
+        val column = screen("Support", "Search answers in the Help Centre or send a report.")
         column.card().apply {
-            action("Report an application problem", primary = true) {
+            label("Help Centre & FAQ", 18, palette.accent, bold = true)
+            label(
+                "Quick answers for SafeSave, Profiles & JUNIOR, Storage Health, PC Games, and SmartVisual.",
+                14,
+                palette.muted,
+            )
+            action("Browse Help Centre & FAQ", primary = true) { showHelpCentre() }
+        }
+        column.card().apply {
+            label("Report a problem", 18, palette.accent, bold = true)
+            action("Report an application problem") {
                 showReport(SupportReport.create("settings", "Application problem", null))
             }
             action("Report a game problem") {
@@ -202,7 +281,7 @@ class SupportActivity : ComponentActivity() {
             action("Previous reports") { showHistory() }
         }
         column.card().apply {
-            label("Contact", 18, SupportDesign.cyan, bold = true)
+            label("Contact", 18, palette.accent, bold = true)
             label(SupportTransport.EMAIL)
             action("Copy support email address") {
                 getSystemService(ClipboardManager::class.java)
@@ -213,19 +292,138 @@ class SupportActivity : ComponentActivity() {
         privacy(column)
     }
 
+    private fun showHelpCentre(
+        initialQuery: String = "",
+        initialCategory: String? = null,
+    ) {
+        currentReport = null
+        navigateBack = ::showHome
+        val palette = SupportDesign.paletteFor(this)
+        val allItems = helpFaqItems()
+        val categories = listOf("All") + allItems.map { it.category }.distinct()
+        var activeCategory = initialCategory ?: "All"
+        var queryText = initialQuery
+
+        val column = screen("Help Centre & FAQ", "Search answers built from real CARTDECK behaviour.")
+        column.action("Back to Support", onClick = ::showHome)
+
+        val searchCard = column.card()
+        searchCard.label("Search topics", 16, palette.accent, bold = true)
+        val searchBox = field(searchCard, "Search e.g. Final Fire, JUNIOR, Shandalar, cache…", initialQuery)
+
+        val categoryBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        searchCard.addView(categoryBar)
+
+        val resultsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(resultsContainer, LinearLayout.LayoutParams(-1, -2))
+
+        fun renderResults() {
+            resultsContainer.removeAllViews()
+            val q = queryText.trim().lowercase(Locale.ROOT)
+            val filtered =
+                allItems.filter { item ->
+                    (activeCategory == "All" || item.category == activeCategory) &&
+                        (
+                            q.isEmpty() ||
+                                item.question.lowercase(Locale.ROOT).contains(q) ||
+                                item.answer.lowercase(Locale.ROOT).contains(q) ||
+                                item.category.lowercase(Locale.ROOT).contains(q)
+                        )
+                }
+            if (filtered.isEmpty()) {
+                resultsContainer.card().apply {
+                    label("No matching Help Centre articles.", 15, palette.muted)
+                    action("Report a problem instead", primary = true) {
+                        showReport(SupportReport.create("settings", "Application problem", null))
+                    }
+                }
+                return
+            }
+            filtered.forEach { item ->
+                val faqCard = resultsContainer.card()
+                faqCard.label(item.category.uppercase(Locale.ROOT), 12, palette.accent, bold = true)
+                val answerView =
+                    faqCard.label(item.answer, 14, palette.muted).apply {
+                        visibility = if (q.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                    }
+                faqCard.action(item.question) {
+                    answerView.visibility =
+                        if (answerView.visibility == android.view.View.VISIBLE) {
+                            android.view.View.GONE
+                        } else {
+                            android.view.View.VISIBLE
+                        }
+                }
+            }
+        }
+
+        val catButtons = mutableMapOf<String, android.widget.Button>()
+        for (group in categories.chunked(2)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            categoryBar.addView(row)
+            for (cat in group) {
+                val btn =
+                    android.widget.Button(this).apply {
+                        text = cat
+                        isSelected = cat == activeCategory
+                        SupportDesign.style(this)
+                        setOnClickListener {
+                            catButtons[activeCategory]?.isSelected = false
+                            activeCategory = cat
+                            isSelected = true
+                            renderResults()
+                        }
+                    }
+                catButtons[cat] = btn
+                row.addView(
+                    btn,
+                    LinearLayout.LayoutParams(0, -1, 1f).apply {
+                        marginEnd = this@SupportActivity.dp(4)
+                        topMargin = this@SupportActivity.dp(5)
+                    },
+                )
+            }
+        }
+
+        searchBox.addTextChangedListener(
+            object : android.text.TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    count: Int,
+                    after: Int,
+                ) = Unit
+
+                override fun onTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    before: Int,
+                    count: Int,
+                ) {
+                    queryText = s?.toString().orEmpty()
+                    renderResults()
+                }
+
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            },
+        )
+        renderResults()
+    }
+
     private fun showHistory(returnTo: () -> Unit = ::showHome) {
         currentReport = null
         navigateBack = returnTo
+        val palette = SupportDesign.paletteFor(this)
         val column = screen("Previous reports", "Reports saved on this device.")
         column.action("Back", onClick = returnTo)
         val reportsCard = column.card()
         lifecycleScope.launch {
             val reports = withContext(Dispatchers.IO) { runCatching { store.list() }.getOrNull() }
             if (reports == null) {
-                reportsCard.label("Could not read saved reports.", color = SupportDesign.muted)
+                reportsCard.label("Could not read saved reports.", color = palette.muted)
                 return@launch
             }
-            if (reports.isEmpty()) reportsCard.label("No saved reports.", color = SupportDesign.muted)
+            if (reports.isEmpty()) reportsCard.label("No saved reports.", color = palette.muted)
             reports.forEach { report ->
                 val subject = report["game"].takeUnless { it == SupportReport.NOT_CAPTURED } ?: report["category"]
                 val submission =
@@ -249,6 +447,7 @@ class SupportActivity : ComponentActivity() {
         column: LinearLayout,
         report: SupportReport,
     ) {
+        val palette = SupportDesign.paletteFor(this)
         val quick = column.card()
         val isSession = report["source"] in setOf("gameplay", "failure recovery")
         val unknown =
@@ -268,7 +467,7 @@ class SupportActivity : ComponentActivity() {
                 else -> "Partial engine evidence"
             },
             16,
-            SupportDesign.cyan,
+            palette.accent,
             bold = true,
         )
         if (isSession) {
@@ -277,7 +476,7 @@ class SupportActivity : ComponentActivity() {
             quick.label("Engine version: $version")
             quick.label("Last verified stage: $stage")
             quick.label("Save status: ${report.diagnosticValue("saveWrite")}")
-            quick.label("Unknown or missing evidence is retained as such.", color = SupportDesign.muted)
+            quick.label("Unknown or missing evidence is retained as such.", color = palette.muted)
             var expanded = false
             val details =
                 LinearLayout(this).apply {
@@ -389,19 +588,16 @@ class SupportActivity : ComponentActivity() {
             }
         }
         editorSnapshot = snapshot
+        val palette = SupportDesign.paletteFor(this)
         val attachments = column.card()
         attachments.label("Screenshot", 16, bold = true)
         if (report.screenshotDigest == null) {
             attachments.action("Attach a screenshot") { snapshot()?.let { chooseAttachment(it, fromEditor = true) } }
         } else {
-            attachments.label("Screenshot attached", color = SupportDesign.cyan)
+            attachments.label("Screenshot attached", color = palette.accent)
             attachments.action("Remove screenshot") { snapshot()?.let { showReport(it.withScreenshot(null)) } }
         }
         column.action("Review report", primary = true) { snapshot()?.let { showPreview(it) } }
-        // C04-B: one-tap diagnostic copying is first-class on the editor
-        // itself, not only behind Review — it copies the current snapshot,
-        // including the player's edits, exactly as preview/export would.
-        column.action("Copy diagnostic report") { snapshot()?.let { copy(it) } }
         column.action("Previous reports") { snapshot()?.let { draft -> showHistory { showReport(draft) } } }
         column.action("Support home") { showHome() }
         privacy(column)
@@ -427,6 +623,7 @@ class SupportActivity : ComponentActivity() {
         options: List<Pair<String, Int>>,
         initial: String,
     ): () -> String {
+        val palette = SupportDesign.paletteFor(this)
         var selected = initial.takeIf { value -> options.any { it.first == value } } ?: options.first().first
         val buttons = mutableMapOf<String, android.widget.Button>()
         val columns = if (resources.configuration.screenWidthDp >= 360) 2 else 1
@@ -447,7 +644,7 @@ class SupportActivity : ComponentActivity() {
                             compoundDrawablePadding = this@SupportActivity.dp(8)
                             compoundDrawableTintList =
                                 android.content.res.ColorStateList
-                                    .valueOf(SupportDesign.cyan)
+                                    .valueOf(palette.accent)
                         }
                         setOnClickListener {
                             buttons[selected]?.isSelected = false
@@ -473,6 +670,7 @@ class SupportActivity : ComponentActivity() {
         report: SupportReport,
     ) {
         val game = report["game"].takeUnless { it == SupportReport.NOT_CAPTURED } ?: return
+        val palette = SupportDesign.paletteFor(this)
         val card = column.card()
         val artwork =
             intent
@@ -491,12 +689,13 @@ class SupportActivity : ComponentActivity() {
         )
         card.label(game, 20, bold = true)
         val metadata = listOf(report["console"], report["engine"]).filterNot { it == SupportReport.NOT_CAPTURED }
-        if (metadata.isNotEmpty()) card.label(metadata.joinToString(" · "), color = SupportDesign.muted)
+        if (metadata.isNotEmpty()) card.label(metadata.joinToString(" · "), color = palette.muted)
     }
 
     private fun privacy(column: LinearLayout) {
+        val palette = SupportDesign.paletteFor(this)
         column.card().apply {
-            label("Privacy", 16, SupportDesign.cyan, bold = true)
+            label("Privacy", 16, palette.accent, bold = true)
             label(
                 "Review your diagnostics and image before sharing. Content stays on this device until you send it.",
             )
@@ -524,6 +723,7 @@ class SupportActivity : ComponentActivity() {
         saved: Boolean = false,
     ) {
         currentReport = report
+        val palette = SupportDesign.paletteFor(this)
         val column = screen(if (saved) "Report details" else "Review report", "Diagnostic report")
         preview = true
         navigateBack = if (saved) ({ showHistory() }) else ({ showReport(report) })
@@ -559,10 +759,6 @@ class SupportActivity : ComponentActivity() {
                 store.save(report)
             }
         }
-        column.action("Copy diagnostic report") { copy(report) }
-        column.action("Export diagnostic package") {
-            startExport(report, report.packageName, exportZip)
-        }
         if (SupportTicketTransport.enabled) {
             val stored = submissions.load(report.id)
             val submission =
@@ -572,14 +768,14 @@ class SupportActivity : ComponentActivity() {
                     stored
                 }
             column.card().apply {
-                label("Submission", 18, SupportDesign.cyan, bold = true)
+                label("Submission", 18, palette.accent, bold = true)
                 label("Status: ${submission.state.label}")
                 if (submission.state == SupportSubmissionState.SUBMITTED && submission.reference != null) {
-                    label("Support reference ${submission.reference}", color = SupportDesign.cyan)
+                    label("Support reference ${submission.reference}", color = palette.accent)
                 }
                 submission.lastError
                     ?.takeIf { submission.state == SupportSubmissionState.SUBMISSION_FAILED }
-                    ?.let { label(it, color = SupportDesign.muted) }
+                    ?.let { label(it, color = palette.muted) }
             }
             when (submission.state) {
                 SupportSubmissionState.SUBMITTING ->
@@ -609,7 +805,7 @@ class SupportActivity : ComponentActivity() {
         column.action("Edit report") { editReport(report) }
         column.action("Previous reports") { showHistory() }
         val advanced = column.card()
-        advanced.label("Advanced diagnostics", 18, SupportDesign.cyan, bold = true)
+        advanced.label("Advanced diagnostics", 18, palette.accent, bold = true)
         var advancedExpanded = false
         lateinit var advancedToggle: android.widget.Button
         advancedToggle =
@@ -617,6 +813,10 @@ class SupportActivity : ComponentActivity() {
                 advancedExpanded = !advancedExpanded
                 if (advancedExpanded) {
                     advancedToggle.text = "Hide advanced diagnostics"
+                    advanced.action("Copy diagnostic report") { copy(report) }
+                    advanced.action("Export diagnostic package") {
+                        startExport(report, report.packageName, exportZip)
+                    }
                     advanced.action("Export JSON report") {
                         startExport(report, "CARTDECK-CD-${report.id}.json", exportJson)
                     }

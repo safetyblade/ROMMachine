@@ -1,0 +1,102 @@
+package com.swordfish.lemuroid.app.shared.setup
+
+import kotlin.math.roundToInt
+
+/**
+ * Reference-backed capability index v2. Published reference measurements are not
+ * local measurements, minimum emulator requirements, or FPS forecasts.
+ * Unmatched silicon retains the explicitly provisional resource index.
+ */
+internal object DeviceFitScoring {
+    const val MODEL = "Capability index v2"
+
+    data class Target(
+        val cores: Int,
+        val ramGiB: Int,
+        val cpuReference: Int = 0,
+        val gpuReference: Int = 0,
+    )
+
+    data class Score(
+        val value: Int,
+        val target: Target,
+        val reference: String? = null,
+    )
+
+    private data class Silicon(
+        val name: String,
+        val singleCore: Int,
+        val graphics: Int,
+    )
+
+    // Conservative published Geekbench 6 single-core and Wild Life Extreme high anchors.
+    // See docs/engineering/DECKFIT-CALIBRATION.md for source and scope.
+    private val silicon =
+        mapOf(
+            "s5e8835" to Silicon("Exynos 1380 reference", 1027, 811),
+            "exynos1380" to Silicon("Exynos 1380 reference", 1027, 811),
+            "s5e9945" to Silicon("Exynos 2400 family conservative reference", 2153, 3861),
+            "exynos2400e" to Silicon("Exynos 2400e reference", 2153, 3861),
+            "exynos2400" to Silicon("Exynos 2400 family conservative reference", 2153, 3861),
+        )
+
+    private val light = Target(2, 2, 500, 300)
+    private val standard = Target(4, 4, 1027, 811)
+    private val demanding = Target(8, 6, 1566, 2208)
+    private val advanced = Target(8, 6, 2153, 3861)
+    private val overall = Target(8, 8, 2187, 4960)
+    private val legacyAdvanced = Target(8, 12)
+
+    fun overall(snapshot: DeviceCapabilitySnapshot): Score? =
+        referenceScore(snapshot, overall) ?: resourceScore(snapshot, legacyAdvanced)
+
+    fun console(
+        report: DeviceFitReport,
+        fit: SystemFit,
+        now: Long,
+    ): Score? {
+        if (!report.isFresh(now) || fit.level == FitLevel.UNKNOWN) return null
+        val target =
+            when (DeviceFit.estimate(report, fit, now)) {
+                DeviceFit.Estimate.COMFORTABLE -> light
+                DeviceFit.Estimate.VARIABLE -> standard
+                else -> if (fit.systemId in setOf("wiiu", "xbox360", "ps3", "switch")) advanced else demanding
+            }
+        if (fit.level == FitLevel.NOT_RECOMMENDED) return Score(0, target)
+        if (fit.eligibleEngineIds.isEmpty()) return null
+        val legacy =
+            when (target) {
+                advanced -> legacyAdvanced
+                demanding -> Target(8, 8)
+                else -> target.copy(cpuReference = 0, gpuReference = 0)
+            }
+        return referenceScore(report.snapshot, target) ?: resourceScore(report.snapshot, legacy)
+    }
+
+    private fun referenceScore(
+        snapshot: DeviceCapabilitySnapshot,
+        target: Target,
+    ): Score? {
+        // A phone marketing name is not a hardware probe. Exact platform and
+        // compatible graphics APIs are required; unknown identities remain uncalibrated.
+        val key = snapshot.socModel?.lowercase()?.filter { it.isLetterOrDigit() } ?: return null
+        val profile = silicon[key] ?: return null
+        if ("arm64-v8a" !in snapshot.architectures || snapshot.vulkanVersion < 0x00401000) return null
+        val ram = snapshot.totalMemoryBytes?.takeIf { it > 0 } ?: return null
+        val memory = ram / (target.ramGiB * 1024.0 * 1024 * 1024)
+        val cpu = profile.singleCore.toDouble() / target.cpuReference
+        val graphics = profile.graphics.toDouble() / target.gpuReference
+        return Score((100 * minOf(cpu, graphics, memory, 1.0)).roundToInt(), target, profile.name)
+    }
+
+    private fun resourceScore(
+        snapshot: DeviceCapabilitySnapshot,
+        target: Target,
+    ): Score? {
+        val cores = snapshot.processorCount?.takeIf { it > 0 } ?: return null
+        val ram = snapshot.totalMemoryBytes?.takeIf { it > 0 } ?: return null
+        val cpu = (cores.toDouble() / target.cores).coerceAtMost(1.0)
+        val memory = (ram.toDouble() / (target.ramGiB * 1024.0 * 1024 * 1024)).coerceAtMost(1.0)
+        return Score((100 * minOf(cpu, memory)).roundToInt(), target)
+    }
+}

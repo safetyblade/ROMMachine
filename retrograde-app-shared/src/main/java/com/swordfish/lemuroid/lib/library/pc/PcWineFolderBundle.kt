@@ -17,11 +17,18 @@ object PcWineFolderBundle {
 
     private data class Record(val path: String, val size: Long, val sha: String)
 
+    data class FolderMetadata(
+        val selectedExecutable: String,
+        val workingDirectory: String,
+        val fileCount: Int,
+        val totalBytes: Long,
+    )
+
     private const val MANIFEST = "wine-folder-v1.tsv"
     private const val HEADER = "CARTDECK_FOLDER_V1"
-    private const val MAX_FILES = 4096
-    private const val MAX_SINGLE = 512L * 1024 * 1024
-    private const val MAX_TOTAL = 2L * 1024 * 1024 * 1024
+    const val MAX_FILES = 16384
+    const val MAX_SINGLE = 512L * 1024 * 1024
+    const val MAX_TOTAL = 2L * 1024 * 1024 * 1024
     private const val RESERVE = 256L * 1024 * 1024
     private val forbidden =
         setOf("CON", "PRN", "AUX", "NUL") +
@@ -35,36 +42,73 @@ object PcWineFolderBundle {
             require(
                 part != "." && part != ".." && !part.endsWith(".") && !part.endsWith(" ") &&
                     part.none { it.isISOControl() || it in "<>:\"|?*\\\t" },
-            ) { "Unsafe PC folder filename" }
-            require(part.substringBefore('.').uppercase(Locale.ROOT) !in forbidden)
+            ) { "Unsafe PC folder filename: $part" }
+            require(part.substringBefore('.').uppercase(Locale.ROOT) !in forbidden) {
+                "Reserved Windows filename: $part"
+            }
         }
         return name
     }
 
     fun isFolder(entry: PcCartridgeStore.Entry): Boolean = File(entry.content.parentFile, MANIFEST).isFile
 
+    fun inspect(entry: PcCartridgeStore.Entry): FolderMetadata? =
+        runCatching {
+            if (!isFolder(entry)) return@runCatching null
+            val (selected, records) = readManifest(entry)
+            val workingDir = selected.substringBeforeLast('/', "")
+            FolderMetadata(
+                selectedExecutable = selected,
+                workingDirectory = workingDir,
+                fileCount = records.size,
+                totalBytes = records.sumOf { it.size },
+            )
+        }.getOrNull()
+
+    fun findDuplicate(
+        filesRoot: File,
+        title: String,
+        selectedExecutable: String,
+    ): PcCartridgeStore.Entry? {
+        val cleanTitle = title.trim()
+        val normalizedExe = selectedExecutable.trim()
+        return runCatching {
+            PcCartridgeStore(filesRoot).entries().firstOrNull { entry ->
+                entry.title.equals(cleanTitle, ignoreCase = true) &&
+                    inspect(entry)?.selectedExecutable?.equals(normalizedExe, ignoreCase = true) == true
+            }
+        }.getOrNull()
+    }
+
     fun importFolder(
         filesRoot: File,
         title: String,
         files: List<Source>,
         selectedExecutable: String,
+        onProgress: (copiedFiles: Int, totalFiles: Int, copiedBytes: Long) -> Unit = { _, _, _ -> },
         checkCancellation: () -> Unit = {},
     ): PcCartridgeStore.Entry {
         val clean = title.trim().take(120)
-        require(clean.isNotBlank() && clean.none { it.isISOControl() })
-        require(files.isNotEmpty() && files.size <= MAX_FILES)
+        require(clean.isNotBlank() && clean.none { it.isISOControl() }) { "Enter a valid cartridge title" }
+        require(files.isNotEmpty() && files.size <= MAX_FILES) {
+            "Game folder must contain between 1 and $MAX_FILES files (found ${files.size})"
+        }
         val selected = validPath(selectedExecutable)
-        require(selected.endsWith(".exe", ignoreCase = true))
+        require(selected.endsWith(".exe", ignoreCase = true)) { "Selected launch file must be a .exe executable" }
         val names = files.map { validPath(it.path) }
-        require(names.map { it.lowercase(Locale.ROOT) }.toSet().size == names.size)
+        require(names.map { it.lowercase(Locale.ROOT) }.toSet().size == names.size) {
+            "Folder contains files whose names differ only by uppercase/lowercase letters"
+        }
         val realSelection = names.single { it.equals(selected, ignoreCase = true) }
         val root = File(filesRoot, "pc-cartridges-v1")
-        check(root.isDirectory || root.mkdirs())
+        check(root.isDirectory || root.mkdirs()) { "PC cartridge storage directory is unavailable" }
         val id = UUID.randomUUID()
         val stage = File(root, "." + id + ".import")
-        check(stage.mkdir())
+        check(stage.mkdir()) { "Could not prepare PC import workspace" }
         try {
             var total = 0L
+            var copiedFiles = 0
+            val totalFiles = files.size
             val records = mutableListOf<Record>()
             val archive = File(stage, id.toString() + ".dosz")
             archive.outputStream().use { output ->
@@ -84,14 +128,21 @@ object PcWineFolderBundle {
                                 if (n == 0) continue
                                 size += n
                                 total += n
-                                check(size <= MAX_SINGLE && total <= MAX_TOTAL)
-                                check(stage.usableSpace > RESERVE) { "Insufficient PC import storage" }
+                                check(size <= MAX_SINGLE) { "Single file exceeds 512 MiB limit: $path" }
+                                check(total <= MAX_TOTAL) { "Game folder exceeds 2 GiB total limit" }
+                                check(
+                                    stage.usableSpace > RESERVE,
+                                ) { "Insufficient device storage (256 MiB reserve required)" }
                                 zip.write(buffer, 0, n)
                                 digest.update(buffer, 0, n)
                             }
                         }
                         zip.closeEntry()
                         records += Record(path, size, hex(digest))
+                        copiedFiles++
+                        if (copiedFiles == 1 || copiedFiles == totalFiles || copiedFiles % 16 == 0) {
+                            onProgress(copiedFiles, totalFiles, total)
+                        }
                     }
                     zip.finish()
                     zip.flush()
@@ -106,8 +157,10 @@ object PcWineFolderBundle {
                         probe.outputStream().use { input.copyTo(it) }
                     }
                 }
-                require(PcWineExecution.inspectExecutable(probe) == PcWineExecution.Architecture.X86) {
-                    "The current Wine runtime accepts PE32 only"
+                val format = PcWineExecution.classifyExecutable(probe)
+                require(format == PcWineExecution.ExecutableFormat.PE32) {
+                    "Selected executable is ${format.label}. The current ARM64 Wine runtime supports " +
+                        "32-bit Windows (PE32) executables."
                 }
             } finally {
                 probe.delete()

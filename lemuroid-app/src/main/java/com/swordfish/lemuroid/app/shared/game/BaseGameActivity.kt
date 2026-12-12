@@ -131,6 +131,46 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             PS2LaunchJournal(applicationContext).stage(PS2LaunchJournal.Stage.ACTIVITY_STARTED)
         }
 
+        val saveResolution =
+            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.resolveForLibretro(
+                applicationContext,
+                game,
+                systemCoreConfig,
+                prepareEngineBinding = true,
+            )
+        val activeProfileRuntime =
+            when (saveResolution) {
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseLegacyOwner,
+                -> null
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseSharedSave,
+                -> {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Using shared game saves",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    null
+                }
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseIsolatedProfile,
+                -> saveResolution.runtime
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.BlockedUnsupportedIsolation,
+                -> {
+                    setResult(
+                        RESULT_ERROR,
+                        Intent().putExtra(PLAY_GAME_RESULT_ERROR, saveResolution.reason),
+                    )
+                    finish()
+                    return
+                }
+            }
+        val effectiveSavesManager = activeProfileRuntime?.ram ?: savesManager
+        val effectiveStatesManager = activeProfileRuntime?.states ?: statesManager
+        val effectiveStatesPreviewManager = activeProfileRuntime?.previews ?: statesPreviewManager
+
         val viewModel by viewModels<BaseGameScreenViewModel> {
             BaseGameScreenViewModel.Factory(
                 applicationContext,
@@ -141,9 +181,9 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 system,
                 systemCoreConfig,
                 sharedPreferences.get(),
-                savesManager,
-                statesManager,
-                statesPreviewManager,
+                effectiveSavesManager,
+                effectiveStatesManager,
+                effectiveStatesPreviewManager,
                 coreVariablesManager,
                 rumbleManager,
             )
@@ -168,6 +208,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 systemCoreConfig,
                 gameLoader,
                 intent.getBooleanExtra(EXTRA_LOAD_SAVE, false),
+                profileRuntime = activeProfileRuntime,
             )
         }
 
@@ -225,6 +266,18 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             return
         }
 
+        val rawVariables = baseGameScreenViewModel.retroGameView.retroGameView?.getVariables() ?: emptyArray()
+        if (rawVariables.isNotEmpty()) {
+            val namespace =
+                com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+                    system.id.dbname,
+                    systemCoreConfig,
+                )
+            runCatching {
+                com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(applicationContext)
+                    .record(namespace, systemCoreConfig, rawVariables)
+            }
+        }
         val coreOptions = getCoreOptions()
 
         val options =

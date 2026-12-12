@@ -15,7 +15,9 @@ import java.security.MessageDigest
 import java.util.Properties
 
 /** Preferences survive install-over. Runtime outcomes are read from disk across the separate game processes. */
-class EngineSelectionPreferences(private val context: Context) {
+class EngineSelectionPreferences(
+    private val context: Context,
+) {
     class SelectionException(
         message: String,
         val engineId: String? = null,
@@ -123,6 +125,27 @@ class EngineSelectionPreferences(private val context: Context) {
         biosReady: Boolean,
     ): String? = if (biosReady) armsx2 ?: play else play
 
+    /**
+     * Automatic PS2 request: an explicit preference always wins. Otherwise, when a
+     * configured Enhanced Compatibility (ARMSX2) engine is available as the automatic
+     * default - which requires a user-entered BIOS - it outranks launch history, so
+     * entering a BIOS changes the default from Quick Play (Play!) without overriding
+     * an explicit choice. A confirmed Enhanced failure keeps the history/default
+     * behaviour until the user explicitly retries. With no configured Enhanced
+     * engine (no BIOS), this is exactly the previous requestedEngine ordering.
+     */
+    internal fun ps2AutomaticRequest(
+        explicit: String?,
+        established: String?,
+        default: String?,
+        enhancedDefault: String?,
+        enhancedFailed: Boolean,
+    ): String? =
+        explicit
+            ?: enhancedDefault?.takeUnless { enhancedFailed }
+            ?: established
+            ?: default
+
     /** This never launches an alternative: a deliberate Open is required for every attempt. */
     fun select(
         game: Game,
@@ -151,21 +174,33 @@ class EngineSelectionPreferences(private val context: Context) {
         val biosReady = ps2 && Armsx2Storage.hasUserBios(context.filesDir)
         val playDefault = legacy?.coreID?.coreName ?: engines.firstOrNull()?.id
         val configuredArmsx2 =
-            engines.firstOrNull {
-                it.host == NativeEngineRegistry.Host.ARMSX2_ANDROID && biosReady &&
-                    NativeEngineRegistry.eligibility(context, it).eligible
-            }?.id
+            engines
+                .firstOrNull {
+                    it.host == NativeEngineRegistry.Host.ARMSX2_ANDROID &&
+                        biosReady &&
+                        NativeEngineRegistry.eligibility(context, it).eligible
+                }?.id
         val default =
             when {
                 ps2 -> ps2AutomaticEngine(playDefault, configuredArmsx2, biosReady)
                 system.id == SystemID.PLAYSTATION_3 ->
-                    engines.firstOrNull {
-                        NativeEngineRegistry.eligibility(context, it).eligible
-                    }?.id ?: playDefault
+                    engines
+                        .firstOrNull {
+                            NativeEngineRegistry.eligibility(context, it).eligible
+                        }?.id ?: playDefault
                 else -> playDefault
             }
         val establishedPs2 = if (ps2) stable ?: event.getProperty("lastSelected") else stable
-        val requested = requestedEngine(explicit, establishedPs2, default)
+        val enhancedEngine = configuredArmsx2?.let { id -> engines.firstOrNull { it.id == id } }
+        val enhancedFailed =
+            enhancedEngine != null &&
+                event.getProperty("failed.${enhancedEngine.id}") == identity(enhancedEngine)
+        val requested =
+            if (ps2) {
+                ps2AutomaticRequest(explicit, establishedPs2, default, configuredArmsx2, enhancedFailed)
+            } else {
+                requestedEngine(explicit, establishedPs2, default)
+            }
         val engine =
             engines.firstOrNull { it.id == requested }
                 ?: throw SelectionException("Engine unavailable. Choose an installed engine in cartridge settings.")
@@ -192,7 +227,8 @@ class EngineSelectionPreferences(private val context: Context) {
                 if (!ps2 && fallbackPolicy(system.id) == FallbackPolicy.NEXT_MANUAL_LAUNCH) {
                     // Only an established, previously successful engine is eligible for unattended fallback.
                     engines.firstOrNull {
-                        it.id in proven && it.id != engine.id &&
+                        it.id in proven &&
+                            it.id != engine.id &&
                             (
                                 system.id != SystemID.PLAYSTATION_2 ||
                                     it.host != NativeEngineRegistry.Host.ARMSX2_ANDROID
@@ -338,7 +374,9 @@ class EngineSelectionPreferences(private val context: Context) {
     }
 
     private fun digest(value: String): String =
-        MessageDigest.getInstance(
-            "SHA-256",
-        ).digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        MessageDigest
+            .getInstance(
+                "SHA-256",
+            ).digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 }

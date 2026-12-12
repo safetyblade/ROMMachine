@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
@@ -74,7 +76,11 @@ internal fun GameMenuTheme(
     // palette is only loaded when the caller has no explicit appearance;
     // produceState's initialValue is not reapplied on key changes.
     val persisted =
-        produceState(initialValue = ShelfAppearance(), key1 = context, key2 = appearance == null) {
+        produceState(
+            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
+            key1 = context,
+            key2 = appearance == null,
+        ) {
             if (appearance == null) {
                 try {
                     value = ShelfStore(context).read().appearance
@@ -102,6 +108,7 @@ internal fun GameMenuPanel(
     onBack: () -> Unit,
     onResume: () -> Unit,
     statusMessage: String? = null,
+    fullScreen: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val backFocus = remember { FocusRequester() }
@@ -111,7 +118,10 @@ internal fun GameMenuPanel(
     // Nested routes start with a reachable Back control. Home keeps its
     // separate first-action focus, so opening a menu selects Resume.
     LaunchedEffect(page, canGoBack) {
-        if (canGoBack) backFocus.requestFocus()
+        if (canGoBack) {
+            withFrameNanos { }
+            backFocus.requestFocus()
+        }
     }
     BackHandler(onBack = onBack)
     BoxWithConstraints(
@@ -146,7 +156,12 @@ internal fun GameMenuPanel(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
                 .clickable(onClick = onResume),
         )
-        val panelWidth = minOf(if (maxWidth < 480.dp) maxWidth else maxWidth * 0.8f, 400.dp)
+        val panelWidth =
+            if (fullScreen) {
+                maxWidth
+            } else {
+                minOf(if (maxWidth < 480.dp) maxWidth else maxWidth * 0.8f, 400.dp)
+            }
         Surface(
             modifier =
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panelWidth)

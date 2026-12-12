@@ -49,9 +49,13 @@ fun MainNavigationBar(
     onDoneArrange: () -> Unit = {},
     onEditTools: () -> Unit = {},
     onUndoShelf: () -> Unit = {},
+    juniorMode: Boolean = false,
+    onSwitchPlayer: (() -> Unit)? = null,
 ) {
+    val showJuniorDock =
+        juniorMode && currentRoute != MainRoute.JUNIOR_PLAYROOM && ProductDestination.isMountedRoot(currentRoute)
     AnimatedVisibility(
-        visible = ProductDestination.isMountedRoot(currentRoute),
+        visible = if (juniorMode) showJuniorDock else ProductDestination.isMountedRoot(currentRoute),
         enter = expandVertically(),
         exit = shrinkVertically(),
     ) {
@@ -66,38 +70,65 @@ fun MainNavigationBar(
             Box(
                 modifier = Modifier.fillMaxWidth().height(1.dp).background(materials.edgeHighlight),
             )
-            if (showShelfEditDock(currentRoute, arrangingShelf)) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 48.dp else 72.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        onClick = onDoneArrange,
+            when {
+                juniorMode -> {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 48.dp else 64.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.cartdeck_done))
-                    }
-                    TextButton(
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        onClick = onEditTools,
-                    ) {
-                        Text("Tools", maxLines = 1)
-                    }
-                    TextButton(
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        enabled = canUndoShelf,
-                        onClick = onUndoShelf,
-                    ) {
-                        Text(stringResource(R.string.cartdeck_undo))
+                        TextButton(
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            onClick = { navController.navigateToRoute(MainRoute.JUNIOR_PLAYROOM) },
+                        ) {
+                            Text("Playroom", color = materials.interactionAccent)
+                        }
+                        if (onSwitchPlayer != null) {
+                            TextButton(
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                onClick = onSwitchPlayer,
+                            ) {
+                                Text("Switch player", color = materials.sectionText)
+                            }
+                        }
                     }
                 }
-            } else {
-                ProductDock(currentRoute, navController)
+                showShelfEditDock(currentRoute, arrangingShelf) -> {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 48.dp else 72.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            onClick = onDoneArrange,
+                        ) {
+                            Text(stringResource(R.string.cartdeck_done))
+                        }
+                        TextButton(
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            onClick = onEditTools,
+                        ) {
+                            Text("Tools", maxLines = 1)
+                        }
+                        TextButton(
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            enabled = canUndoShelf,
+                            onClick = onUndoShelf,
+                        ) {
+                            Text(stringResource(R.string.cartdeck_undo))
+                        }
+                    }
+                }
+                else -> ProductDock(currentRoute, navController)
             }
         }
     }

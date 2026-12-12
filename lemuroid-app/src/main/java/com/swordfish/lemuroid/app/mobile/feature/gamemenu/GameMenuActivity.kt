@@ -44,8 +44,6 @@ import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
-import com.swordfish.lemuroid.app.shared.input.InputKey
-import com.swordfish.lemuroid.app.shared.input.RetroKey
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.common.kotlin.serializable
@@ -55,7 +53,6 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.saves.StatesPreviewManager
 import com.swordfish.touchinput.radial.sensors.TiltConfiguration
-import com.swordfish.touchinput.radial.settings.NativeControlInventory
 import kotlinx.coroutines.launch
 import java.security.InvalidParameterException
 import javax.inject.Inject
@@ -372,15 +369,21 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                         com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSettingsScreen()
                     }
                     composable(GameMenuRoute.SAVE) {
+                        val isolated =
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.isolatedRuntimeOrNull(
+                                applicationContext,
+                                gameMenuRequest.game,
+                                gameMenuRequest.coreConfig,
+                            )
                         GameMenuStatesScreen(
                             viewModel(
                                 factory =
                                     GameMenuStatesViewModel.Factory(
                                         application,
                                         gameMenuRequest,
-                                        statesManager,
+                                        isolated?.states ?: statesManager,
                                         false,
-                                        statesPreviewManager,
+                                        isolated?.previews ?: statesPreviewManager,
                                     ),
                             ),
                             onStateClicked = {
@@ -389,15 +392,21 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                         )
                     }
                     composable(GameMenuRoute.LOAD) {
+                        val isolated =
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.isolatedRuntimeOrNull(
+                                applicationContext,
+                                gameMenuRequest.game,
+                                gameMenuRequest.coreConfig,
+                            )
                         GameMenuStatesScreen(
                             viewModel(
                                 factory =
                                     GameMenuStatesViewModel.Factory(
                                         application,
                                         gameMenuRequest,
-                                        statesManager,
+                                        isolated?.states ?: statesManager,
                                         true,
-                                        statesPreviewManager,
+                                        isolated?.previews ?: statesPreviewManager,
                                     ),
                             ),
                             onStateClicked = {
@@ -417,121 +426,13 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                                 )
                             },
                             physicalControllerOptions = {
-                                PhysicalControllerMappingPanel(
-                                    inputDeviceManager = inputDeviceManager,
-                                    cartridge = mappingCartridge,
-                                    portCapacity =
-                                        (gameMenuRequest.coreConfig.controllerConfigs.keys.maxOrNull() ?: 0) + 1,
-                                    perCartridge = perCartridge,
-                                    onScope = {
-                                        perCartridge = it
-                                        selectMappingDevice(mappingDevice)
-                                    },
-                                    onUseDevice = {
-                                        val device = mappingDevice
-                                        val cartridge = mappingCartridge
-                                        if (device != null && cartridge != null) {
-                                            lifecycleScope.launch {
-                                                inputDeviceManager.profiles.useDevice(device.descriptor, cartridge)
-                                                selectMappingDevice(device)
-                                            }
-                                        }
-                                    },
-                                    inventory =
-                                        gameMenuRequest.coreConfig.controllerConfigs[0]?.let { controllers ->
-                                            val selected =
-                                                controllers.firstOrNull { controller ->
-                                                    controller.name == gameMenuRequest.currentControllerName
-                                                }
-                                                    ?: controllers.firstOrNull()
-                                            selected?.touchControllerID?.let {
-                                                NativeControlInventory.forController(
-                                                    it,
-                                                )
-                                            }
-                                        },
-                                    pressAssignment = pressAssignment,
-                                    captureTarget = pendingBinding?.second,
-                                    mappingRevision = mappingRevision,
-                                    generation = mappingGeneration,
-                                    draft = mappingDraft,
-                                    probe = probe,
-                                    probeRevision = probeRevision,
-                                    message = mappingMessage,
-                                    onSelect = ::selectMappingDevice,
-                                    onCapture = { id, native ->
-                                        cancelCapture()
-                                        pendingBinding = id to native
-                                    },
-                                    onCancel = {
-                                        cancelCapture()
-                                        mappingDraft?.cancelConflict()
-                                        mappingRevision++
-                                    },
-                                    onReset = { proposal ->
-                                        cancelCapture()
-                                        mappingDraft?.reset(proposal)
-                                        mappingRevision++
-                                    },
-                                    onDraftChanged = { mappingRevision++ },
-                                    onUndo = {
-                                        mappingDraft?.undo()
-                                        mappingRevision++
-                                    },
-                                    onDiscard = {
-                                        cancelCapture()
-                                        mappingDraft?.cancel()
-                                        mappingRevision++
-                                    },
-                                    onResolveConflict = {
-                                        mappingDraft?.resolveConflict()
-                                        mappingRevision++
-                                    },
-                                    onSave = {
-                                        cancelCapture()
-                                        val device = mappingDevice
-                                        val draft = mappingDraft
-                                        if (device != null && draft != null && draft.conflict == null) {
-                                            val reviewed = draft.bindings.toMap()
-                                            lifecycleScope.launch {
-                                                val live = InputDevice.getDevice(device.id)
-                                                if (live != null && live.descriptor == device.descriptor &&
-                                                    mappingDevice?.id == device.id
-                                                ) {
-                                                    try {
-                                                        val cartridge = mappingCartridge
-                                                        if (perCartridge && cartridge != null) {
-                                                            inputDeviceManager.saveCartridgeBindings(
-                                                                live,
-                                                                cartridge,
-                                                                reviewed,
-                                                            )
-                                                        } else {
-                                                            inputDeviceManager.saveDeviceBindings(
-                                                                live,
-                                                                reviewed.mapKeys {
-                                                                    InputKey(
-                                                                        it.key,
-                                                                    )
-                                                                }.mapValues { RetroKey(it.value) },
-                                                            )
-                                                        }
-                                                        if (draft.bindings == reviewed) draft.saved()
-                                                        mappingMessage = "Controller mappings saved."
-                                                    } catch (error: Exception) {
-                                                        if (error is kotlinx.coroutines.CancellationException) {
-                                                            throw error
-                                                        }
-                                                        mappingMessage = "Mappings were not saved. Try again."
-                                                    }
-                                                } else {
-                                                    selectMappingDevice(null)
-                                                }
-                                                mappingRevision++
-                                            }
-                                        }
-                                    },
-                                )
+                                GameMenuLink("Open full-screen controller mapping") {
+                                    startActivity(
+                                        Intent(this@GameMenuActivity, ControllerSettingsActivity::class.java)
+                                            .putExtra("cartdeck.game", gameMenuRequest.game)
+                                            .putExtra("cartdeck.mapping_only", true),
+                                    )
+                                }
                             },
                         )
                     }

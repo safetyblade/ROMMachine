@@ -21,6 +21,10 @@ include(
 
 project(":bundled-cores").projectDir = File("lemuroid-cores/bundled-cores")
 
+if (providers.gradleProperty("cartdeckVitaHostDir").orNull != null) {
+    include(":vita-host")
+}
+
 fun usePlayDynamicFeatures(): Boolean {
     val task = gradle.startParameter.taskRequests.toString()
     return task.contains("Play") && task.contains("Dynamic")

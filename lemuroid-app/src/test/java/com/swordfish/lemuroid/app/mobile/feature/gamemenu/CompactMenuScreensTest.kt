@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.touchinput.radial.settings.TouchControllerID
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,11 +50,19 @@ import java.io.File
     sdk = [34],
     application = Application::class,
     qualifiers = "w900dp-h1000dp-mdpi",
+    // Keep the custom Android 14 input shadows in a dedicated Robolectric sandbox.
+    // The default InputManagerGlobal singleton may otherwise retain an incompatible shadow.
+    instrumentedPackages = ["com.swordfish.lemuroid.app.mobile.feature.gamemenu"],
     shadows = [MenuFixtureInputManager::class, MenuFixtureInputManagerGlobal::class],
 )
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompactMenuScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @After
+    fun clearControllerFixture() {
+        MenuFixtureInputManager.device = null
+    }
 
     @Test fun xboxNestedScreensUseCompactRowsAndKeepInternalsInsideDiagnostics() {
         MenuFixtureInputManager.device =

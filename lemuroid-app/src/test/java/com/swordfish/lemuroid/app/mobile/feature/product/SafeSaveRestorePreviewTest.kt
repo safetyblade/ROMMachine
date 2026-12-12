@@ -1,6 +1,8 @@
 package com.swordfish.lemuroid.app.mobile.feature.product
 
+import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -11,6 +13,40 @@ import java.nio.file.Files
 
 class SafeSaveRestorePreviewTest {
     @get:Rule val temp = TemporaryFolder()
+
+    @Test fun statesAndNativeUserGroupsRequireTheirOriginalBinding() {
+        val save =
+            CartSaveArchive.Artifact(
+                "progress",
+                CartSaveArchive.Kind.GAME_SAVE,
+                "progress.sav",
+                32,
+                "a".repeat(64),
+            )
+        val group =
+            CartSaveArchive.Group(
+                "group",
+                CartSaveArchive.Scope.GAME,
+                "gba",
+                "mgba",
+                "version",
+                listOf("source"),
+                listOf(save),
+            )
+        assertTrue(supportsManualArchiveAssignment(group))
+        assertFalse(supportsManualArchiveAssignment(group.copy(nativeUserRef = "native-user")))
+        assertFalse(
+            supportsManualArchiveAssignment(
+                group.copy(
+                    artifacts =
+                        listOf(
+                            save,
+                            save.copy(saveKind = CartSaveArchive.Kind.AUTOSAVE),
+                        ),
+                ),
+            ),
+        )
+    }
 
     @Test fun replacementWithSameSizeAndTimestampRequiresAnotherPreview() {
         val save = temp.newFile("progress.sav").apply { writeText("first") }

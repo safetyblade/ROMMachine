@@ -44,21 +44,58 @@ class DisplaySettingsScreenTest {
         assertEquals(DisplaySettingsStore.Border.OFF, store.read(game.cartridgeId).effective.border(true))
         compose.onNodeWithText("Enhanced+").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.imageQuality == ImageQuality.ENHANCED_PLUS }
-        compose.onNodeWithText("Visual styles").performScrollTo().performClick()
         compose.onNodeWithText("CRT").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.imageQuality == ImageQuality.CRT }
-        compose.onNodeWithText("Hide visual styles").performScrollTo().performClick()
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Saved visual style: CRT").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Saved visual style: CRT").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use Global Default").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.landscapeBorder == null }
         compose.runOnIdle { nativeRoute.value = true }
         compose.onNodeWithText("Image Quality is controlled by this game's native renderer.").assertExists()
-        compose.onNodeWithText("Enhanced", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Enhanced").assertDoesNotExist()
+        compose.onNodeWithText("Pixel Perfect").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Widescreen", substring = true).assertDoesNotExist()
         compose.onNodeWithText("HD scaling:", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Help").assertIsDisplayed()
+        compose.onNodeWithText("Help").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Hardware · selected")[0].performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use Global Default").performScrollTo().assertIsDisplayed()
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(game.cartridgeId).effective.border(true))
+    }
+
+    @Test fun psxApeEscapePopulatesModernGraphicsBeforeLaunchAndPersists() {
+        val psxGame =
+            Game(
+                id = 77,
+                title = "Ape Escape",
+                fileName = "Ape Escape.chd",
+                fileUri = "content://rom/77",
+                systemId = "psx",
+                developer = "SCEI",
+                coverFrontUrl = null,
+                lastIndexedAt = 0,
+                cartridgeId = "ape-escape-psx",
+            )
+        val modernConfig =
+            com.swordfish.lemuroid.lib.library.GameSystem.findById("psx").systemCoreConfigs.first()
+                .copy(coreID = com.swordfish.lemuroid.lib.library.CoreID.PCSX_REARMED_MODERN)
+        val namespace = com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace("psx", modernConfig)
+        val store = DisplaySettingsStore(compose.activity)
+        compose.setContent {
+            MaterialTheme { DisplaySettingsScreen(psxGame, libretroHost = true, coreConfig = modernConfig) }
+        }
+        compose.onNodeWithText("HD 3D").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("2× native").performScrollTo().performClick()
+        compose.waitUntil(5000) {
+            store.read(psxGame.cartridgeId).own.engineOptions[
+                "$namespace:${com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.PSX_ENHANCED_RESOLUTION}",
+            ] == "enabled"
+        }
+        compose.onNodeWithText("HD Textures").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Texture Clarity").performScrollTo().assertIsDisplayed()
+        // Decorative trim option must not exist and cannot be written.
+        compose.onNodeWithText("Arcade trim", substring = true).assertDoesNotExist()
+        org.junit.Assert.assertTrue(runCatching { store.set(psxGame.cartridgeId, "surroundArt", "arcade") }.isFailure)
     }
 }

@@ -367,7 +367,7 @@ class NativeCoreActivity : SDLActivity() {
         arrayOf(
             disc, File(filesDir, "native/xbox/hdd").absolutePath,
             "aspect=auto", "scale=1", "pads=1", "asyncpipe=1",
-        ) +
+        ) + com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.hakuxArgs(this, registryGame()?.cartridgeId) +
             if (intent.getBooleanExtra("cartdeck.relaunch", false)) {
                 arrayOf("relaunch")
             } else {

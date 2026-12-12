@@ -26,4 +26,27 @@ class LibraryFolderAccessTest {
         assertTrue(acceptLibraryFolder(null, selected, { events.add("grant:$it") }, { events.add("save:$it") }))
         assertEquals(listOf("grant:$selected", "save:$selected"), events)
     }
+
+    @Test fun declinedWriteUpgradePreservesThePreviousFolderAndReadGrant() {
+        val existing = Uri.parse("content://test/tree/existing")
+        var stored = existing
+        assertFalse(
+            upgradeLibraryFolderWriteAccess(existing, existing, { throw SecurityException() }, { stored = it }),
+        )
+        assertEquals(existing, stored)
+    }
+
+    @Test fun acceptedWriteUpgradeKeepsTheSameFolderWithoutResaving() {
+        val existing = Uri.parse("content://test/tree/existing")
+        val events = mutableListOf<String>()
+        assertTrue(
+            upgradeLibraryFolderWriteAccess(
+                existing,
+                existing,
+                { events.add("grant:$it") },
+                { events.add("save:$it") },
+            ),
+        )
+        assertEquals(listOf("grant:$existing"), events)
+    }
 }

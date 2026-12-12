@@ -56,32 +56,34 @@ class ControllerSettingsActivity : ComponentActivity() {
             }
         }
         val nativeMotionHost =
-            when (engine?.host) {
-                NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
-                NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
-                NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
-                else -> null
-            }
+            MotionArcCapabilityRegistry.nativeHost(
+                engine?.host,
+                getSharedPreferences("wiiu-runtime", MODE_PRIVATE)
+                    .getBoolean("pro.${game?.cartridgeId}", false),
+            )
+        val mappingOnly = intent.getBooleanExtra("cartdeck.mapping_only", false)
         setContent {
             GameMenuTheme {
                 GameMenuPanel(
                     title = game?.displayName() ?: "CARTDECK",
                     console = "Controller configuration",
-                    page = "Controls",
+                    page = if (mappingOnly) "Controller mapping" else "Controls",
                     canGoBack = true,
+                    fullScreen = mappingOnly,
                     onBack = ::finish,
                     onResume = ::finish,
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (intent.getBooleanExtra("cartdeck.mapping_only", false)) {
+                        if (mappingOnly) {
                             session.Panel()
                         } else {
                             UniversalControls(
                                 game,
                                 core = config,
-                                libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
+                                libretroMotionArc = game == null || engine?.host == NativeEngineRegistry.Host.LIBRETRO,
                                 nativeMotionArcHost = nativeMotionHost,
                                 physical = { session.Panel() },
+                                onSavedController = session::updateController,
                                 advanced = {
                                     PivotArcSettingsScreen(
                                         Modifier.heightIn(max = 360.dp),

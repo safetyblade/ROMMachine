@@ -42,10 +42,15 @@ class GameCrashActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_crash)
+        val supportPalette = SupportDesign.paletteFor(this)
         findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)?.let {
+            it.setBackgroundColor(supportPalette.backdrop)
             SupportDesign.protectSystemBars(it)
         }
-        findViewById<TextView>(R.id.text1).text = "Game recovery"
+        findViewById<TextView>(R.id.text1).apply {
+            text = "Game recovery"
+            setTextColor(supportPalette.accent)
+        }
         listOf(
             R.id.retryGame,
             R.id.tryOtherEngine,
@@ -57,7 +62,10 @@ class GameCrashActivity : ComponentActivity() {
         ).forEach { id ->
             SupportDesign.style(findViewById(id), primary = id == R.id.returnToShelf)
         }
-        val detail = findViewById<TextView>(R.id.text2)
+        val detail =
+            findViewById<TextView>(R.id.text2).apply {
+                setTextColor(supportPalette.text)
+            }
         val record = intent.getSerializableExtra(EXTRA_PLAY_RECORD) as? Properties
         val code = intent.getStringExtra(EXTRA_PLAY_CODE)
         val cartridge = intent.getSerializableExtra(EXTRA_GAME) as? Game
@@ -354,15 +362,35 @@ class GameCrashActivity : ComponentActivity() {
         ) {
             val game = report["game"].takeUnless { it == SupportReport.NOT_CAPTURED }
             val system = report["console"].takeUnless { it == SupportReport.NOT_CAPTURED }
+            val sentinels =
+                setOf(
+                    SupportReport.NOT_CAPTURED,
+                    SupportReport.UNKNOWN,
+                    SupportReport.NOT_APPLICABLE,
+                    SupportReport.NOT_SUPPORTED,
+                )
+            val engineLabel =
+                report["engine"].takeUnless { it in sentinels }
+                    ?: report.diagnosticValue("requestedEngine").takeUnless { it in sentinels }
+            val startupLine =
+                report["diagnostic"]
+                    .lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull {
+                        it.startsWith("Windows PC runtime") ||
+                            it.startsWith("Wine startup failed") ||
+                            it.startsWith("PC runtime could not start")
+                    }
             val message =
                 buildString {
                     if (game != null) appendLine(game)
-                    if (system != null) appendLine(system)
+                    val platformLine = listOfNotNull(system, engineLabel).joinToString(" · ")
+                    if (platformLine.isNotBlank()) appendLine(platformLine)
                     append(
-                        if (biosRecovery == null) {
-                            report["category"] + "."
-                        } else {
-                            "Add a PS2 BIOS to use Enhanced Compatibility."
+                        when {
+                            biosRecovery != null -> "Add a PS2 BIOS to use Enhanced Compatibility."
+                            startupLine != null -> startupLine
+                            else -> report["category"] + "."
                         },
                     )
                 }

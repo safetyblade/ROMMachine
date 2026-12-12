@@ -180,7 +180,7 @@ jobs:
           BUNDLE="$RUNNER_TEMP/cartdeck-ps2-next-bundle"
           python3 scripts/ci/stage_ps2_next_lab.py --work "$WORK" --page ${{ matrix.page }} --bundle "$BUNDLE"
           "$GRADLE_BIN" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
-            -Pcartdeck.ps2next.labId=true \
+            -Pcartdeck.dev.standaloneId=true -Pcartdeck.p1emu.enabled=true -Pcartdeck.ps2.preserveNativeSymbols=true \
             -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode=90611401 \
             -PcartdeckNativeBundleDir="$BUNDLE" \
@@ -197,7 +197,7 @@ jobs:
           APK="${apks[0]}"
           mkdir -p dist/ps2-next-private
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" > dist/ps2-next-private/package.txt
-          grep -F "package: name='dev.prestwich.cartdeck.ps2lab.debug'" dist/ps2-next-private/package.txt
+          grep -F "package: name='dev.prestwich.cartdeck.debug'" dist/ps2-next-private/package.txt
           grep -F "versionCode='90611401'" dist/ps2-next-private/package.txt
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK" > dist/ps2-next-private/signature.txt
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c 4 "$APK"
@@ -209,8 +209,10 @@ jobs:
           echo "PS2-NEXT private APK verified; no Samsung device game proof has occurred." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: CARTDECK_PS2_NEXT_ARM64_${{ matrix.page }}_PRIVATE_TEST_APK
-          path: dist/ps2-next-private/
+          name: cartdeck-ps2-package-receipts-${{ matrix.page }}
+          path: |
+            dist/ps2-next-private/
+            !dist/ps2-next-private/*.apk
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4

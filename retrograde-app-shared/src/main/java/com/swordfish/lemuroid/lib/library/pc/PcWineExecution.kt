@@ -1,6 +1,9 @@
 package com.swordfish.lemuroid.lib.library.pc
 
+import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -10,7 +13,76 @@ import java.security.MessageDigest
  * All inputs are app-managed, and the native runner is a packaged executable.
  */
 object PcWineExecution {
+    private const val MAX_EXECUTABLE_HEADER_OFFSET = 1024 * 1024
+
     enum class Architecture { X86, X64 }
+
+    enum class ExecutableFormat(
+        val label: String,
+        val supportedByWinePe32: Boolean,
+    ) {
+        PE32("Windows 32-bit (PE32)", true),
+        PE64("Windows 64-bit (PE64)", false),
+        PE_ARM64("Windows ARM64", false),
+        NE_16BIT("Windows 16-bit (NE)", false),
+        DOS_MZ("DOS Executable (MZ)", false),
+        UNKNOWN("Not a supported executable", false),
+    }
+
+    fun classifyExecutable(file: File): ExecutableFormat =
+        runCatching {
+            file.inputStream().use { classifyExecutable(it) }
+        }.getOrDefault(ExecutableFormat.UNKNOWN)
+
+    fun classifyExecutable(input: InputStream): ExecutableFormat {
+        val stream = DataInputStream(input.buffered())
+        val dosHeader = ByteArray(64)
+        try {
+            stream.readFully(dosHeader)
+        } catch (_: EOFException) {
+            return ExecutableFormat.UNKNOWN
+        }
+        if (dosHeader[0].toInt() != 0x4d || dosHeader[1].toInt() != 0x5a) return ExecutableFormat.UNKNOWN
+        val peOffset =
+            (dosHeader[60].toInt() and 0xff) or
+                ((dosHeader[61].toInt() and 0xff) shl 8) or
+                ((dosHeader[62].toInt() and 0xff) shl 16) or
+                ((dosHeader[63].toInt() and 0xff) shl 24)
+        if (peOffset in 0 until dosHeader.size) return ExecutableFormat.DOS_MZ
+        // Bound work on malformed offsets from non-seekable Android storage streams.
+        if (peOffset !in dosHeader.size..MAX_EXECUTABLE_HEADER_OFFSET) return ExecutableFormat.UNKNOWN
+        val header = ByteArray(6)
+        try {
+            var remaining = peOffset - dosHeader.size
+            while (remaining > 0) {
+                val skipped = stream.skipBytes(remaining)
+                if (skipped == 0) {
+                    stream.readByte()
+                    remaining--
+                } else {
+                    remaining -= skipped
+                }
+            }
+            stream.readFully(header)
+        } catch (_: EOFException) {
+            return ExecutableFormat.UNKNOWN
+        }
+        val b0 = header[0].toInt() and 0xff
+        val b1 = header[1].toInt() and 0xff
+        val b2 = header[2].toInt() and 0xff
+        val b3 = header[3].toInt() and 0xff
+        if (b0 == 0x50 && b1 == 0x45 && b2 == 0x00 && b3 == 0x00) {
+            val machine = (header[4].toInt() and 0xff) or ((header[5].toInt() and 0xff) shl 8)
+            return when (machine) {
+                0x014c -> ExecutableFormat.PE32
+                0x8664 -> ExecutableFormat.PE64
+                0xaa64 -> ExecutableFormat.PE_ARM64
+                else -> ExecutableFormat.UNKNOWN
+            }
+        }
+        if (b0 == 0x4e && b1 == 0x45) return ExecutableFormat.NE_16BIT
+        return ExecutableFormat.DOS_MZ
+    }
 
     fun inspectExecutable(file: File): Architecture {
         RandomAccessFile(file, "r").use { input ->

@@ -45,6 +45,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.shared.cartvault.CemuBaseEvidence
+import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -179,6 +181,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     ): String
 
     private external fun nativeSurface(surface: Surface?)
+
+    private external fun nativeResolution(choice: Int)
 
     private external fun nativePrepare()
 
@@ -476,6 +480,9 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         preparation.start(lifecycleScope) launch@{
             try {
                 GameProcessLock.acquireExclusive(this@WiiuVulkanRuntimeProbeActivity)
+                check(!NativeAddonStore(applicationContext).pending("cemu")) {
+                    "Recover interrupted Cemu content management from CARTVAULT first."
+                }
                 val current = requireNotNull(game) { "Open a Wii U cartridge from the shelf" }
                 val job = coroutineContext
                 val prepared =
@@ -525,6 +532,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                 System.load(File(prepared.first.directory, WiiuEngine.HOST).absolutePath)
                 loaded = true
                 startIfReady()
+                var recordedBaseIdentity = false
                 while (!leaving) {
                     if (loaded && started) {
                         report = engineReport(nativeReport())
@@ -592,6 +600,31 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             val dataRoot = requireNotNull(sandbox)
                             withContext(Dispatchers.IO) {
                                 File(dataRoot, "last-report.txt").writeText(snapshot)
+                                val current = game
+                                val image = media
+                                val title =
+                                    snapshot.lineSequence()
+                                        .firstOrNull { it.startsWith("foreground_title_id=") }
+                                        ?.substringAfter('=')?.toLongOrNull()
+                                if (!recordedBaseIdentity &&
+                                    frames > 0 &&
+                                    current != null &&
+                                    image != null &&
+                                    image.extension.lowercase() in CemuBaseEvidence.formats &&
+                                    title != null &&
+                                    title > 0
+                                ) {
+                                    recordedBaseIdentity = true
+                                    runCatching {
+                                        CemuBaseEvidence.record(
+                                            applicationContext,
+                                            current,
+                                            image,
+                                            title,
+                                            loadedCoreSha256,
+                                        )
+                                    }
+                                }
                                 GameSessionCheckpoint(applicationContext).observe(
                                     if (frames > 0) "IMAGE_CALLBACK" else "NATIVE_HOST_START",
                                     NativeRuntimeEvidence.cemu(snapshot) +
@@ -647,6 +680,17 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         gameplayAudio = audioSettings.read(SystemID.WII_U, game?.cartridgeId)
         nativePrepare()
+        val resolution =
+            com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.saved(
+                this,
+                game?.cartridgeId,
+                com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.cemuResolution,
+            )
+        val resolutionChoice = listOf("native", "0.75x", "1.5x", "2x").indexOf(resolution).coerceAtLeast(0)
+        if (resolutionChoice != 0) {
+            // Older rollback hosts may lack this additive JNI entry point.
+            runCatching { nativeResolution(resolutionChoice) }
+        }
         audioControlAvailable =
             try {
                 nativeGameplayAudio(audioSession, 0, begin = true)

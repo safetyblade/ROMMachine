@@ -21,6 +21,55 @@ test "$(git -C "$source_dir" rev-parse HEAD)" = "$source_sha"
 test -z "$(git -C "$source_dir" status --porcelain --untracked-files=no --ignore-submodules=all)"
 git -C "$source_dir" submodule update --init --recursive --depth 1 --jobs 2
 ! git -C "$source_dir" submodule status --recursive | grep -Eq '^[-+U]'
+# Native maintenance entry point, isolated from gameplay and restricted by the Kotlin host.
+# The upstream source is pinned; restore the patched file on exit so cached sources stay clean.
+boot="$source_dir/Source/Core/DolphinLibretro/Boot.cpp"
+cp "$boot" "$workspace/cartdeck-boot-original.cpp"
+trap 'cp "$workspace/cartdeck-boot-original.cpp" "$boot"; if [[ -z "${DOLPHIN_BUILD_WORKSPACE:-}" ]]; then rm -rf "$workspace"; fi' EXIT
+cat >> "$boot" <<'CARTDECK_WAD'
+
+#ifdef ANDROID
+#include <jni.h>
+#include "Core/WiiUtils.h"
+#include "Common/FileUtil.h"
+#include "UICommon/UICommon.h"
+
+// One call per isolated maintenance process. No live User directory is supplied.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_swordfish_lemuroid_app_shared_cartvault_DolphinWadNative_apply(
+    JNIEnv* env, jobject, jstring user, jstring sys, jstring wad, jlong title, jboolean remove)
+{
+  if (!user || !sys || (!remove && !wad) ||
+      (static_cast<u64>(title) >> 32) != 0x00010001u)
+    return JNI_FALSE;
+  const auto string_from_java = [env](jstring value) {
+    const char* chars = env->GetStringUTFChars(value, nullptr);
+    if (!chars) return std::string{};
+    std::string result(chars);
+    env->ReleaseStringUTFChars(value, chars);
+    return result;
+  };
+  const std::string user_dir = string_from_java(user);
+  const std::string sys_dir = string_from_java(sys);
+  if (user_dir.empty() || sys_dir.empty()) return JNI_FALSE;
+  File::SetSysDirectory(sys_dir);
+  UICommon::SetUserDirectory(user_dir);
+  UICommon::CreateDirectories();
+  UICommon::Init();
+  // Config initialization may override the default path. Never allow it to
+  // select another NAND for this maintenance operation.
+  File::SetUserPath(D_WIIROOT_IDX, user_dir + "/Wii/");
+  bool ok = false;
+  if (remove)
+    ok = WiiUtils::UninstallTitle(static_cast<u64>(title));
+  else
+    ok = WiiUtils::InstallWAD(string_from_java(wad));
+  const bool installed = WiiUtils::IsTitleInstalled(static_cast<u64>(title));
+  UICommon::Shutdown();
+  return ok && (remove ? !installed : installed) ? JNI_TRUE : JNI_FALSE;
+}
+#endif
+CARTDECK_WAD
 cmake -S "$source_dir" -B "$workspace/build" -G Ninja \
     -DLIBRETRO=ON -DCMAKE_BUILD_TYPE=Release \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
@@ -36,6 +85,8 @@ python3 "$(dirname "$0")/verify_gamecube_core.py" "$core" "$toolbin/llvm-readelf
 cp "$core" "$out/libdolphin_modern_libretro_android.so"
 "$toolbin/llvm-strip" --strip-unneeded "$out/libdolphin_modern_libretro_android.so"
 python3 "$(dirname "$0")/verify_gamecube_core.py" "$out/libdolphin_modern_libretro_android.so" "$toolbin/llvm-readelf"
+"$toolbin/llvm-readelf" --dyn-syms -W "$out/libdolphin_modern_libretro_android.so" > "$out/wad-maintenance-exports.txt"
+grep -q "Java_com_swordfish_lemuroid_app_shared_cartvault_DolphinWadNative_apply" "$out/wad-maintenance-exports.txt"
 mkdir -p "$out/system/dolphin-emu/Sys"
 cp -a "$source_dir/Data/Sys/." "$out/system/dolphin-emu/Sys/"
 cp "$source_dir/COPYING" "$out/DOLPHIN_COPYING"
@@ -46,6 +97,7 @@ cp "$source_dir/COPYING" "$out/DOLPHIN_COPYING"
     echo 'android_api=28'
     echo 'system_resource_path=dolphin-emu/Sys'
     echo 'save_directory_contract=<system-specific persistent saves>/User'
+    echo 'cartdeck.wad_maintenance=1'
     cat "$ANDROID_NDK_HOME/source.properties"
     git -C "$source_dir" submodule status --recursive
 } > "$out/provenance.txt"

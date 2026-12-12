@@ -25,6 +25,7 @@ def prepare(source, support):
     end = text.index('    return env->RegisterNatives', start)
     text = text[:start] + '''    static const JNINativeMethod methods[] = {
         {"setup_context", "(Landroid/content/Context;)V", (void*)j_setup_context},
+        {"install_content", "(Ljava/lang/String;Ljava/lang/String;)I", (void*)j_install_content},
         {"setup_launch_args", "([Ljava/lang/String;)V", (void*)j_setup_launch_args},
         {"setup_uri_info_list_file", "(Ljava/lang/String;)V", (void*)j_setup_uri_info_list_file},
         {"cartdeck_report", "()Ljava/lang/String;", (void*)j_cartdeck_report},
@@ -56,6 +57,73 @@ Java_com_swordfish_lemuroid_app_shared_game_xbox360_Xbox360Activity_nativeGamepl
 }
 """
     jni.write_text(text)
+    # P1C-05B: upstream VFS extractor must propagate failures instead of
+    # reporting success for a truncated or escaping package. Exact pinned anchors.
+    vfs = cpp / 'xenia/src/xenia/vfs/virtual_file_system.cc'
+    source = vfs.read_text()
+    old = """  if (extract_to_root) {
+    dest_name = base_path / xe::to_path(entry->name());
+  }
+
+  if (entry->attributes() & kFileAttributeDirectory) {"""
+    new = """  if (extract_to_root) {
+    dest_name = base_path / xe::to_path(entry->name());
+  }
+  const auto relative = dest_name.lexically_relative(base_path);
+  if (relative.empty() || relative.is_absolute()) return X_STATUS_INVALID_PARAMETER;
+  for (const auto& component : relative) {
+    if (component == "..") return X_STATUS_INVALID_PARAMETER;
+  }
+
+  if (entry->attributes() & kFileAttributeDirectory) {"""
+    assert source.count(old) == 1
+    source = source.replace(old, new)
+    old = '      fwrite(map->data() + offset, bytes_to_read, 1, file);'
+    new = """      if (fwrite(map->data() + offset, 1, bytes_to_read, file) != bytes_to_read) {
+        map->Close();
+        fclose(file);
+        in_file->Destroy();
+        return X_STATUS_DISK_FULL;
+      }"""
+    assert source.count(old) == 1
+    source = source.replace(old, new)
+    old = """      in_file->ReadSync(std::span<uint8_t>(buffer, write_buffer_size), offset,
+                        &bytes_read);
+      fwrite(buffer, bytes_read, 1, file);"""
+    new = """      const auto requested = std::min(write_buffer_size, remaining_size);
+      const auto status = in_file->ReadSync(std::span<uint8_t>(buffer, requested), offset,
+                                           &bytes_read);
+      if (status != X_STATUS_SUCCESS || !bytes_read || bytes_read > requested ||
+          fwrite(buffer, 1, bytes_read, file) != bytes_read) {
+        fclose(file);
+        in_file->Destroy();
+        delete[] buffer;
+        return X_STATUS_ACCESS_DENIED;
+      }"""
+    assert source.count(old) == 1
+    source = source.replace(old, new)
+    old = """  fclose(file);
+  in_file->Destroy();
+
+  if (buffer) {
+    delete[] buffer;
+  }
+  return 0;"""
+    new = """  const int close_status = fclose(file);
+  in_file->Destroy();
+
+  if (buffer) {
+    delete[] buffer;
+  }
+  return close_status == 0 ? X_STATUS_SUCCESS : X_STATUS_DISK_FULL;"""
+    assert source.count(old) == 1
+    source = source.replace(old, new)
+    old = '    ExtractContentFile(entry, base_path, progress);'
+    new = """    const auto status = ExtractContentFile(entry, base_path, progress);
+    if (status != X_STATUS_SUCCESS) return status;"""
+    assert source.count(old) == 1
+    source = source.replace(old, new)
+    vfs.write_text(source)
     host = cpp / 'xendroid_emu.cpp'
     text = '#include "cartdeck_progress.h"\n' + host.read_text()
     text = text.replace('DECLARE_bool(host_present_from_non_ui_thread);', 'DECLARE_bool(host_present_from_non_ui_thread);\nDECLARE_string(vulkan_lib_path);')

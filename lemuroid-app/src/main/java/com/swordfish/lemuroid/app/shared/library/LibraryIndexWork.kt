@@ -7,6 +7,8 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.NotificationsManager
+import com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore
+import com.swordfish.lemuroid.app.shared.setup.SystemManagement
 import com.swordfish.lemuroid.app.utils.android.createSyncForegroundInfo
 import com.swordfish.lemuroid.lib.injection.AndroidWorkerInjection
 import com.swordfish.lemuroid.lib.injection.WorkerKey
@@ -86,8 +88,13 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                             retrogradeDb.gameDao().selectShelfGames().first(),
                             retrogradeDb.retiredCartridgeDao().selectAll(),
                         )
+                        val admission = SystemExclusionStore.open(applicationContext).load()
                         val report =
-                            lemuroidLibrary.indexLibrary(
+                            lemuroidLibrary.indexLibraryWithAdmission(
+                                automaticImportAllowed = { system ->
+                                    // Background indexing does not grant profile access or launch permission.
+                                    SystemManagement.admitsAutomaticImport(admission, system, authorised = true)
+                                },
                                 onProgress = { count ->
                                     processed = count
                                     if (android.os.SystemClock.elapsedRealtime() - lastPublish >= 1_000L) {
@@ -95,6 +102,12 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                                     }
                                 },
                             ) { if (phase != it) publish(it) }
+                        publish("vita_catalogue")
+                        com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.reconcile(
+                            applicationContext,
+                            retrogradeDb,
+                            SystemManagement.admitsAutomaticImport(admission, "vita", authorised = true),
+                        )
                         publish("shelf_reconciliation")
                         journal.reconcile(
                             retrogradeDb.gameDao().selectShelfGames().first(),

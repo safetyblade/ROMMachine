@@ -5,6 +5,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
@@ -85,11 +86,11 @@ internal fun resolveCartdeckAppearance(
 internal fun rememberGameplayAppearance(): ResolvedCartdeckAppearance {
     val context = LocalContext.current
     val appearance =
-        produceState(initialValue = ShelfAppearance(), key1 = context) {
+        produceState(initialValue = CartdeckCuratedDesigns.defaultAppearance(), key1 = context) {
             value =
                 runCatching { ShelfStore(context).read().appearance }.getOrElse {
                     if (it is CancellationException) throw it
-                    ShelfAppearance()
+                    CartdeckCuratedDesigns.defaultAppearance()
                 }
         }.value
     val edition = cartdeckEditionPreset(appearance.edition)

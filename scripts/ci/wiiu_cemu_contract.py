@@ -22,7 +22,7 @@ REQUIRED_LIBRETRO = frozenset({
     "retro_set_audio_sample", "retro_set_audio_sample_batch", "retro_set_input_poll",
     "retro_set_input_state", "retro_get_system_info",
     "retro_get_system_av_info", "retro_set_controller_port_device",
-    "cartdeck_screen_visibility",
+    "cartdeck_screen_visibility", "cartdeck_foreground_title_id",
 })
 FORBIDDEN_LIBRARIES = ("libc.so.6", "libstdc++.so.6", "ld-linux", "libGL.so")
 SONAME = re.compile(r"lib[A-Za-z0-9_+.-]+\.so\Z")
@@ -50,7 +50,7 @@ def patch_android_manifest_features(root):
 
 TOUCHSCREEN_PATH = "src/libretro/CemuLibretro.cpp"
 TOUCHSCREEN_SOURCE_SHA256 = "2857e8f6cfae1b74258bad79814f9cd06d8e6a74724bf8d5629b385a7f37db7a"
-TOUCHSCREEN_PATCHED_SHA256 = "3bbb2d994b194f7408d4495e661761634d09bd6b85efb21427dccff6aafc1021"
+TOUCHSCREEN_PATCHED_SHA256 = "17315153ce4cba91f1e7b090a94296cafc6a8ddd87734550257a2a93eba7bba5"
 TOUCHSCREEN_GUARD = b"if (!s_input_state.touch_pressed)\n\t\treturn false;"
 TOUCHSCREEN_GUARD_FIXED = (
     b"if (!s_input_state.touch_pressed || !LibretroDRC_ShouldRenderScreen(true))"
@@ -68,12 +68,21 @@ extern "C" __attribute__((visibility("default"))) unsigned cartdeck_screen_visib
 """
 
 
+TITLE_ID_EXPORT = b"""
+// CARTDECK: report native base title only after a real foreground title is loaded.
+extern "C" __attribute__((visibility("default"))) uint64_t cartdeck_foreground_title_id()
+{
+	return s_game_loaded ? static_cast<uint64_t>(CafeSystem::GetForegroundTitleId()) : 0;
+}
+"""
+
+
 VISIBILITY_LINK_PATH = "src/libretro/link.T"
 # Pinned upstream exports retro_* only; default visibility on a C++ declaration
 # cannot override the linker's local:* rule.
 VISIBILITY_LINK_BEFORE = "{\n   global:\n      retro_*;\n   local:\n      *;\n};\n".encode("ascii")
 VISIBILITY_LINK_AFTER = VISIBILITY_LINK_BEFORE.replace(
-    b"retro_*;", b"retro_*;\n      cartdeck_screen_visibility;"
+    b"retro_*;", b"retro_*;\n      cartdeck_screen_visibility;\n      cartdeck_foreground_title_id;"
 )
 
 
@@ -93,7 +102,7 @@ def patch_touchscreen_visible_drc(root):
         raise ValueError("Pinned Cemu touchscreen source drift")
     if before.count(TOUCHSCREEN_GUARD) != 1:
         raise ValueError("Pinned Cemu touchscreen guard missing or duplicated")
-    after = before.replace(TOUCHSCREEN_GUARD, TOUCHSCREEN_GUARD_FIXED) + SCREEN_VISIBILITY_EXPORT
+    after = before.replace(TOUCHSCREEN_GUARD, TOUCHSCREEN_GUARD_FIXED) + SCREEN_VISIBILITY_EXPORT + TITLE_ID_EXPORT
     if hashlib.sha256(after).hexdigest() != TOUCHSCREEN_PATCHED_SHA256:
         raise ValueError("Cemu visibility export patch identity mismatch")
     patch_visibility_link(root)

@@ -18,7 +18,9 @@ import java.util.Properties
 import java.util.UUID
 
 /** Extends the native journal to every private game process, including the shared Libretro and PC hosts. */
-internal class GameSessionCheckpoint(private val context: Context) {
+internal class GameSessionCheckpoint(
+    private val context: Context,
+) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "game-session.properties"))
     private val pendingDirectory = File(context.noBackupFilesDir, "game-session-pending")
 
@@ -45,7 +47,9 @@ internal class GameSessionCheckpoint(private val context: Context) {
                 setProperty("visibility", "FOREGROUND")
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("title", SupportReport.sanitise(game.displayName().take(160)))
-                setProperty("system", game.systemId)
+                val explicitSystem =
+                    target.getStringExtra("cartdeck.pcSystemLabel")?.takeIf { it.isNotBlank() }?.take(60)
+                setProperty("system", explicitSystem ?: game.systemId)
                 setProperty("stage", "REQUESTED")
                 setProperty("stageTime", System.currentTimeMillis().toString())
                 setProperty(
@@ -75,8 +79,11 @@ internal class GameSessionCheckpoint(private val context: Context) {
             if (Build.VERSION.SDK_INT >= 28) {
                 Application.getProcessName()
             } else {
-                context.getSystemService(ActivityManager::class.java).runningAppProcesses
-                    ?.firstOrNull { it.pid == pid }?.processName
+                context
+                    .getSystemService(ActivityManager::class.java)
+                    .runningAppProcesses
+                    ?.firstOrNull { it.pid == pid }
+                    ?.processName
             }
         if (process == record.getProperty("process") && record.getProperty("pid") == null) {
             write(
@@ -89,7 +96,8 @@ internal class GameSessionCheckpoint(private val context: Context) {
             if (Build.VERSION.SDK_INT >= 30) {
                 record.getProperty("session")?.let { session ->
                     runCatching {
-                        context.getSystemService(ActivityManager::class.java)
+                        context
+                            .getSystemService(ActivityManager::class.java)
                             .setProcessStateSummary(SessionExitEvidence.summary(session))
                     }
                 }
@@ -112,8 +120,12 @@ internal class GameSessionCheckpoint(private val context: Context) {
         }
         fields.filterKeys { it in evidenceKeys || it in receiptKeys }.forEach { (key, value) ->
             val safe =
-                SupportReport.sanitise(value).take(512)
-                    .replace('\n', ' ').replace('\r', ' ').replace(';', '|')
+                SupportReport
+                    .sanitise(value)
+                    .take(512)
+                    .replace('\n', ' ')
+                    .replace('\r', ' ')
+                    .replace(';', '|')
             record.setProperty(key, safe)
         }
         runCatching { write(record) }
@@ -179,7 +191,9 @@ internal class GameSessionCheckpoint(private val context: Context) {
             listOfNotNull(read()) +
                 pendingDirectory.listFiles().orEmpty().mapNotNull { path ->
                     val id = path.name.removeSuffix(".properties")
-                    pendingFile(id)?.takeIf { it.baseFile == path }?.let(::read)
+                    pendingFile(id)
+                        ?.takeIf { it.baseFile == path }
+                        ?.let(::read)
                         ?.takeIf { it.getProperty("session") == id }
                 }
         ).distinctBy { it.getProperty("session") }
@@ -208,17 +222,37 @@ internal class GameSessionCheckpoint(private val context: Context) {
         }
 
     private fun StringBuilder.appendEvidence(record: Properties) {
-        evidenceKeys.filterNot { it == "diagnosticTail" }.forEach { key ->
-            val value = record.getProperty(key) ?: SupportReport.NOT_CAPTURED.takeIf { key in runtimeKeys }
-            value?.let { appendLine("$key=$it") }
+        // HS-1 (SUP-DIAG-01 host-side): every evidence key is emitted exactly once, as its
+        // value or as a sentinel — never silently omitted. saveWrite keeps the callers'
+        // existing UNKNOWN special-case in describe()/failure(), so it is not emitted here.
+        evidenceKeys.filterNot { it == "diagnosticTail" || it == "saveWrite" }.forEach { key ->
+            appendLine("$key=${record.getProperty(key) ?: sentinelFor(key, record)}")
         }
-        val tail =
-            listOfNotNull(
-                record.getProperty("audioReceipt")?.take(120),
-                record.getProperty("settingsReceipt")?.take(120),
-                record.getProperty("diagnosticTail")?.take(250),
-            ).joinToString(" | ")
+        // RS-2b: the two journal-only receipts are emitted on their own prefixed lines so
+        // the review projection can label them as requested-side evidence; diagnosticTail
+        // keeps only the remaining (observed) tail. No new wire keys are introduced.
+        record.getProperty("audioReceipt")?.take(120)?.let { appendLine("audioReceipt=$it") }
+        record.getProperty("settingsReceipt")?.take(120)?.let { appendLine("settingsReceipt=$it") }
+        val tail = record.getProperty("diagnosticTail")?.take(250).orEmpty()
         appendLine("diagnosticTail=${tail.ifBlank { SupportReport.NOT_CAPTURED }}")
+    }
+
+    /** HS-1 sentinel for an unset evidence key in the checkpoint text projection. */
+    private fun sentinelFor(
+        key: String,
+        record: Properties,
+    ): String {
+        if (key in glKeys) {
+            // GL evidence is genuinely not applicable on a known non-GL native host; on a
+            // GL host (or when the host is unknown) an unset GL key is simply not captured.
+            val host = record.getProperty("host")
+            return if (host != null && host !in glHosts) {
+                SupportReport.NOT_APPLICABLE
+            } else {
+                SupportReport.NOT_CAPTURED
+            }
+        }
+        return SupportReport.NOT_CAPTURED
     }
 
     fun clear(session: String? = null) {
@@ -252,61 +286,64 @@ internal class GameSessionCheckpoint(private val context: Context) {
         if (disposition != SessionExitEvidence.Disposition.FAILURE) return null
         val stoppedResponding = exitReason == ApplicationExitInfo.REASON_ANR
         val exitDetails = if (Build.VERSION.SDK_INT >= 30) exit?.let(SessionExitEvidence::render) else null
-        return SupportReport.create(
-            source = "failure recovery",
-            category = if (stoppedResponding) "Game stopped responding" else "Game stopped unexpectedly",
-            diagnostic =
-                buildString {
-                    appendLine("requestedEngine=${record.getProperty("requestedEngine", SupportReport.NOT_CAPTURED)}")
-                    appendLine("lastVerifiedStage=${record.getProperty("stage", SupportReport.NOT_CAPTURED)}")
-                    appendLine("stageTime=${record.getProperty("stageTime", SupportReport.NOT_CAPTURED)}")
-                    val signature =
-                        when {
-                            stoppedResponding -> "ANDROID_ANR"
-                            exitReason != null -> "PROCESS_EXIT"
-                            else -> "REPORTED_FAILURE"
-                        }
-                    appendLine("failure=$signature")
-                    appendLine("startupRecovery=$restart")
-                    appendLine("sessionStarted=$started")
-                    appendLine("pid=$pid")
-                    appendLine("processName=$process")
-                    appendLine("shutdownIntent=${record.getProperty("shutdownIntent", SupportReport.NOT_CAPTURED)}")
-                    appendEvidence(record)
-                    if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
-                    val exitStatus =
-                        if (Build.VERSION.SDK_INT < 30) SupportReport.NOT_SUPPORTED else SupportReport.UNKNOWN
-                    appendLine(exitDetails ?: "androidProcessExit=$exitStatus")
-                    details?.let { append(it) }
-                },
-            gameTitle = record.getProperty("title"),
-            engine = record.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
-            mediaFormat = record.getProperty("mediaFormat"),
-            launchStage = record.getProperty("stage"),
-            system = record.getProperty("system"),
-            session = record.getProperty("session"),
-            cartridgeId = record.getProperty("cartridgeId"),
-            processName = process,
-            selectedEngineSHA256 = record.getProperty("selectedEngineSHA256"),
-            host = record.getProperty("host"),
-            hostBuild = record.getProperty("hostBuild"),
-            exitMatchStatus =
-                when {
-                    Build.VERSION.SDK_INT < 30 -> SupportReport.NOT_SUPPORTED
-                    exit != null -> "MATCHED"
-                    else -> SupportReport.NOT_CAPTURED
-                },
-            saveScope = record.getProperty("saveScope"),
-            saveWriteAt = record.getProperty("saveWriteAt"),
-            androidExitStatus =
-                if (Build.VERSION.SDK_INT >= 30 && exit != null) {
-                    SessionExitEvidence.snapshot(exit, record.getProperty("shutdownIntent"))
-                } else {
-                    SupportReport.AndroidExitStatus(
-                        shutdownIntent = record.getProperty("shutdownIntent", SupportReport.NOT_CAPTURED),
-                    )
-                },
-        ).withRecoveryIdentity(record.getProperty("session"))
+        return SupportReport
+            .create(
+                source = "failure recovery",
+                category = if (stoppedResponding) "Game stopped responding" else "Game stopped unexpectedly",
+                diagnostic =
+                    buildString {
+                        appendLine(
+                            "requestedEngine=${record.getProperty("requestedEngine", SupportReport.NOT_CAPTURED)}",
+                        )
+                        appendLine("lastVerifiedStage=${record.getProperty("stage", SupportReport.NOT_CAPTURED)}")
+                        appendLine("stageTime=${record.getProperty("stageTime", SupportReport.NOT_CAPTURED)}")
+                        val signature =
+                            when {
+                                stoppedResponding -> "ANDROID_ANR"
+                                exitReason != null -> "PROCESS_EXIT"
+                                else -> "REPORTED_FAILURE"
+                            }
+                        appendLine("failure=$signature")
+                        appendLine("startupRecovery=$restart")
+                        appendLine("sessionStarted=$started")
+                        appendLine("pid=$pid")
+                        appendLine("processName=$process")
+                        appendLine("shutdownIntent=${record.getProperty("shutdownIntent", SupportReport.NOT_CAPTURED)}")
+                        appendEvidence(record)
+                        if (record.getProperty("saveWrite") == null) appendLine("saveWrite=${SupportReport.UNKNOWN}")
+                        val exitStatus =
+                            if (Build.VERSION.SDK_INT < 30) SupportReport.NOT_SUPPORTED else SupportReport.UNKNOWN
+                        appendLine(exitDetails ?: "androidProcessExit=$exitStatus")
+                        details?.let { append(it) }
+                    },
+                gameTitle = record.getProperty("title"),
+                engine = record.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+                mediaFormat = record.getProperty("mediaFormat"),
+                launchStage = record.getProperty("stage"),
+                system = record.getProperty("system"),
+                session = record.getProperty("session"),
+                cartridgeId = record.getProperty("cartridgeId"),
+                processName = process,
+                selectedEngineSHA256 = record.getProperty("selectedEngineSHA256"),
+                host = record.getProperty("host"),
+                hostBuild = record.getProperty("hostBuild"),
+                exitMatchStatus =
+                    when {
+                        Build.VERSION.SDK_INT < 30 -> SupportReport.NOT_SUPPORTED
+                        exit != null -> "MATCHED"
+                        else -> SupportReport.NOT_CAPTURED
+                    },
+                saveScope = record.getProperty("saveScope"),
+                saveWriteAt = record.getProperty("saveWriteAt"),
+                androidExitStatus =
+                    if (Build.VERSION.SDK_INT >= 30 && exit != null) {
+                        SessionExitEvidence.snapshot(exit, record.getProperty("shutdownIntent"))
+                    } else {
+                        SupportReport.AndroidExitStatus(
+                            shutdownIntent = record.getProperty("shutdownIntent", SupportReport.NOT_CAPTURED),
+                        )
+                    },
+            ).withRecoveryIdentity(record.getProperty("session"))
     }
 
     private fun write(
@@ -329,20 +366,40 @@ internal class GameSessionCheckpoint(private val context: Context) {
         // Journal-only components combined into the existing flat v2 diagnosticTail.
         private val receiptKeys = setOf("audioReceipt", "settingsReceipt")
 
-        private val runtimeKeys =
-            setOf(
-                "nativeError", "nativeState", "graphics", "graphicsDriver", "renderer",
-                "coreFrameCount", "presentedFrameCount", "nativePresentation", "lastNativeSampleAt",
-                "pipeline_ab_active", "pipeline_ab_launch_option", "vulkan_async_skip_draws",
-            )
+        // HS-1: GL evidence keys, and the hosts that produce GL evidence. Any other known
+        // host is a non-GL native host, for which unset GL keys are NOT_APPLICABLE.
+        private val glKeys = setOf("GL_VENDOR", "GL_RENDERER", "GL_VERSION")
+        private val glHosts = setOf("LibretroDroid", "CARTDECK PC Libretro")
         private val evidenceKeys =
             setOf(
-                "actualEngine", "selectedEngineVersion", "host", "GL_VENDOR", "GL_RENDERER", "GL_VERSION",
-                "mediaRoute", "saveWrite", "coreFrameCount", "lastCoreFrameAt", "frameProgress", "renderer",
-                "presentedFrameCount", "lastNativeSampleAt", "nativeError", "nativeState", "saveWriteAt", "saveScope",
-                "nativePresentation", "runtimeReceipt",
-                "selectedEngineSHA256", "hostBuild", "graphicsDriver", "graphics",
-                "pipeline_ab_active", "pipeline_ab_launch_option", "vulkan_async_skip_draws", "diagnosticTail",
+                "actualEngine",
+                "selectedEngineVersion",
+                "host",
+                "GL_VENDOR",
+                "GL_RENDERER",
+                "GL_VERSION",
+                "mediaRoute",
+                "saveWrite",
+                "coreFrameCount",
+                "lastCoreFrameAt",
+                "frameProgress",
+                "renderer",
+                "presentedFrameCount",
+                "lastNativeSampleAt",
+                "nativeError",
+                "nativeState",
+                "saveWriteAt",
+                "saveScope",
+                "nativePresentation",
+                "runtimeReceipt",
+                "selectedEngineSHA256",
+                "hostBuild",
+                "graphicsDriver",
+                "graphics",
+                "pipeline_ab_active",
+                "pipeline_ab_launch_option",
+                "vulkan_async_skip_draws",
+                "diagnosticTail",
             )
 
         fun launch(

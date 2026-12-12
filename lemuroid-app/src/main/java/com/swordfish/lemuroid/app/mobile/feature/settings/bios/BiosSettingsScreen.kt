@@ -11,8 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
-import com.swordfish.lemuroid.app.shared.support.SupportSignature
-import com.swordfish.lemuroid.app.shared.support.SupportSignatureHeader
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsMenuLink
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsPage
@@ -22,28 +20,40 @@ import com.swordfish.lemuroid.lib.bios.Bios
 fun BiosScreen(
     modifier: Modifier = Modifier,
     viewModel: BiosSettingsViewModel,
+    onOpenFileManager: (() -> Unit)? = null,
+    authoriseVita: suspend () -> Boolean = { false },
 ) {
     val uiState =
         viewModel.uiState
             .collectAsState()
             .value
 
-    SupportSignature {
-        LemuroidSettingsPage(
-            modifier =
-                modifier.fillMaxSize().background(
-                    MaterialTheme.colorScheme.background,
-                ).padding(horizontal = 12.dp),
-        ) {
-            SupportSignatureHeader("BIOS management", "Manage the system files used by your installed engines.")
-            Armsx2SetupSection()
-            com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management()
-            if (uiState.detected.isNotEmpty()) {
-                DetectedEntries(uiState.detected)
+    LemuroidSettingsPage(
+        modifier =
+            modifier.fillMaxSize().background(
+                MaterialTheme.colorScheme.background,
+            ).padding(horizontal = 12.dp),
+    ) {
+        Text("Manage the system files used by your installed engines.", style = MaterialTheme.typography.bodyMedium)
+        if (onOpenFileManager != null) {
+            LemuroidCardSettingsGroup(
+                title = { Text("File Manager") },
+            ) {
+                LemuroidSettingsMenuLink(
+                    title = { Text("Browse firmware & BIOS files") },
+                    subtitle = { Text("Open the File Manager at the firmware entry") },
+                    onClick = onOpenFileManager,
+                )
             }
-            if (uiState.notDetected.isNotEmpty()) {
-                SupportedEntries(uiState.notDetected)
-            }
+        }
+        VitaManagement(authoriseVita, onCatalogueChanged = {})
+        Armsx2SetupSection()
+        com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management()
+        if (uiState.detected.isNotEmpty()) {
+            DetectedEntries(uiState.detected)
+        }
+        if (uiState.notDetected.isNotEmpty()) {
+            SupportedEntries(uiState.notDetected)
         }
     }
 }

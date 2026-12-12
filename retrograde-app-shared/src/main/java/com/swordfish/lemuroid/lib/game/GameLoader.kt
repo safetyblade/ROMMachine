@@ -234,6 +234,29 @@ class GameLoader(
                     } else {
                         directoriesManager.getSystemDirectory()
                     }
+                if (systemCoreConfig.coreID == CoreID.CITRA) {
+                    val transactions = File(directoriesManager.getSavesDirectory(), "cartdeck/native-addons")
+                    check(
+                        transactions.listFiles().orEmpty().none { directory ->
+                            val record = File(directory, "record.properties")
+                            if (!record.exists() && !File(record.path + ".bak").exists()) {
+                                false
+                            } else {
+                                runCatching {
+                                    val properties = java.util.Properties()
+                                    android.util.AtomicFile(record).openRead().use(properties::load)
+                                    properties.getProperty("phase") !in setOf("INSTALLED", "ARCHIVED")
+                                }.getOrDefault(true)
+                            }
+                        },
+                    ) { "Recover interrupted Citra content operations in CARTVAULT first." }
+                }
+                if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN && system.id.dbname == "wii") {
+                    val pending = File(directoriesManager.getSavesDirectory(), "native/wii/User/.cartdeck-wad/pending")
+                    check(!pending.exists()) {
+                        "Recover the interrupted Wii channel operation in CARTVAULT before launching."
+                    }
+                }
                 if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
                     systemDirectory = DolphinAssetsProvisioner.install(appContext, systemDirectory, File(coreLibrary))
                 }

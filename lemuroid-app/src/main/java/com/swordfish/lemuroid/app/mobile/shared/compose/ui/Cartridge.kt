@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.toSize
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckDecalLayer
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
@@ -76,7 +77,7 @@ import java.util.Locale
 
 @Composable
 fun CartridgeLibraryTheme(
-    appearance: ShelfAppearance = ShelfAppearance(),
+    appearance: ShelfAppearance = CartdeckCuratedDesigns.defaultAppearance(),
     content: @Composable () -> Unit,
 ) {
     val materials = shelfMaterials(appearance)
@@ -365,10 +366,15 @@ fun CartridgeFront(
     offline: Boolean = false,
     showWordmark: Boolean = true,
 ) {
+    val context = LocalContext.current
+    val request =
+        remember(context, game.id, game.customCoverUri, game.coverFrontUrl, artworkRevision, offline) {
+            cartridgeArtworkRequest(context, game, artworkRevision, offline)
+        }
     CartridgeFrontArtwork(
         title = game.displayName(),
         systemId = game.systemId,
-        artwork = cartridgeArtworkRequest(LocalContext.current, game, artworkRevision, offline),
+        artwork = request,
         modifier = modifier,
         pink = pink,
         showWordmark = showWordmark,
@@ -524,8 +530,8 @@ private fun CatalogueCoverArtwork(
     val seed = catalogueCoverMotif(title, systemId)
     val palette =
         listOf(
-            Color(0xFF19F5DA),
-            Color(0xFFFF4FA3),
+            Color(0xFFE7C67F),
+            Color(0xFFA688FA),
             Color(0xFFB69BFF),
             Color(0xFFFFC56A),
             Color(0xFF76BDFF),

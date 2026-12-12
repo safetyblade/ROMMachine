@@ -16,14 +16,25 @@ object ShaderChooser {
         system: GameSystem,
     ): ShaderConfig {
         if (!usesLiveShaderUpdates(system.id)) return ShaderConfig.Default
+        if (glEsMajor >= 2) {
+            AuthenticDisplayBridge.colourConfig(
+                ColourTreatment.fromSaved(choices.colourTreatment),
+                choices.colourStrength,
+            )?.let { return it }
+        }
         val selection = SmartVisual.resolve(choices, system.id, libretro = true, glEsMajor = glEsMajor)
         Timber.i("SmartVisual: ${system.id} uses $selection")
         return when (selection.shader) {
             // LibretroDroid's default fragment directly samples the source texture and outputs opaque RGB.
             SmartVisual.Shader.NATIVE, SmartVisual.Shader.UNFILTERED -> ShaderConfig.Default
             SmartVisual.Shader.SHARP -> ShaderConfig.Sharp
-            SmartVisual.Shader.LCD -> ShaderConfig.LCD
-            SmartVisual.Shader.CRT -> ShaderConfig.CRT
+            SmartVisual.Shader.LCD ->
+                adjustedDisplay(AuthenticDisplayBridge.Treatment.LCD, choices.lcdStrength, ShaderConfig.LCD)
+            SmartVisual.Shader.CRT ->
+                adjustedDisplay(AuthenticDisplayBridge.Treatment.CRT, choices.crtStrength, ShaderConfig.CRT)
+            SmartVisual.Shader.AUTHENTIC ->
+                selection.treatment?.let { AuthenticDisplayBridge.config(it, choices.displayEffectStrength) }
+                    ?: ShaderConfig.Default
             SmartVisual.Shader.CUT -> getHDShaderForSystem(system, selection.tier)
             SmartVisual.Shader.LEGACY_FILTER ->
                 when (choices.filter) {
@@ -35,6 +46,17 @@ object ShaderChooser {
                 }
         }
     }
+
+    private fun adjustedDisplay(
+        treatment: AuthenticDisplayBridge.Treatment,
+        strength: Int?,
+        original: ShaderConfig,
+    ): ShaderConfig =
+        if (strength == null || strength == 2) {
+            original
+        } else {
+            AuthenticDisplayBridge.config(treatment, strength) ?: original
+        }
 
     private fun getDefaultShaderForSystem(system: GameSystem): ShaderConfig {
         return when (system.id) {
@@ -63,7 +85,7 @@ object ShaderChooser {
             SystemID.WS -> ShaderConfig.LCD
             SystemID.WSC -> ShaderConfig.LCD
             SystemID.NINTENDO_3DS -> ShaderConfig.LCD
-            SystemID.PLAYSTATION_3, SystemID.WII_U -> ShaderConfig.Default
+            SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA, SystemID.WII_U -> ShaderConfig.Default
             SystemID.DREAMCAST, SystemID.GAMECUBE, SystemID.PLAYSTATION_2, SystemID.WII, SystemID.XBOX, SystemID.XBOX360 -> ShaderConfig.Default
         }
     }
@@ -289,7 +311,7 @@ object ShaderChooser {
             SystemID.WSC -> upscale16BitsMobile
             SystemID.NINTENDO_3DS -> modern
             // Wii U's experimental Vulkan path must not enable Libretro GLES shaders.
-            SystemID.PLAYSTATION_3, SystemID.WII_U -> ShaderConfig.Default
+            SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA, SystemID.WII_U -> ShaderConfig.Default
             SystemID.DREAMCAST, SystemID.GAMECUBE, SystemID.PLAYSTATION_2, SystemID.WII, SystemID.XBOX, SystemID.XBOX360 -> modern
         }
     }

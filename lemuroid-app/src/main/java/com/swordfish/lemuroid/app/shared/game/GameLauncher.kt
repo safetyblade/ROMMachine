@@ -11,9 +11,11 @@ import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.pc.PcManagedSession
 import com.swordfish.lemuroid.app.shared.game.ps2next.Ps2Onboarding
+import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.gamecrash.GameCrashActivity
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
+import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.common.displayToast
 import com.swordfish.lemuroid.lib.core.CoresSelection
 import com.swordfish.lemuroid.lib.core.NativeCoreProvisioner
@@ -94,8 +96,51 @@ class GameLauncher(
         GlobalScope.launch(Dispatchers.Main) {
             var engineId: String? = null
             try {
+                check(withContext(Dispatchers.IO) { ProfileRuntimeResolver.canPlay(activity, game) }) {
+                    "This cartridge is not approved for the active player."
+                }
+                if (game.systemId == VitaLaunchContract.SYSTEM_ID) {
+                    engineId = VitaLaunchContract.ENGINE_ID
+                    check(
+                        BuildConfig.DEBUG && BuildConfig.VITA_HOST_ENABLED && android.os.Build.VERSION.SDK_INT >= 28,
+                    ) {
+                        "The embedded Vita runtime is unavailable in this build."
+                    }
+                    val titleId =
+                        requireNotNull(VitaLaunchContract.titleId(game.systemId, game.fileUri)) {
+                            "The Vita cartridge is not bound to an installed title."
+                        }
+                    val identity =
+                        withContext(Dispatchers.IO) {
+                            ProfileRuntimeResolver.activeIdentity(activity.applicationContext)
+                        }
+                    if (identity !is ProfileRuntimeResolver.ActiveIdentity.LegacyOwner) {
+                        Toast.makeText(activity, "Using shared Vita saves", Toast.LENGTH_LONG).show()
+                    }
+                    GameSessionCheckpoint.launch(
+                        activity,
+                        Intent().setClassName(activity, VitaLaunchContract.ACTIVITY)
+                            .putExtra("cartdeck.game", game)
+                            .putExtra("cartdeck.leanback", leanback)
+                            .putExtra("cartdeck.gemOrigin", recommendation)
+                            .putExtra(VitaLaunchContract.EXTRA_TITLE_ID, titleId),
+                        game,
+                        VitaLaunchContract.ENGINE_ID,
+                    )
+                    gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
+                    return@launch
+                }
                 val system = GameSystem.findById(game.systemId)
                 if (system.id == SystemID.DOS) {
+                    val isolationBlock =
+                        withContext(Dispatchers.IO) {
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                                .checkNativeEngineAccess(activity.applicationContext, system)
+                        }
+                    if (isolationBlock != null) {
+                        Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     val managed =
                         withContext(Dispatchers.IO) {
                             PcManagedSession.resolve(activity, game)
@@ -105,7 +150,8 @@ class GameLauncher(
                         if (wine && !BuildConfig.PC_WINE_NATIVE_ENABLED) {
                             Toast.makeText(
                                 activity,
-                                "This cartridge requires the Wine integration build.",
+                                "The Windows runtime is unavailable in this build. " +
+                                    "Your cartridge and saves are preserved.",
                                 Toast.LENGTH_LONG,
                             ).show()
                             return@launch
@@ -117,12 +163,15 @@ class GameLauncher(
                                 } else {
                                     "com.swordfish.lemuroid.app.pc.PcIntegratedActivity"
                                 }
+                            val pcSystemLabel = if (wine) "Windows PC" else "DOS PC"
+                            val pcEngineLabel = if (wine) "Wine 10 ARM64" else "DOSBox Pure"
                             val target =
                                 Intent().setClassName(activity, host)
                                     .putExtra("cartdeck.game", game)
                                     .putExtra("cartdeck.leanback", leanback)
                                     .putExtra("cartdeck.gemOrigin", recommendation)
-                            GameSessionCheckpoint.launch(activity, target, game, if (wine) "Wine" else "DOSBox")
+                                    .putExtra("cartdeck.pcSystemLabel", pcSystemLabel)
+                            GameSessionCheckpoint.launch(activity, target, game, pcEngineLabel)
                             gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                             return@launch
                         }
@@ -134,6 +183,15 @@ class GameLauncher(
                 if (system.id == SystemID.WII_U &&
                     WiiuEngine.engineeringBuild
                 ) {
+                    val isolationBlock =
+                        withContext(Dispatchers.IO) {
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                                .checkNativeEngineAccess(activity.applicationContext, system)
+                        }
+                    if (isolationBlock != null) {
+                        Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     val engine = NativeEngineRegistry.engines(system).single()
                     engineId = engine.id
                     val eligibility = NativeEngineRegistry.eligibility(activity, engine)
@@ -207,6 +265,15 @@ class GameLauncher(
                 val selection = withContext(Dispatchers.IO) { enginePreferences.select(game, legacyCoreConfig) }
                 engineId = selection.engine.id
                 if (system.id == SystemID.PLAYSTATION_3) {
+                    val isolationBlock =
+                        withContext(Dispatchers.IO) {
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                                .checkNativeEngineAccess(activity.applicationContext, system)
+                        }
+                    if (isolationBlock != null) {
+                        Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     enginePreferences.beginLaunch(game, selection.engine)
                     GameSessionCheckpoint.launch(
                         activity,
@@ -221,6 +288,15 @@ class GameLauncher(
                     return@launch
                 }
                 if (selection.engine.host == NativeEngineRegistry.Host.ARMSX2_ANDROID) {
+                    val isolationBlock =
+                        withContext(Dispatchers.IO) {
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                                .checkNativeEngineAccess(activity.applicationContext, system)
+                        }
+                    if (isolationBlock != null) {
+                        Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     enginePreferences.beginLaunch(game, selection.engine)
                     GameSessionCheckpoint.launch(
                         activity,
@@ -235,6 +311,15 @@ class GameLauncher(
                     return@launch
                 }
                 if (system.nativeBackend == "hakux") {
+                    val isolationBlock =
+                        withContext(Dispatchers.IO) {
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                                .checkNativeEngineAccess(activity.applicationContext, system)
+                        }
+                    if (isolationBlock != null) {
+                        Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     if (com.swordfish.lemuroid.app.shared.game.xbox.XboxGameLauncher.launch(
                             activity,
                             game,
@@ -248,6 +333,15 @@ class GameLauncher(
                     return@launch
                 }
                 if (system.nativeBackend == "xenia") {
+                    val isolationBlock =
+                        withContext(Dispatchers.IO) {
+                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                                .checkNativeEngineAccess(activity.applicationContext, system)
+                        }
+                    if (isolationBlock != null) {
+                        Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360GameLauncher.launch(
                         activity,
                         game,
@@ -287,6 +381,18 @@ class GameLauncher(
                     } else {
                         selectedCoreConfig
                     }
+                val blockedReason =
+                    withContext(Dispatchers.IO) {
+                        com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.blockedReasonOrNull(
+                            activity.applicationContext,
+                            game,
+                            coreConfig,
+                        )
+                    }
+                if (blockedReason != null) {
+                    Toast.makeText(activity, blockedReason, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
                 enginePreferences.beginLaunch(game, selection.engine)
                 gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                 BaseGameActivity.launchGame(

@@ -178,6 +178,85 @@ enum class MainRoute(
         parent = SETTINGS,
         showBottomNavigation = false,
     ),
+
+    // Wave 3 Phase B mounted destinations (see tranche2/INTEGRATION-REGISTER.md
+    // NAV HOOK register). Each is a child of its existing host surface; none of
+    // them is a dock root and none replaces a working baseline destination.
+    DEVICE_FIT(
+        route = "cartvault/devicefit",
+        titleId = R.string.cartdeck_device_fit_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    DEVICE_SETUP(
+        route = "cartvault/setup",
+        titleId = R.string.cartdeck_device_setup_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    SYSTEM_MANAGEMENT(
+        route = "cartvault/systems",
+        titleId = R.string.cartdeck_system_management_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    PLAYER_ACTIVITY(
+        route = "gem/activity",
+        titleId = R.string.cartdeck_player_activity_title,
+        parent = GEM,
+        showBottomNavigation = false,
+    ),
+    CARTVAULT_CONSOLES(
+        route = "cartvault/consoles",
+        titleId = R.string.cartdeck_cartvault_consoles_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    CARTRIDGE_MANAGEMENT(
+        route = "library/cartridge/{cartridgeId}",
+        titleId = R.string.cartdeck_cartridge_management_title,
+        parent = HOME,
+        arguments = listOf(navArgument("cartridgeId") { type = NavType.StringType }),
+        showBottomNavigation = false,
+    ),
+    PC_JOURNEY(
+        route = "cartmod/journey/{cartridgeId}",
+        titleId = R.string.cartdeck_pc_journey_title,
+        parent = CARTVAULT,
+        arguments = listOf(navArgument("cartridgeId") { type = NavType.StringType }),
+        showBottomNavigation = false,
+    ),
+    PROFILES(
+        route = "settings/profiles",
+        titleId = R.string.cartdeck_profiles_title,
+        parent = SETTINGS,
+        showBottomNavigation = false,
+    ),
+    SETTINGS_SMARTVISUAL(
+        route = "settings/smartvisual",
+        titleId = R.string.cartdeck_smartvisual_title,
+        parent = SETTINGS,
+        showBottomNavigation = false,
+    ),
+    FILE_MANAGER(
+        route = "files/{entry}",
+        titleId = R.string.cartdeck_file_manager_title,
+        parent = SETTINGS,
+        arguments = listOf(navArgument("entry") { type = NavType.StringType }),
+        showBottomNavigation = false,
+    ),
+    JUNIOR_PLAYROOM(
+        route = "junior/playroom",
+        titleId = R.string.cartdeck_junior_playroom_title,
+        parent = HOME,
+        showBottomNavigation = false,
+    ),
+    SAFESAVE_LIBRARY(
+        route = "safesave/library",
+        titleId = R.string.cartdeck_safesave_title,
+        parent = SAFESAVE,
+        showBottomNavigation = false,
+    ),
     ;
 
     val root = root()
@@ -188,7 +267,7 @@ enum class MainRoute(
 
     companion object {
         fun findByRoute(route: String): MainRoute {
-            return values().first { it.route == route }
+            return values().firstOrNull { it.route == route } ?: HOME
         }
     }
 }

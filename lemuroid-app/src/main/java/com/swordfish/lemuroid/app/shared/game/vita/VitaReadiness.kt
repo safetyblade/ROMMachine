@@ -1,0 +1,59 @@
+package com.swordfish.lemuroid.app.shared.game.vita
+
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
+import android.util.AtomicFile
+import com.swordfish.lemuroid.BuildConfig
+import java.io.File
+
+/** Native observations are evidence, not a replacement for live firmware validation at launch. */
+object VitaReadiness {
+    fun runtimeUnavailable(context: Context): String? {
+        if (!BuildConfig.DEBUG || !BuildConfig.VITA_HOST_ENABLED) return "Vita host not packaged"
+        if (Build.VERSION.SDK_INT < 28 || "arm64-v8a" !in Build.SUPPORTED_ABIS) {
+            return "Vita requires Android 9 and ARM64"
+        }
+        val component = ComponentName(context, VitaLaunchContract.ACTIVITY)
+        if (runCatching { context.packageManager.getActivityInfo(component, 0) }.isFailure) {
+            return "Vita host activity missing"
+        }
+        val binary = File(context.applicationInfo.nativeLibraryDir, "libVita3K.so")
+        if (!binary.isFile || binary.length() == 0L) return "Vita native binary unavailable"
+        return null
+    }
+
+    private fun receipt(context: Context): AtomicFile =
+        AtomicFile(File(context.filesDir, "cartdeck/vita-firmware-observation"))
+
+    private fun buildIdentity(context: Context): String =
+        context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+
+    fun recordFirmwareObservation(
+        context: Context,
+        ready: Boolean,
+    ) {
+        val file = receipt(context)
+        file.baseFile.parentFile?.mkdirs()
+        val stream = file.startWrite()
+        try {
+            stream.write("${buildIdentity(context)}:$ready".toByteArray())
+            file.finishWrite(stream)
+        } catch (error: Exception) {
+            file.failWrite(stream)
+            throw error
+        }
+    }
+
+    fun lastFirmwareObservation(context: Context): Boolean? {
+        if (runtimeUnavailable(context) != null) return null
+        return runCatching {
+            val value = receipt(context).readFully().decodeToString()
+            when (value) {
+                "${buildIdentity(context)}:true" -> true
+                "${buildIdentity(context)}:false" -> false
+                else -> null
+            }
+        }.getOrNull()
+    }
+}

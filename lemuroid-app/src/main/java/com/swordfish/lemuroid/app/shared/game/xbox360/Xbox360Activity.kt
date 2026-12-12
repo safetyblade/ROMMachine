@@ -43,6 +43,9 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
+import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
+import com.swordfish.lemuroid.app.shared.cartvault.XeniaAddonInstall
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -515,9 +518,45 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         )
         preparation.start(lifecycleScope) launch@{
             try {
+                if (intent.getBooleanExtra("cartdeck.addon-install", false)) {
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            GameProcessLock.acquireExclusive(applicationContext)
+                            LegacySafeSaveAccess.requireOwner(applicationContext)
+                            val props =
+                                java.util.Properties().apply {
+                                    assets.open(Xbox360Engine.MANIFEST).use(::load)
+                                }
+                            engine =
+                                Xbox360Engine.store(filesDir).install(
+                                    File(applicationInfo.nativeLibraryDir),
+                                    props,
+                                    assets.open("cartdeck/xenia/xenia-licenses.zip").use { it.readBytes() },
+                                )
+                            System.load(engine.core.absolutePath)
+                            val native = XeniaEmulator()
+                            native.setup_context(this@Xbox360Activity)
+                            val source = requireNotNull(intent.data)
+                            val identity =
+                                requireNotNull(contentResolver.openInputStream(source)).use {
+                                    checkNotNull(XeniaAddonInstall.identify(it))
+                                }
+                            require(identity.title == intent.getStringExtra("cartdeck.addon-title"))
+                            require(identity.type == intent.getStringExtra("cartdeck.addon-type"))
+                            XeniaAddonInstall.install(this@Xbox360Activity, source, identity) { input, output ->
+                                native.install_content(input.absolutePath, output.absolutePath)
+                            }
+                        }
+                    setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.addon-result", result.title))
+                    finish()
+                    return@launch
+                }
                 val staged =
                     withContext(Dispatchers.IO) {
                         GameProcessLock.acquireExclusive(applicationContext)
+                        check(!NativeAddonStore(applicationContext).pending("xenia")) {
+                            "Recover interrupted Xenia content management from CARTVAULT first."
+                        }
                         engine = Xbox360Engine.store(filesDir).selected()
                             ?: error("Verified Xbox 360 engine is unavailable")
                         SessionDiagnostics.selectedEngine(
@@ -659,6 +698,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 listOfNotNull(
                                     pipelineABActive.launchOption,
                                     licenseOption,
+                                ) +
+                                com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.xeniaArgs(
+                                    this@Xbox360Activity,
+                                    arcadeProfileKey(),
                                 ),
                         )
                         GameSessionCheckpoint(applicationContext).observe(

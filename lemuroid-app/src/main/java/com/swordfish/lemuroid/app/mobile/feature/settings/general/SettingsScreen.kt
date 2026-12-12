@@ -25,6 +25,7 @@ import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
 import com.swordfish.lemuroid.app.mobile.feature.main.navigateToRoute
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
+import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.startup.CartdeckStartupSound
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
@@ -94,6 +95,7 @@ fun SettingsScreen(
                         indexingInProgress = indexingInProgress,
                         scanInProgress = scanInProgress,
                         onSupportedGames = { navController.navigateToRoute(MainRoute.SETTINGS_SUPPORTED_GAMES) },
+                        navController = navController,
                     )
                 "Help & guides" -> com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodHelpSettings(onOpenHelp)
                 "System & advanced" ->
@@ -169,9 +171,29 @@ private fun MiscSettings(
             },
         )
         LemuroidSettingsMenuLink(
+            title = { Text("Profiles") },
+            subtitle = { Text("Player profiles and Junior manager") },
+            onClick = { navController.navigateToRoute(MainRoute.PROFILES) },
+        )
+        LemuroidSettingsMenuLink(
             title = { Text("PlayStation 3 setup") },
             subtitle = { Text("Firmware, PS3 users and save management") },
             onClick = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("DeviceFit") },
+            subtitle = { Text("Device capability recommendations") },
+            onClick = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("Device Setup") },
+            subtitle = { Text("Review CARTDECK setup without resetting the library") },
+            onClick = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("System Management") },
+            subtitle = { Text("Review hidden systems and restore access") },
+            onClick = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
         )
         if (isSaveSyncSupported) {
             LemuroidSettingsMenuLink(
@@ -260,6 +282,11 @@ private fun GeneralSettings(navController: NavController) {
             title = { Text("Display") },
             onClick = { navController.navigateToRoute(MainRoute.SETTINGS_DISPLAY) },
         )
+        LemuroidSettingsMenuLink(
+            title = { Text("SmartVisual") },
+            subtitle = { Text("Per-game and per-system presentation profiles") },
+            onClick = { navController.navigateToRoute(MainRoute.SETTINGS_SMARTVISUAL) },
+        )
         LemuroidSettingsSwitch(
             state = booleanPreferenceState(R.string.pref_key_autosave, true),
             title = { Text(text = stringResource(id = R.string.settings_title_enable_autosave)) },
@@ -287,6 +314,7 @@ private fun RomsSettings(
     indexingInProgress: Boolean,
     scanInProgress: Boolean,
     onSupportedGames: () -> Unit,
+    navController: NavController,
 ) {
     val context = LocalContext.current
 
@@ -310,6 +338,13 @@ private fun RomsSettings(
         LemuroidSettingsMenuLink(
             title = { Text(text = stringResource(id = R.string.cartdeck_formats_title)) },
             onClick = onSupportedGames,
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("Storage Browser") },
+            subtitle = { Text("Inspect storage usage, browse folders, and safely clear cache") },
+            onClick = {
+                navController.navigate("files/${FileManagerEntry.SETTINGS_STORAGE.name}")
+            },
         )
         if (scanInProgress) {
             LemuroidSettingsMenuLink(

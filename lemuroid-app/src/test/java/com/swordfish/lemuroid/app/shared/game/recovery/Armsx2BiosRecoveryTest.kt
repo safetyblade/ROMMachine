@@ -45,7 +45,8 @@ class Armsx2BiosRecoveryTest {
     private fun target(): Intent =
         Armsx2BiosRecovery.fromResult(
             context,
-            Intent().putExtra(Armsx2BiosRecovery.REQUIRED, true)
+            Intent()
+                .putExtra(Armsx2BiosRecovery.REQUIRED, true)
                 .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game),
         )!!
 
@@ -59,7 +60,8 @@ class Armsx2BiosRecoveryTest {
         assertNull(
             Armsx2BiosRecovery.fromResult(
                 context,
-                Intent().putExtra(Armsx2BiosRecovery.REQUIRED, true)
+                Intent()
+                    .putExtra(Armsx2BiosRecovery.REQUIRED, true)
                     .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game.copy(systemId = SystemID.PSP.dbname)),
             ),
         )
@@ -76,7 +78,12 @@ class Armsx2BiosRecoveryTest {
                 ).putExtra(GameCrashActivity.EXTRA_BIOS_RECOVERY, recovery),
             )
         controller.get().setTheme(R.style.LemuroidMaterialTheme_Game)
-        val activity = controller.create().start().resume().get()
+        val activity =
+            controller
+                .create()
+                .start()
+                .resume()
+                .get()
         val button = activity.findViewById<Button>(R.id.importPs2Bios)
         assertEquals(View.VISIBLE, button.visibility)
         button.performClick()
@@ -97,7 +104,12 @@ class Armsx2BiosRecoveryTest {
                     .putExtra(GameCrashActivity.EXTRA_BIOS_RECOVERY, target()),
             )
         controller.get().setTheme(R.style.LemuroidMaterialTheme_Game)
-        val activity = controller.create().start().resume().get()
+        val activity =
+            controller
+                .create()
+                .start()
+                .resume()
+                .get()
         activity.findViewById<Button>(R.id.importPs2Bios).performClick()
         val launched = shadowOf(activity).nextStartedActivityForResult
         shadowOf(activity).receiveResult(launched.intent, Activity.RESULT_OK, Intent())
@@ -153,6 +165,68 @@ class Armsx2BiosRecoveryTest {
             ),
         )
         assertEquals("prior", preferences.requestedEngine(null, "prior", "legacy"))
+    }
+
+    @Test fun enteredBiosMakesEnhancedTheAutomaticDefaultOverPlayHistory() {
+        val preferences = EngineSelectionPreferences(context)
+        // BIOS entered and Enhanced configured: the Enhanced engine is the automatic
+        // default even for a cartridge whose launch history is Quick Play (Play!).
+        assertEquals(
+            "armsx2-android",
+            preferences.ps2AutomaticRequest(
+                explicit = null,
+                established = "play_modern",
+                default = "armsx2-android",
+                enhancedDefault = "armsx2-android",
+                enhancedFailed = false,
+            ),
+        )
+        // No BIOS entered: no configured Enhanced engine, so the previous ordering
+        // stands — launch history first, then the Quick Play default.
+        assertEquals(
+            "play_modern",
+            preferences.ps2AutomaticRequest(
+                explicit = null,
+                established = "play_modern",
+                default = "play_modern",
+                enhancedDefault = null,
+                enhancedFailed = false,
+            ),
+        )
+        assertEquals(
+            "play_modern",
+            preferences.ps2AutomaticRequest(
+                explicit = null,
+                established = null,
+                default = "play_modern",
+                enhancedDefault = null,
+                enhancedFailed = false,
+            ),
+        )
+        // An explicit Quick Play choice is a user preference, not a default: the
+        // BIOS-driven default never overrides it.
+        assertEquals(
+            "play_modern",
+            preferences.ps2AutomaticRequest(
+                explicit = "play_modern",
+                established = "play_modern",
+                default = "armsx2-android",
+                enhancedDefault = "armsx2-android",
+                enhancedFailed = false,
+            ),
+        )
+        // A confirmed Enhanced failure keeps the proven Quick Play history until the
+        // user explicitly retries Enhanced.
+        assertEquals(
+            "play_modern",
+            preferences.ps2AutomaticRequest(
+                explicit = null,
+                established = "play_modern",
+                default = "armsx2-android",
+                enhancedDefault = "armsx2-android",
+                enhancedFailed = true,
+            ),
+        )
     }
 
     @Test fun unrelatedConsoleErrorsDoNotGetPs2Setup() {

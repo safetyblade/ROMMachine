@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.io.InputStream
+import java.security.MessageDigest
+import java.util.UUID
 
 class BiosManager(private val directoriesManager: DirectoriesManager) {
     private val crcLookup = SUPPORTED_BIOS.associateByNotNull { it.externalCRC32 }
@@ -48,7 +50,7 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
         Timber.i("Pruning old bios files")
         SUPPORTED_BIOS
             .map { File(directoriesManager.getSystemDirectory(), it.libretroFileName) }
-            .filter { it.lastModified() < normalizeTimestamp(timestampMs) }
+            .filter { it.lastModified() < normalizeTimestamp(timestampMs) && !manualPin(it).isFile }
             .forEach {
                 Timber.d("Pruning old bios file: ${it.path}")
                 it.safeDelete()
@@ -97,6 +99,146 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
         return true
     }
 
+    /** Manual BIOS imports are pinned independently of the ROM scanner's generation marker. */
+    data class ManualEntry(val bios: Bios, val bytes: Long, val verified: Boolean, val pinned: Boolean)
+
+    private fun manualRoot(): File = File(directoriesManager.getSystemDirectory().canonicalFile, ".manual-bios")
+
+    private fun manualPin(file: File): File = File(manualRoot(), "${file.name}.pin")
+
+    private fun destination(bios: Bios): File {
+        val root = directoriesManager.getSystemDirectory().canonicalFile
+        val file = File(root, bios.libretroFileName)
+        require(file == file.canonicalFile && file.parentFile == root)
+        return file
+    }
+
+    private fun md5(file: File): String {
+        val digest = MessageDigest.getInstance("MD5")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02X".format(it.toInt() and 255) }
+    }
+
+    fun manualEntries(): List<ManualEntry> =
+        SUPPORTED_BIOS.map { bios ->
+            val file = destination(bios)
+            val present = file.isFile && file.length() in 1..MAX_BIOS_BYTES
+            ManualEntry(
+                bios,
+                if (present) file.length() else 0L,
+                present && md5(file) == bios.md5,
+                manualPin(file).isFile,
+            )
+        }
+
+    /**
+     * Exact known digest, not the supplied filename. Never replace conflicting live firmware.
+     * Callers hold the storage lease and library refresh lock.
+     */
+    @Synchronized
+    fun importVerified(input: InputStream): Bios {
+        val root = manualRoot()
+        require(root == root.canonicalFile)
+        check(root.isDirectory || root.mkdirs())
+        val pending = File.createTempFile("bios-", ".pending", root)
+        try {
+            pending.outputStream().use { out ->
+                val buffer = ByteArray(65536)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_BIOS_BYTES) { "BIOS exceeds the catalogue import limit" }
+                    out.write(buffer, 0, count)
+                }
+                out.fd.sync()
+            }
+            val digest = md5(pending)
+            val bios =
+                SUPPORTED_BIOS.singleOrNull { it.md5 == digest }
+                    ?: error("BIOS digest does not match a supported catalogue entry")
+            val target = destination(bios)
+            require(!target.exists() || target.isFile && md5(target) == bios.md5) {
+                "Different BIOS already present; archive it explicitly before replacing"
+            }
+            val pin = manualPin(target)
+            require(pin == pin.canonicalFile)
+            // Pin before activation: interruption cannot cause scanner pruning of a new import.
+            val atomic = android.util.AtomicFile(pin)
+            val stream = atomic.startWrite()
+            try {
+                stream.write(bios.md5.encodeToByteArray())
+                atomic.finishWrite(stream)
+            } catch (failure: Throwable) {
+                atomic.failWrite(stream)
+                throw failure
+            }
+            if (!target.exists()) check(pending.renameTo(target)) { "Could not activate verified BIOS" }
+            check(md5(target) == bios.md5)
+            return bios
+        } finally {
+            pending.delete()
+        }
+    }
+
+    /** Archive only an exact catalogue destination, never firmware directories or saves. */
+    @Synchronized
+    fun archiveVerified(
+        fileName: String,
+        expectedMd5: String,
+    ): String {
+        val bios = SUPPORTED_BIOS.single { it.libretroFileName == fileName }
+        val target = destination(bios)
+        require(target.isFile && target.length() in 1..MAX_BIOS_BYTES)
+        require(md5(target) == expectedMd5 && expectedMd5 == bios.md5) { "BIOS changed or is not verified" }
+        val root = manualRoot()
+        require(root == root.canonicalFile)
+        val archive = File(root, "archive")
+        require(archive == archive.canonicalFile)
+        check(archive.isDirectory || archive.mkdirs())
+        val previous = File(archive, "${UUID.randomUUID()}-${target.name}")
+        check(target.renameTo(previous)) { "Could not archive BIOS; original retained" }
+        check(previous.isFile && md5(previous) == expectedMd5)
+        android.util.AtomicFile(manualPin(target)).delete()
+        return previous.name
+    }
+
+    data class ArchivedBios(val name: String, val bios: Bios)
+
+    fun archivedBios(): List<ArchivedBios> {
+        val root = File(manualRoot(), "archive")
+        require(root == root.canonicalFile)
+        return root.listFiles().orEmpty().take(512).mapNotNull { file ->
+            if (file != file.canonicalFile || !file.isFile || file.length() !in 1..MAX_BIOS_BYTES) {
+                return@mapNotNull null
+            }
+            val name = file.name
+            val bios =
+                SUPPORTED_BIOS.singleOrNull { name.endsWith("-${it.libretroFileName}") }
+                    ?: return@mapNotNull null
+            val token = name.removeSuffix("-${bios.libretroFileName}")
+            if (runCatching { UUID.fromString(token).toString() }.getOrNull() != token || md5(file) != bios.md5) {
+                return@mapNotNull null
+            }
+            ArchivedBios(name, bios)
+        }
+    }
+
+    @Synchronized
+    fun restoreArchived(expected: ArchivedBios): Bios {
+        require(expected in archivedBios())
+        val source = File(manualRoot(), "archive/${expected.name}")
+        return source.inputStream().use(::importVerified)
+    }
+
     private fun findByCRC(storageFile: StorageFile): Bios? {
         return crcLookup[storageFile.crc]
     }
@@ -110,6 +252,8 @@ class BiosManager(private val directoriesManager: DirectoriesManager) {
     data class BiosInfo(val detected: List<Bios>, val notDetected: List<Bios>)
 
     companion object {
+        private const val MAX_BIOS_BYTES = 16L * 1024 * 1024
+
         private val SUPPORTED_BIOS =
             listOf(
                 Bios(

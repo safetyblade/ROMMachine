@@ -2,10 +2,13 @@ name: CARTDECK PC native Android Wine integration
 on:
   workflow_dispatch:
   pull_request:
-    branches: [master]
+    branches: [master, 'integration/**']
     paths:
       - 'spikes/pc/wine-android/**'
       - 'lemuroid-app/src/pcWine/**'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartmod/PcWine*.kt'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/game/GameLauncher.kt'
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/pc/**'
       - '.github/workflows/cartdeck-pc-wine-native.yml'
 permissions:
   contents: read
@@ -15,9 +18,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native-wine:
-    name: Build Android Wine 10 ARM64, WoW64 PE32 translator and driver
+    name: Build or reuse verified Android Wine 10 ARM64, WoW64 PE32 translator and driver
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    outputs:
+      reused: ${{ steps.check-reuse.outputs.reused }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,7 +39,29 @@ jobs:
             lemuroid-app/src/pcWine/java/com/swordfish/lemuroid/app/pc/WineRuntimeInstallKey.java \
             spikes/pc/wine-android/tests/WineRuntimeInstallKeyTest.java
           java -cp "$out" com.swordfish.lemuroid.app.pc.WineRuntimeInstallKeyTest
+      - name: Check whether spikes/pc/wine-android matches verified Wine 10 ARM64 build
+        id: check-reuse
+        run: |
+          set -euo pipefail
+          bash -n spikes/pc/wine-android/build_native_wine.sh
+          python3 -m py_compile spikes/pc/wine-android/*.py
+          tree_sha="$(git ls-files spikes/pc/wine-android | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print $1}')"
+          echo "Current spikes/pc/wine-android tree SHA-256: $tree_sha"
+          if [ "$tree_sha" = "97b43514e1ec7a485b7dc98ddf68bd297a2b7a8e31212229d3124013a8b7989c" ]; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Reuse verified Wine 10 ARM64 runtime from run 48747154290
+        if: steps.check-reuse.outputs.reused == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48747154290
+          name: pc-wine-native-runtime-36413cddea86afa945a4a7b2a21d4b4cb3c01281
+          path: ${{ runner.temp }}/pc-native-wine/delivery
       - name: Prepare Android NDK and cross-compilation host
+        if: steps.check-reuse.outputs.reused != 'true'
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=35 update -qq
@@ -44,9 +71,8 @@ jobs:
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --install 'ndk;29.0.14206865'
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-          bash -n spikes/pc/wine-android/build_native_wine.sh
-          python3 -m py_compile spikes/pc/wine-android/*.py
       - name: Cross-compile and package exact Android native runtime
+        if: steps.check-reuse.outputs.reused != 'true'
         run: bash spikes/pc/wine-android/build_native_wine.sh "$RUNNER_TEMP/pc-native-wine"
       - uses: actions/upload-artifact@v4
         with:
@@ -54,12 +80,13 @@ jobs:
           path: ${{ runner.temp }}/pc-native-wine/delivery/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: steps.check-reuse.outputs.reused != 'true'
         with:
           name: pc-wine-native-source-evidence-${{ github.sha }}
           path: ${{ runner.temp }}/pc-native-wine/source-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.check-reuse.outputs.reused != 'true'
         with:
           name: pc-wine-native-build-logs-${{ github.sha }}
           path: ${{ runner.temp }}/pc-native-wine/logs/
@@ -73,7 +100,7 @@ jobs:
     with:
       engine: libretrodroid
   integration:
-    name: Assemble CARTDECK with DOSBox and native Wine (owner-test application ID)
+    name: Assemble CARTDECK with DOSBox and native Wine (canonical package verification)
     needs: [native-wine, console-host]
     timeout-minutes: 70
     runs-on: ubuntu-24.04
@@ -108,9 +135,46 @@ jobs:
         with:
           name: native-ci01-libretrodroid-${{ github.sha }}
           path: work/pc-console-host
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: cartdeck-robolectric-4.14.1-sdk-28-34-35-v1
+      - name: Verify and prefetch the test SDK jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r version digest; do
+            dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$version"
+            jar="android-all-instrumented-$version.jar"
+            mkdir -p "$dir"
+            if [[ ! -s "$dir/$jar" ]] || ! printf '%s  %s\n' "$digest" "$dir/$jar" | sha512sum --check --status; then
+              verified=false
+              for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+                url="$base/org/robolectric/android-all-instrumented/$version/$jar"
+                if curl --fail --silent --show-error --retry 3 --retry-delay 8 --max-time 180 \
+                    "$url" --output "$dir/$jar.tmp" &&
+                    printf '%s  %s\n' "$digest" "$dir/$jar.tmp" | sha512sum --check; then
+                  mv "$dir/$jar.tmp" "$dir/$jar"
+                  verified=true
+                  break
+                fi
+              done
+              if [[ "$verified" != true ]]; then
+                echo "::error::Unable to fetch a checksum-verified Robolectric SDK $version"
+                exit 1
+              fi
+            fi
+          done <<'SDKS'
+          9-robolectric-4913185-2-i7 24687b9ea919eb20f5e27e47274f2aa711e98eb332d4769d34044a3b4952a71393831d0a3f61ba726dc8fe220673a76138c11a0716f304999e5b029146fe88eb
+          14-robolectric-10818077-i7 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+          15-robolectric-12650502-i7 87bdd0341838f5f630e1ff412ab29cb2f06e0f8cb7751f14679d11b4ee6084873001f8f6a8581ae6e139fa7c9a654b632412827430f984ebecc3c2588674f7e7
+          SDKS
       - name: Verify original host receipt and build independent PC candidate
         run: |
           set -euo pipefail
+          test -s work/pc-wine/java/org/winehq/wine/WineActivity.java
+          test -s work/pc-wine/assets/cartdeck-wine/runtime.tsv
           python3 scripts/ci/ci01_remaining_engines.py --engine libretrodroid --directory work/pc-console-host
           python3 scripts/ci/retain_ci01_host_metadata.py --directory work/pc-console-host
           mkdir -p work/pc-integration/jniLibs/arm64-v8a work/delivery
@@ -121,7 +185,7 @@ jobs:
           gradle_bin="$(sed -n 's/^GRADLE_BIN=//p' "$GITHUB_ENV" | tail -n 1)"
           version_code=$(bash scripts/ci/engineering_version_code.sh)
           "$gradle_bin" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
-            -Pcartdeck.pc.integrationLab=true -PcartdeckPcIntegrationDir="$PWD/work/pc-integration" \
+            -Pcartdeck.dev.standaloneId=true -PcartdeckPcIntegrationDir="$PWD/work/pc-integration" \
             -PcartdeckPcWineDir="$PWD/work/pc-wine" -Pcartdeck.p0.testVersionCode="$version_code" \
             -Pcartdeck.p0.phoneArm64Only=true \
             -PcartdeckHostMavenRepo="$PWD/work/pc-console-host/maven" -PcartdeckLibretroDroidVersion=0.14.0-cartdeck3 \
@@ -131,7 +195,7 @@ jobs:
           apk="${apks[0]}"
           case "$apk" in */freeBundle/debug/*.apk) ;; *) exit 1;; esac
           "$sdk/build-tools/34.0.0/aapt" dump badging "$apk" > work/delivery/package.txt
-          grep -F "package: name='dev.prestwich.cartdeck.pclab.debug'" work/delivery/package.txt
+          grep -F "package: name='dev.prestwich.cartdeck.debug'" work/delivery/package.txt
           "$sdk/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk" > work/delivery/signing.txt
           grep -Fi 'Signer #1 certificate SHA-256 digest: ce3ebf1d972c09583470e184d9b86edd20eb4679fedc632d31ac9f58e8741fc8' work/delivery/signing.txt
           python3 spikes/pc/verify_integrated_apk.py "$apk" work/pc-integration/PcLibretroHost.aar \
@@ -162,6 +226,8 @@ jobs:
           sha256sum work/delivery/*.apk > work/delivery/apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: pc-wine-integration-apk-${{ github.sha }}
-          path: work/delivery/
+          name: pc-wine-integration-receipts-${{ github.sha }}
+          path: |
+            work/delivery/
+            !work/delivery/*.apk
           if-no-files-found: error

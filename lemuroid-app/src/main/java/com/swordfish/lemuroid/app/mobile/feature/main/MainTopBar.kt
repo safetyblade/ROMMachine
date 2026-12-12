@@ -49,6 +49,8 @@ import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
+import com.swordfish.lemuroid.app.shared.profile.ActivePlayerIdentityPill
+import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 
 @Composable
@@ -57,6 +59,8 @@ fun MainTopBar(
     navController: NavHostController,
     onUpdateQueryString: (String) -> Unit,
     mainUIState: MainViewModel.UiState,
+    activeProfile: com.swordfish.lemuroid.app.shared.profile.ManagedProfile? = null,
+    onOpenProfiles: (() -> Unit)? = null,
 ) {
     Column {
         LemuroidTopAppBar(
@@ -64,6 +68,8 @@ fun MainTopBar(
             navController = navController,
             mainUIState = mainUIState,
             onUpdateQueryString = onUpdateQueryString,
+            activeProfile = activeProfile,
+            onOpenProfiles = onOpenProfiles,
         )
 
         AnimatedVisibility(mainUIState.operationInProgress) {
@@ -79,9 +85,29 @@ fun LemuroidTopAppBar(
     navController: NavController,
     mainUIState: MainViewModel.UiState,
     onUpdateQueryString: (String) -> Unit,
+    activeProfile: com.swordfish.lemuroid.app.shared.profile.ManagedProfile? = null,
+    onOpenProfiles: (() -> Unit)? = null,
 ) {
     val materials = LocalShelfMaterials.current
-    val topBarColor = materials.roomBackdrop
+    val safeSavePalette =
+        if (route == MainRoute.SAFESAVE || route == MainRoute.SAFESAVE_LIBRARY) {
+            com.swordfish.lemuroid.app.mobile.feature.product.resolveSafeSavePalette(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current,
+                materials,
+            )
+        } else {
+            null
+        }
+    val topBarColor = safeSavePalette?.backdrop ?: materials.roomBackdrop
+    val topBarInk = safeSavePalette?.creamInk ?: materials.sectionText
+    val topBarAccent = safeSavePalette?.goldAccent ?: materials.interactionAccent
+
+    val isJuniorSession =
+        activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+    if (route == MainRoute.JUNIOR_PLAYROOM) {
+        // Dedicated themed Playroom provides its own single authenticated Parent / Manager header.
+        return
+    }
 
     TopAppBar(
         title = {
@@ -93,7 +119,14 @@ fun LemuroidTopAppBar(
                     )
                 MainRoute.HOME -> BrandHeader("CARTDECK", R.drawable.cartdeck_brand_shelf)
                 MainRoute.GEM -> BrandHeader("GEM", R.drawable.cartdeck_brand_gem)
-                MainRoute.SAFESAVE -> BrandHeader("SafeSave", R.drawable.cartdeck_brand_safesave_mark)
+                MainRoute.SAFESAVE ->
+                    BrandHeader(
+                        "SafeSave",
+                        R.drawable.cartdeck_brand_safesave_mark,
+                        backdropOverride = topBarColor,
+                        accentOverride = topBarAccent,
+                        inkOverride = topBarInk,
+                    )
                 MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
                 MainRoute.CARTMOD -> BrandHeader("CARTMOD", R.drawable.cartdeck_brand_cartmod)
                 MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
@@ -104,13 +137,13 @@ fun LemuroidTopAppBar(
             TopAppBarDefaults.topAppBarColors(
                 scrolledContainerColor = topBarColor,
                 containerColor = topBarColor,
-                titleContentColor = materials.sectionText,
-                navigationIconContentColor = materials.sectionText,
-                actionIconContentColor = materials.sectionText,
+                titleContentColor = topBarInk,
+                navigationIconContentColor = topBarInk,
+                actionIconContentColor = topBarInk,
             ),
         navigationIcon = {
             AnimatedVisibility(
-                visible = route.parent != null,
+                visible = route.parent != null && !isJuniorSession,
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
@@ -122,6 +155,22 @@ fun LemuroidTopAppBar(
                 }
             }
         },
+        actions = {
+            if (onOpenProfiles != null && route != MainRoute.SEARCH && route != MainRoute.PROFILES) {
+                val badgeLabel =
+                    when {
+                        activeProfile == null -> "Owner"
+                        isJuniorSession -> "JUNIOR · ${activeProfile.displayName}"
+                        else -> activeProfile.displayName
+                    }
+                ActivePlayerIdentityPill(
+                    name = badgeLabel,
+                    identity = CartProfileIdentity.forProfile(activeProfile),
+                    onOpen = onOpenProfiles,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+        },
     )
 }
 
@@ -129,8 +178,14 @@ fun LemuroidTopAppBar(
 private fun BrandHeader(
     title: String,
     icon: Int,
+    backdropOverride: Color? = null,
+    accentOverride: Color? = null,
+    inkOverride: Color? = null,
 ) {
     val materials = LocalShelfMaterials.current
+    val backdrop = backdropOverride ?: materials.roomBackdrop
+    val accent = accentOverride ?: materials.interactionAccent
+    val sectionInk = inkOverride ?: materials.sectionText
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -138,10 +193,10 @@ private fun BrandHeader(
         Icon(
             painterResource(icon),
             contentDescription = null,
-            tint = readableColor(materials.interactionAccent, listOf(materials.roomBackdrop), 3f),
+            tint = readableColor(accent, listOf(backdrop), 3f),
             modifier = Modifier.size(30.dp),
         )
-        val ink = readableColor(materials.sectionText, listOf(materials.roomBackdrop), 4.5f)
+        val ink = readableColor(sectionInk, listOf(backdrop), 4.5f)
         val wordmark =
             when (title) {
                 "CARTDECK" -> R.drawable.cartdeck_wordmark_native
@@ -179,6 +234,7 @@ internal fun ShelfActions(
     onShelfAppearance: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onAddCartridges: () -> Unit,
+    onAddPcGame: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var libraryOptionsExpanded by remember { mutableStateOf(false) }
@@ -199,6 +255,16 @@ internal fun ShelfActions(
                     onAddCartridges()
                 },
             )
+            if (onAddPcGame != null) {
+                DropdownMenuItem(
+                    text = { Text("Add PC Game") },
+                    enabled = !operationsInProgress,
+                    onClick = {
+                        libraryOptionsExpanded = false
+                        onAddPcGame()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
                 enabled = !operationsInProgress,

@@ -44,6 +44,7 @@ std::atomic<unsigned> applied_controller{1};
 std::atomic<unsigned> screen_requests{0};
 // 0 = unknown, 1 = TV, 2 = GamePad, 3 = both. Published only after real presentation.
 std::atomic<unsigned> presented_screens{0};
+std::atomic<uint64_t> foreground_title_id{0};
 std::atomic<bool> tab_down{false};
 std::atomic<unsigned> host_stage{0};
 std::mutex diagnostics_mutex;
@@ -108,6 +109,7 @@ struct CoreApi {
     decltype(&retro_unload_game) unload_game = nullptr;
     decltype(&retro_run) run = nullptr;
     unsigned (*screen_visibility)() = nullptr;
+    uint64_t (*foreground_title)() = nullptr;
     decltype(&retro_get_system_av_info) get_av_info = nullptr;
     decltype(&retro_set_controller_port_device) set_controller = nullptr;
 
@@ -131,6 +133,7 @@ struct CoreApi {
                loadSymbol(unload_game, "retro_unload_game") &&
                loadSymbol(run, "retro_run") &&
                loadSymbol(screen_visibility, "cartdeck_screen_visibility") &&
+               loadSymbol(foreground_title, "cartdeck_foreground_title_id") &&
                loadSymbol(get_av_info, "retro_get_system_av_info") &&
                loadSymbol(set_controller, "retro_set_controller_port_device");
     }
@@ -160,6 +163,16 @@ struct WiiuSession {
 };
 
 WiiuSession* active = nullptr;
+// Set before the VM thread starts; atomic enum avoids cross-thread string lifetime.
+static std::atomic<int> requested_resolution{0};
+static const char* resolutionValue(int choice) {
+    switch (choice) {
+        case 1: return "0.75x";
+        case 2: return "1.5x";
+        case 3: return "2x";
+        default: return "native";
+    }
+}
 
 bool environment(unsigned command, void* data) {
     auto* s = active;
@@ -187,6 +200,16 @@ bool environment(unsigned command, void* data) {
             if (!options->definitions) return false;
             for (const auto* opt = options->definitions; opt && opt->key; ++opt) {
                 if (opt->default_value) s->options[opt->key] = opt->default_value;
+                if (std::string(opt->key) == "cemu_internal_resolution" && requested_resolution.load() != 0) {
+                    const char* requested = resolutionValue(requested_resolution.load());
+                    for (const auto& value : opt->values) {
+                        if (!value.value) break;
+                        if (std::string(value.value) == requested) {
+                            s->options[opt->key] = requested;
+                            break;
+                        }
+                    }
+                }
             }
             s->options["cemu_gpu_api"] = "Vulkan";
             s->options["cemu_next_screen_layout_button"] = "Tab";
@@ -281,6 +304,7 @@ void video(const void* data, unsigned width, unsigned height, size_t) {
         const auto count = s->presenter.presentedFrames() - previous;
         if (count) {
             presented_screens.store(s->core.screen_visibility() & 3u);
+            foreground_title_id.store(s->core.foreground_title());
             frame_count.fetch_add(count);
         }
     }
@@ -461,6 +485,7 @@ std::string run(ANativeWindow* window, const std::string& root,
             if (tab_down.load()) tab_down.store(false);
             else if (screen_requests.exchange(0)) {
                 presented_screens.store(0);
+    foreground_title_id.store(0);
                 pointer_down.store(false);
                 tab_down.store(true);
             }
@@ -582,6 +607,12 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeGamep
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeResolution(
+    JNIEnv*, jobject, jint choice) {
+    if (choice >= 0 && choice <= 3) requested_resolution.store(choice);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepare(
     JNIEnv*, jobject) {
     // UI prepares before starting the VM thread. A subsequent stop must never
@@ -589,6 +620,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     input_latch.clear();
     for (auto& axis : axes) axis.store(0);
     pointer_down.store(false);
+    requested_resolution.store(0);
     session_control.prepare();
     stop_requested.store(false);
     frontend_paused.store(false);
@@ -614,6 +646,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     tab_down.store(false);
     screen_requests.store(0);
     presented_screens.store(0);
+    foreground_title_id.store(0);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -639,6 +672,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeToggl
     JNIEnv*, jobject) {
     pointer_down.store(false);
     presented_screens.store(0);
+    foreground_title_id.store(0);
     screen_requests.store(1);
 }
 
@@ -654,6 +688,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeRepor
         "\naudio_submitted_frames=" + std::to_string(submitted_audio.load()) +
         "\ncontroller_device_requested=" + std::to_string(requested_controller.load()) +
         "\npresented_screens=" + std::to_string(presented_screens.load()) +
+        "\nforeground_title_id=" + std::to_string(foreground_title_id.load()) +
         "\nscreen_switch_pending=" + std::to_string(screen_requests.load()) +
         "\ncontroller_device_pending=" + std::to_string(requested_controller.load()) +
         "\ncontroller_device_applied=" + std::to_string(applied_controller.load()) +
@@ -672,6 +707,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeSurfa
         input_latch.clear();
         pointer_down.store(false);
         presented_screens.store(0);
+    foreground_title_id.store(0);
     }
     session_control.surface(next != nullptr);
 }

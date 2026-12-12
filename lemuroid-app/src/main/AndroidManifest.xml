@@ -89,6 +89,18 @@
             android:theme="@style/LemuroidMaterialTheme.Game" />
 
         <activity
+            android:name="com.swordfish.lemuroid.app.shared.cartvault.CitraCiaActivity"
+            android:exported="false"
+            android:process=":citra_maintenance"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+
+        <activity
+            android:name="com.swordfish.lemuroid.app.shared.cartvault.DolphinWadActivity"
+            android:exported="false"
+            android:process=":wii_maintenance"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+
+        <activity
             android:name="com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360Activity"
             android:exported="false"
             android:process=":xbox360"

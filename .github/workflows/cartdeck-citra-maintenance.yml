@@ -1,0 +1,42 @@
+name: CARTDECK Citra CIA maintenance candidate
+
+on:
+  pull_request:
+    branches: [master, 'engineering/**']
+    paths:
+      - 'scripts/ci/build_citra_maintenance_arm64.sh'
+      - '.github/workflows/cartdeck-citra-maintenance.yml'
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/cartvault/Citra*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: citra-maintenance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Provision Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;29.0.14206865' 'cmake;3.31.6'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build glslang-tools spirv-tools nasm pkg-config
+      - name: Build pinned standalone CIA maintenance library
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+          export PATH="$ANDROID_HOME/cmake/3.31.6/bin:$PATH"
+          bash scripts/ci/build_citra_maintenance_arm64.sh work/citra-maintenance
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citra-maintenance-candidate
+          path: work/citra-maintenance/
+          if-no-files-found: error
+          retention-days: 14

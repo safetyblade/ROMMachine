@@ -14,11 +14,7 @@ object WiiuEngine {
     const val MANIFEST = "cartdeck/cemu.properties"
     const val UPSTREAM = "444c585202302a7f4b319bafb4cf72156a8cac8b"
     val engineeringBuild: Boolean
-        get() =
-            BuildConfig.DEBUG && (
-                BuildConfig.P1_EMU_ENABLED ||
-                    BuildConfig.APPLICATION_ID == "dev.prestwich.cartdeck.wiiulab.debug"
-            )
+        get() = BuildConfig.DEBUG && BuildConfig.P1_EMU_ENABLED
 
     fun store(files: File) =
         XboxEngineStore(

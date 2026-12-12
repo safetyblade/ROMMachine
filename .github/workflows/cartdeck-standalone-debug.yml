@@ -17,14 +17,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  native-preflight:
-    name: Preflight native (${{ matrix.engine }})
+  native-inventory:
+    name: Discover retained native artifacts
     if: >-
-      (github.ref == 'refs/heads/master' && github.event_name != 'pull_request') ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.ref == 'refs/heads/master' && github.event_name == 'push') ||
       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
         !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        with:
+          retries: 3
+          script: |
+            const policy = require('./scripts/ci/native_preflight.cjs');
+            await policy.writeInventory({github,context,core});
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-inventory
+          path: work/native-inventory.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+
+  native-preflight:
+    name: Preflight native (${{ matrix.engine }})
+    needs: native-inventory
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -49,6 +73,10 @@ jobs:
         run: |
           python3 -c 'import sys; sys.path.insert(0,"scripts/ci"); import verify_native_preflight'
           node --test scripts/ci/test_native_preflight.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-inventory
+          path: work
       - name: Select only an independently verified current native recipe
         uses: actions/github-script@v7
         env:
@@ -111,31 +139,38 @@ jobs:
       force_rebuild: true
     secrets: inherit
 
+  vita-native:
+    uses: ./.github/workflows/cartdeck-vita3k-native.yml
+
   engineering:
     name: Complete CARTDECK ARM64 APK
-    needs: [native-preflight, native-selection, native-refresh]
+    needs: [native-preflight, native-selection, native-refresh, ps3-inputs, vita-native]
     if: >-
       always() && !cancelled() &&
+      needs.ps3-inputs.result == 'success' && needs.vita-native.result == 'success' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
       !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
-      ((needs.native-selection.result == 'success' &&
-        (needs.native-refresh.result == 'success' ||
-          (needs.native-refresh.result == 'skipped' && needs.native-selection.outputs.count == '0'))) ||
-       (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' &&
-        needs.native-preflight.result == 'skipped'))
+      needs.native-selection.result == 'success' &&
+      (needs.native-refresh.result == 'success' ||
+        (needs.native-refresh.result == 'skipped' && needs.native-selection.outputs.count == '0'))
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
-      include_ps3: false
+      include_pc: true
+      include_vita: true
+      include_ps3: true
+      ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
+      # Jonathan Prestwich authorised PS3 redistribution for the unified development APK.
+      distribution_licensing_cleared: true
       use_ci01_all_native: true
       native_selection: ${{ needs.native-selection.outputs.selection }}
       publish_apk: true
     secrets: inherit
 
   ps3-inputs:
-    name: Resolve verified PS3 owner-test engines
-    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: engineering
+    name: Resolve verified PS3 engines
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.sources.outputs.run }}
@@ -162,28 +197,6 @@ jobs:
               }
             }
             core.setFailed('No successful PS3 source run with both current unexpired artifacts. Refresh PS3 inputs only.');
-
-  ps3-owner-engineering:
-    name: Complete CARTDECK ARM64 APK with PS3 (owner test)
-    needs: [engineering, ps3-inputs, native-selection]
-    if: >-
-      always() && !cancelled() &&
-      github.ref == 'refs/heads/master' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      needs.engineering.result == 'success' &&
-      needs.ps3-inputs.result == 'success'
-    uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
-    with:
-      include_ps3: true
-      ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
-      use_ci01_all_native: true
-      native_selection: ${{ needs.native-selection.outputs.selection }}
-      ps3_development_integration: true
-      ps3_owner_test: true
-      distribution_licensing_cleared: false
-      publish_apk: false
-    secrets:
-      CARTDECK_OWNER_TEST_PASSPHRASE: ${{ secrets.CARTDECK_OWNER_TEST_PASSPHRASE }}
 
   griparc-engineering-review:
     name: Mark GripArc PR ready after source and APK gates

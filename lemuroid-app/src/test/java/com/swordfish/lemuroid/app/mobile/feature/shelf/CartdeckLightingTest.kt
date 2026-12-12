@@ -13,8 +13,10 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class CartdeckLightingTest {
     @Test
-    fun defaultIsOffAndLegacyAppearanceLoadsWithoutLighting() {
-        val base = ShelfLayout().reconcile(mapOf("gba-1" to "My game"))
+    fun originalPresetIsOffAndLegacyAppearanceLoadsWithoutLighting() {
+        assertEquals(CartdeckLighting.MODE_OFF, ShelfAppearance().lighting.mode)
+        val base =
+            ShelfLayout(appearance = ShelfAppearance()).reconcile(mapOf("gba-1" to "My game"))
         assertEquals(CartdeckLighting.MODE_OFF, base.appearance.lighting.mode)
         val json = JSONObject(encode(base))
         val appearance = json.getJSONObject("appearance")
@@ -23,6 +25,18 @@ class CartdeckLightingTest {
         for (i in 0 until profiles.length()) profiles.getJSONObject(i).remove("lighting")
         assertEquals(base, decode(json.toString()))
         assertFalse(base.appearance.lighting.active(CartdeckLighting.SHELF_RAIL))
+    }
+
+    @Test
+    fun freshSignatureLayoutPreservesApprovedLightingAndRoundTrips() {
+        val initial = ShelfLayout()
+        val signature = CartdeckCuratedDesigns.defaultAppearance()
+        assertEquals(CartdeckCuratedDesigns.SIGNATURE_ID, initial.appearance.curatedDesignId)
+        assertEquals(signature.lighting, initial.appearance.lighting)
+        assertEquals(CartdeckLighting.MODE_STATIC, initial.appearance.lighting.mode)
+        assertEquals(CartdeckLighting.FINISH_NEON, initial.appearance.lighting.finish)
+        assertEquals(initial, decode(encode(initial)))
+        assertEquals(CartdeckLighting.MODE_OFF, initial.appearance.choosePreset("original").lighting.mode)
     }
 
     @Test

@@ -1,0 +1,142 @@
+name: PRODUCT_SCREEN_TEST
+
+# Host-side Compose/Robolectric screen gate; no native engine build or APK packaging.
+on:
+  pull_request:
+    branches: [master, 'integration/**', 'engineering/**']
+    paths:
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/**'
+      - 'lemuroid-app/src/test/**'
+      - 'lemuroid-app/build.gradle.kts'
+      - 'retrograde-app-shared/src/**'
+      - '.github/workflows/product-screen-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-screen-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  product-screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android SDK and Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          manager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          "$manager" --sdk_root="$sdk_root" --licenses < <(yes) > "$RUNNER_TEMP/product-sdk-licenses.log"
+          "$manager" --sdk_root="$sdk_root" --install 'platforms;android-35' 'build-tools;34.0.0'
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          bash scripts/ci/bootstrap_gradle.sh
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: cartdeck-robolectric-4.14.1-sdk-28-34-35-v1
+      - name: Verify and prefetch the test SDK jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r version digest; do
+            dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$version"
+            jar="android-all-instrumented-$version.jar"
+            mkdir -p "$dir"
+            if [[ ! -s "$dir/$jar" ]] || ! printf '%s  %s\n' "$digest" "$dir/$jar" | sha512sum --check --status; then
+              verified=false
+              for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+                url="$base/org/robolectric/android-all-instrumented/$version/$jar"
+                if curl --fail --silent --show-error --retry 3 --retry-delay 8 --max-time 180 \
+                    "$url" --output "$dir/$jar.tmp" &&
+                    printf '%s  %s\n' "$digest" "$dir/$jar.tmp" | sha512sum --check; then
+                  mv "$dir/$jar.tmp" "$dir/$jar"
+                  verified=true
+                  break
+                fi
+              done
+              if [[ "$verified" != true ]]; then
+                echo "::error::Unable to fetch a checksum-verified Robolectric SDK $version"
+                exit 1
+              fi
+            fi
+          done <<'SDKS'
+          9-robolectric-4913185-2-i7 24687b9ea919eb20f5e27e47274f2aa711e98eb332d4769d34044a3b4952a71393831d0a3f61ba726dc8fe220673a76138c11a0716f304999e5b029146fe88eb
+          14-robolectric-10818077-i7 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+          15-robolectric-12650502-i7 87bdd0341838f5f630e1ff412ab29cb2f06e0f8cb7751f14679d11b4ee6084873001f8f6a8581ae6e139fa7c9a654b632412827430f984ebecc3c2588674f7e7
+          SDKS
+      - name: Compile and verify production screen components
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" :lemuroid-app:testFreeBundleDebugUnitTest \
+            --tests '*ProductSetupScreensTest' \
+            --tests '*UnifiedSetupTest' \
+            --tests '*UnifiedSetupScreenStateTest' \
+            --tests '*DeviceFitTest' \
+            --tests '*GemActivityBackupTest' \
+            --tests '*CartdeckSurfaceDesignTest' \
+            --tests '*CartdeckLightingTest' \
+            --tests '*SystemManagementTest' \
+            --tests '*MotionArcSettingsTest' \
+            --tests '*MotionArcMigrationTest' \
+            --tests '*MappingProfileTemplatesTest' \
+            --tests '*MappingProfileLibraryTest' \
+            --tests '*ControllerMappingEditorModelTest' \
+            --tests '*SmartVisualTest' \
+            --tests '*CartdeckViewportPolicyTest' \
+            --tests '*DisplaySettingsScreenTest' \
+            --tests '*DisplayEngineOptionsTest' \
+            --tests '*DisplaySettingsStoreTest' \
+            --tests '*ProductSurfacesTest' \
+            --tests '*Stage3BTo3DVerificationTest' \
+            --tests '*StorageBrowserCommissionVerificationTest' \
+            --tests '*ProfilesJuniorCommissionVerificationTest' \
+            --tests '*MiniatureCartComponentsTest' \
+            --tests '*ProfileLifecycleTest' \
+            --tests '*SafeSaveCommissionVerificationTest' \
+            --tests '*GemDiscoveryCommissionVerificationTest' \
+            --tests '*PcFinalCommissionVerificationTest' \
+            --tests '*PcFinalRecoveryVerificationTest' \
+            --tests '*SupportVisualComplianceVerificationTest' \
+            --no-daemon --no-configuration-cache --max-workers=2
+      - name: Verify app Kotlin source formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" \
+            :lemuroid-app:ktlintMainSourceSetCheck :lemuroid-app:ktlintTestSourceSetCheck \
+            --no-daemon --no-configuration-cache --max-workers=2
+      - name: Require expected product images
+        run: |
+          set -euo pipefail
+          for name in setup-welcome-portrait setup-welcome-landscape setup-assessment-unavailable devicefit-portrait setup-welcome-player-theme system-management-portrait controller-mapping-portrait controller-mapping-full-portrait controller-mapping-full-landscape smartvisual-narrow-portrait smartvisual-landscape smartvisual-quality smartvisual-authentic smartvisual-precision smartvisual-display-effects smartvisual-palettes smartvisual-artistic smartvisual-graphics smartvisual-psx-modern-graphics smartvisual-colour smartvisual-accessibility smartvisual-position smartvisual-presentation smartvisual-compatibility smartvisual-surrounds stage3b-cartvault-consoles stage3b-profile-manager stage3b-safesave-library stage3b-file-manager stage3c-junior-playroom stage3d-maker-studio storage-browser-summary storage-browser-category-drilldown storage-browser-empty profiles-player-selection profiles-junior-picker d01-components-portrait d01-components-landscape d01-components-junior-presets d01-components-controller-focus d01-my-profile d01-edit-name d01-add-player d01-choose-identity d01-quick-pick d01-build-cart d01-builder-landscape d01-builder-tablet d01-builder-large-text d01-icon-selection d01-profile-colour d01-junior-setup d01-manager-gate d01-junior-identity-entry d01-manage-profiles d01-removal-review d01-final-confirmation d01-removal-receipt junior-playroom-approved safesave-centre-purple-gold safesave-centre-receipt-finalfire safesave-centre-light-theme safesave-native-storage safesave-file-first-picker safesave-receipt-fresh-launch gem-picks-initial gem-picks-reroll gem-shelf-finds gem-hidden-gems gem-deckfit pc-add-game-folder-first pc-add-game-shandalar-confirm pc-add-game-cartridge-ready cartvault-home-clean pc-games-hub support-landing-signature support-landing-light support-compose-signature support-help-centre; do
+            test -s "lemuroid-app/build/reports/product-screens/$name.png"
+          done
+          git rev-parse HEAD > lemuroid-app/build/reports/product-screens/source-sha.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: product-screen-evidence-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            lemuroid-app/build/reports/product-screens/
+            lemuroid-app/build/reports/gc01-menu-screens/
+            lemuroid-app/build/test-results/testFreeBundleDebugUnitTest/
+            lemuroid-app/build/reports/tests/testFreeBundleDebugUnitTest/
+            lemuroid-app/build/reports/ktlint/
+          if-no-files-found: error
+          retention-days: 14

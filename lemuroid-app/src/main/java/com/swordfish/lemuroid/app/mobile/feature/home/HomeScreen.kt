@@ -195,32 +195,53 @@ internal fun HomeScreen(
     hiddenCartridges: Set<String> = emptySet(),
 ) {
     val games =
-        state.libraryGames.ifEmpty {
-            (state.recentGames + state.favoritesGames + state.discoveryGames).distinctBy { it.id }
-        }.filterNot { !arrange && it.cartridgeId in hiddenCartridges }
+        remember(
+            state.libraryGames,
+            state.recentGames,
+            state.favoritesGames,
+            state.discoveryGames,
+            arrange,
+            hiddenCartridges,
+        ) {
+            state.libraryGames.ifEmpty {
+                (state.recentGames + state.favoritesGames + state.discoveryGames).distinctBy { it.id }
+            }.filterNot { !arrange && it.cartridgeId in hiddenCartridges }
+        }
     val layout =
-        shelfLayout ?: ShelfLayout().reconcile(
-            games.associate {
-                shelfGameKey(it.systemId, it.fileUri) to it.displayName()
-            },
-        )
+        remember(shelfLayout, games) {
+            shelfLayout ?: ShelfLayout().reconcile(
+                games.associate {
+                    shelfGameKey(it.systemId, it.fileUri) to it.displayName()
+                },
+            )
+        }
     val shelfStates = rememberSaveableStateHolder()
     UnifiedShelfChrome(modifier, games, arrange) { query, shelfModifier ->
         val hiddenKeys =
-            state.libraryGames.filter { it.cartridgeId in hiddenCartridges }
-                .map { shelfGameKey(it.systemId, it.fileUri) }.toSet()
-        val visibleLayout =
-            if (arrange) {
-                layout
-            } else {
-                layout.copy(
-                    sections =
-                        layout.sections.map { section ->
-                            section.copy(cells = section.cells.filterNot { it.gameKey in hiddenKeys })
-                        },
-                )
+            remember(state.libraryGames, hiddenCartridges) {
+                if (hiddenCartridges.isEmpty()) {
+                    emptySet()
+                } else {
+                    state.libraryGames.asSequence()
+                        .filter { it.cartridgeId in hiddenCartridges }
+                        .map { shelfGameKey(it.systemId, it.fileUri) }
+                        .toSet()
+                }
             }
-        val projection = projectShelf(visibleLayout, games, query)
+        val visibleLayout =
+            remember(layout, arrange, hiddenKeys) {
+                if (arrange || hiddenKeys.isEmpty()) {
+                    layout
+                } else {
+                    layout.copy(
+                        sections =
+                            layout.sections.map { section ->
+                                section.copy(cells = section.cells.filterNot { it.gameKey in hiddenKeys })
+                            },
+                    )
+                }
+            }
+        val projection = remember(visibleLayout, games, query) { projectShelf(visibleLayout, games, query) }
         BoxWithConstraints(shelfModifier) {
             val sizing = CartridgeViewport.shelf(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale, false)
             ShelfRoomBackdrop(layout.appearance)

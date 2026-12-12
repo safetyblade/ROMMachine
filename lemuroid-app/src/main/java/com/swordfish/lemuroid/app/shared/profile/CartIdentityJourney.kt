@@ -1,0 +1,387 @@
+package com.swordfish.lemuroid.app.shared.profile
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+
+private enum class IdentityPage {
+    ADD,
+    CHOOSE,
+    QUICK,
+    BUILD,
+    ICON,
+    COLOUR,
+    JUNIOR_SETUP,
+}
+
+@Composable
+internal fun ProfileIdentityArtwork(
+    identity: CartProfileIdentity,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    val icon = identity.icon
+    if (icon == null) {
+        MiniatureCartAvatar(identity.cart, description, modifier)
+    } else {
+        StandaloneCartIcon(icon, modifier, identity.cart.colours)
+    }
+}
+
+/** Presentation-only draft. The existing profile host owns authority and commits. */
+@Composable
+internal fun CartIdentityJourney(
+    adding: Boolean,
+    profile: ManagedProfile?,
+    existingNames: List<String>,
+    busy: Boolean,
+    notice: String?,
+    onSave: (String, ProfileKind, CartProfileIdentity) -> Unit,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+    startAtColour: Boolean = false,
+) {
+    val initial =
+        if (adding) CartProfileIdentity(JuniorCartPreset.DINO.identity) else CartProfileIdentity.forProfile(profile)
+    var pageName by rememberSaveable {
+        mutableStateOf(
+            when {
+                adding -> IdentityPage.ADD.name
+                startAtColour -> IdentityPage.COLOUR.name
+                else -> IdentityPage.CHOOSE.name
+            },
+        )
+    }
+    val page = IdentityPage.valueOf(pageName)
+    var name by rememberSaveable { mutableStateOf(if (adding) "" else profile?.displayName ?: "Owner") }
+    var kindName by rememberSaveable {
+        mutableStateOf(if (adding) ProfileKind.JUNIOR.name else (profile?.kind ?: ProfileKind.MANAGER).name)
+    }
+    val kind = ProfileKind.valueOf(kindName)
+    var encoded by rememberSaveable { mutableStateOf(initial.encode()) }
+    val identity = CartProfileIdentity.decode(encoded) ?: initial
+    var categoryName by rememberSaveable { mutableStateOf(CartBuilderCategory.BODY.name) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val baseline =
+        if (adding && kind == ProfileKind.STANDARD) CartProfileIdentity() else initial
+    val dirty = identity != baseline || (adding && name.isNotBlank())
+    val scroll = rememberScrollState()
+
+    fun navigate(next: IdentityPage) {
+        if (!busy) {
+            if (next == IdentityPage.BUILD) encoded = identity.copy(icon = null).encode()
+            pageName = next.name
+        }
+    }
+
+    fun back() {
+        if (busy) return
+        when (page) {
+            IdentityPage.QUICK, IdentityPage.BUILD, IdentityPage.ICON, IdentityPage.COLOUR, IdentityPage.JUNIOR_SETUP ->
+                navigate(IdentityPage.CHOOSE)
+            IdentityPage.CHOOSE -> {
+                when {
+                    adding -> navigate(IdentityPage.ADD)
+                    dirty -> confirmDiscard = true
+                    else -> onExit()
+                }
+            }
+            IdentityPage.ADD -> {
+                if (dirty) confirmDiscard = true else onExit()
+            }
+        }
+    }
+
+    fun commit() {
+        if (busy) return
+        if (adding && kind == ProfileKind.JUNIOR && page != IdentityPage.JUNIOR_SETUP) {
+            navigate(IdentityPage.JUNIOR_SETUP)
+        } else {
+            onSave(name.trim(), kind, identity)
+        }
+    }
+
+    val builderControls: @Composable (Int) -> Unit = { categoryColumns ->
+        CartBuilderCategory.values().toList().chunked(categoryColumns).forEach { categories ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                categories.forEach { category ->
+                    FilterChip(
+                        selected = categoryName == category.name,
+                        enabled = !busy,
+                        onClick = { categoryName = category.name },
+                        label = { Text(category.title) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        CartOptionPicker(
+            CartBuilderCategory.valueOf(categoryName),
+            identity.cart,
+            { if (!busy) encoded = CartProfileIdentity(it).encode() },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(
+                enabled = !busy,
+                onClick = { encoded = CartProfileIdentity(MiniatureCartIdentity.randomise()).encode() },
+            ) { Text("Randomise") }
+            TextButton(
+                enabled = !busy,
+                onClick = { encoded = baseline.copy(icon = null).encode() },
+            ) { Text("Reset") }
+        }
+    }
+
+    val saveCart: () -> Unit = {
+        encoded = identity.copy(icon = null).encode()
+        if (adding && kind == ProfileKind.JUNIOR) {
+            navigate(IdentityPage.JUNIOR_SETUP)
+        } else {
+            onSave(name.trim(), kind, identity.copy(icon = null))
+        }
+    }
+
+    BackHandler { back() }
+    LaunchedEffect(pageName) { scroll.scrollTo(0) }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard changes?") },
+            text = { Text("Your saved identity will remain unchanged.") },
+            confirmButton = {
+                TextButton(onClick = onExit) { Text("Discard draft") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") }
+            },
+        )
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val fontScale = LocalDensity.current.fontScale
+        val wideBuilder = page == IdentityPage.BUILD && maxWidth >= 600.dp && maxWidth > maxHeight
+        if (wideBuilder) {
+            Column(
+                Modifier.fillMaxSize().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(onClick = { back() }, enabled = !busy) { Text("Back") }
+                    Text(
+                        "Build Your CARTY",
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { if (dirty) confirmDiscard = true else onExit() },
+                    ) { Text("Cancel") }
+                }
+                notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(
+                        Modifier.weight(0.8f).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProfileIdentityArtwork(identity, "Live profile identity preview", Modifier.size(176.dp))
+                        Text(name.ifBlank { "Your CARTY" }, style = MaterialTheme.typography.titleLarge)
+                    }
+                    Column(
+                        Modifier.weight(1.2f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(scroll),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            builderControls(if (fontScale > 1.2f) 1 else 2)
+                        }
+                        JourneyAction("Save CARTY", busy, saveCart)
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(onClick = { back() }, enabled = !busy) { Text("Back") }
+                Text(
+                    when (page) {
+                        IdentityPage.ADD -> "Add a player"
+                        IdentityPage.CHOOSE -> "Choose your identity"
+                        IdentityPage.QUICK -> "Quick Pick"
+                        IdentityPage.BUILD -> "Build Your CARTY"
+                        IdentityPage.ICON -> if (kind == ProfileKind.JUNIOR) "Pick a fun icon" else "Choose an icon"
+                        IdentityPage.COLOUR -> "Profile colour"
+                        IdentityPage.JUNIOR_SETUP -> "JUNIOR game access"
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (page != IdentityPage.ADD) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ProfileIdentityArtwork(identity, "Live profile identity preview", Modifier.size(164.dp))
+                        Text(name.ifBlank { "Your CARTY" }, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                when (page) {
+                    IdentityPage.ADD -> {
+                        Text("Create a separate identity and game progress.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(ProfileKind.STANDARD, ProfileKind.JUNIOR).forEach { option ->
+                                FilterChip(
+                                    selected = kind == option,
+                                    enabled = !busy,
+                                    onClick = {
+                                        kindName = option.name
+                                        encoded =
+                                            if (option == ProfileKind.JUNIOR) {
+                                                CartProfileIdentity(JuniorCartPreset.DINO.identity).encode()
+                                            } else {
+                                                CartProfileIdentity().encode()
+                                            }
+                                    },
+                                    label = { Text(if (option == ProfileKind.JUNIOR) "JUNIOR" else "Player") },
+                                )
+                            }
+                        }
+                        val valid =
+                            name.isNotBlank() && existingNames.none { it.equals(name.trim(), ignoreCase = true) }
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it.take(32) },
+                            label = { Text("New player name") },
+                            enabled = !busy,
+                            singleLine = true,
+                            isError = name.isNotBlank() && !valid,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            if (kind == ProfileKind.JUNIOR) {
+                                "Only Manager-approved games. New profiles start with no approved games."
+                            } else {
+                                "Separate progress; existing library and save support rules apply."
+                            },
+                        )
+                        Button(
+                            onClick = { navigate(IdentityPage.CHOOSE) },
+                            enabled = valid && !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Choose identity") }
+                    }
+                    IdentityPage.CHOOSE -> {
+                        Text("Make your own CARTY or choose a ready-made favourite.")
+                        JourneyAction("Quick Pick", busy) { navigate(IdentityPage.QUICK) }
+                        JourneyAction("Build Your CARTY", busy) { navigate(IdentityPage.BUILD) }
+                        JourneyAction("Choose an icon", busy) { navigate(IdentityPage.ICON) }
+                        JourneyAction("Profile colour", busy) { navigate(IdentityPage.COLOUR) }
+                    }
+                    IdentityPage.QUICK -> {
+                        if (kind != ProfileKind.JUNIOR) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StandardCartPreset.values().forEach { preset ->
+                                    StandardQuickPickPresetCard(
+                                        preset,
+                                        identity.icon == null && identity.cart == preset.identity,
+                                        { if (!busy) encoded = CartProfileIdentity(preset.identity).encode() },
+                                        Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                        JuniorCartPreset.values().toList().chunked(2).forEach { presets ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                presets.forEach { preset ->
+                                    QuickPickPresetCard(
+                                        preset,
+                                        identity.icon == null && identity.cart == preset.identity,
+                                        { if (!busy) encoded = CartProfileIdentity(preset.identity).encode() },
+                                        Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                        JourneyAction("Use this identity", busy) { commit() }
+                        JourneyAction("Customise this CARTY", busy) { navigate(IdentityPage.BUILD) }
+                    }
+                    IdentityPage.BUILD -> {
+                        builderControls(if (fontScale > 1.2f) 1 else 2)
+                        JourneyAction("Save CARTY", busy, saveCart)
+                    }
+                    IdentityPage.ICON -> {
+                        CartIconPicker(identity.icon, { if (!busy) encoded = identity.copy(icon = it).encode() })
+                        Button(
+                            enabled = !busy && identity.icon != null,
+                            onClick = { commit() },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Save icon") }
+                    }
+                    IdentityPage.COLOUR -> {
+                        Text("Choose your identity accent, not the whole app theme.")
+                        ColourwayPicker(identity.cart, { if (!busy) encoded = identity.copy(cart = it).encode() })
+                        JourneyAction("Save colour", busy) { commit() }
+                    }
+                    IdentityPage.JUNIOR_SETUP -> {
+                        Text("No games approved yet. The existing Manager allowlist controls access.")
+                        JourneyAction("Create with no games", busy) { commit() }
+                        JourneyAction("Back to identity", busy) { navigate(IdentityPage.CHOOSE) }
+                    }
+                }
+                TextButton(
+                    enabled = !busy,
+                    onClick = { if (dirty) confirmDiscard = true else onExit() },
+                ) { Text("Cancel") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JourneyAction(
+    label: String,
+    busy: Boolean,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) { Text(label) }
+}

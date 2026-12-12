@@ -48,9 +48,11 @@ import com.fredporciuncula.flow.preferences.FlowSharedPreferences
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
 import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
+import com.swordfish.lemuroid.app.gemrating.PlayerActivityRoute
 import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
+import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesScreen
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen
@@ -72,8 +74,8 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSetting
 import com.swordfish.lemuroid.app.mobile.feature.settings.savesync.SaveSyncSettingsScreen
 import com.swordfish.lemuroid.app.mobile.feature.settings.savesync.SaveSyncSettingsViewModel
 import com.swordfish.lemuroid.app.mobile.feature.settings.supported.SupportedGamesScreen
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.SectionEditor
-import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearanceEditor
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfArrangeMode
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfEditToolsDialog
@@ -85,18 +87,26 @@ import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsViewModel
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCartridgeGeometry
 import com.swordfish.lemuroid.app.shared.GameInteractor
+import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.GameLauncher
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.library.GameDeleteResult
 import com.swordfish.lemuroid.app.shared.library.GameDeleter
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.main.BusyActivity
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
+import com.swordfish.lemuroid.app.shared.profile.DeviceParentCredentialVerifier
 import com.swordfish.lemuroid.app.shared.settings.SettingsInteractor
+import com.swordfish.lemuroid.app.shared.setup.SetupGuidanceSection
+import com.swordfish.lemuroid.app.shared.setup.UnifiedSetupScreen
+import com.swordfish.lemuroid.app.shared.setup.UnifiedSetupStore
 import com.swordfish.lemuroid.app.shared.startup.CartdeckStartupVideo
+import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.common.coroutines.safeLaunch
 import com.swordfish.lemuroid.ext.feature.review.ReviewManager
 import com.swordfish.lemuroid.lib.android.RetrogradeComponentActivity
@@ -162,6 +172,12 @@ class MainActivity :
     lateinit var gameLauncher: GameLauncher
 
     private var skipStartup: (() -> Unit)? = null
+
+    // Wave 3 Phase B / Commission 003 (A1): the parent credential verifier must register before
+    // STARTED, and JuniorSessionGate enforces fresh Manager authentication on every exit from JUNIOR.
+    private lateinit var parentCredentialVerifier: DeviceParentCredentialVerifier
+    private val juniorSessionGate = com.swordfish.lemuroid.app.shared.profile.JuniorSessionGate()
+
     private val achievementReturn = MutableStateFlow(0)
     private val achievementWindowFocused = MutableStateFlow(false)
     private val cartridgeNavigation = CartridgeNavigationMotion()
@@ -214,6 +230,7 @@ class MainActivity :
             SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        parentCredentialVerifier = DeviceParentCredentialVerifier(this)
         if (savedInstanceState == null) {
             lifecycleScope.launch {
                 gameLaunchTaskHandler.recoverInterruptedGame(this@MainActivity)
@@ -241,8 +258,13 @@ class MainActivity :
                 }
             }
 
+            // Setup uses the same themed destination on first launch and from CARTVAULT.
+            val unifiedSetupStore = remember { UnifiedSetupStore.open(applicationContext) }
+            val unifiedSetupPending =
+                rememberSaveable { mutableStateOf(savedInstanceState == null && unifiedSetupStore.shouldOfferSetup) }
+
             Box(modifier = Modifier.fillMaxSize()) {
-                MainScreen(navController, showingLaunchBrand.value)
+                MainScreen(navController, showingLaunchBrand.value, unifiedSetupPending)
                 if (showingLaunchBrand.value) {
                     CartdeckLaunchSignature(
                         onFinished = { showingLaunchBrand.value = false },
@@ -254,21 +276,56 @@ class MainActivity :
         }
     }
 
+    private suspend fun authoriseDevicePolicyChange(
+        profileHost: Wave3ProfileHost,
+        allowFirstSetup: Boolean = false,
+    ): Boolean {
+        withContext(Dispatchers.IO) { profileHost.reload() }
+        val before = profileHost.activeProfile
+        val legacy = before == null && profileHost.state.profiles.isEmpty()
+        if (legacy && allowFirstSetup) return true
+        val manager = before?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
+        if ((!legacy && !manager) || !parentCredentialVerifier.verify()) return false
+        withContext(Dispatchers.IO) { profileHost.reload() }
+        return profileHost.activeProfile == before && (!legacy || profileHost.state.profiles.isEmpty())
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun MainScreen(
         navController: NavHostController,
         startupVisible: Boolean,
+        unifiedSetupPending: androidx.compose.runtime.MutableState<Boolean>,
     ) {
         val shelfViewModel: ShelfViewModel = viewModel(factory = ShelfViewModel.Factory(applicationContext))
         val shelfState = shelfViewModel.state.collectAsState().value
         val refreshMessages = remember { SnackbarHostState() }
         val refreshScope = rememberCoroutineScope()
         val vaultVisibility = remember { VaultVisibility(applicationContext) }
+        // Wave 3 Phase B: one profile registry host shared by the Profile
+        // Manager, CARTVAULT and Playroom destinations (see Wave3Hosts.kt).
+        val profileHost = remember { Wave3ProfileHost(applicationContext) }
+        LaunchedEffect(startupVisible, unifiedSetupPending.value) {
+            if (unifiedSetupPending.value && !startupVisible) {
+                unifiedSetupPending.value = false
+                withContext(Dispatchers.IO) { profileHost.reload() }
+                if (profileHost.activeProfile?.kind !=
+                    com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
+                    navController.currentDestination?.route == MainRoute.HOME.route
+                ) {
+                    navController.navigate(MainRoute.DEVICE_SETUP.route)
+                }
+            }
+        }
+        val onOpenSupport: () -> Unit = { startActivity(SupportActivity.intent(applicationContext)) }
         val hiddenCartridges = vaultVisibility.hidden.collectAsState().value
+        val systemExclusions =
+            remember {
+                com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore.open(applicationContext).observe()
+            }.collectAsState(com.swordfish.lemuroid.app.shared.setup.SystemExclusionState()).value
         val removeCandidate = remember { mutableStateOf<Game?>(null) }
         val deleteCandidate = remember { mutableStateOf<Game?>(null) }
-        val shelfAppearance = shelfState.layout?.appearance ?: ShelfAppearance()
+        val shelfAppearance = shelfState.layout?.appearance ?: CartdeckCuratedDesigns.defaultAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val navBackStackEntry = navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry.value?.destination
@@ -321,6 +378,7 @@ class MainActivity :
             }
 
             val gemCartridgeId = rememberSaveable { mutableStateOf<String?>(null) }
+            val cartvaultInitialPage = rememberSaveable { mutableStateOf("home") }
             val coverGameId = rememberSaveable { mutableStateOf<Int?>(null) }
             val geometry = LocalCartridgeGeometry.current
             val pickupSource = remember { mutableStateOf<Rect?>(null) }
@@ -392,7 +450,19 @@ class MainActivity :
                     .selectShelfGames()
                     .collectAsState(emptyList())
                     .value
-            val achievementRoster = gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
+            val visibleGemRoster =
+                remember(gemRoster, systemExclusions.excluded) {
+                    gemRoster.filterNot { it.systemId in systemExclusions.excluded }
+                }
+            val hiddenFromShelf =
+                remember(gemRoster, hiddenCartridges, systemExclusions.excluded) {
+                    hiddenCartridges +
+                        gemRoster.filter { it.systemId in systemExclusions.excluded }.map { it.cartridgeId }
+                }
+            val achievementRoster =
+                remember(gemRoster, hiddenCartridges) {
+                    gemRoster.filterNot { it.cartridgeId in hiddenCartridges }
+                }
             val reveal = remember { mutableStateOf<GemAchievementReview.Result?>(null) }
             val openAchievements = rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(safeReveal, returnRevision, gemRevision, achievementRoster) {
@@ -464,6 +534,90 @@ class MainActivity :
                 }
             }
 
+            val launchIfPermitted: (Game, Boolean) -> Unit = { game, restart ->
+                val active = profileHost.activeProfile
+                if (active?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR) {
+                    refreshScope.launch {
+                        val allowed =
+                            withContext(Dispatchers.IO) {
+                                game.cartridgeId in
+                                    com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore
+                                        .open(applicationContext)
+                                        .approvedFor(active.profileId)
+                            }
+                        if (allowed) {
+                            if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
+                        } else {
+                            refreshMessages.showSnackbar(
+                                "This cartridge is not approved for ${active.displayName}.",
+                            )
+                        }
+                    }
+                } else {
+                    if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
+                }
+            }
+
+            val inJuniorSession =
+                profileHost.activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+
+            val requestAuthenticatedJuniorExit: () -> Unit = {
+                lifecycleScope.launch {
+                    val (outcome, grant) =
+                        juniorSessionGate.requestFreshExitFromJunior {
+                            parentCredentialVerifier.verify()
+                        }
+                    if (outcome ==
+                        com.swordfish.lemuroid.app.shared.profile.JuniorSessionGate.ExitOutcome.GRANTED &&
+                        juniorSessionGate.consumeExitGrant(grant)
+                    ) {
+                        val idleFence =
+                            com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters.idleFence(
+                                applicationContext,
+                            )
+                        val switched =
+                            idleFence.whileIdle {
+                                profileHost.recoverOwnerManager(managerVerified = true)
+                            }
+                        if (switched) {
+                            navController.navigate(MainRoute.PROFILES.route) {
+                                popUpTo(0) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            refreshMessages.showSnackbar(
+                                "Close any active game or save task before leaving JUNIOR Playroom.",
+                            )
+                        }
+                    } else {
+                        refreshMessages.showSnackbar(
+                            juniorSessionGate.lastAuthFailureMessage
+                                ?: "Manager authentication required to leave JUNIOR Playroom.",
+                        )
+                    }
+                }
+            }
+
+            // A1: Cold start, process recreation, deep links, or any privileged transition while JUNIOR
+            // is active MUST fail closed back to JUNIOR_PLAYROOM and revoke any prior setup credentials.
+            LaunchedEffect(inJuniorSession) {
+                if (inJuniorSession) {
+                    juniorSessionGate.lockForJuniorSession()
+                }
+            }
+            LaunchedEffect(inJuniorSession, currentRoute) {
+                if (inJuniorSession && currentRoute != MainRoute.JUNIOR_PLAYROOM) {
+                    juniorSessionGate.lockForJuniorSession()
+                    navController.navigate(MainRoute.JUNIOR_PLAYROOM.route) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            BackHandler(enabled = inJuniorSession) {
+                // Fail closed: Android Back never leaves JUNIOR Playroom without fresh Manager auth.
+            }
+
             Scaffold(
                 modifier =
                     if (coverGameId.value != null) {
@@ -501,6 +655,14 @@ class MainActivity :
                         navController = navController,
                         mainUIState = mainUIState,
                         onUpdateQueryString = { mainViewModel.changeQueryString(it) },
+                        activeProfile = profileHost.activeProfile,
+                        onOpenProfiles = {
+                            if (inJuniorSession) {
+                                requestAuthenticatedJuniorExit()
+                            } else {
+                                navController.navigateToRoute(MainRoute.PROFILES)
+                            }
+                        },
                     )
                 },
                 bottomBar = {
@@ -512,6 +674,14 @@ class MainActivity :
                         onDoneArrange = { arrangingShelf.value = false },
                         onEditTools = { shelfEditTools.value = true },
                         onUndoShelf = shelfViewModel::undo,
+                        juniorMode = inJuniorSession,
+                        onSwitchPlayer = {
+                            if (inJuniorSession) {
+                                requestAuthenticatedJuniorExit()
+                            } else {
+                                navController.navigateToRoute(MainRoute.PROFILES)
+                            }
+                        },
                     )
                 },
             ) { padding ->
@@ -519,10 +689,14 @@ class MainActivity :
                     modifier = Modifier.fillMaxSize(),
                     navController = navController,
                     startDestination =
-                        initialProductRoute(
-                            openSafeSave = intent.getBooleanExtra(OPEN_SAFESAVE_EXTRA, false),
-                            openGem = intent.getBooleanExtra("cartdeck.open_gem", false),
-                        ).route,
+                        if (inJuniorSession) {
+                            MainRoute.JUNIOR_PLAYROOM.route
+                        } else {
+                            initialProductRoute(
+                                openSafeSave = intent.getBooleanExtra(OPEN_SAFESAVE_EXTRA, false),
+                                openGem = intent.getBooleanExtra("cartdeck.open_gem", false),
+                            ).route
+                        },
                 ) {
                     composable(MainRoute.HOME) {
                         HomeScreen(
@@ -540,7 +714,7 @@ class MainActivity :
                             onGameClick = onGameClick,
                             onGameLongClick = onGameLongClick,
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
-                            hiddenCartridges = hiddenCartridges,
+                            hiddenCartridges = hiddenFromShelf,
                             arrange = arrangingShelf.value,
                             onSectionEdit = { editingSection.value = it },
                             shelfActions = {
@@ -553,76 +727,166 @@ class MainActivity :
                                     onShelfAppearance = { editingAppearance.value = true },
                                     onRefreshLibrary = onRefreshLibrary,
                                     onAddCartridges = { settingsInteractor.changeLocalStorageFolder() },
+                                    onAddPcGame = {
+                                        cartvaultInitialPage.value = "pc"
+                                        navController.navigateToRoute(MainRoute.CARTVAULT)
+                                    },
                                 )
                             },
                         )
                     }
                     composable(MainRoute.GEM) {
                         com.swordfish.lemuroid.app.mobile.feature.product.GemLibraryScreen(
-                            games = gemRoster,
+                            games = visibleGemRoster,
                             achievementGames = achievementRoster,
                             modifier = Modifier.padding(padding),
                             initialAchievements = openAchievements.value,
                             onAchievementsConsumed = { openAchievements.value = false },
                             onOpenCartridge = onGameClick,
-                            onPlayPick = gameInteractor::onGemPickPlay,
+                            onPlayPick = { game, pick ->
+                                val active = profileHost.activeProfile
+                                if (active?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR) {
+                                    launchIfPermitted(game, false)
+                                } else {
+                                    gameInteractor.onGemPickPlay(game, pick)
+                                }
+                            },
                             initialCartridgeId = gemCartridgeId.value,
                             onCartridgeIdConsumed = { gemCartridgeId.value = null },
                             onBackToShelf = navController::returnToShelf,
+                            onOpenPlayerActivity = { navController.navigateToRoute(MainRoute.PLAYER_ACTIVITY) },
                         )
                     }
                     composable(MainRoute.SAFESAVE) {
-                        com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                            games =
-                                retrogradeDb
-                                    .gameDao()
-                                    .selectShelfGames()
-                                    .collectAsState(emptyList())
-                                    .value,
-                            binding = cartridgeSaveBinding,
-                            modifier = Modifier.padding(padding),
-                        )
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                            onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
+                        ) {
+                            com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
+                                games = gemRoster,
+                                binding = cartridgeSaveBinding,
+                                modifier = Modifier.padding(padding),
+                                onBrowseSaveFiles = {
+                                    navController.navigate("files/${FileManagerEntry.SAFESAVE_FILES.name}")
+                                },
+                                onOpenBackupLibrary = { navController.navigateToRoute(MainRoute.SAFESAVE_LIBRARY) },
+                                onLaunchGame = launchIfPermitted,
+                            )
+                        }
+                    }
+                    composable(MainRoute.SAFESAVE_LIBRARY) {
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                            onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
+                        ) {
+                            com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary(
+                                games = gemRoster,
+                                binding = cartridgeSaveBinding,
+                                modifier = Modifier.padding(padding),
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
                     }
                     composable(MainRoute.CARTMOD) {
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
-                            games =
-                                retrogradeDb
-                                    .gameDao()
-                                    .selectShelfGames()
-                                    .collectAsState(emptyList())
-                                    .value,
-                            modifier = Modifier.padding(padding),
-                        )
+                        com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+                            com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
+                                games = gemRoster,
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
                     }
                     composable(MainRoute.CARTVAULT) {
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
+                            librarySyncInProgress = mainUIState.operationInProgress,
                             onChooseSource = { settingsInteractor.changeLocalStorageFolder() },
                             onRefreshSources = onRefreshLibrary,
                             visibility = vaultVisibility,
-                            games =
-                                retrogradeDb
-                                    .gameDao()
-                                    .selectShelfGames()
-                                    .collectAsState(emptyList())
-                                    .value,
-                            onOpenGuest = { gameInteractor.onGamePlay(it) },
+                            games = gemRoster,
+                            onOpenGuest = { launchIfPermitted(it, false) },
                             onOpenShelf = navController::returnToShelf,
+                            onOpenConsoleManager = { navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES) },
+                            onOpenDeviceFit = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },
+                            onOpenDeviceSetup = { navController.navigateToRoute(MainRoute.DEVICE_SETUP) },
+                            onOpenSystemManagement = { navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT) },
+                            onOpenStorageBrowser = {
+                                navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
+                            },
+                            onOpenPcFiles = {
+                                navController.navigate("files/${FileManagerEntry.PC_FINAL.name}")
+                            },
+                            initialPage = cartvaultInitialPage.value,
+                            onInitialPageConsumed = { cartvaultInitialPage.value = "home" },
+                            authoriseVita = { authoriseDevicePolicyChange(profileHost) },
+                            onVitaCatalogueChanged = { explicit ->
+                                withContext(Dispatchers.IO) {
+                                    VitaInstalledCatalogue.reconcileFromProduct(
+                                        applicationContext,
+                                        retrogradeDb,
+                                        explicit,
+                                    )
+                                }
+                            },
+                            onOpenVitaFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
+                        )
+                    }
+                    composable(MainRoute.DEVICE_FIT) {
+                        com.swordfish.lemuroid.app.shared.setup.DeviceFitDestination(
+                            modifier = Modifier.padding(padding),
+                            authoriseFirmware = { authoriseDevicePolicyChange(profileHost) },
+                            onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
+                        )
+                    }
+                    composable(MainRoute.DEVICE_SETUP) {
+                        androidx.compose.foundation.layout.Column(Modifier.padding(padding)) {
+                            UnifiedSetupScreen(
+                                onFinished = { navController.returnToShelf() },
+                                onCancelled = { navController.returnToShelf() },
+                                authoriseFinish = {
+                                    authoriseDevicePolicyChange(
+                                        profileHost,
+                                        allowFirstSetup = !UnifiedSetupStore.open(applicationContext).isCompleted,
+                                    )
+                                },
+                                onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
+                                guidanceStatus =
+                                    mapOf(
+                                        SetupGuidanceSection.PROFILE to
+                                            if (profileHost.activeProfile != null) {
+                                                "Active player selected"
+                                            } else {
+                                                "Choose a player if needed"
+                                            },
+                                    ),
+                                onOpenGuidance = { section ->
+                                    val route =
+                                        when (section) {
+                                            SetupGuidanceSection.PROFILE -> MainRoute.PROFILES
+                                            SetupGuidanceSection.SYSTEMS -> MainRoute.SYSTEM_MANAGEMENT
+                                            SetupGuidanceSection.VISUALS -> MainRoute.SETTINGS_SMARTVISUAL
+                                            SetupGuidanceSection.CONTROLS -> MainRoute.SETTINGS_INPUT_DEVICES
+                                            SetupGuidanceSection.SOURCES -> MainRoute.CARTVAULT
+                                            SetupGuidanceSection.FIRMWARE -> MainRoute.SETTINGS_BIOS
+                                        }
+                                    navController.navigate(route.route)
+                                },
+                            )
+                        }
+                    }
+                    composable(MainRoute.SYSTEM_MANAGEMENT) {
+                        com.swordfish.lemuroid.app.shared.setup.SystemManagementDestination(
+                            modifier = Modifier.padding(padding),
+                            authoriseChange = { authoriseDevicePolicyChange(profileHost) },
+                            onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
                         )
                     }
                     composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
                         val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
-                        val games =
-                            retrogradeDb
-                                .gameDao()
-                                .selectShelfGames()
-                                .collectAsState(emptyList())
-                                .value
                         com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
-                            games = games,
+                            games = gemRoster,
                             onOpenGuest = { gameInteractor.onGamePlay(it) },
                             onOpenShelf = navController::returnToShelf,
                             cartridgeId = cartridgeId,
@@ -742,6 +1006,10 @@ class MainActivity :
                                 viewModel(
                                     factory = BiosSettingsViewModel.Factory(biosManager),
                                 ),
+                            onOpenFileManager = {
+                                navController.navigate("files/${FileManagerEntry.FIRMWARE_BIOS.name}")
+                            },
+                            authoriseVita = { authoriseDevicePolicyChange(profileHost) },
                         )
                     }
                     composable(MainRoute.SETTINGS_CORES_SELECTION) {
@@ -781,6 +1049,131 @@ class MainActivity :
                                             saveSyncManager,
                                         ),
                                 ),
+                        )
+                    }
+
+                    // Wave 3 Phase B mounted destinations. Each B3 screen is a
+                    // child of its existing host surface (see the NAV HOOK
+                    // register); the baseline destinations above are unchanged.
+                    composable(MainRoute.PLAYER_ACTIVITY) {
+                        PlayerActivityRoute(
+                            games = gemRoster,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(MainRoute.CARTVAULT_CONSOLES) {
+                        CartVaultConsolesDestination(
+                            profileHost = profileHost,
+                            games = gemRoster,
+                            biosManager = biosManager,
+                            onOpenStorageBrowser = {
+                                navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
+                            },
+                            onOpenSafeSave = { navController.navigateToRoute(MainRoute.SAFESAVE) },
+                            onOpenFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
+                            onSupport = onOpenSupport,
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.CARTRIDGE_MANAGEMENT) { entry ->
+                        val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
+                        val game = gemRoster.firstOrNull { it.cartridgeId == cartridgeId }
+                        if (game != null) {
+                            CartridgeManagementDestination(
+                                game = game,
+                                database = retrogradeDb,
+                                saveBinding = cartridgeSaveBinding,
+                                vaultVisibility = vaultVisibility,
+                                onDeleted = { navController.popBackStack() },
+                                onBrowseFiles = {
+                                    navController.navigate("files/${FileManagerEntry.CARTRIDGE_FILES.name}")
+                                },
+                                onLaunchGame = launchIfPermitted,
+                                modifier = Modifier.padding(padding),
+                            )
+                        } else {
+                            Text(
+                                "This cartridge is no longer in the library.",
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
+                    }
+                    composable(MainRoute.PC_JOURNEY) { entry ->
+                        val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
+                        PcJourneyDestination(
+                            cartridgeId = cartridgeId,
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.PROFILES) {
+                        ProfileManagerDestination(
+                            profileHost = profileHost,
+                            games = gemRoster,
+                            managerVerified = juniorSessionGate.isManagerSetupValid(),
+                            onVerifyManager = {
+                                lifecycleScope.launch {
+                                    juniorSessionGate.authenticateForSetup(
+                                        inJuniorSession = inJuniorSession,
+                                        verifier = { parentCredentialVerifier.verify() },
+                                    )
+                                }
+                            },
+                            onOpenPlayroom = {
+                                juniorSessionGate.lockForJuniorSession()
+                                navController.navigate(MainRoute.JUNIOR_PLAYROOM.route) {
+                                    popUpTo(0) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onReturnToShelf = navController::returnToShelf,
+                            onEnterJuniorSession = { juniorSessionGate.lockForJuniorSession() },
+                            onAuthenticateJuniorExit = {
+                                val (outcome, grant) =
+                                    juniorSessionGate.requestFreshExitFromJunior {
+                                        parentCredentialVerifier.verify()
+                                    }
+                                outcome ==
+                                    com.swordfish.lemuroid.app.shared.profile.JuniorSessionGate.ExitOutcome.GRANTED &&
+                                    juniorSessionGate.consumeExitGrant(grant)
+                            },
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.SETTINGS_SMARTVISUAL) {
+                        SmartVisualDestination(
+                            onSupport = onOpenSupport,
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    composable(MainRoute.FILE_MANAGER) { entry ->
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                            verify = { parentCredentialVerifier.verify() },
+                            onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
+                        ) {
+                            val fileEntry =
+                                runCatching {
+                                    FileManagerEntry.valueOf(entry.arguments?.getString("entry").orEmpty())
+                                }.getOrDefault(FileManagerEntry.HOME)
+                            FileManagerDestination(
+                                entry = fileEntry,
+                                biosManager = biosManager,
+                                games = gemRoster,
+                                binding = cartridgeSaveBinding,
+                                database = retrogradeDb,
+                                onLaunchGame = { game, restart -> launchIfPermitted(game, restart) },
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
+                    }
+                    composable(MainRoute.JUNIOR_PLAYROOM) {
+                        JuniorPlayroomDestination(
+                            profileHost = profileHost,
+                            games = gemRoster,
+                            managerVerified = false,
+                            onPlay = { game -> launchIfPermitted(game, false) },
+                            onOpenManagerSettings = requestAuthenticatedJuniorExit,
+                            authNotice = juniorSessionGate.lastAuthFailureMessage,
+                            modifier = Modifier.padding(padding),
                         )
                     }
                 }
@@ -832,7 +1225,7 @@ class MainActivity :
                     onDismiss = dismissCover,
                     onOpen = { game ->
                         dismissCover()
-                        gameInteractor.onGamePlay(game)
+                        launchIfPermitted(game, false)
                     },
                     onChangeCover = gameInteractor::onSetCustomCoverUri,
                     onResetCover = gameInteractor::onClearCustomCoverUri,
@@ -848,8 +1241,8 @@ class MainActivity :
             MainGameContextActions(
                 selectedGameState = selectedGameState,
                 shortcutSupported = gameInteractor.supportShortcuts(),
-                onGamePlay = { gameInteractor.onGamePlay(it) },
-                onGameRestart = { gameInteractor.onGameRestart(it) },
+                onGamePlay = { launchIfPermitted(it, false) },
+                onGameRestart = { launchIfPermitted(it, true) },
                 onFavoriteToggle = { game: Game, isFavorite: Boolean ->
                     gameInteractor.onFavoriteToggle(game, isFavorite)
                 },
@@ -886,6 +1279,12 @@ class MainActivity :
                     },
                 onManagePcInstallation = { game ->
                     navController.navigate("cartmod/install/${game.cartridgeId}")
+                },
+                onOpenCartridgeManagement = { game ->
+                    navController.navigate("library/cartridge/${game.cartridgeId}")
+                },
+                onOpenPcJourney = { game ->
+                    navController.navigate("cartmod/journey/${game.cartridgeId}")
                 },
             )
 
@@ -963,18 +1362,24 @@ class MainActivity :
                             val removeProgress = deleteProgress.value
                             deleteCandidate.value = null
                             refreshScope.launch {
+                                var deleteResult: GameDeleteResult? = null
                                 val result =
                                     runCatching {
                                         withContext(Dispatchers.IO) {
                                             LibraryIndexWork.refreshLock.withLock {
                                                 check(
                                                     GameProcessLock.withIdleAccess(applicationContext) {
-                                                        GameDeleter(
-                                                            applicationContext,
-                                                            retrogradeDb,
-                                                            cartridgeSaveBinding,
-                                                            CustomCoverManager(applicationContext),
-                                                        ).delete(game, vaultVisibility, deleteProgress = removeProgress)
+                                                        deleteResult =
+                                                            GameDeleter(
+                                                                applicationContext,
+                                                                retrogradeDb,
+                                                                cartridgeSaveBinding,
+                                                                CustomCoverManager(applicationContext),
+                                                            ).delete(
+                                                                game,
+                                                                vaultVisibility,
+                                                                deleteProgress = removeProgress,
+                                                            )
                                                     },
                                                 ) { "Close the running game first" }
                                             }
@@ -982,7 +1387,19 @@ class MainActivity :
                                     }
                                 if (result.isSuccess) {
                                     onRefreshLibrary()
-                                    refreshMessages.showSnackbar("Game deleted")
+                                    // PREP-10 Step 5: name any record types whose cleanup
+                                    // failed; they remain as inert orphans and cannot
+                                    // restore the deleted game.
+                                    val cleanupFailures = deleteResult?.cleanupFailures.orEmpty()
+                                    if (cleanupFailures.isEmpty()) {
+                                        refreshMessages.showSnackbar("Game deleted")
+                                    } else {
+                                        refreshMessages.showSnackbar(
+                                            "Game deleted. Could not clean up: " +
+                                                cleanupFailures.joinToString(", ") +
+                                                ". Those records are inert and cannot restore the game.",
+                                        )
+                                    }
                                 } else {
                                     refreshMessages.showSnackbar(
                                         "Could not delete the game. Check it before trying again.",

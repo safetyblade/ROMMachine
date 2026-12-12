@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 from verify_gamecube_core import verify_android_elf
@@ -65,6 +66,36 @@ def run(*args, cwd=None):
     command = [str(arg) for arg in args]
     print("+", " ".join(command), flush=True)
     subprocess.run(command, cwd=cwd, check=True)
+
+
+
+def run_gradle(*args, cwd=None):
+    """Retry only dependency-resolution failures, retaining the pinned source and gates."""
+    command = [str(arg) for arg in args]
+    for attempt in range(1, 4):
+        print("+", " ".join(command), flush=True)
+        process = subprocess.Popen(
+            command, cwd=cwd, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, errors="replace",
+        )
+        tail = []
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            tail.append(line)
+            if len(tail) > 200:
+                tail.pop(0)
+        code = process.wait()
+        if code == 0:
+            return
+        log = "".join(tail)
+        dependency_failure = (
+            "could not resolve plugin artifact" in log.lower()
+            and "org.gradle.toolchains.foojay-resolver-convention" in log
+        ) or bool(re.search(r"status code (429|502|503|504)", log, re.IGNORECASE))
+        if not dependency_failure or attempt == 3:
+            raise subprocess.CalledProcessError(code, command)
+        print("Pinned Gradle dependency resolution failed; retrying", flush=True)
+        time.sleep(attempt * 45)
 
 
 def output(*args):
@@ -299,8 +330,8 @@ def build_one(source, output_dir, page, readelf):
     root = source / "platforms/android"
     if not (source / WRAPPER).is_file():
         raise ValueError("Pinned upstream Android Gradle wrapper missing")
-    run("bash", root / "gradlew", ":app:cleanCxx", cwd=root)
-    run(
+    run_gradle("bash", root / "gradlew", ":app:cleanCxx", cwd=root)
+    run_gradle(
         "bash", root / "gradlew", ":app:externalNativeBuildGithubDebug",
         "-Parmsx2.ndkVersion=" + NDK_REV,
         "-Parmsx2.hostPageSize=0x" + format(page, "x"),

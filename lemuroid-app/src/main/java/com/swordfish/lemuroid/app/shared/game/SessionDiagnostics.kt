@@ -59,8 +59,65 @@ object SessionDiagnostics {
             val session = record.getProperty("session") ?: return
             val receipt = "host_audio_gain=$percent | gain_ack=${acknowledged ?: "NOT_CAPTURED"} | route=NOT_CAPTURED"
             if (record.getProperty("audioReceipt") != receipt) {
-                checkpoint.observe(fields = mapOf("audioReceipt" to receipt), expectedSession = session)
+                // HS-2: the mediaRoute evidence key itself carries the sentinel until the
+                // HS-5 audio-route observation replaces it with an observed route.
+                checkpoint.observe(
+                    fields =
+                        mapOf(
+                            "audioReceipt" to receipt,
+                            "mediaRoute" to SupportReport.NOT_CAPTURED,
+                        ),
+                    expectedSession = session,
+                )
             }
+            // HS-5: every audio apply also refreshes the observed output route.
+            audioRoute(context)
+        }
+    }
+
+    /**
+     * HS-5: observe the audio output route Android is actually using and record it in the
+     * existing mediaRoute evidence key. The device-type mapping mirrors PREP-02's
+     * AudioRouteObservation (same package, prep-02 branch); when the lanes merge, that
+     * object becomes the single mapping source and this local copy is retired. Until an
+     * observation happens, HS-2's NOT_CAPTURED sentinel stands — never a guessed route.
+     */
+    internal fun audioRoute(context: Context) {
+        runCatching {
+            val checkpoint = GameSessionCheckpoint(context)
+            val record = checkpoint.current() ?: return
+            val session = record.getProperty("session") ?: return
+            val audioManager = context.getSystemService(android.media.AudioManager::class.java) ?: return
+            val types =
+                audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+            val route = AudioRouteLabels.observe(types)
+            if (record.getProperty("mediaRoute") != route) {
+                checkpoint.observe(fields = mapOf("mediaRoute" to route), expectedSession = session)
+            }
+        }
+    }
+
+    /** Device-type labels shared in shape with PREP-02 AudioRouteObservation.observe(). */
+    private object AudioRouteLabels {
+        private val labels =
+            mapOf(
+                android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER to "SPEAKER",
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET to "WIRED_HEADSET",
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES to "WIRED_HEADPHONES",
+                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP to "BLUETOOTH",
+                android.media.AudioDeviceInfo.TYPE_HDMI to "HDMI",
+                android.media.AudioDeviceInfo.TYPE_USB_DEVICE to "USB",
+                android.media.AudioDeviceInfo.TYPE_USB_HEADSET to "USB",
+                android.media.AudioDeviceInfo.TYPE_HEARING_AID to "HEARING_AID",
+                android.media.AudioDeviceInfo.TYPE_BLE_HEADSET to "BLUETOOTH_LE",
+                android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER to "BLUETOOTH_LE",
+            )
+
+        fun observe(activeOutputTypes: List<Int>): String {
+            if (activeOutputTypes.isEmpty()) return SupportReport.NOT_CAPTURED
+            val mapped = activeOutputTypes.mapNotNull { labels[it] }
+            if (mapped.isEmpty()) return SupportReport.NOT_CAPTURED
+            return mapped.firstOrNull { it != "SPEAKER" } ?: "SPEAKER"
         }
     }
 

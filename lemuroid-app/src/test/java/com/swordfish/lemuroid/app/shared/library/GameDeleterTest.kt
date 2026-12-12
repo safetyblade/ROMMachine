@@ -18,6 +18,7 @@ import com.swordfish.lemuroid.lib.library.metadata.GameMetadataProvider
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.storage.BaseStorageFile
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import com.swordfish.lemuroid.lib.storage.GameSourceDeleteProbe
 import com.swordfish.lemuroid.lib.storage.GameSourceDeleter
 import com.swordfish.lemuroid.lib.storage.RomFiles
 import com.swordfish.lemuroid.lib.storage.StorageFile
@@ -68,7 +69,7 @@ class GameDeleterTest {
                 val corrections = GemLocalCorrections(context)
                 assertTrue(corrections.saveCustom(game, "My title", "RPG"))
 
-                val deleter = deleter(db) { uri -> provider.remove(uri) }
+                val deleter = deleter(db, sourceDeleter = { uri -> provider.remove(uri) })
                 deleter.delete(game, visibility)
 
                 assertTrue(
@@ -121,15 +122,49 @@ class GameDeleterTest {
                         .first()
                         .single()
 
-                val deleter = deleter(db) { false }
+                val deleter = deleter(db, sourceDeleter = { false })
                 assertThrows(IllegalStateException::class.java) {
                     runBlocking { deleter.delete(game) }
                 }
 
                 assertEquals(listOf(game), db.gameDao().selectShelfGames().first())
                 library.indexLibrary()
-                val refreshed = db.gameDao().selectShelfGames().first().single()
+                val refreshed =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 assertEquals(game.copy(lastIndexedAt = refreshed.lastIndexedAt), refreshed)
+            }
+        }
+
+    @Test
+    fun deletePreFlightRefusalAbortsBeforeAnyDeleteAttempt() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                provider.files = listOf(file("preflight.gba", "preflight"))
+                library.indexLibrary()
+                val game =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
+
+                var deleteAttempted = false
+                val deleter =
+                    deleter(db, {
+                        deleteAttempted = true
+                        true
+                    }, probe = { false })
+                val error =
+                    assertThrows(IllegalStateException::class.java) {
+                        runBlocking { deleter.delete(game) }
+                    }
+                assertTrue(error.message.orEmpty().contains("grant write access"))
+                assertFalse(deleteAttempted)
+                assertEquals(listOf(game), db.gameDao().selectShelfGames().first())
             }
         }
 
@@ -145,19 +180,74 @@ class GameDeleterTest {
                     )
                 provider.files = listOf(source)
                 library.indexLibrary()
-                val game = db.gameDao().selectShelfGames().first().single()
+                val game =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 val corrections = GemLocalCorrections(context)
                 assertTrue(corrections.saveCustom(game, "Keep this", "RPG"))
 
-                deleter(db) { provider.remove(it) }.delete(game, deleteProgress = false)
-                assertEquals(game.cartridgeId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
+                deleter(db, sourceDeleter = { provider.remove(it) }).delete(game, deleteProgress = false)
+                assertEquals(
+                    game.cartridgeId,
+                    db
+                        .retiredCartridgeDao()
+                        .selectAll()
+                        .single()
+                        .cartridgeId,
+                )
                 assertEquals(emptyList<Game>(), db.gameDao().selectShelfGames().first())
 
                 provider.files = listOf(source)
                 library.indexLibrary()
-                val reimported = db.gameDao().selectShelfGames().first().single()
+                val reimported =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 assertEquals(game.cartridgeId, reimported.cartridgeId)
                 assertEquals(corrections.custom(game), corrections.custom(reimported))
+            }
+        }
+
+    @Test
+    fun automaticAdmissionSkipsNewDiscoveriesButPreservesMovedAndRecoveredCartridges() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                val original =
+                    BaseStorageFile(
+                        "original.gba",
+                        100,
+                        Uri.parse("content://fixture.documents/tree/old/document/primary%3Aoriginal.gba"),
+                    )
+                val moved =
+                    BaseStorageFile(
+                        "original.gba",
+                        100,
+                        Uri.parse("content://fixture.documents/tree/new/document/primary%3Aoriginal.gba"),
+                    )
+                val fresh = file("fresh.gba", "fresh")
+                provider.files = listOf(original)
+                library.indexLibrary()
+                val originalId = db.gameDao().selectShelfGames().first().single().cartridgeId
+                provider.files = listOf(moved, fresh)
+                val result = library.indexLibraryWithAdmission({ false })
+                assertEquals(1, result.skipped)
+                assertEquals(originalId, db.gameDao().selectShelfGames().first().single().cartridgeId)
+                assertEquals(moved.uri.toString(), db.gameDao().selectShelfGames().first().single().fileUri)
+                assertEquals(listOf(moved, fresh), provider.files)
+
+                provider.files = emptyList()
+                library.indexLibraryWithAdmission({ false })
+                assertEquals(originalId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
+                provider.files = listOf(moved, fresh)
+                library.indexLibraryWithAdmission({ false })
+                assertEquals(originalId, db.gameDao().selectShelfGames().first().single().cartridgeId)
+                library.indexLibrary()
+                assertEquals(2, db.gameDao().selectShelfGames().first().size)
             }
         }
 
@@ -167,7 +257,12 @@ class GameDeleterTest {
             withLibrary { library, db, provider ->
                 provider.files = listOf(file("kept.gba", "kept"))
                 library.indexLibrary()
-                val game = db.gameDao().selectShelfGames().first().single()
+                val game =
+                    db
+                        .gameDao()
+                        .selectShelfGames()
+                        .first()
+                        .single()
                 db.dataFileDao().insert(
                     DataFile(
                         gameId = game.id,
@@ -179,10 +274,13 @@ class GameDeleterTest {
                 )
                 var attempted = false
                 val deleter =
-                    deleter(db) {
-                        attempted = true
-                        false
-                    }
+                    deleter(
+                        db,
+                        sourceDeleter = {
+                            attempted = true
+                            false
+                        },
+                    )
                 assertThrows(IllegalStateException::class.java) {
                     runBlocking { deleter.delete(game) }
                 }
@@ -241,6 +339,7 @@ class GameDeleterTest {
     private fun deleter(
         db: RetrogradeDatabase,
         sourceDeleter: GameSourceDeleter,
+        probe: GameSourceDeleteProbe = GameSourceDeleteProbe { true },
     ): GameDeleter {
         val directories = DirectoriesManager(context)
         return GameDeleter(
@@ -253,6 +352,7 @@ class GameDeleterTest {
             ),
             CustomCoverManager(context),
             sourceDeleter,
+            probe,
         )
     }
 

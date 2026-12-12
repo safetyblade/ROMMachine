@@ -1,0 +1,186 @@
+name: CARTDECK Vita3K ARM64 component
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: cartdeck-vita-native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Verify the pinned upstream Android native target
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      VITA3K_REVISION: d9c2be18a3df779e0cd06301737251bd80edc99d
+      VCPKG_REVISION: 77df67cfff9c12ccfdb52284e07c87c75092f723
+      ANDROID_NDK_VERSION: 30.0.16248370
+      CMAKE_VERSION: 3.30.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test component verification
+        run: python3 -m unittest discover -s scripts/vita -v
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Checkout Vita3K and its immutable dependency revisions
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/Vita3K/Vita3K.git upstream
+          git -C upstream checkout --detach "$VITA3K_REVISION"
+          git -C upstream submodule update --init --recursive --jobs 8
+          VCPKG_ROOT="$RUNNER_TEMP/cartdeck-vita-vcpkg"
+          echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$GITHUB_ENV"
+          git clone --filter=blob:none --no-checkout https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --detach "$VCPKG_REVISION"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+      - name: Retain pinned Android host source for CARTDECK integration
+        run: |
+          set -euo pipefail
+          mkdir -p vita-host-source
+          test "$(git -C upstream rev-parse HEAD)" = "$VITA3K_REVISION"
+          git -C upstream rev-parse HEAD > vita-host-source/source-sha.txt
+          git -C upstream submodule status --recursive > vita-host-source/submodules.txt
+          git -C upstream ls-files android > vita-host-source/android-files.txt
+          git -C upstream archive --format=tar.gz HEAD android > vita-host-source/android.tar.gz
+          mapfile -t jni < <(git -C upstream grep -l 'Java_org_vita3k_emulator_' HEAD -- '*.cpp' '*.c' '*.h' '*.hpp' | sed 's/^HEAD://')
+          test "${#jni[@]}" -gt 0
+          printf '%s\n' "${jni[@]}" > vita-host-source/jni-files.txt
+          git -C upstream archive --format=tar.gz HEAD -- "${jni[@]}" > vita-host-source/jni.tar.gz
+          (cd upstream && find . -type f -path '*/org/libsdl/app/*.java' -print0 | sort -z | tar --null -T - -czf ../vita-host-source/sdl-java.tar.gz)
+          cp upstream/COPYING.txt vita-host-source/
+          (cd vita-host-source && sha256sum *.tar.gz > SHA256SUMS)
+      - name: Upload the pinned Android host source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: vita3k-android-host-source-${{ github.sha }}
+          path: vita-host-source/
+          if-no-files-found: error
+      - name: Isolate Vita SDL from the existing CARTDECK SDL namespace
+        run: |
+          set -euo pipefail
+          python3 scripts/vita/isolate_sdl.py upstream vita-sdl-isolation
+          mkdir -p vita-sdl-isolation/host
+          tar -C upstream -czf vita-sdl-isolation/host/android-java.tar.gz android/app/src/main/java
+          tar -C upstream/external/sdl -czf vita-sdl-isolation/host/sdl-java.tar.gz android-project/app/src/main/java
+          (cd vita-sdl-isolation/host && sha256sum *.tar.gz > SHA256SUMS)
+      - name: Retain isolated host source and corresponding patches
+        uses: actions/upload-artifact@v4
+        with:
+          name: vita3k-isolated-host-source-${{ github.sha }}
+          path: vita-sdl-isolation/
+          if-no-files-found: error
+      - name: Compile the Android JNI library
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          sdkmanager --install "ndk;$ANDROID_NDK_VERSION" "cmake;$CMAKE_VERSION"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          export PATH="$ANDROID_HOME/cmake/$CMAKE_VERSION/bin:$PATH"
+          # Use the official native target directly. The upstream Android application build
+          # requires a Gradle plugin that the runner cannot resolve.
+          cmake -S . -B "$RUNNER_TEMP/vita-android-native" -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Android -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build "$RUNNER_TEMP/vita-android-native" --target vita3k --parallel 2
+      - name: Verify ARM64, 16 KiB segments and the JNI ABI
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          mapfile -t libs < <(find "$RUNNER_TEMP/vita-android-native" -type f -name libVita3K.so)
+          test "${#libs[@]}" = 1
+          binary="${libs[0]}"
+          readelf -h "$binary" | tee evidence/elf-header.txt
+          grep -Eq 'Machine: +AArch64' evidence/elf-header.txt
+          readelf -Wl "$binary" > evidence/elf-segments.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          segments = [row.split() for row in Path('evidence/elf-segments.txt').read_text().splitlines()
+                      if row.lstrip().startswith('LOAD ')]
+          assert segments and all(int(row[-1], 16) >= 16384 for row in segments), segments
+          PY
+          readelf -Wd "$binary" > evidence/elf-dynamic.txt
+          readelf -W --dyn-syms "$binary" > evidence/elf-symbols.txt
+          grep -F 'Java_org_vita3k_emulator_' evidence/elf-symbols.txt > evidence/jni-exports.txt
+          grep -Eq 'Java_dev_prestwich_cartdeck_vita_sdl_SDLActivity_nativeGetVersion$' evidence/elf-symbols.txt
+          if grep -Eq 'Java_org_libsdl_app_' evidence/elf-symbols.txt; then
+            echo '::error::Vita3K still exports the shared SDL JNI namespace'
+            exit 1
+          fi
+          for entry_point in init getGlobalConfig getInstalledCustomDrivers getUsers getAppListDetailed \
+            installFirmware installArchive installPkg requestAppQuit getTrophyCollections; do
+            grep -Eq "Java_org_vita3k_emulator_NativeLib_${entry_point}$" evidence/jni-exports.txt
+          done
+          grep -Eq 'Java_org_vita3k_emulator_overlay_InputOverlay_setTouchState$' evidence/jni-exports.txt
+          grep -Eq 'Java_org_vita3k_emulator_overlay_InputOverlay_cartdeckRearTouch$' evidence/jni-exports.txt
+          sha256sum "$binary" > evidence/library-sha256.txt
+          git -C upstream rev-parse HEAD > evidence/source-sha.txt
+          git -C upstream submodule status --recursive > evidence/submodules.txt
+          git -C "$VCPKG_ROOT" rev-parse HEAD > evidence/vcpkg-sha.txt
+          cp upstream/COPYING.txt evidence/
+          llvm="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$llvm/llvm-strip" --strip-debug -o "$RUNNER_TEMP/libVita3K.so" "$binary"
+          python3 scripts/vita/stage_component.py "$RUNNER_TEMP/libVita3K.so" \
+            upstream "$VCPKG_ROOT" component --isolation-evidence vita-sdl-isolation
+      - name: Independently verify staged component receipt
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          root = Path("component")
+          assert root.is_dir() and not root.is_symlink(), "Missing component"
+          receipt_path = root / "component.json"
+          assert receipt_path.is_file() and not receipt_path.is_symlink(), "Missing receipt"
+          receipt = json.loads(receipt_path.read_text())
+          assert receipt["source"] == "https://github.com/Vita3K/Vita3K"
+          assert receipt["revision"] == os.environ["VITA3K_REVISION"]
+          assert receipt["vcpkg"] == os.environ["VCPKG_REVISION"]
+          assert receipt["abi"] == "arm64-v8a"
+          expected = receipt["files"]
+          assert isinstance(expected, dict) and expected
+          required = {"jniLibs/arm64-v8a/libVita3K.so", "COPYING.txt",
+                      "source-patches/isolation.json", "source-patches/vita.patch", "source-patches/sdl.patch"}
+          assert required <= expected.keys()
+          actual = set()
+          for p in root.rglob("*"):
+              assert not p.is_symlink(), f"Unexpected symlink: {p}"
+              if p.is_file() and p != receipt_path:
+                  actual.add(p.relative_to(root).as_posix())
+          assert actual == set(expected), "Component file inventory mismatch"
+          for name, digest in expected.items():
+              rel = PurePosixPath(name)
+              assert not rel.is_absolute() and ".." not in rel.parts
+              with (root / name).open("rb") as stream:
+                  assert hashlib.file_digest(stream, "sha256").hexdigest() == digest, f"Checksum mismatch: {name}"
+          for directory in ("data", "shaders-builtin", "icons"):
+              assert any(name.startswith(f"assets/{directory}/") for name in actual), f"Missing {directory} assets"
+          print(f"Verified {len(actual)} staged component files against pinned receipt")
+          PY
+      - name: Retain verified Vita3K binary and host assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: vita3k-android-arm64-component-${{ github.sha }}
+          path: component/
+          if-no-files-found: error
+      - name: Retain verification receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vita3k-android-native-verification
+          path: evidence/
+          if-no-files-found: warn

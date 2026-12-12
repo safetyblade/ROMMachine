@@ -1,0 +1,116 @@
+package com.swordfish.lemuroid.app.shared.profile
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfileLifecycleTest {
+    private var managerAuthed = false
+
+    private val manager =
+        ProfileLifecycleManager(
+            JuniorPolicyConfig(approvedContentIds = emptySet(), sessionLimitMinutes = null),
+            managerAuthenticated = { managerAuthed },
+        )
+
+    private fun applied(op: ProfileOperation): ProfileRegistryState =
+        when (op) {
+            is ProfileOperation.Applied -> op.state
+            is ProfileOperation.Refused -> error("expected Applied, refused: ${op.reason}")
+        }
+
+    private fun twoProfiles(): ProfileRegistryState {
+        val first =
+            applied(
+                manager.create(
+                    ProfileRegistryState(),
+                    ManagedProfile("p-1", "One", ProfileKind.MANAGER),
+                ),
+            )
+        return applied(manager.create(first, ManagedProfile("p-2", "Two", ProfileKind.JUNIOR)))
+    }
+
+    @Test
+    fun firstProfileBecomesActiveAndDuplicateIdsAreRefused() {
+        val state = twoProfiles()
+        assertEquals("p-1", state.activeProfileId)
+        assertTrue(
+            manager.create(state, ManagedProfile("p-1", "Dupe", ProfileKind.STANDARD)) is ProfileOperation.Refused,
+        )
+    }
+
+    @Test
+    fun activeProfileCannotBeArchivedAndArchiveRetainsDataRefs() {
+        val state = twoProfiles()
+        assertTrue(manager.archive(state, "p-1") is ProfileOperation.Refused)
+        val withRefs =
+            applied(
+                manager.create(
+                    state,
+                    ManagedProfile("p-3", "Three", ProfileKind.STANDARD, dataRefs = setOf("saves/p-3")),
+                ),
+            )
+        val archived = applied(manager.archive(withRefs, "p-3"))
+        assertEquals(setOf("saves/p-3"), archived.profile("p-3")?.dataRefs)
+        assertTrue(archived.profile("p-3")?.archived == true)
+    }
+
+    @Test
+    fun failedSwitchOutOfJuniorLeavesActiveProfileInPlace() {
+        val state = applied(manager.switch(twoProfiles(), "p-2"))
+        val refused = manager.switch(state, "p-1")
+        assertTrue(refused is ProfileOperation.Refused)
+        assertEquals("p-2", (refused as ProfileOperation.Refused).state.activeProfileId)
+        managerAuthed = true
+        assertEquals("p-1", applied(manager.switch(state, "p-1")).activeProfileId)
+    }
+
+    @Test
+    fun juniorFlagClearsOnlyWithManagerCredential() {
+        val state = twoProfiles()
+        assertTrue(manager.setJunior(state, "p-2", false) is ProfileOperation.Refused)
+        managerAuthed = true
+        assertEquals(ProfileKind.STANDARD, applied(manager.setJunior(state, "p-2", false)).profile("p-2")?.kind)
+    }
+
+    @Test
+    fun codecRoundTripsAndRejectsCorruption() {
+        val state = twoProfiles()
+        assertEquals(state, ProfileRegistryCodec.decode(ProfileRegistryCodec.encode(state)))
+        assertEquals(null, ProfileRegistryCodec.decode("not a registry"))
+    }
+
+    @Test
+    fun identityChangesAreAuthorisedAndPreserveProfileBindings() {
+        val state = twoProfiles()
+        val recipe = CartProfileIdentity(JuniorCartPreset.ROCKET.identity, CartIllustratedIcon.ROCKET)
+        assertTrue(manager.setIdentity(state, "p-2", recipe) is ProfileOperation.Refused)
+        managerAuthed = true
+        val next = applied(manager.setIdentity(state, "p-2", recipe))
+        assertEquals(state.activeProfileId, next.activeProfileId)
+        assertEquals(state.profile("p-2")?.copy(identityRecipe = recipe.encode()), next.profile("p-2"))
+        assertEquals(next, ProfileRegistryCodec.decode(ProfileRegistryCodec.encode(next)))
+        assertEquals(recipe, CartProfileIdentity.decode(recipe.encode()))
+        val junior = applied(manager.switch(next, "p-2"))
+        assertTrue(manager.setIdentity(junior, "p-2", recipe) is ProfileOperation.Refused)
+        val legacy = ProfileRegistryCodec.encode(state)
+        assertTrue(legacy.startsWith("cartdeck-profiles\t1\n"))
+        assertEquals(state, ProfileRegistryCodec.decode(legacy))
+    }
+
+    @Test
+    fun canonicalOwnerCannotBeArchivedOrConvertedWithAnotherManagerPresent() {
+        val owner = com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+        val registry =
+            ProfileRegistryState(
+                listOf(
+                    ManagedProfile(owner, "Owner", ProfileKind.MANAGER),
+                    ManagedProfile("manager-2", "Other", ProfileKind.MANAGER),
+                ),
+                "manager-2",
+            )
+        managerAuthed = true
+        assertTrue(manager.archive(registry, owner) is ProfileOperation.Refused)
+        assertTrue(manager.setJunior(registry, owner, true) is ProfileOperation.Refused)
+    }
+}

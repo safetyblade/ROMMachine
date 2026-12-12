@@ -24,11 +24,22 @@ class SafeSaveStore(
     private val availableBytes: (File) -> Long = { it.usableSpace },
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
-    data class Metrics(val durationMs: Long, val fileCount: Int, val totalBytes: Long)
+    data class Metrics(
+        val durationMs: Long,
+        val fileCount: Int,
+        val totalBytes: Long,
+    )
 
-    data class CaptureResult(val snapshot: SafeSaveSnapshotRecord, val metrics: Metrics)
+    data class CaptureResult(
+        val snapshot: SafeSaveSnapshotRecord,
+        val metrics: Metrics,
+    )
 
-    data class RestoreResult(val snapshotId: String, val backupSnapshotDir: File?, val metrics: Metrics)
+    data class RestoreResult(
+        val snapshotId: String,
+        val backupSnapshotDir: File?,
+        val metrics: Metrics,
+    )
 
     fun capture(
         modernSaveRoot: File,
@@ -36,6 +47,10 @@ class SafeSaveStore(
         cartridgeUuid: String,
         engineVersion: String,
         engineQuiesced: Boolean,
+        // B3-10: why this capture exists and, for import-safety captures, the
+        // import run it protects. Recorded on the snapshot; never inferred.
+        origin: SafeSaveCaptureOrigin = SafeSaveCaptureOrigin.MANUAL_CAPTURE,
+        sourceImportId: String? = null,
     ): CaptureResult {
         val started = clock()
         check(engineQuiesced) { "Engine must be closed/quiesced before SafeSave capture" }
@@ -81,6 +96,9 @@ class SafeSaveStore(
                     totalBytes = group.totalBytes,
                     fileCount = records.size,
                     files = records,
+                    origin = origin,
+                    sourceImportId = sourceImportId,
+                    aggregateSha256 = aggregateSha256(records),
                 )
             check(staging.renameTo(destination)) { "Unable to activate SafeSave snapshot" }
             index.registerCapture(
@@ -145,6 +163,15 @@ class SafeSaveStore(
             if (destination.exists()) check(destination.renameTo(displaced)) { "Unable to displace current savedata" }
             check(staging.renameTo(destination)) { "Unable to activate SafeSave restore" }
             activated = true
+            // Read the activated live directory before marking complete, while
+            // the displaced originals are still available to the rollback path.
+            val live = PspSavedataAdapter.discover(modernSaveRoot, snapshot.groupName)
+            val actual =
+                live.files.associate { file ->
+                    PspSavedataAdapter.relativePath(live.directory, file) to (file.length() to sha256(file))
+                }
+            val expected = snapshot.files.associate { it.relativePath to (it.sizeBytes to it.sha256) }
+            check(actual == expected) { "Activated PSP savedata failed live verification" }
             index.appendJournal(SafeSaveJournalRecord(opId, "RESTORE", snapshotId, "COMPLETE", "VERIFIED", clock()))
             runCatching { displaced.deleteRecursively() }
             return RestoreResult(
@@ -180,13 +207,20 @@ class SafeSaveStore(
                 snapshot.platform == PspSavedataAdapter.PLATFORM &&
                 snapshot.engineId == PspSavedataAdapter.ENGINE_ID &&
                 snapshot.verificationState == SafeSaveVerificationState.VERIFIED &&
-                paths.isNotEmpty() && paths.size == paths.distinct().size && paths.size == snapshot.fileCount &&
+                paths.isNotEmpty() &&
+                paths.size == paths.distinct().size &&
+                paths.size == snapshot.fileCount &&
                 snapshot.totalBytes == snapshot.files.sumOf { it.sizeBytes } &&
+                // A recorded aggregate (B3-10) must match the recorded file
+                // list; pre-extension snapshots record none and skip this.
+                (snapshot.aggregateSha256 == null || snapshot.aggregateSha256 == aggregateSha256(snapshot.files)) &&
                 snapshot.files.all { record ->
                     val file = File(directory, record.relativePath)
                     PspSavedataAdapter.relativePath(directory, file) == record.relativePath &&
-                        file.canonicalFile == file && file.isFile &&
-                        file.length() == record.sizeBytes && sha256(file) == record.sha256
+                        file.canonicalFile == file &&
+                        file.isFile &&
+                        file.length() == record.sizeBytes &&
+                        sha256(file) == record.sha256
                 }
         }.getOrDefault(false)
 
