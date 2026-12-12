@@ -173,6 +173,8 @@ jobs:
       - name: Verify original host receipt and build independent PC candidate
         run: |
           set -euo pipefail
+          test -s work/pc-wine/java/org/winehq/wine/WineActivity.java
+          test -s work/pc-wine/assets/cartdeck-wine/runtime.tsv
           python3 scripts/ci/ci01_remaining_engines.py --engine libretrodroid --directory work/pc-console-host
           python3 scripts/ci/retain_ci01_host_metadata.py --directory work/pc-console-host
           mkdir -p work/pc-integration/jniLibs/arm64-v8a work/delivery

@@ -151,7 +151,6 @@ android {
             )
             if (pcWine != null) {
                 java.srcDir("src/pcWine/java")
-                java.srcDir("$pcWine/java")
                 assets.srcDir("$pcWine/assets")
                 jniLibs.srcDir("$pcWine/jniLibs")
             }
@@ -281,8 +280,26 @@ abstract class GenerateCartdeckNativeAssets : Exec() {
     abstract val resourceDirectory: DirectoryProperty
 }
 
+abstract class StageWineAndroidDriver : org.gradle.api.tasks.Sync() {
+    @get:OutputDirectory
+    abstract val javaDirectory: DirectoryProperty
+}
+
 androidComponents.onVariants { variant ->
     val capitalizedVariant = variant.name.replaceFirstChar { it.uppercase() }
+    if (pcWine != null && variant.buildType == "debug") {
+        val driver = file("$pcWine/java/org/winehq/wine/WineActivity.java")
+        require(driver.isFile) { "Verified Wine payload is missing its Android driver source" }
+        val stageDriver =
+            tasks.register<StageWineAndroidDriver>("stage${capitalizedVariant}WineAndroidDriver") {
+                from(driver) {
+                    into("org/winehq/wine")
+                }
+                into(javaDirectory)
+            }
+        variant.sources.java?.addGeneratedSourceDirectory(stageDriver) { it.javaDirectory }
+    }
+
     val generator =
         tasks.register<GenerateCartdeckNativeAssets>("generate${capitalizedVariant}CartdeckNativeAssets") {
             group = "cartdeck"
