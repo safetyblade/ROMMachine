@@ -330,6 +330,34 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 /** Inherit the pinned SDL renderer and JNI callbacks, not a mock frontend. */
 class VitaGameplayActivity : Emulator() {
     private val handler = Handler(Looper.getMainLooper())
+    private val pressedControllerKeys = mutableMapOf<Pair<Int, Int>, android.view.KeyEvent>()
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val controller = event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
+            event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
+        if (!controller) return super.dispatchKeyEvent(event)
+        val identity = event.deviceId to event.keyCode
+        val handled = super.dispatchKeyEvent(event)
+        if (event.action == android.view.KeyEvent.ACTION_UP) {
+            pressedControllerKeys.remove(identity)
+        } else if (handled && event.action == android.view.KeyEvent.ACTION_DOWN) {
+            pressedControllerKeys[identity] = event
+        }
+        return handled
+    }
+
+    private fun releaseControllerKeys() {
+        val held = pressedControllerKeys.values.toList()
+        pressedControllerKeys.clear()
+        held.forEach { down ->
+            super.dispatchKeyEvent(android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP))
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) releaseControllerKeys()
+        super.onWindowFocusChanged(hasFocus)
+    }
     @Volatile private var observedRunning = false
     @Volatile private var quitRequested = false
     private val probe =
@@ -354,6 +382,7 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onPause() {
+        releaseControllerKeys()
         GameSessionCheckpoint(this).lifecycle(VitaLaunchContract.ACTIVITY, false)
         super.onPause()
     }
@@ -378,6 +407,7 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onDestroy() {
+        releaseControllerKeys()
         handler.removeCallbacks(probe)
         super.onDestroy()
     }
