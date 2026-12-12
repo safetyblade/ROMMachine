@@ -7,10 +7,10 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.library.LibraryRefreshJournal
 import com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.withLock
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -22,8 +22,7 @@ object VitaInstalledCatalogue {
     private const val MAX_TITLES = 10000
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    private fun file(context: Context) =
-        AtomicFile(File(context.filesDir, "cartdeck/vita-installed-catalogue.json"))
+    private fun file(context: Context) = AtomicFile(File(context.filesDir, "cartdeck/vita-installed-catalogue.json"))
 
     private fun buildIdentity(context: Context): Long =
         context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
@@ -38,7 +37,10 @@ object VitaInstalledCatalogue {
         }
     }
 
-    fun publish(context: Context, titles: List<Title>) {
+    fun publish(
+        context: Context,
+        titles: List<Title>,
+    ) {
         val rows = JSONArray()
         validated(titles).forEach { rows.put(JSONObject().put("id", it.id).put("name", it.name)) }
         val bytes = JSONObject().put("build", buildIdentity(context)).put("titles", rows).toString().toByteArray()
@@ -63,10 +65,12 @@ object VitaInstalledCatalogue {
             if (document.getLong("build") != buildIdentity(context)) return null
             val rows = document.getJSONArray("titles")
             require(rows.length() <= MAX_TITLES)
-            validated(List(rows.length()) { index ->
-                val row = rows.getJSONObject(index)
-                Title(row.getString("id"), row.getString("name"))
-            })
+            validated(
+                List(rows.length()) { index ->
+                    val row = rows.getJSONObject(index)
+                    Title(row.getString("id"), row.getString("name"))
+                },
+            )
         }.getOrNull()
 
     /** Explicit installs are admitted even if automatic discovery is disabled. */
@@ -82,10 +86,15 @@ object VitaInstalledCatalogue {
             val retired = database.retiredCartridgeDao().selectAll()
             journal.reconcile(games, shelf, retired)
             journal.prepare(games, retired)
-            val admission = explicit || VitaLaunchContract.SYSTEM_ID !in
-                SystemExclusionStore.open(context).load().automaticImportExcluded
+            val admission =
+                explicit || VitaLaunchContract.SYSTEM_ID !in
+                    SystemExclusionStore.open(context).load().automaticImportExcluded
             val added = reconcile(context, database, admission)
-            journal.reconcile(database.gameDao().selectShelfGames().first(), shelf, database.retiredCartridgeDao().selectAll())
+            journal.reconcile(
+                database.gameDao().selectShelfGames().first(),
+                shelf,
+                database.retiredCartridgeDao().selectAll(),
+            )
             added
         }
 
