@@ -114,6 +114,7 @@ object GemDeckFit {
             "xbox360" to 5,
             "wiiu" to 5,
             "ps3" to 4,
+            "vita" to 4,
         )
 
     /** Exact release IDs only, not title aliases or controller-based assessments. */

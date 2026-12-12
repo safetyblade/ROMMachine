@@ -60,6 +60,13 @@ class NativeEngineRegistryTest {
                     assertEquals(setOf("arm64-v8a"), engine.architectures)
                     assertEquals(0x00401000, engine.minimumVulkan)
                     assertEquals(setOf("armsx3", "rpcs3-libretro"), engines.map { it.id }.toSet())
+                } else if (system.id == SystemID.PLAYSTATION_VITA) {
+                    assertEquals("vita3k", engine.id)
+                    assertEquals(NativeEngineRegistry.Host.VITA3K_ANDROID, engine.host)
+                    assertEquals(null, engine.core)
+                    assertTrue(engine.formats.isEmpty())
+                    assertEquals("native/vita", engine.stateNamespace)
+                    assertEquals(setOf("arm64-v8a"), engine.architectures)
                 } else if (system.id == SystemID.XBOX) {
                     assertEquals(NativeEngineRegistry.Host.HAKUX_SDL3, engine.host)
                     assertEquals(null, engine.core)
