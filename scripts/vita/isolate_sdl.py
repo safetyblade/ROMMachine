@@ -45,6 +45,128 @@ def relocate(root, paths):
     return sorted(changed)
 
 
+def patch_rear_touch(root):
+    """Add an independent Android rear panel on the SDL event thread.
+
+    The reserved touch device ID marks normalized panel coordinates, not a
+    front-screen finger. Preserve the original upstream touch paths elsewhere.
+    """
+    changed = []
+
+    def edit(name, replacements):
+        target = root / name
+        source = target.read_text()
+        for old, new in replacements:
+            if source.count(old) != 1:
+                raise ValueError(f"Unexpected rear-touch patch anchor in {name}: {old[:80]}")
+            source = source.replace(old, new, 1)
+        target.write_text(source)
+        changed.append(name)
+
+    edit("vita3k/touch/include/touch/state.h", [
+        ("#include <atomic>", "#include <atomic>\n#include <mutex>"),
+        ("struct TouchState {", """// Reserved synthetic SDL touch device for CARTDECK's independently routed rear panel.
+constexpr SDL_TouchID CARTDECK_REAR_TOUCH_ID = static_cast<SDL_TouchID>(-42);
+
+struct TouchState {
+    std::mutex cartdeck_rear_mutex;
+    SDL_TouchFingerEvent cartdeck_rear_fingers[8] = {};
+    uint8_t cartdeck_rear_count = 0;
+    uint8_t cartdeck_rear_next_id = 1;"""),
+        ("        touch_mode[0] = SCE_TOUCH_SAMPLING_STATE_STOP;", """        {
+            std::lock_guard<std::mutex> lock(cartdeck_rear_mutex);
+            std::fill_n(cartdeck_rear_fingers, 8, SDL_TouchFingerEvent{});
+            cartdeck_rear_count = 0;
+            cartdeck_rear_next_id = 1;
+        }
+        touch_mode[0] = SCE_TOUCH_SAMPLING_STATE_STOP;"""),
+    ])
+    edit("vita3k/touch/src/touch.cpp", [
+        ("        buffers[touch.touchscreen_port] = touch_data;", """        buffers[touch.touchscreen_port] = touch_data;
+#ifdef __ANDROID__
+        {
+            std::lock_guard<std::mutex> guard(touch.cartdeck_rear_mutex);
+            auto &rear = buffers[SCE_TOUCH_PORT_BACK];
+            for (uint8_t i = 0; i < touch.cartdeck_rear_count && rear.reportNum < SCE_TOUCH_MAX_REPORT; ++i) {
+                const auto &finger = touch.cartdeck_rear_fingers[i];
+                auto &report = rear.report[rear.reportNum++];
+                report = {};
+                report.id = static_cast<uint8_t>(finger.touchID);
+                report.force = touch.force_touch_enabled[SCE_TOUCH_PORT_BACK] ? 128 : 0;
+                report.x = to_panel_units(finger.x, 1920.0f);
+                report.y = 108 + to_panel_units(finger.y, 781.0f);
+            }
+        }
+#endif"""),
+        ("int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {", """int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {
+#ifdef __ANDROID__
+    if (finger.touchID == CARTDECK_REAR_TOUCH_ID) {
+        std::lock_guard<std::mutex> guard(state.cartdeck_rear_mutex);
+        auto *first = state.cartdeck_rear_fingers;
+        auto *end = first + state.cartdeck_rear_count;
+        auto *found = std::find_if(first, end, [&](const auto &entry) {
+            return entry.fingerID == finger.fingerID;
+        });
+        if (finger.type == SDL_EVENT_FINGER_DOWN && found == end && state.cartdeck_rear_count < 8) {
+            *end = finger;
+            // Separate ID range from ordinary front contacts.
+            end->touchID = 64 + state.cartdeck_rear_next_id;
+            state.cartdeck_rear_next_id = (state.cartdeck_rear_next_id + 1) % 64;
+            ++state.cartdeck_rear_count;
+        } else if (found != end && finger.type == SDL_EVENT_FINGER_MOTION) {
+            auto id = found->touchID;
+            *found = finger;
+            found->touchID = id;
+        } else if (found != end && (finger.type == SDL_EVENT_FINGER_UP || finger.type == SDL_EVENT_FINGER_CANCELED)) {
+            std::move(found + 1, end, found);
+            --state.cartdeck_rear_count;
+        }
+        return 0;
+    }
+#endif"""),
+    ])
+    edit("vita3k/sdl-frontend/src/session.cpp", [
+        ("                    handle_touch_event(emuenv.touch, event.tfinger);\n                    auto &mouse", """                    handle_touch_event(emuenv.touch, event.tfinger);
+#ifdef __ANDROID__
+                    if (event.tfinger.touchID == CARTDECK_REAR_TOUCH_ID)
+                        break;
+#endif
+                    auto &mouse"""),
+    ])
+    edit("vita3k/android/jni/input_overlay.cpp", [
+        ("#include <touch/functions.h>", "#include <touch/functions.h>\n#include <touch/state.h>\n#include <SDL3/SDL_events.h>\n#include <algorithm>\n#include <cmath>"),
+        ('extern "C" {', """extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_org_vita3k_emulator_overlay_InputOverlay_cartdeckRearTouch(JNIEnv *, jobject, jint action, jint id, jfloat x, jfloat y) {
+    auto *controller = get_app_session_controller();
+    if (!controller || !controller->has_active_session() || id < 0 || id > 31 ||
+        !std::isfinite(x) || !std::isfinite(y))
+        return JNI_FALSE;
+    SDL_Event event{};
+    switch (action) {
+    case 0: event.type = SDL_EVENT_FINGER_DOWN; break;
+    case 1: event.type = SDL_EVENT_FINGER_MOTION; break;
+    case 2: event.type = SDL_EVENT_FINGER_UP; break;
+    case 3: event.type = SDL_EVENT_FINGER_CANCELED; break;
+    default: return JNI_FALSE;
+    }
+    event.tfinger.touchID = CARTDECK_REAR_TOUCH_ID;
+    event.tfinger.fingerID = static_cast<SDL_FingerID>(id + 1);
+    event.tfinger.x = std::clamp(x, 0.0f, 1.0f);
+    event.tfinger.y = std::clamp(y, 0.0f, 1.0f);
+    event.tfinger.pressure = action < 2 ? 1.0f : 0.0f;
+    return SDL_PushEvent(&event) ? JNI_TRUE : JNI_FALSE;
+}
+"""),
+    ])
+    edit("android/app/src/main/java/org/vita3k/emulator/overlay/InputOverlay.java", [
+        ("  public native void setTouchState(boolean is_back);", """  public native void setTouchState(boolean is_back);
+  public native boolean cartdeckRearTouch(int action, int id, float x, float y);"""),
+    ])
+    return changed
+
+
 def isolate(root, evidence):
     root = root.resolve()
     sdl = root / "external/sdl"
@@ -69,6 +191,7 @@ def isolate(root, evidence):
         raise ValueError("SDL JNI prefix missing")
     if "package dev.prestwich.cartdeck.vita.sdl;" not in activity.read_text():
         raise ValueError("SDL Java package missing")
+    vita_files = sorted(set(vita_files + patch_rear_touch(root)))
     evidence.mkdir(parents=True, exist_ok=False)
     for directory, name, files in ((sdl, "sdl.patch", sdl_files), (root, "vita.patch", vita_files)):
         git(directory, "diff", "--check", "--", *files)
