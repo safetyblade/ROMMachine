@@ -4,6 +4,7 @@ import android.content.Context
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.mods.ModFiles
@@ -20,8 +21,7 @@ import java.security.MessageDigest
  *   retains its existing save directories untouched — zero data loss across upgrades.
  * - Any secondary player (Standard or JUNIOR with a distinct UUID) MUST use isolated
  *   [ProfileSaveStorage] under `filesDir/cartdeck/player-saves-v1/<profileId>/<cartridgeId>/<core>/`.
- * - Engines without supported profile isolation use existing shared native storage.
- *   Actual storage preparation failures remain errors.
+ * - Vita uses shared engine-owned storage. Other engines require a supported profile binding.
  */
 object ProfileRuntimeResolver {
     sealed interface ActiveIdentity {
@@ -79,11 +79,14 @@ object ProfileRuntimeResolver {
         return ActiveIdentity.SecondaryProfile(active)
     }
 
-    /** Native hosts currently use shared engine-owned saves. Content authorization is separate. */
+    /** Vita uses shared engine-owned saves. Content authorization is separate. */
     fun checkNativeEngineAccess(
         context: Context,
         system: GameSystem,
-    ): String? = null
+    ): String? {
+        if (system.id == SystemID.PLAYSTATION_VITA || activeIdentity(context) is ActiveIdentity.LegacyOwner) return null
+        return "${system.id.dbname.uppercase()} cannot isolate saves per profile yet. Switch to Owner to play."
+    }
 
     /** Whether a Junior cartridge is actually approved, independent of save scope. */
     fun canPlay(
@@ -121,7 +124,11 @@ object ProfileRuntimeResolver {
                 )
         val core = coreConfig.coreID
         if (!ProfileSaveStorage.supportsCandidate(system, core) || coreConfig.stateNamespace != core.coreName) {
-            return LaunchResolution.UseSharedSave
+            return LaunchResolution.BlockedUnsupportedIsolation(
+                profile = profile,
+                systemName = system.dbname.uppercase(),
+                reason = "${system.dbname.uppercase()} cannot isolate saves for ${profile.displayName}.",
+            )
         }
         val app = context.applicationContext
         val directories = DirectoriesManager(app)

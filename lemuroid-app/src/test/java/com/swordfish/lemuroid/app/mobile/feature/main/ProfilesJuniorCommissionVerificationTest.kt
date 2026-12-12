@@ -720,10 +720,10 @@ class ProfilesJuniorCommissionVerificationTest {
         assertEquals(player.profileId, host.state.activeProfileId)
 
         compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
-        compose.onNodeWithText("Build Your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build Your CARTY").performScrollTo().performClick()
         captureScreen("d01-build-cart.png")
         compose.onNodeWithText("Shield").performScrollTo().performClick()
-        compose.onNodeWithText("Save CART").performScrollTo().performClick()
+        compose.onNodeWithText("Save CARTY").performScrollTo().performClick()
         val cart =
             com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity(
                 com.swordfish.lemuroid.app.shared.profile.MiniatureCartIdentity(
@@ -823,7 +823,7 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         compose.onNodeWithText("My profile").performScrollTo().performClick()
         compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
-        compose.onNodeWithText("Build Your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build Your CARTY").performScrollTo().performClick()
         return host to state
     }
 
@@ -833,7 +833,7 @@ class ProfilesJuniorCommissionVerificationTest {
         val (host, initial) = openBuilderForResponsiveTest()
         compose.onNodeWithText("Shield").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
-        compose.onNodeWithText("Save CART").assertIsDisplayed()
+        compose.onNodeWithText("Save CARTY").assertIsDisplayed()
         captureScreen("d01-builder-landscape.png")
         compose.onNodeWithText("Randomise").performScrollTo().performClick()
         compose.onNodeWithText("Reset").performScrollTo().performClick()
@@ -870,7 +870,7 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
         captureScreen("d01-builder-tablet.png")
-        compose.onNodeWithText("Save CART").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Save CARTY").assertIsDisplayed().performClick()
         val expected = "cart-v1:SHIELD:BRAVE:OCEAN:HEADPHONES:STAR:AMETHYST:-"
         compose.waitUntil(timeoutMillis = 5_000) {
             host.state.active()?.identityRecipe == expected

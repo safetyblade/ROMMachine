@@ -76,9 +76,10 @@ internal fun VitaManagement(
             } else {
                 scope.launch {
                     if (authorise()) {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching { inspectVitaSelection(context, uri, requireNotNull(operation)) }
-                        }
+                        val result =
+                            withContext(Dispatchers.IO) {
+                                runCatching { inspectVitaSelection(context, uri, requireNotNull(operation)) }
+                            }
                         result.fold(
                             onSuccess = { summary ->
                                 pendingUri = uri.toString()
@@ -254,12 +255,14 @@ private fun inspectVitaSelection(
         }
     require(count == 4) { "Selected file is incomplete." }
     when (extension) {
-        "vpk", "zip" -> require(header[0] == 0x50.toByte() && header[1] == 0x4b.toByte()) {
-            "Selected archive does not have a ZIP signature."
-        }
-        "pkg" -> require(header.contentEquals(byteArrayOf(0x7f, 0x50, 0x4b, 0x47))) {
-            "Selected file does not have a PlayStation PKG signature."
-        }
+        "vpk", "zip" ->
+            require(header[0] == 0x50.toByte() && header[1] == 0x4b.toByte()) {
+                "Selected archive does not have a ZIP signature."
+            }
+        "pkg" ->
+            require(header.contentEquals(byteArrayOf(0x7f, 0x50, 0x4b, 0x47))) {
+                "Selected file does not have a PlayStation PKG signature."
+            }
     }
     return buildString {
         appendLine(name)

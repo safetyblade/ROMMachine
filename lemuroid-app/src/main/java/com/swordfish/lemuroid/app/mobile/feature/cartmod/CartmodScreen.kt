@@ -233,9 +233,10 @@ internal fun CartvaultScreen(
                                 Text("No installed Vita games reported by Vita3K.")
                             } else {
                                 titles.forEach { title ->
-                                    val game = games.firstOrNull {
-                                        VitaLaunchContract.titleId(it.systemId, it.fileUri) == title.id
-                                    }
+                                    val game =
+                                        games.firstOrNull {
+                                            VitaLaunchContract.titleId(it.systemId, it.fileUri) == title.id
+                                        }
                                     Text(title.name)
                                     Text(title.id, style = MaterialTheme.typography.bodySmall)
                                     if (game != null) {
