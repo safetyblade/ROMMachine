@@ -25,7 +25,8 @@ jobs:
   native-inventory:
     name: Discover retained native artifacts
     if: >-
-      (github.ref == 'refs/heads/master' && github.event_name != 'pull_request') ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.ref == 'refs/heads/master' && github.event_name == 'push') ||
       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
@@ -152,11 +153,9 @@ jobs:
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
       !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
-      ((needs.native-selection.result == 'success' &&
-        (needs.native-refresh.result == 'success' ||
-          (needs.native-refresh.result == 'skipped' && needs.native-selection.outputs.count == '0'))) ||
-       (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' &&
-        needs.native-preflight.result == 'skipped'))
+      needs.native-selection.result == 'success' &&
+      (needs.native-refresh.result == 'success' ||
+        (needs.native-refresh.result == 'skipped' && needs.native-selection.outputs.count == '0'))
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
       include_pc: true
