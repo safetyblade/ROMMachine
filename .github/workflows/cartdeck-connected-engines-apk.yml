@@ -873,6 +873,10 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > dist/connected/evidence/vita-manifest.txt
           grep -F 'VitaRuntimeGateActivity' dist/connected/evidence/vita-manifest.txt
           cp work/connected/vita/component.json dist/connected/evidence/vita-component.json
+          mkdir -p dist/connected/evidence/vita-source
+          cp work/connected/vita/COPYING.txt work/connected/vita/source-patches/* dist/connected/evidence/vita-source/
+          git -C work/connected/vita-host diff --binary -- android/app/src/main/java \
+            > dist/connected/evidence/vita-source/android-host.patch
       - name: Verify both complete PS3 engines in the connected APK
         if: inputs.include_ps3
         shell: bash
