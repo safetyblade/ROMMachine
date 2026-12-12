@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="com.swordfish.lemuroid.app.vita.VitaRuntimeGateActivity"
+            android:exported="false" android:process=":vita"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@style/LemuroidMaterialTheme.Game" />
+        <activity android:name="com.swordfish.lemuroid.app.vita.VitaGameplayActivity"
+            android:exported="false" android:process=":vita"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:theme="@style/LemuroidMaterialTheme.Game" />
+    </application>
+</manifest>

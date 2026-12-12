@@ -11,7 +11,9 @@ import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.pc.PcManagedSession
 import com.swordfish.lemuroid.app.shared.game.ps2next.Ps2Onboarding
+import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
+import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.app.shared.gamecrash.GameCrashActivity
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
 import com.swordfish.lemuroid.common.displayToast
@@ -94,6 +96,35 @@ class GameLauncher(
         GlobalScope.launch(Dispatchers.Main) {
             var engineId: String? = null
             try {
+                if (game.systemId == VitaLaunchContract.SYSTEM_ID) {
+                    engineId = VitaLaunchContract.ENGINE_ID
+                    check(BuildConfig.DEBUG && BuildConfig.VITA_HOST_ENABLED && android.os.Build.VERSION.SDK_INT >= 28) {
+                        "The embedded Vita runtime is unavailable in this build."
+                    }
+                    val titleId = requireNotNull(VitaLaunchContract.titleId(game.systemId, game.fileUri)) {
+                        "The Vita cartridge is not bound to an installed title."
+                    }
+                    val identity =
+                        withContext(Dispatchers.IO) {
+                            ProfileRuntimeResolver.activeIdentity(activity.applicationContext)
+                        }
+                    if (identity !is ProfileRuntimeResolver.ActiveIdentity.LegacyOwner) {
+                        Toast.makeText(activity, "Switch to Owner to play Vita without mixing saves.", Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    GameSessionCheckpoint.launch(
+                        activity,
+                        Intent().setClassName(activity, VitaLaunchContract.ACTIVITY)
+                            .putExtra("cartdeck.game", game)
+                            .putExtra("cartdeck.leanback", leanback)
+                            .putExtra("cartdeck.gemOrigin", recommendation)
+                            .putExtra(VitaLaunchContract.EXTRA_TITLE_ID, titleId),
+                        game,
+                        VitaLaunchContract.ENGINE_ID,
+                    )
+                    gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
+                    return@launch
+                }
                 val system = GameSystem.findById(game.systemId)
                 if (system.id == SystemID.DOS) {
                     val isolationBlock =

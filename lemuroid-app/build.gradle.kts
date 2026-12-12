@@ -18,6 +18,15 @@ if (providers.gradleProperty("cartdeckNativeSystems").orNull?.isNotBlank() == tr
     }
 }
 
+val vitaHost = providers.gradleProperty("cartdeckVitaHostDir").orNull
+val vitaComponent = providers.gradleProperty("cartdeckVitaComponentDir").orNull
+require(vitaComponent == null || vitaHost != null) { "Vita requires its isolated Android host" }
+if (vitaComponent != null) {
+    require(file("$vitaComponent/component.json").isFile)
+    require(file("$vitaComponent/source-patches/isolation.json").isFile)
+    require(file("$vitaComponent/jniLibs/arm64-v8a/libVita3K.so").isFile)
+}
+
 val pcIntegration = providers.gradleProperty("cartdeckPcIntegrationDir").orNull
 val pcWine = providers.gradleProperty("cartdeckPcWineDir").orNull
 require(pcWine == null || pcIntegration != null) { "Wine requires the isolated CARTDECK PC host" }
@@ -35,6 +44,7 @@ val supportSourceRevision =
 android {
     defaultConfig {
         buildConfigField("String", "SUPPORT_SOURCE_REVISION", "\"${supportSourceRevision.get()}\"")
+        buildConfigField("boolean", "VITA_HOST_ENABLED", (vitaHost != null && vitaComponent != null).toString())
         buildConfigField("boolean", "PC_INTEGRATION_ENABLED", (pcIntegration != null).toString())
         buildConfigField("boolean", "PC_WINE_NATIVE_ENABLED", (pcWine != null).toString())
         buildConfigField(
@@ -129,6 +139,16 @@ android {
         }
     }
 
+    if (vitaHost != null) {
+        sourceSets.getByName("debug") {
+            java.srcDir("src/vitaIntegration/java")
+            if (vitaComponent != null) {
+                jniLibs.srcDir("$vitaComponent/jniLibs")
+                assets.srcDir("$vitaComponent/assets")
+            }
+        }
+    }
+
     if (pcIntegration != null) {
         sourceSets.getByName("debug") {
             java.srcDir("src/pcIntegration/java")
@@ -163,6 +183,9 @@ android {
                         "**/libcartdeckpc_dosbox.so",
                         "**/liblibretrodroid.so",
                     )
+            }
+            if (vitaComponent != null) {
+                keepDebugSymbols += "**/libVita3K.so"
             }
             if (pcWine != null) {
                 keepDebugSymbols += "**/libcartdeckwine_*.so"
@@ -270,6 +293,9 @@ abstract class StageWineAndroidDriver : org.gradle.api.tasks.Sync() {
 
 androidComponents.onVariants { variant ->
     val capitalizedVariant = variant.name.replaceFirstChar { it.uppercase() }
+    if (vitaHost != null && variant.buildType == "debug") {
+        variant.sources.manifests.addStaticManifestFile("src/vitaIntegration/AndroidManifest.xml")
+    }
     if (pcIntegration != null && variant.buildType == "debug") {
         variant.sources.manifests.addStaticManifestFile("src/pcIntegration/AndroidManifest.xml")
     }
@@ -325,6 +351,9 @@ dependencies {
     testImplementation("androidx.test:core:1.6.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
+    if (vitaHost != null) {
+        debugImplementation(project(":vita-host"))
+    }
     if (pcIntegration != null) {
         debugImplementation(files("$pcIntegration/PcLibretroHost.aar"))
     }
