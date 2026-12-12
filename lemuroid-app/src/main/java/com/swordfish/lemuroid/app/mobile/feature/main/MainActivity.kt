@@ -817,6 +817,17 @@ class MainActivity :
                             },
                             initialPage = cartvaultInitialPage.value,
                             onInitialPageConsumed = { cartvaultInitialPage.value = "home" },
+                            authoriseVita = { authoriseDevicePolicyChange(profileHost) },
+                            onVitaCatalogueChanged = { explicit ->
+                                withContext(Dispatchers.IO) {
+                                    com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.reconcileFromProduct(
+                                        applicationContext,
+                                        retrogradeDb,
+                                        explicit,
+                                    )
+                                }
+                            },
+                            onOpenVitaFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
                         )
                     }
                     composable(MainRoute.DEVICE_FIT) {
@@ -998,15 +1009,6 @@ class MainActivity :
                                 navController.navigate("files/${FileManagerEntry.FIRMWARE_BIOS.name}")
                             },
                             authoriseVita = { authoriseDevicePolicyChange(profileHost) },
-                            onVitaCatalogueChanged = { explicit ->
-                                withContext(Dispatchers.IO) {
-                                    com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.reconcileFromProduct(
-                                        applicationContext,
-                                        retrogradeDb,
-                                        explicit,
-                                    )
-                                }
-                            },
                         )
                     }
                     composable(MainRoute.SETTINGS_CORES_SELECTION) {
