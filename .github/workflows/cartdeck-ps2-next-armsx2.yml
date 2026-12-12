@@ -180,7 +180,7 @@ jobs:
           BUNDLE="$RUNNER_TEMP/cartdeck-ps2-next-bundle"
           python3 scripts/ci/stage_ps2_next_lab.py --work "$WORK" --page ${{ matrix.page }} --bundle "$BUNDLE"
           "$GRADLE_BIN" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
-            -Pcartdeck.dev.standaloneId=true -Pcartdeck.ps2.preserveNativeSymbols=true \
+            -Pcartdeck.dev.standaloneId=true -Pcartdeck.p1emu.enabled=true -Pcartdeck.ps2.preserveNativeSymbols=true \
             -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode=90611401 \
             -PcartdeckNativeBundleDir="$BUNDLE" \

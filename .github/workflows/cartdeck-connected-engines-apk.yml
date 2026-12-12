@@ -36,12 +36,6 @@ on:
       distribution_licensing_cleared:
         type: boolean
         default: false
-      ps3_development_integration:
-        type: boolean
-        default: false
-      ps3_owner_test:
-        type: boolean
-        default: false
       include_pc:
         type: boolean
         default: false
@@ -60,9 +54,6 @@ on:
       use_ci01_all_native:
         type: boolean
         default: false
-    secrets:
-      CARTDECK_OWNER_TEST_PASSPHRASE:
-        required: false
   workflow_dispatch:
     inputs:
       measure_apk_reuse:
@@ -110,30 +101,11 @@ jobs:
           # Same-repository PRs may reuse their own merge-ref cache on subsequent runs.
           # Fork PRs remain read-only; the default-branch cache is still isolated by GitHub.
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      - name: Enforce PS3 development and distribution boundaries
-        if: inputs.include_ps3 == true && inputs.distribution_licensing_cleared != true && (inputs.ps3_development_integration != true || inputs.publish_apk == true)
+      - name: Require PS3 redistribution clearance
+        if: inputs.include_ps3 && (!inputs.distribution_licensing_cleared || !inputs.publish_apk)
         run: |
-          echo '::error::PS3: use explicitly authorised compile-only development mode without APK publication, or record actual distribution clearance.'
+          echo '::error::PS3 packaging requires redistribution clearance for the standard APK.'
           exit 1
-      - name: Check owner-only PS3 delivery prerequisites
-        if: inputs.ps3_owner_test
-        env:
-          OWNER_TEST_PASSPHRASE: ${{ secrets.CARTDECK_OWNER_TEST_PASSPHRASE }}
-        run: |
-          set -euo pipefail
-          case "$GITHUB_EVENT_NAME" in
-            push|workflow_dispatch) ;;
-            *) echo 'Owner-test packaging requires a trusted master build.' >&2; exit 1 ;;
-          esac
-          test "$GITHUB_REF" = refs/heads/master
-          test "${{ inputs.include_ps3 }}" = true
-          test "${{ inputs.ps3_development_integration }}" = true
-          test "${{ inputs.publish_apk }}" = false
-          if (( ${#OWNER_TEST_PASSPHRASE} < 24 )); then
-            echo '::error::Set repository secret CARTDECK_OWNER_TEST_PASSPHRASE (at least 24 characters) before starting an owner test.'
-            exit 1
-          fi
-          command -v 7z >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y p7zip-full; }
       - name: Native resolver source tests (before native downloads)
         run: |
           python3 -m unittest discover -s scripts/ci -p 'test_ci01_legacy_engines.py' -v
@@ -878,18 +850,22 @@ jobs:
           python3 scripts/ps3/verify_apk.py dist/connected/CARTDECK_STANDALONE_ARM64_DEBUG.apk \
             | tee dist/connected/evidence/ps3-native-apk.json
           cp work/connected/bundle/ps3-engineering-evidence.json dist/connected/evidence/
-      - name: Retain PS3 compile-only packaging receipts (no APK or native payload)
-        if: inputs.include_ps3 && inputs.ps3_development_integration && !inputs.publish_apk && !inputs.ps3_owner_test
-        uses: actions/upload-artifact@v4
-        with:
-          name: ps3-compile-only-packaging-evidence
-          path: |
-            dist/connected/evidence/ps3-native-apk.json
-            dist/connected/evidence/ps3-engineering-evidence.json
-            dist/connected/evidence/app-source-sha.txt
-            dist/connected/evidence/sha256.txt
-          if-no-files-found: error
-          retention-days: 7
+      - name: Record coverage of the unified commission
+        if: inputs.include_pc
+        env:
+          PS3_INCLUDED: ${{ inputs.include_ps3 }}
+        run: |
+          {
+            echo '## CARTDECK engine coverage'
+            echo '- Verified exact DOSBox Pure, Wine 10 and existing console payloads.'
+            if [[ "$PS3_INCLUDED" == true ]]; then
+              echo '- Verified both PS3 engine payloads. Existing PS3 distribution controls apply.'
+            else
+              echo '- PS3 is absent from this build. PS3 remains a native component until redistribution clears.'
+            fi
+            echo '- Vita3K embedding is pending. The Vita native component has its own verification job.'
+            echo '- The all-engine delivery gate remains open.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact APK engine performance baseline
         run: |
           python3 scripts/ci/perf03_inventory.py \
@@ -899,7 +875,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.ps3_owner_test && 'ps3-owner-unit-ui-evidence' || inputs.include_ps3 && 'ps3-integration-unit-ui-evidence' || 'gc01-abc-unit-ui-evidence' }}
+          name: ${{ inputs.include_ps3 && 'ps3-integration-unit-ui-evidence' || 'gc01-abc-unit-ui-evidence' }}
           path: |
             lemuroid-app/build/test-results/testFreeBundleDebugUnitTest/
             lemuroid-app/build/reports/gc01-menu-screens/
@@ -924,37 +900,10 @@ jobs:
           [[ "$CARTDECK_VERSION_CODE" =~ ^[0-9]+$ ]]
           [[ "$digest" =~ ^[a-f0-9]{64}$ && "$revision" =~ ^[a-f0-9]{40}$ ]]
           echo "::notice title=Verified ARM64 APK::versionCode=$CARTDECK_VERSION_CODE sha256=$digest source=$revision"
-      - name: Encrypt verified PS3 owner-test APK and evidence
-        if: inputs.ps3_owner_test && inputs.include_ps3 && inputs.ps3_development_integration && !inputs.publish_apk
-        env:
-          OWNER_TEST_PASSPHRASE: ${{ secrets.CARTDECK_OWNER_TEST_PASSPHRASE }}
-        run: |
-          set -euo pipefail
-          set +x
-          test "${#OWNER_TEST_PASSPHRASE}" -ge 24
-          test -s dist/connected/evidence/ps3-native-apk.json
-          mkdir -p dist/owner-test
-          archive="$GITHUB_WORKSPACE/dist/owner-test/CARTDECK_PS3_OWNER_TEST.7z"
-          cd dist/connected
-          7z a -t7z -mhe=on -mx=0 "-p$OWNER_TEST_PASSPHRASE" "$archive" CARTDECK_STANDALONE_ARM64_DEBUG.apk evidence >/dev/null
-          7z t "-p$OWNER_TEST_PASSPHRASE" "$archive" >/dev/null
-          if 7z l -pwrong-password "$archive" >/dev/null 2>&1; then
-            echo '::error::Owner test archive failed encrypted header verification.'
-            exit 1
-          fi
-          test -s "$archive"
-      - name: Retain encrypted PS3 owner-test package only
-        if: inputs.ps3_owner_test && inputs.include_ps3 && inputs.ps3_development_integration && !inputs.publish_apk
-        uses: actions/upload-artifact@v4
-        with:
-          name: CARTDECK_PS3_OWNER_TEST_ENCRYPTED
-          path: dist/owner-test/CARTDECK_PS3_OWNER_TEST.7z
-          if-no-files-found: error
-          retention-days: 7
       - name: Retain exact ARMSX2 and Xenia crash symbols
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.ps3_owner_test && 'ps3-owner-connected-native-symbols' || inputs.include_ps3 && 'ps3-integration-connected-native-symbols' || 'connected-emulator-native-symbols' }}
+          name: ${{ inputs.include_ps3 && 'ps3-integration-connected-native-symbols' || 'connected-emulator-native-symbols' }}
           path: |
             work/connected/armsx2/verified/page-4096/libemucore_4k.so
             work/connected/armsx2/verified/page-16384/libemucore_16k.so
@@ -968,7 +917,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.ps3_owner_test && 'ps3-owner-apk-failure' || inputs.include_ps3 && 'ps3-integration-apk-failure' || 'connected-apk-failure' }}
+          name: ${{ inputs.include_ps3 && 'ps3-integration-apk-failure' || 'connected-apk-failure' }}
           path: |
             lemuroid-app/build/reports/ktlint/
             lemuroid-app/build/test-results/

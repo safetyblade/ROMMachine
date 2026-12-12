@@ -7,11 +7,6 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
-    inputs:
-      include_ps3:
-        description: Compile and verify PS3 in the canonical package without public distribution
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -149,7 +144,7 @@ jobs:
     needs: [native-preflight, native-selection, native-refresh, ps3-inputs]
     if: >-
       always() && !cancelled() &&
-      ((inputs.include_ps3 != true && github.ref != 'refs/heads/master') || needs.ps3-inputs.result == 'success') &&
+      needs.ps3-inputs.result == 'success' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
       !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
@@ -159,18 +154,19 @@ jobs:
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
       include_pc: true
-      include_ps3: ${{ inputs.include_ps3 == true || github.ref == 'refs/heads/master' }}
+      include_ps3: true
       ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
-      ps3_development_integration: ${{ inputs.include_ps3 == true || github.ref == 'refs/heads/master' }}
-      ps3_owner_test: ${{ github.ref == 'refs/heads/master' }}
+      # Jonathan Prestwich authorised PS3 redistribution for the unified development APK.
+      distribution_licensing_cleared: true
       use_ci01_all_native: true
       native_selection: ${{ needs.native-selection.outputs.selection }}
-      publish_apk: ${{ inputs.include_ps3 != true && github.ref != 'refs/heads/master' }}
+      publish_apk: true
     secrets: inherit
 
   ps3-inputs:
     name: Resolve verified PS3 engines
-    if: inputs.include_ps3 == true || (github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.sources.outputs.run }}

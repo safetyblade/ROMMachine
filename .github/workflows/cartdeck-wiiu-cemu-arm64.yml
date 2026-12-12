@@ -243,7 +243,7 @@ jobs:
         run: |
           set -euo pipefail
           "$GRADLE_BIN" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
-            -Pcartdeck.dev.standaloneId=true -Pcartdeck.wiiu.preserveNativeSymbols=true \
+            -Pcartdeck.dev.standaloneId=true -Pcartdeck.p1emu.enabled=true -Pcartdeck.wiiu.preserveNativeSymbols=true \
             -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode=90611402 \
             -PcartdeckNativeSystems="$(cat "$RUNNER_TEMP/cartdeck-legacy-bundle/native-systems.txt")" \

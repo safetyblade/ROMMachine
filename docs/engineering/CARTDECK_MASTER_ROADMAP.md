@@ -7,7 +7,7 @@ Jonathan authorised work on the canonical CARTDECK application while Shandalar d
 | Work | Current checkpoint |
 | --- | --- |
 | UNI-01 / PC-REJOIN | Source integrates the pinned Wine and DOSBox Pure payloads in standard packaging. Exact APK and physical upgrade evidence are required before replacing existing owner-test delivery. |
-| PS3-ACT | The standard build can verify the existing PS3 engines in restricted development mode. Verified runtime behaviour and distribution clearance remain open. |
+| PS3-ACT | Jonathan cleared PS3 for the standard development APK. The restricted APK paths are retired. Verified runtime behaviour remains open. |
 | VITA-02 / VITA-03 | Pinned upstream Android ARM64 component verification is in progress. Embedding, product integration and physical acceptance remain open. |
 | UNI-04 / UNI-05 | One all-engine engineering APK remains the acceptance gate. Physical Shandalar play, save and resume control PC-FINAL acceptance. CARTMOD is a separate commission. |
 

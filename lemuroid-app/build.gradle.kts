@@ -132,9 +132,6 @@ android {
     if (pcIntegration != null) {
         sourceSets.getByName("debug") {
             java.srcDir("src/pcIntegration/java")
-            manifest.srcFile(
-                if (pcWine == null) "src/pcIntegration/AndroidManifest.xml" else "src/pcWine/AndroidManifest.xml",
-            )
             if (pcWine != null) {
                 java.srcDir("src/pcWine/java")
                 assets.srcDir("$pcWine/assets")
@@ -273,7 +270,11 @@ abstract class StageWineAndroidDriver : org.gradle.api.tasks.Sync() {
 
 androidComponents.onVariants { variant ->
     val capitalizedVariant = variant.name.replaceFirstChar { it.uppercase() }
+    if (pcIntegration != null && variant.buildType == "debug") {
+        variant.sources.manifests.addStaticManifestFile("src/pcIntegration/AndroidManifest.xml")
+    }
     if (pcWine != null && variant.buildType == "debug") {
+        variant.sources.manifests.addStaticManifestFile("src/pcWine/AndroidManifest.xml")
         val driver = file("$pcWine/java/org/winehq/wine/WineActivity.java")
         require(driver.isFile) { "Verified Wine payload is missing its Android driver source" }
         val stageDriver =

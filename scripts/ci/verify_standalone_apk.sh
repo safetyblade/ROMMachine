@@ -28,6 +28,11 @@ if grep -qE 'lib/(x86|x86_64|armeabi-v7a)/' "$evidence/native-libraries.tsv"; th
 fi
 if [[ -n "${CARTDECK_VERIFIED_PC_DIR:-}" ]]; then
   pc="$CARTDECK_VERIFIED_PC_DIR"
+  "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree "$source" AndroidManifest.xml > "$evidence/manifest.txt"
+  for component in PcIntegratedActivity WineActivity PcRetentionService WineRetentionService \
+    Ps3RuntimeActivity Ps3ManagementActivity Armsx2RetentionService CemuRetentionService; do
+    grep -Eq "android:name.*\.$component\"" "$evidence/manifest.txt"
+  done
   python3 spikes/pc/verify_integrated_apk.py "$source" "$pc/host/PcLibretroHost.aar" \
     "${CARTDECK_CONSOLE_HOST_AAR:?Verified console host is required}" \
     "$pc/host/jniLibs/arm64-v8a/libcartdeckpc_dosbox.so" | tee "$evidence/dosbox-packaging.txt"
