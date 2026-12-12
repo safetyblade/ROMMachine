@@ -16,8 +16,7 @@ object VitaLaunchContract {
     private val titleIdPattern = Regex("[A-Za-z0-9_-]{1,64}")
 
     /** Only native catalogue identifiers may be converted to a Shelf binding. */
-    fun installedTitleUri(titleId: String): String? =
-        titleId.takeIf(titleIdPattern::matches)?.let { PREFIX + it }
+    fun installedTitleUri(titleId: String): String? = titleId.takeIf(titleIdPattern::matches)?.let { PREFIX + it }
 
     fun titleId(
         systemId: String,
