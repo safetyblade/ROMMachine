@@ -1,6 +1,18 @@
 package com.swordfish.lemuroid.app.vita
 
 import android.app.Activity
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
 import android.content.Intent
 import android.provider.OpenableColumns
 import android.os.Bundle
@@ -14,7 +26,6 @@ import android.view.MotionEvent
 import android.widget.Button
 import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
@@ -382,7 +393,62 @@ class VitaGameplayActivity : Emulator() {
             event.source,
         )
 
+    private var cartdeckMenuOpen = false
+
+    override fun openPauseMenuFromController() {
+        if (cartdeckMenuOpen || quitRequested || !observedRunning) return
+        releaseGameplayInputs()
+        if (!NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, true)) return
+        if (!NativeLib.setInputIntercepted(true)) {
+            NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, false)
+            return
+        }
+        cartdeckMenuOpen = true
+        try {
+            startActivityForResult(
+                Intent(this, VitaCartdeckMenuActivity::class.java)
+                    .putExtra("cartdeck.game", intent.getSerializableExtra("cartdeck.game")),
+                913,
+            )
+        } catch (_: Exception) {
+            closeCartdeckMenu()
+        }
+    }
+
+    private fun closeCartdeckMenu() {
+        if (!cartdeckMenuOpen) return
+        cartdeckMenuOpen = false
+        releaseGameplayInputs()
+        NativeLib.setInputIntercepted(false)
+        NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, false)
+    }
+
+    override fun onBackPressed() {
+        if (NativeLib.isImeActive()) {
+            super.onBackPressed()
+        } else {
+            openPauseMenuFromController()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != 913) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val exit = resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.exit", false) == true
+        closeCartdeckMenu()
+        if (exit) requestNativeQuit()
+    }
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU ||
+            (event.keyCode == KeyEvent.KEYCODE_BACK && !NativeLib.isImeActive())
+        ) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) openPauseMenuFromController()
+            return true
+        }
+        if (cartdeckMenuOpen) return true
         val controller = event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
             event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
         if (!controller) return super.dispatchKeyEvent(event)
@@ -587,5 +653,47 @@ class VitaGameplayActivity : Emulator() {
         releaseGameplayInputs()
         handler.removeCallbacks(probe)
         super.onDestroy()
+    }
+}
+
+
+/** Shared CARTDECK presentation; native gameplay stays paused in the private Vita process. */
+class VitaCartdeckMenuActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        setContent {
+            GameMenuTheme {
+                GameMenuPanel(
+                    title = game?.displayName() ?: "PlayStation Vita",
+                    console = "PlayStation Vita",
+                    page = "Game menu",
+                    canGoBack = false,
+                    onBack = ::finish,
+                    onResume = ::finish,
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        GameMenuLink("Resume") { finish() }
+                        GameMenuLink("Controls") {
+                            startActivity(
+                                Intent(this@VitaCartdeckMenuActivity, ControllerSettingsActivity::class.java)
+                                    .putExtra("cartdeck.game", game),
+                            )
+                        }
+                        GameMenuLink("Controller mapping") {
+                            startActivity(
+                                Intent(this@VitaCartdeckMenuActivity, ControllerSettingsActivity::class.java)
+                                    .putExtra("cartdeck.game", game)
+                                    .putExtra("cartdeck.mapping_only", true),
+                            )
+                        }
+                        GameMenuLink("Return to Shelf") {
+                            setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.exit", true))
+                            finish()
+                        }
+                    }
+                }
+            }
+        }
     }
 }
