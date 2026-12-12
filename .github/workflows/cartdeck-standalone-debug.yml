@@ -148,7 +148,7 @@ jobs:
     needs: [native-preflight, native-selection, native-refresh, ps3-inputs]
     if: >-
       always() && !cancelled() &&
-      (inputs.include_ps3 != true || needs.ps3-inputs.result == 'success') &&
+      ((inputs.include_ps3 != true && github.ref != 'refs/heads/master') || needs.ps3-inputs.result == 'success') &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
       !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
@@ -160,12 +160,13 @@ jobs:
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
       include_pc: true
-      include_ps3: ${{ inputs.include_ps3 == true }}
+      include_ps3: ${{ inputs.include_ps3 == true || github.ref == 'refs/heads/master' }}
       ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
-      ps3_development_integration: ${{ inputs.include_ps3 == true }}
+      ps3_development_integration: ${{ inputs.include_ps3 == true || github.ref == 'refs/heads/master' }}
+      ps3_owner_test: ${{ github.ref == 'refs/heads/master' }}
       use_ci01_all_native: true
       native_selection: ${{ needs.native-selection.outputs.selection }}
-      publish_apk: ${{ inputs.include_ps3 != true }}
+      publish_apk: ${{ inputs.include_ps3 != true && github.ref != 'refs/heads/master' }}
     secrets: inherit
 
   ps3-inputs:
@@ -197,29 +198,6 @@ jobs:
               }
             }
             core.setFailed('No successful PS3 source run with both current unexpired artifacts. Refresh PS3 inputs only.');
-
-  ps3-owner-engineering:
-    name: Complete CARTDECK ARM64 APK with PS3 (owner test)
-    needs: [engineering, ps3-inputs, native-selection]
-    if: >-
-      always() && !cancelled() &&
-      github.ref == 'refs/heads/master' && inputs.include_ps3 != true &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      needs.engineering.result == 'success' &&
-      needs.ps3-inputs.result == 'success'
-    uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
-    with:
-      include_pc: true
-      include_ps3: true
-      ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
-      use_ci01_all_native: true
-      native_selection: ${{ needs.native-selection.outputs.selection }}
-      ps3_development_integration: true
-      ps3_owner_test: true
-      distribution_licensing_cleared: false
-      publish_apk: false
-    secrets:
-      CARTDECK_OWNER_TEST_PASSPHRASE: ${{ secrets.CARTDECK_OWNER_TEST_PASSPHRASE }}
 
   griparc-engineering-review:
     name: Mark GripArc PR ready after source and APK gates
