@@ -393,6 +393,48 @@ class VitaGameplayActivity : Emulator() {
             event.source,
         )
 
+    private var rearPad: VitaRearPadView? = null
+
+    private fun installRearPad() {
+        if (rearPad != null || isFinishing || isDestroyed) return
+        val overlay = getmOverlay() ?: return
+        val parent = overlay.parent as? android.widget.RelativeLayout ?: return
+        val pad = VitaRearPadView(this) { action, id, x, y ->
+            if (action < 2 && (cartdeckMenuOpen || !observedRunning || NativeLib.isImeActive())) {
+                false
+            } else {
+                runCatching { overlay.cartdeckRearTouch(action, id, x, y) }.getOrDefault(false)
+            }
+        }
+        rearPad = pad
+        parent.setMotionEventSplittingEnabled(true)
+        parent.addView(pad)
+        positionRearPad()
+        ensureOverlayUiOrder()
+    }
+
+    private fun positionRearPad() {
+        val pad = rearPad ?: return
+        val parent = pad.parent as? android.widget.RelativeLayout ?: return
+        val density = resources.displayMetrics.density
+        val portrait = resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_PORTRAIT
+        val width = if (parent.width > 0) parent.width else resources.displayMetrics.widthPixels
+        val height = if (parent.height > 0) parent.height else resources.displayMetrics.heightPixels
+        val padWidth = minOf((width * if (portrait) .33f else .23f).toInt(), (200 * density).toInt())
+        val padHeight = minOf((height * if (portrait) .13f else .12f).toInt(), (90 * density).toInt())
+        pad.layoutParams = android.widget.RelativeLayout.LayoutParams(padWidth, padHeight).apply {
+            addRule(android.widget.RelativeLayout.CENTER_HORIZONTAL)
+            topMargin = (height * if (portrait) .77f else .72f).toInt()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        rearPad?.release()
+        super.onConfigurationChanged(newConfig)
+        rearPad?.post { positionRearPad() }
+    }
+
     private var cartdeckMenuOpen = false
 
     override fun openPauseMenuFromController() {
@@ -584,6 +626,7 @@ class VitaGameplayActivity : Emulator() {
         releaseControllerKeys()
         releaseJoystickAxes()
         releaseControllerOverlayInputs()
+        rearPad?.release()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -596,7 +639,15 @@ class VitaGameplayActivity : Emulator() {
         object : Runnable {
             override fun run() {
                 if (isFinishing || isDestroyed) return
-                if (runCatching { NativeLib.isAppRunning() }.getOrDefault(false)) observedRunning = true
+                if (runCatching { NativeLib.isAppRunning() }.getOrDefault(false)) {
+                    observedRunning = true
+                    installRearPad()
+                    val visible = !cartdeckMenuOpen && !NativeLib.isImeActive() && !NativeLib.isAppPaused()
+                    rearPad?.let { pad ->
+                        if (!visible) pad.release()
+                        pad.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
+                    }
+                }
                 handler.postDelayed(this, 250)
             }
         }
@@ -695,5 +746,77 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+
+/** Distinct multi-touch target; the front gameplay surface keeps its own input stream. */
+private class VitaRearPadView(
+    context: android.content.Context,
+    private val send: (Int, Int, Float, Float) -> Boolean,
+) : android.view.View(context) {
+    private val contacts = mutableMapOf<Int, Pair<Float, Float>>()
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    init {
+        contentDescription = "Vita rear touchpad"
+        isClickable = true
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val bounds = android.graphics.RectF(2f, 2f, width - 2f, height - 2f)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = 0xcc111923.toInt()
+        canvas.drawRoundRect(bounds, 12f, 12f, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 2f
+        paint.color = 0xff4ed8c4.toInt()
+        canvas.drawRoundRect(bounds, 12f, 12f, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = 0xffedf6f2.toInt()
+        paint.textSize = minOf(height * .24f, 13f * resources.displayMetrics.scaledDensity)
+        paint.textAlign = android.graphics.Paint.Align.CENTER
+        canvas.drawText("REAR TOUCH", width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
+        contacts.values.forEach { (x, y) ->
+            paint.color = 0xff4ed8c4.toInt()
+            canvas.drawCircle(x * width, y * height, 7f, paint)
+        }
+    }
+
+    private fun update(event: MotionEvent, index: Int, action: Int) {
+        val id = event.getPointerId(index)
+        val x = (event.getX(index) / width.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val y = (event.getY(index) / height.coerceAtLeast(1)).coerceIn(0f, 1f)
+        if (action == 0) {
+            if (contacts.size < 8 && id !in contacts && send(action, id, x, y)) contacts[id] = x to y
+        } else if (id in contacts) {
+            if (send(action, id, x, y)) {
+                if (action == 1) contacts[id] = x to y else contacts.remove(id)
+            }
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> update(event, event.actionIndex, 0)
+            MotionEvent.ACTION_MOVE -> repeat(event.pointerCount) { update(event, it, 1) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> update(event, event.actionIndex, 2)
+            MotionEvent.ACTION_CANCEL -> release()
+        }
+        invalidate()
+        return true
+    }
+
+    fun release() {
+        contacts.toMap().forEach { (id, position) ->
+            if (send(3, id, position.first, position.second)) contacts.remove(id)
+        }
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        release()
+        super.onDetachedFromWindow()
     }
 }
