@@ -807,6 +807,7 @@ jobs:
           python3 scripts/vita/isolate_sdl.py work/connected/vita-host work/connected/vita-host-evidence
           cmp work/connected/vita-host-evidence/isolation.json work/connected/vita/source-patches/isolation.json
           python3 vita-host/prepare_host.py work/connected/vita-host
+          bash scripts/vita/format_host.sh
       - name: Compile the connected application, mandatory checks and upgrade APK
         shell: bash
         run: |

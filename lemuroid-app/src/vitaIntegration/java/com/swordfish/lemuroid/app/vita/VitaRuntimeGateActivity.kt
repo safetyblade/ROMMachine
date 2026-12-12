@@ -1,33 +1,32 @@
 package com.swordfish.lemuroid.app.vita
 
 import android.app.Activity
-import android.view.KeyEvent
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
-import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
-import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
-import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
 import android.content.Intent
-import android.provider.OpenableColumns
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
-import android.widget.TextView
+import android.provider.OpenableColumns
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
@@ -37,11 +36,11 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
-import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
-import dagger.Lazy
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import dagger.Lazy
 import dev.prestwich.cartdeck.vita.sdl.SDLActivity
 import dev.prestwich.cartdeck.vita.sdl.SDLControllerManager
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +82,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             operationStatus.text = "Native operation in progress…"
         }
     }
+
     private val game: Game? by lazy { intent.getSerializableExtra("cartdeck.game") as? Game }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,10 +92,11 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             intent.hasExtra(VitaLaunchContract.EXTRA_OPERATION)
         ) {
             operationStatus = TextView(this).apply { text = "Preparing PlayStation Vita…" }
-            cancelOperation = Button(this).apply {
-                text = "Cancel preparation"
-                setOnClickListener { requestOperationCancellation() }
-            }
+            cancelOperation =
+                Button(this).apply {
+                    text = "Cancel preparation"
+                    setOnClickListener { requestOperationCancellation() }
+                }
             setContentView(
                 LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -126,7 +127,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         check(intent.getStringExtra(VitaLaunchContract.EXTRA_TITLE_ID) == titleId)
                         check(ProfileRuntimeResolver.canPlay(this@VitaRuntimeGateActivity, selected))
                         GameProcessLock.acquireExclusive(this@VitaRuntimeGateActivity)
-                        check(GameSessionCheckpoint(this@VitaRuntimeGateActivity).current()?.getProperty("cartridgeId") == selected.cartridgeId)
+                        check(
+                            GameSessionCheckpoint(this@VitaRuntimeGateActivity)
+                                .current()?.getProperty("cartridgeId") == selected.cartridgeId,
+                        )
                         check(initialiseNative())
                         val titles = readNativeTitles()
                         VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
@@ -176,7 +180,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     runCatching {
                         check(fresh)
-                        check(ProfileRuntimeResolver.activeIdentity(this@VitaRuntimeGateActivity).kind == ProfileKind.MANAGER)
+                        check(
+                            ProfileRuntimeResolver.activeIdentity(this@VitaRuntimeGateActivity).kind ==
+                                ProfileKind.MANAGER,
+                        )
                         var receipt = "Vita catalogue refreshed."
                         check(
                             GameProcessLock.withIdleAccess(this@VitaRuntimeGateActivity) {
@@ -192,7 +199,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     beginNativeOperation()
                                 }
                                 val currentReady =
-                                    FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask()).hasRequiredComponents
+                                    FirmwareInstallState.fromMask(
+                                        NativeLib.getFirmwareInstallStateMask(),
+                                    ).hasRequiredComponents
                                 VitaReadiness.recordFirmwareObservation(this@VitaRuntimeGateActivity, currentReady)
                                 if (currentReady) {
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
@@ -263,7 +272,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             }
             val callback =
                 object : InstallCallback {
-                    override fun onProgress(percent: Int, status: String) {
+                    override fun onProgress(
+                        percent: Int,
+                        status: String,
+                    ) {
                         runOnUiThread {
                             if (!isFinishing) {
                                 operationStatus.text = "Installing Vita content: $percent% — $status"
@@ -287,7 +299,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         if (extension == "pkg") {
                             val license = NativeLib.findPkgZrif(staged.absolutePath)
                             if (license.isBlank()) {
-                                throw VitaInstallRejected("Import the matching PKG license first, then retry installation.")
+                                throw VitaInstallRejected(
+                                    "Import the matching PKG license first, then retry installation.",
+                                )
                             }
                             beginNativeOperation()
                             NativeLib.installPkg(staged.absolutePath, license, callback)
@@ -319,7 +333,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             Activity.RESULT_OK,
             Intent()
                 .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game)
-                .putExtra(BaseGameActivity.PLAY_GAME_RESULT_LEANBACK, intent.getBooleanExtra("cartdeck.leanback", false))
+                .putExtra(
+                    BaseGameActivity.PLAY_GAME_RESULT_LEANBACK,
+                    intent.getBooleanExtra("cartdeck.leanback", false),
+                )
                 .putExtra(BaseGameActivity.PLAY_GAME_RESULT_SESSION_DURATION, SystemClock.elapsedRealtime() - started),
         )
         finish()
@@ -358,8 +375,10 @@ class VitaGameplayActivity : Emulator() {
         (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
     }
     private var mappingJob: kotlinx.coroutines.Job? = null
-    private var bindings: ((android.view.InputDevice?) ->
-        Map<com.swordfish.lemuroid.app.shared.input.InputKey, com.swordfish.lemuroid.app.shared.input.RetroKey>)? = null
+    private var bindings: (
+        (android.view.InputDevice?) ->
+        Map<com.swordfish.lemuroid.app.shared.input.InputKey, com.swordfish.lemuroid.app.shared.input.RetroKey>
+    )? = null
 
     private fun nativeKey(key: Int): Int? =
         when (key) {
@@ -379,7 +398,10 @@ class VitaGameplayActivity : Emulator() {
             else -> null
         }
 
-    private fun translated(event: android.view.KeyEvent, key: Int): android.view.KeyEvent =
+    private fun translated(
+        event: android.view.KeyEvent,
+        key: Int,
+    ): android.view.KeyEvent =
         android.view.KeyEvent(
             event.downTime,
             event.eventTime,
@@ -399,13 +421,14 @@ class VitaGameplayActivity : Emulator() {
         if (rearPad != null || isFinishing || isDestroyed) return
         val overlay = getmOverlay() ?: return
         val parent = overlay.parent as? android.widget.RelativeLayout ?: return
-        val pad = VitaRearPadView(this) { action, id, x, y ->
-            if (action < 2 && (cartdeckMenuOpen || !observedRunning || NativeLib.isImeActive())) {
-                false
-            } else {
-                runCatching { overlay.cartdeckRearTouch(action, id, x, y) }.getOrDefault(false)
+        val pad =
+            VitaRearPadView(this) { action, id, x, y ->
+                if (action < 2 && (cartdeckMenuOpen || !observedRunning || NativeLib.isImeActive())) {
+                    false
+                } else {
+                    runCatching { overlay.cartdeckRearTouch(action, id, x, y) }.getOrDefault(false)
+                }
             }
-        }
         rearPad = pad
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(pad)
@@ -417,16 +440,18 @@ class VitaGameplayActivity : Emulator() {
         val pad = rearPad ?: return
         val parent = pad.parent as? android.widget.RelativeLayout ?: return
         val density = resources.displayMetrics.density
-        val portrait = resources.configuration.orientation ==
-            android.content.res.Configuration.ORIENTATION_PORTRAIT
+        val portrait =
+            resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_PORTRAIT
         val width = if (parent.width > 0) parent.width else resources.displayMetrics.widthPixels
         val height = if (parent.height > 0) parent.height else resources.displayMetrics.heightPixels
         val padWidth = minOf((width * if (portrait) .33f else .23f).toInt(), (200 * density).toInt())
         val padHeight = minOf((height * if (portrait) .13f else .12f).toInt(), (90 * density).toInt())
-        pad.layoutParams = android.widget.RelativeLayout.LayoutParams(padWidth, padHeight).apply {
-            addRule(android.widget.RelativeLayout.CENTER_HORIZONTAL)
-            topMargin = (height * if (portrait) .77f else .72f).toInt()
-        }
+        pad.layoutParams =
+            android.widget.RelativeLayout.LayoutParams(padWidth, padHeight).apply {
+                addRule(android.widget.RelativeLayout.CENTER_HORIZONTAL)
+                topMargin = (height * if (portrait) .77f else .72f).toInt()
+            }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -473,7 +498,11 @@ class VitaGameplayActivity : Emulator() {
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
         if (requestCode != 913) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -491,8 +520,9 @@ class VitaGameplayActivity : Emulator() {
             return true
         }
         if (cartdeckMenuOpen) return true
-        val controller = event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
-            event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
+        val controller =
+            event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
+                event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
         if (!controller) return super.dispatchKeyEvent(event)
         val identity = event.deviceId to event.keyCode
         if (event.action == android.view.KeyEvent.ACTION_UP) {
@@ -501,12 +531,13 @@ class VitaGameplayActivity : Emulator() {
         }
         if (event.action != android.view.KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         val existing = pressedControllerKeys[identity]
-        val target = existing?.keyCode ?: run {
-            val device = event.device ?: return true
-            val resolver = bindings ?: return true
-            val mapped = resolver(device).entries.firstOrNull { it.key.keyCode == event.keyCode }?.value?.keyCode
-            nativeKey(mapped ?: return true) ?: return true
-        }
+        val target =
+            existing?.keyCode ?: run {
+                val device = event.device ?: return true
+                val resolver = bindings ?: return true
+                val mapped = resolver(device).entries.firstOrNull { it.key.keyCode == event.keyCode }?.value?.keyCode
+                nativeKey(mapped ?: return true) ?: return true
+            }
         val outgoing = translated(event, target)
         pressedControllerKeys[identity] = outgoing
         super.dispatchKeyEvent(outgoing)
@@ -523,49 +554,62 @@ class VitaGameplayActivity : Emulator() {
 
     private val lastJoystickEvents = mutableMapOf<Int, MotionEvent>()
 
-    private fun calibratedJoystick(event: MotionEvent, neutral: Boolean): MotionEvent {
+    private fun calibratedJoystick(
+        event: MotionEvent,
+        neutral: Boolean,
+    ): MotionEvent {
         val ranges = PhysicalControllerInput.eventRanges(event)
         val profile = controllerManager.calibration(event.device)
         val axes = listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y)
         val signed = ranges.filterValues { it.minimum < 0f && it.maximum > 0f }.keys
         val right = PhysicalControllerInput.rightAxes(signed)
-        val outputToSample = mapOf(
-            axes[0] to MotionEvent.AXIS_X,
-            axes[1] to MotionEvent.AXIS_Y,
-            right.first to MotionEvent.AXIS_Z,
-            right.second to MotionEvent.AXIS_RZ,
-        )
-        val properties = Array(event.pointerCount) { index ->
-            MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
-        }
-        val coordinates = Array(event.pointerCount) { index ->
-            MotionEvent.PointerCoords().also { coords ->
-                event.getPointerCoords(index, coords)
-                for ((axis, range) in ranges) {
-                    if (!range.minimum.isFinite() || !range.maximum.isFinite() || range.maximum <= range.minimum) continue
-                    val requested = outputToSample[axis]
-                    val trigger = axis in setOf(
-                        MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER,
-                        MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_GAS, MotionEvent.AXIS_THROTTLE,
-                    )
-                    if (requested != null && axis in signed) {
-                        val normalized =
-                            if (neutral) 0f else PhysicalControllerInput.sample(event, requested, profile)
-                        // SDL normalises from the advertised driver range itself. Re-encode the
-                        // calibrated value in that same range, rather than normalising twice.
-                        val raw = range.minimum + (normalized + 1f) * (range.maximum - range.minimum) / 2f
-                        coords.setAxisValue(axis, raw)
-                    } else if (neutral) {
-                        val raw = when {
-                            trigger -> range.minimum
-                            axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y -> 0f
-                            else -> (range.minimum + range.maximum) / 2f
+        val outputToSample =
+            mapOf(
+                axes[0] to MotionEvent.AXIS_X,
+                axes[1] to MotionEvent.AXIS_Y,
+                right.first to MotionEvent.AXIS_Z,
+                right.second to MotionEvent.AXIS_RZ,
+            )
+        val properties =
+            Array(event.pointerCount) { index ->
+                MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) }
+            }
+        val coordinates =
+            Array(event.pointerCount) { index ->
+                MotionEvent.PointerCoords().also { coords ->
+                    event.getPointerCoords(index, coords)
+                    for ((axis, range) in ranges) {
+                        if (!range.minimum.isFinite() || !range.maximum.isFinite() ||
+                            range.maximum <= range.minimum
+                        ) {
+                            continue
                         }
-                        coords.setAxisValue(axis, raw)
+                        val requested = outputToSample[axis]
+                        val trigger =
+                            axis in
+                                setOf(
+                                    MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER,
+                                    MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_GAS, MotionEvent.AXIS_THROTTLE,
+                                )
+                        if (requested != null && axis in signed) {
+                            val normalized =
+                                if (neutral) 0f else PhysicalControllerInput.sample(event, requested, profile)
+                            // SDL normalises from the advertised driver range itself. Re-encode the
+                            // calibrated value in that same range, rather than normalising twice.
+                            val raw = range.minimum + (normalized + 1f) * (range.maximum - range.minimum) / 2f
+                            coords.setAxisValue(axis, raw)
+                        } else if (neutral) {
+                            val raw =
+                                when {
+                                    trigger -> range.minimum
+                                    axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y -> 0f
+                                    else -> (range.minimum + range.maximum) / 2f
+                                }
+                            coords.setAxisValue(axis, raw)
+                        }
                     }
                 }
             }
-        }
         return MotionEvent.obtain(
             event.downTime,
             if (neutral) SystemClock.uptimeMillis() else event.eventTime,
@@ -633,7 +677,9 @@ class VitaGameplayActivity : Emulator() {
         if (!hasFocus) releaseGameplayInputs()
         super.onWindowFocusChanged(hasFocus)
     }
+
     @Volatile private var observedRunning = false
+
     @Volatile private var quitRequested = false
     private val probe =
         object : Runnable {
@@ -662,12 +708,13 @@ class VitaGameplayActivity : Emulator() {
     override fun onResume() {
         super.onResume()
         mappingJob?.cancel()
-        mappingJob = lifecycleScope.launch {
-            controllerManager.getInputBindingsObservable(cartridgeId).collect { updated ->
-                releaseGameplayInputs()
-                bindings = updated
+        mappingJob =
+            lifecycleScope.launch {
+                controllerManager.getInputBindingsObservable(cartridgeId).collect { updated ->
+                    releaseGameplayInputs()
+                    bindings = updated
+                }
             }
-        }
         GameSessionCheckpoint(this).lifecycle(VitaLaunchContract.ACTIVITY, true)
     }
 
@@ -706,7 +753,6 @@ class VitaGameplayActivity : Emulator() {
         super.onDestroy()
     }
 }
-
 
 /** Shared CARTDECK presentation; native gameplay stays paused in the private Vita process. */
 class VitaCartdeckMenuActivity : ComponentActivity() {
@@ -749,7 +795,6 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
     }
 }
 
-
 /** Distinct multi-touch target; the front gameplay surface keeps its own input stream. */
 private class VitaRearPadView(
     context: android.content.Context,
@@ -784,7 +829,11 @@ private class VitaRearPadView(
         }
     }
 
-    private fun update(event: MotionEvent, index: Int, action: Int) {
+    private fun update(
+        event: MotionEvent,
+        index: Int,
+        action: Int,
+    ) {
         val id = event.getPointerId(index)
         val x = (event.getX(index) / width.coerceAtLeast(1)).coerceIn(0f, 1f)
         val y = (event.getY(index) / height.coerceAtLeast(1)).coerceIn(0f, 1f)

@@ -8,7 +8,11 @@ val upstream = file(requireNotNull(providers.gradleProperty("cartdeckVitaHostDir
 val androidSource = upstream.resolve("android/app/src/main")
 val sdlSource = upstream.resolve("external/sdl/android-project/app/src/main/java")
 require(androidSource.resolve("java/org/vita3k/emulator/Emulator.java").isFile)
-require(sdlSource.resolve("org/libsdl/app/SDLActivity.java").readText().contains("package dev.prestwich.cartdeck.vita.sdl;"))
+require(
+    sdlSource.resolve(
+        "org/libsdl/app/SDLActivity.java",
+    ).readText().contains("package dev.prestwich.cartdeck.vita.sdl;"),
+)
 
 android {
     namespace = "org.vita3k.emulator"
