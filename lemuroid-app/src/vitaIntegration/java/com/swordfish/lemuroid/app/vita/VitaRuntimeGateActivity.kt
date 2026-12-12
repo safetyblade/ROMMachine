@@ -22,11 +22,15 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
+import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import dagger.Lazy
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import dev.prestwich.cartdeck.vita.sdl.SDLActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vita3k.emulator.Emulator
@@ -121,7 +125,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     startActivityForResult(
                         Intent(this@VitaRuntimeGateActivity, VitaGameplayActivity::class.java)
                             .putExtra(Emulator.EXTRA_TITLE_ID, titleId)
-                            .putExtra(Emulator.EXTRA_GAME_TITLE, game?.displayName()),
+                            .putExtra(Emulator.EXTRA_GAME_TITLE, game?.displayName())
+                            .putExtra("cartdeck.game", game),
                         REQUEST_RUNTIME,
                     )
                 },
@@ -331,19 +336,69 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 class VitaGameplayActivity : Emulator() {
     private val handler = Handler(Looper.getMainLooper())
     private val pressedControllerKeys = mutableMapOf<Pair<Int, Int>, android.view.KeyEvent>()
+    private val controllerManager by lazy {
+        InputDeviceManager(this, Lazy { SharedPreferencesHelper.getSharedPreferences(this) })
+    }
+    private val cartridgeId by lazy {
+        (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
+    }
+    private var mappingJob: kotlinx.coroutines.Job? = null
+    private var bindings: ((android.view.InputDevice?) ->
+        Map<com.swordfish.lemuroid.app.shared.input.InputKey, com.swordfish.lemuroid.app.shared.input.RetroKey>)? = null
+
+    private fun nativeKey(key: Int): Int? =
+        when (key) {
+            android.view.KeyEvent.KEYCODE_BUTTON_A -> android.view.KeyEvent.KEYCODE_BUTTON_B
+            android.view.KeyEvent.KEYCODE_BUTTON_B -> android.view.KeyEvent.KEYCODE_BUTTON_A
+            android.view.KeyEvent.KEYCODE_BUTTON_X -> android.view.KeyEvent.KEYCODE_BUTTON_Y
+            android.view.KeyEvent.KEYCODE_BUTTON_Y -> android.view.KeyEvent.KEYCODE_BUTTON_X
+            android.view.KeyEvent.KEYCODE_BUTTON_START,
+            android.view.KeyEvent.KEYCODE_BUTTON_SELECT,
+            android.view.KeyEvent.KEYCODE_BUTTON_L1,
+            android.view.KeyEvent.KEYCODE_BUTTON_R1,
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            -> key
+            else -> null
+        }
+
+    private fun translated(event: android.view.KeyEvent, key: Int): android.view.KeyEvent =
+        android.view.KeyEvent(
+            event.downTime,
+            event.eventTime,
+            event.action,
+            key,
+            event.repeatCount,
+            event.metaState,
+            event.deviceId,
+            event.scanCode,
+            event.flags,
+            event.source,
+        )
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val controller = event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
             event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
         if (!controller) return super.dispatchKeyEvent(event)
         val identity = event.deviceId to event.keyCode
-        val handled = super.dispatchKeyEvent(event)
         if (event.action == android.view.KeyEvent.ACTION_UP) {
-            pressedControllerKeys.remove(identity)
-        } else if (handled && event.action == android.view.KeyEvent.ACTION_DOWN) {
-            pressedControllerKeys[identity] = event
+            val held = pressedControllerKeys.remove(identity) ?: return true
+            return super.dispatchKeyEvent(translated(event, held.keyCode))
         }
-        return handled
+        if (event.action != android.view.KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        val existing = pressedControllerKeys[identity]
+        val target = existing?.keyCode ?: run {
+            val device = event.device ?: return true
+            val resolver = bindings ?: return true
+            val mapped = resolver(device).entries.firstOrNull { it.key.keyCode == event.keyCode }?.value?.keyCode
+            nativeKey(mapped ?: return true) ?: return true
+        }
+        val outgoing = translated(event, target)
+        pressedControllerKeys[identity] = outgoing
+        super.dispatchKeyEvent(outgoing)
+        return true
     }
 
     private fun releaseControllerKeys() {
@@ -378,10 +433,19 @@ class VitaGameplayActivity : Emulator() {
 
     override fun onResume() {
         super.onResume()
+        mappingJob?.cancel()
+        mappingJob = lifecycleScope.launch {
+            controllerManager.getInputBindingsObservable(cartridgeId).collect { updated ->
+                releaseControllerKeys()
+                bindings = updated
+            }
+        }
         GameSessionCheckpoint(this).lifecycle(VitaLaunchContract.ACTIVITY, true)
     }
 
     override fun onPause() {
+        mappingJob?.cancel()
+        bindings = null
         releaseControllerKeys()
         GameSessionCheckpoint(this).lifecycle(VitaLaunchContract.ACTIVITY, false)
         super.onPause()
