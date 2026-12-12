@@ -193,11 +193,12 @@ object DeviceFitAssessment {
                         when (firmwareReady) {
                             true -> "engine-owned firmware present; runtime validation still required"
                             false -> "not installed"
-                            null -> if (engine.host == NativeEngineRegistry.Host.VITA3K_ANDROID) {
-                                "not yet verified by native runtime"
-                            } else {
-                                "cartridge-specific; check during launch"
-                            }
+                            null ->
+                                if (engine.host == NativeEngineRegistry.Host.VITA3K_ANDROID) {
+                                    "not yet verified by native runtime"
+                                } else {
+                                    "cartridge-specific; check during launch"
+                                }
                         }
                     "$it: $status"
                 }
