@@ -23,6 +23,11 @@ def replace_once(old, new):
         raise SystemExit("Unexpected Vita overlay source: " + old[:90])
     source = source.replace(old, new, 1)
 
+# Scope the default-layout replacement: the stored-layout loader returns the same expression.
+start = source.index("    fun defaultLayout(")
+end = source.index("    @JvmStatic\n    fun defaultState", start)
+before_defaults, after_defaults = source[:start], source[end:]
+source = source[start:end]
 replace_once(
     "        return OverlayLayout(positions).normalized()",
     """        val portrait = resources.configuration.orientation ==
@@ -37,11 +42,11 @@ replace_once(
             InputOverlay.ButtonType.BUTTON_SQUARE to OverlayPosition(.62f, .62f),
             InputOverlay.ButtonType.BUTTON_CIRCLE to OverlayPosition(.85f, .62f),
             InputOverlay.ButtonType.BUTTON_CROSS to OverlayPosition(.77f, .70f),
-            InputOverlay.ButtonType.STICK_LEFT to OverlayPosition(.10f, .77f),
-            InputOverlay.ButtonType.STICK_RIGHT to OverlayPosition(.64f, .77f),
-            InputOverlay.ButtonType.BUTTON_SELECT to OverlayPosition(.04f, .93f),
-            InputOverlay.ButtonType.BUTTON_START to OverlayPosition(.72f, .93f),
-            InputOverlay.ButtonType.BUTTON_PS to OverlayPosition(.44f, .93f),
+            InputOverlay.ButtonType.STICK_LEFT to OverlayPosition(.10f, .78f),
+            InputOverlay.ButtonType.STICK_RIGHT to OverlayPosition(.64f, .78f),
+            InputOverlay.ButtonType.BUTTON_SELECT to OverlayPosition(.04f, .92f),
+            InputOverlay.ButtonType.BUTTON_START to OverlayPosition(.72f, .92f),
+            InputOverlay.ButtonType.BUTTON_PS to OverlayPosition(.44f, .92f),
             InputOverlay.ButtonType.BUTTON_TOUCH_SWITCH to OverlayPosition(.44f, .48f),
             InputOverlay.ButtonType.BUTTON_TOUCH_HIDE to OverlayPosition(.44f, .40f)
         ) else mapOf(
@@ -62,6 +67,7 @@ replace_once(
         )
         return OverlayLayout(positions + cartdeck).normalized()"""
 )
+source = before_defaults + source + after_defaults
 # Preserve existing landscape keys; portrait positions must not overwrite them.
 replace_once(
     "loadScopeState(prefs, scopeId = null, fallback = fallback)",
@@ -113,3 +119,63 @@ new = """        super.onConfigurationChanged(newConfig);
 if source.count(old) != 1:
     raise SystemExit("Unexpected Vita orientation callback")
 activity.write_text(source.replace(old, new))
+
+# Preserve multi-finger native input, prevent stuck directions and clamp all
+# actual drawable bounds (including user-scaled controls) to the viewport.
+input_overlay = root / "android/app/src/main/java/org/vita3k/emulator/overlay/InputOverlay.java"
+source = input_overlay.read_text()
+replace_once(
+    "    if (mOverlayMask == 0)\n      return false;",
+    """    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+      releaseAllInputs();
+      setTouchState(false);
+      return false;
+    }
+    if (mOverlayMask == 0)
+      return false;"""
+)
+replace_once(
+    """            if (dpad.getTrackId() == event.getPointerId(pointerIndex))
+            {
+              concerned = true;
+              // Up, Down, Left, Right""",
+    """            int tracked = event.findPointerIndex(dpad.getTrackId());
+            if (tracked >= 0)
+            {
+              concerned = true;
+              // Up, Down, Left, Right"""
+)
+start = source.index("              // Up, Down, Left, Right")
+end = source.index("              setDpadState(", start)
+segment = source[start:end].replace("event.getY(pointerIndex)", "event.getY(tracked)").replace("event.getX(pointerIndex)", "event.getX(tracked)")
+segment = segment.replace(
+    "                if (dpadPressed[i])\n                  setButton(dpad.getControl(i), true);",
+    "                setButton(dpad.getControl(i), dpadPressed[i]);"
+)
+source = source[:start] + segment + source[end:]
+# Scale the entire physical cluster consistently, not individual symbols.
+if source.count("    scale *= globalScale;") != 3:
+    raise SystemExit("Unexpected Vita overlay scaling")
+source = source.replace(
+    "    scale *= globalScale;",
+    """    scale *= globalScale;
+    if (layoutBounds.height > layoutBounds.width)
+      scale *= 0.85f;"""
+)
+anchor = "    int height = overlayDrawable.getHeight();\n"
+if source.count(anchor) != 2:
+    raise SystemExit("Unexpected Vita overlay drawable bounds")
+source = source.replace(
+    anchor,
+    anchor + """    drawableX = Math.max(0, Math.min(drawableX, layoutBounds.width - width));
+    drawableY = Math.max(0, Math.min(drawableY, layoutBounds.height - height));
+"""
+)
+replace_once(
+    "    int outerSize = bitmapOuter.getWidth();\n",
+    """    int outerSize = bitmapOuter.getWidth();
+    drawableX = Math.max(0, Math.min(drawableX, layoutBounds.width - outerSize));
+    drawableY = Math.max(0, Math.min(drawableY, layoutBounds.height - outerSize));
+"""
+)
+input_overlay.write_text(source)
