@@ -303,7 +303,7 @@ jobs:
           bash scripts/ci/bootstrap_gradle.sh
           gradle_bin="$(sed -n 's/^GRADLE_BIN=//p' "$GITHUB_ENV" | tail -n 1)"
           "$gradle_bin" :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
-            -Pcartdeck.pc.integrationLab=true -PcartdeckPcIntegrationDir="$PWD/work/pc-integration" \
+            -Pcartdeck.dev.standaloneId=true -PcartdeckPcIntegrationDir="$PWD/work/pc-integration" \
             -Pcartdeck.p0.phoneArm64Only=true \
             -PcartdeckHostMavenRepo="$PWD/work/pc-console-host/maven" -PcartdeckLibretroDroidVersion=0.14.0-cartdeck3 \
             -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-configuration-cache --max-workers=2
@@ -316,7 +316,7 @@ jobs:
           esac
           mkdir -p work/pc-integration-delivery
           "$sdk/build-tools/34.0.0/aapt" dump badging "$apk" > work/pc-integration-delivery/package.txt
-          grep -F "package: name='dev.prestwich.cartdeck.pclab.debug'" work/pc-integration-delivery/package.txt
+          grep -F "package: name='dev.prestwich.cartdeck.debug'" work/pc-integration-delivery/package.txt
           "$sdk/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk" > work/pc-integration-delivery/signing.txt
           grep -Fi 'Signer #1 certificate SHA-256 digest: ce3ebf1d972c09583470e184d9b86edd20eb4679fedc632d31ac9f58e8741fc8' work/pc-integration-delivery/signing.txt
           mkdir -p work/pc-integration-delivery
@@ -327,6 +327,8 @@ jobs:
           sha256sum work/pc-integration-delivery/CARTDECK-PC-INTEGRATION.apk > work/pc-integration-delivery/apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: pc-integrated-apk-${{ github.sha }}
-          path: work/pc-integration-delivery/
+          name: pc-integrated-package-receipts-${{ github.sha }}
+          path: |
+            work/pc-integration-delivery/
+            !work/pc-integration-delivery/*.apk
           if-no-files-found: error

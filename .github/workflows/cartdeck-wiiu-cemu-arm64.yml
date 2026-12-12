@@ -243,7 +243,7 @@ jobs:
         run: |
           set -euo pipefail
           "$GRADLE_BIN" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
-            -Pcartdeck.wiiu.labId=true \
+            -Pcartdeck.dev.standaloneId=true -Pcartdeck.wiiu.preserveNativeSymbols=true \
             -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode=90611402 \
             -PcartdeckNativeSystems="$(cat "$RUNNER_TEMP/cartdeck-legacy-bundle/native-systems.txt")" \
@@ -263,7 +263,7 @@ jobs:
           APK="${apks[0]}"
           mkdir -p dist/wiiu-private
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" > dist/wiiu-private/package.txt
-          grep -F "package: name='dev.prestwich.cartdeck.wiiulab.debug'" dist/wiiu-private/package.txt
+          grep -F "package: name='dev.prestwich.cartdeck.debug'" dist/wiiu-private/package.txt
           grep -F "versionCode='90611402'" dist/wiiu-private/package.txt
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK" > dist/wiiu-private/signing.txt
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c 4 "$APK"
@@ -288,8 +288,10 @@ jobs:
           sha256sum dist/wiiu-private/*.apk | tee dist/wiiu-private/apk-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: CARTDECK_WIIU_VULKAN_ARM64_PRIVATE_TEST_APK
-          path: dist/wiiu-private/
+          name: cartdeck-wiiu-package-receipts
+          path: |
+            dist/wiiu-private/
+            !dist/wiiu-private/*.apk
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4

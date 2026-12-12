@@ -20,7 +20,7 @@ if (providers.gradleProperty("cartdeckNativeSystems").orNull?.isNotBlank() == tr
 
 val pcIntegration = providers.gradleProperty("cartdeckPcIntegrationDir").orNull
 val pcWine = providers.gradleProperty("cartdeckPcWineDir").orNull
-require(pcWine == null || pcIntegration != null) { "Wine requires the isolated CARTDECK PC integration build" }
+require(pcWine == null || pcIntegration != null) { "Wine requires the isolated CARTDECK PC host" }
 
 val supportSourceRevision =
     providers.exec {
@@ -37,9 +37,6 @@ android {
         buildConfigField("String", "SUPPORT_SOURCE_REVISION", "\"${supportSourceRevision.get()}\"")
         buildConfigField("boolean", "PC_INTEGRATION_ENABLED", (pcIntegration != null).toString())
         buildConfigField("boolean", "PC_WINE_NATIVE_ENABLED", (pcWine != null).toString())
-        if (pcIntegration != null) {
-            require(providers.gradleProperty("cartdeck.pc.integrationLab").orNull == "true")
-        }
         buildConfigField(
             "boolean",
             "P1_EMU_ENABLED",
@@ -53,19 +50,8 @@ android {
         // test app, so old library data and saves remain untouched. This property
         // is used ONLY for an internal debug APK; it is not the public release ID
         // or permission to reuse inherited debug signing for production.
-        if (providers.gradleProperty("cartdeck.dev.standaloneId").orNull == "true") {
+        if (pcIntegration != null || providers.gradleProperty("cartdeck.dev.standaloneId").orNull == "true") {
             applicationId = "dev.prestwich.cartdeck"
-        }
-
-        if (providers.gradleProperty("cartdeck.ps2next.labId").orNull == "true") {
-            applicationId = "dev.prestwich.cartdeck.ps2lab"
-        }
-        if (providers.gradleProperty("cartdeck.wiiu.labId").orNull == "true") {
-            applicationId = "dev.prestwich.cartdeck.wiiulab"
-        }
-
-        if (pcIntegration != null) {
-            applicationId = "dev.prestwich.cartdeck.pclab"
         }
 
         // P0 test-only overrides. No override means the original production configuration.
@@ -166,7 +152,7 @@ android {
                     "*/*/*_libretro_android.so", "**/liblibretrodroid.so",
                     "**/libhakuxcore.so", "**/libSDL3.so", "**/*hook*.so",
                 )
-            if (providers.gradleProperty("cartdeck.wiiu.labId").orNull == "true") {
+            if (providers.gradleProperty("cartdeck.wiiu.preserveNativeSymbols").orNull == "true") {
                 keepDebugSymbols += setOf("**/libcemu_libretro_android.so", "**/libcartdeckwiiuvulkanhost.so")
             }
             if (providers.gradleProperty("cartdeck.p1emu.enabled").orNull == "true") {
@@ -185,7 +171,7 @@ android {
                 keepDebugSymbols += "**/libcartdeckwine_*.so"
             }
             useLegacyPackaging = true
-            if (providers.gradleProperty("cartdeck.ps2next.labId").orNull == "true") {
+            if (providers.gradleProperty("cartdeck.ps2.preserveNativeSymbols").orNull == "true") {
                 // Private ARMSX2 APK verification binds every packaged ELF byte
                 // to its source-build receipt, including crash symbols.
                 keepDebugSymbols += "**/*.so"

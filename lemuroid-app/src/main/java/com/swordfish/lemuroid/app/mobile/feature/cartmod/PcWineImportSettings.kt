@@ -956,8 +956,7 @@ internal fun PcWineImportSettings(
                                                 "first launch."
                                         else ->
                                             "Storage ready · Game folder & executable will be saved now. " +
-                                                "Install the CARTDECK PC Wine Owner-Test APK to launch " +
-                                                "Windows .exe games."
+                                                "The Windows runtime is unavailable in this build."
                                     }
                                 Text(
                                     readinessText,

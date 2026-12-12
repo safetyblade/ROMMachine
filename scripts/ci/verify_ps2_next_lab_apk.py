@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import zipfile
 
-EXPECTED_PACKAGE = "dev.prestwich.cartdeck.ps2lab.debug"
+EXPECTED_PACKAGE = "dev.prestwich.cartdeck.debug"
 
 
 def digest(payload):

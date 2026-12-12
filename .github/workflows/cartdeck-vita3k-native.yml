@@ -1,0 +1,78 @@
+name: CARTDECK Vita3K ARM64 component
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/cartdeck-vita3k-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Verify the pinned upstream Android native target
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      VITA3K_REVISION: d9c2be18a3df779e0cd06301737251bd80edc99d
+      VCPKG_REVISION: 77df67cfff9c12ccfdb52284e07c87c75092f723
+      ANDROID_NDK_VERSION: 30.0.16248370
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Checkout Vita3K and its immutable dependency revisions
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/Vita3K/Vita3K.git upstream
+          git -C upstream checkout --detach "$VITA3K_REVISION"
+          git -C upstream submodule update --init --recursive --jobs 8
+          VCPKG_ROOT="$RUNNER_TEMP/cartdeck-vita-vcpkg"
+          echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$GITHUB_ENV"
+          git clone --filter=blob:none --no-checkout https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --detach "$VCPKG_REVISION"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+      - name: Compile the Android JNI library
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          bash .ci/setup-android.sh
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          cd android
+          bash gradlew --no-daemon --stacktrace :app:externalNativeBuildReldebug
+      - name: Verify ARM64, 16 KiB segments and the JNI ABI
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          mapfile -t libs < <(find upstream/android/app/build/intermediates/cxx -type f -path '*/arm64-v8a/libVita3K.so')
+          test "${#libs[@]}" = 1
+          binary="${libs[0]}"
+          readelf -h "$binary" | tee evidence/elf-header.txt
+          grep -Eq 'Machine: +AArch64' evidence/elf-header.txt
+          readelf -Wl "$binary" > evidence/elf-segments.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          segments = [row.split() for row in Path('evidence/elf-segments.txt').read_text().splitlines()
+                      if row.lstrip().startswith('LOAD ')]
+          assert segments and all(int(row[-1], 16) >= 16384 for row in segments), segments
+          PY
+          readelf -Wd "$binary" > evidence/elf-dynamic.txt
+          readelf -Ws "$binary" > evidence/elf-symbols.txt
+          grep -F 'Java_org_vita3k_emulator_' evidence/elf-symbols.txt > evidence/jni-exports.txt
+          sha256sum "$binary" > evidence/library-sha256.txt
+          git -C upstream rev-parse HEAD > evidence/source-sha.txt
+          git -C upstream submodule status --recursive > evidence/submodules.txt
+          git -C "$VCPKG_ROOT" rev-parse HEAD > evidence/vcpkg-sha.txt
+          cp upstream/COPYING.txt evidence/
+      - name: Retain verification receipts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vita3k-android-native-verification
+          path: evidence/
+          if-no-files-found: error

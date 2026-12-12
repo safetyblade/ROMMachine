@@ -100,7 +100,7 @@ jobs:
     with:
       engine: libretrodroid
   integration:
-    name: Assemble CARTDECK with DOSBox and native Wine (owner-test application ID)
+    name: Assemble CARTDECK with DOSBox and native Wine (canonical package verification)
     needs: [native-wine, console-host]
     timeout-minutes: 70
     runs-on: ubuntu-24.04
@@ -185,7 +185,7 @@ jobs:
           gradle_bin="$(sed -n 's/^GRADLE_BIN=//p' "$GITHUB_ENV" | tail -n 1)"
           version_code=$(bash scripts/ci/engineering_version_code.sh)
           "$gradle_bin" ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
-            -Pcartdeck.pc.integrationLab=true -PcartdeckPcIntegrationDir="$PWD/work/pc-integration" \
+            -Pcartdeck.dev.standaloneId=true -PcartdeckPcIntegrationDir="$PWD/work/pc-integration" \
             -PcartdeckPcWineDir="$PWD/work/pc-wine" -Pcartdeck.p0.testVersionCode="$version_code" \
             -Pcartdeck.p0.phoneArm64Only=true \
             -PcartdeckHostMavenRepo="$PWD/work/pc-console-host/maven" -PcartdeckLibretroDroidVersion=0.14.0-cartdeck3 \
@@ -195,7 +195,7 @@ jobs:
           apk="${apks[0]}"
           case "$apk" in */freeBundle/debug/*.apk) ;; *) exit 1;; esac
           "$sdk/build-tools/34.0.0/aapt" dump badging "$apk" > work/delivery/package.txt
-          grep -F "package: name='dev.prestwich.cartdeck.pclab.debug'" work/delivery/package.txt
+          grep -F "package: name='dev.prestwich.cartdeck.debug'" work/delivery/package.txt
           "$sdk/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk" > work/delivery/signing.txt
           grep -Fi 'Signer #1 certificate SHA-256 digest: ce3ebf1d972c09583470e184d9b86edd20eb4679fedc632d31ac9f58e8741fc8' work/delivery/signing.txt
           python3 spikes/pc/verify_integrated_apk.py "$apk" work/pc-integration/PcLibretroHost.aar \
@@ -226,6 +226,8 @@ jobs:
           sha256sum work/delivery/*.apk > work/delivery/apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: pc-wine-integration-apk-${{ github.sha }}
-          path: work/delivery/
+          name: pc-wine-integration-receipts-${{ github.sha }}
+          path: |
+            work/delivery/
+            !work/delivery/*.apk
           if-no-files-found: error

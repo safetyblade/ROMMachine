@@ -114,8 +114,8 @@ class GameLauncher(
                         if (wine && !BuildConfig.PC_WINE_NATIVE_ENABLED) {
                             Toast.makeText(
                                 activity,
-                                "Windows PC cartridges run in the CARTDECK PC Wine Owner-Test APK " +
-                                    "(ARM64 Wine 10 + WoW64). Your cartridge and saves are preserved.",
+                                "The Windows runtime is unavailable in this build. " +
+                                    "Your cartridge and saves are preserved.",
                                 Toast.LENGTH_LONG,
                             ).show()
                             return@launch

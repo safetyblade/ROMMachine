@@ -52,9 +52,8 @@ internal object PcWineRuntimeStatus {
                 state = State.NOT_PACKAGED,
                 headline = "DOSBox Pure Ready · Windows Wine Runtime Not Bundled",
                 detail =
-                    "DOS games run directly via DOSBox Pure in this build. Windows 32-bit (.exe) games " +
-                        "(such as Shandalar) require the CARTDECK PC Wine Owner-Test APK which bundles " +
-                        "the ARM64 Wine 10 + WoW64 runtime.",
+                    "DOS games use DOSBox Pure. Windows games cannot launch because this build " +
+                        "does not contain the Wine runtime.",
                 runtimeAssetsPresent = false,
                 preparedRootPresent = false,
                 canRepair = false,

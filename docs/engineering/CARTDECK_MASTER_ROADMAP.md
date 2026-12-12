@@ -1,5 +1,18 @@
 # CARTDECK — Master product and delivery roadmap
 
+## 12 December 2026 — Unified Application and Console Integration
+
+Jonathan authorised work on the canonical CARTDECK application while Shandalar device acceptance proceeds independently. The engineering branch carries forward the promoted integration baseline, approved D01 artwork and PC-FINAL. The canonical engineering build uses the standard package and signing path. Existing native component checks remain available to reproduce and verify their inputs.
+
+| Work | Current checkpoint |
+| --- | --- |
+| UNI-01 / PC-REJOIN | Source integrates the pinned Wine and DOSBox Pure payloads in standard packaging. Exact APK and physical upgrade evidence are required before replacing existing owner-test delivery. |
+| PS3-ACT | The standard build can verify the existing PS3 engines in restricted development mode. Verified runtime behaviour and distribution clearance remain open. |
+| VITA-02 / VITA-03 | Pinned upstream Android ARM64 component verification is in progress. Embedding, product integration and physical acceptance remain open. |
+| UNI-04 / UNI-05 | One all-engine engineering APK remains the acceptance gate. Physical Shandalar play, save and resume control PC-FINAL acceptance. CARTMOD is a separate commission. |
+
+See the [Product Completion Register](PRODUCT_COMPLETION_REGISTER.md#commission-005--unified-application-and-console-integration) for source reconciliation and device checks.
+
 ## 20 November 2026 — UNI owner acceptance and Cassia SIGNATURE
 
 - UNI-C portrait and landscape visual hardware accepted on device. Small duplicate purple lower landscape seam is non-blocking; remove it without moving video/control geometry.

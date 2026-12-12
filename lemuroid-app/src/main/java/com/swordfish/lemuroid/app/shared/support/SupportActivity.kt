@@ -237,7 +237,7 @@ class SupportActivity : ComponentActivity() {
                 answer =
                     "Open CARTVAULT -> PC Games -> Select Game Folder and pick the installed game folder so " +
                         "all DLLs, data, and subfolders are preserved. DOS games run via DOSBox; Windows .exe " +
-                        "games launch in the CARTDECK PC Wine Owner-Test APK (ARM64 Wine 10 + WoW64).",
+                        "games use Wine when the Windows runtime is available.",
             ),
             HelpFaqItem(
                 category = "SmartVisual",

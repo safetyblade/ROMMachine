@@ -7,6 +7,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      include_ps3:
+        description: Compile and verify PS3 in the canonical package without public distribution
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -140,9 +145,10 @@ jobs:
 
   engineering:
     name: Complete CARTDECK ARM64 APK
-    needs: [native-preflight, native-selection, native-refresh]
+    needs: [native-preflight, native-selection, native-refresh, ps3-inputs]
     if: >-
       always() && !cancelled() &&
+      (inputs.include_ps3 != true || needs.ps3-inputs.result == 'success') &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
       !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
@@ -153,16 +159,18 @@ jobs:
         needs.native-preflight.result == 'skipped'))
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
-      include_ps3: false
+      include_pc: true
+      include_ps3: ${{ inputs.include_ps3 == true }}
+      ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
+      ps3_development_integration: ${{ inputs.include_ps3 == true }}
       use_ci01_all_native: true
       native_selection: ${{ needs.native-selection.outputs.selection }}
-      publish_apk: true
+      publish_apk: ${{ inputs.include_ps3 != true }}
     secrets: inherit
 
   ps3-inputs:
-    name: Resolve verified PS3 owner-test engines
-    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: engineering
+    name: Resolve verified PS3 engines
+    if: inputs.include_ps3 == true || (github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.sources.outputs.run }}
@@ -195,12 +203,13 @@ jobs:
     needs: [engineering, ps3-inputs, native-selection]
     if: >-
       always() && !cancelled() &&
-      github.ref == 'refs/heads/master' &&
+      github.ref == 'refs/heads/master' && inputs.include_ps3 != true &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       needs.engineering.result == 'success' &&
       needs.ps3-inputs.result == 'success'
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
+      include_pc: true
       include_ps3: true
       ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
       use_ci01_all_native: true

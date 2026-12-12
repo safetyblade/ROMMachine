@@ -42,6 +42,9 @@ on:
       ps3_owner_test:
         type: boolean
         default: false
+      include_pc:
+        type: boolean
+        default: false
       include_ps3:
         type: boolean
         default: false
@@ -635,7 +638,7 @@ jobs:
           set -euo pipefail
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          "$manager" --sdk_root="$sdk" --install 'ndk;29.0.14206865' 'platforms;android-35' 'build-tools;34.0.0' 'cmake;3.30.3'
+          "$manager" --sdk_root="$sdk" --install 'ndk;29.0.14206865' 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0' 'cmake;3.30.3'
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           bash scripts/ci/bootstrap_gradle.sh
       - uses: actions/setup-java@v4
@@ -773,6 +776,11 @@ jobs:
             --native-bridge work/connected/ps3-bridge/libcartdeck_ps3.so \
             --libretro-host work/connected/ps3-vulkan/libcartdeckps3vulkanhost.so --ndk "$ndk"
           echo 'CARTDECK_APK_MAX_MIB=512' >> "$GITHUB_ENV"
+      - name: Stage verified DOSBox Pure and Wine inputs
+        if: inputs.include_pc
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/stage_verified_pc_runtime.sh work/connected/pc "$GITHUB_REPOSITORY"
       - name: Cache Robolectric SDK jars
         uses: actions/cache@v4
         with:
@@ -819,6 +827,13 @@ jobs:
           mkdir -p "$CARTDECK_OUTPUT/evidence"
           git rev-parse HEAD > "$CARTDECK_OUTPUT/evidence/app-source-sha.txt"
           benchmark_args=()
+          pc_args=()
+          if [[ '${{ inputs.include_pc }}' == true ]]; then
+            export CARTDECK_VERIFIED_PC_DIR="$GITHUB_WORKSPACE/work/connected/pc"
+            export CARTDECK_CONSOLE_HOST_AAR="$GITHUB_WORKSPACE/work/connected/host/maven/com/github/Swordfish90/LibretroDroid/0.14.0-cartdeck3/LibretroDroid-0.14.0-cartdeck3.aar"
+            export CARTDECK_APK_MAX_MIB="$((CARTDECK_APK_MAX_MIB + 448))"
+            pc_args+=("-PcartdeckPcIntegrationDir=$CARTDECK_VERIFIED_PC_DIR/host" "-PcartdeckPcWineDir=$CARTDECK_VERIFIED_PC_DIR/wine")
+          fi
           if [[ '${{ inputs.measure_apk_reuse }}' == true ]]; then
             "$GRADLE_BIN" clean --no-daemon --no-configuration-cache --max-workers=2
             benchmark_args+=(--no-build-cache)
@@ -834,8 +849,11 @@ jobs:
             -PcartdeckNativeBundleDir="$GITHUB_WORKSPACE/work/connected/bundle" \
             -PcartdeckHostMavenRepo="$GITHUB_WORKSPACE/work/connected/host/maven" \
             -PcartdeckLibretroDroidVersion=0.14.0-cartdeck3 \
-            -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-configuration-cache --max-workers=2 --stacktrace "${benchmark_args[@]}"
+            -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-configuration-cache --max-workers=2 --stacktrace "${benchmark_args[@]}" "${pc_args[@]}"
           bash scripts/ci/verify_standalone_apk.sh
+          if [[ -n "${CARTDECK_VERIFIED_PC_DIR:-}" ]]; then
+            cp -R "$CARTDECK_VERIFIED_PC_DIR/source" "$CARTDECK_OUTPUT/evidence/pc-source"
+          fi
           python3 scripts/ci/verify_citra_apk_provenance.py \
             "$CARTDECK_OUTPUT/CARTDECK_STANDALONE_ARM64_DEBUG.apk" \
             > "$CARTDECK_OUTPUT/evidence/citra-provenance.json"
