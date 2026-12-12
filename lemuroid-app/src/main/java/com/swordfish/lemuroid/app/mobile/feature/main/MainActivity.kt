@@ -91,6 +91,7 @@ import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.GameLauncher
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.library.GameDeleteResult
@@ -820,7 +821,7 @@ class MainActivity :
                             authoriseVita = { authoriseDevicePolicyChange(profileHost) },
                             onVitaCatalogueChanged = { explicit ->
                                 withContext(Dispatchers.IO) {
-                                    com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.reconcileFromProduct(
+                                    VitaInstalledCatalogue.reconcileFromProduct(
                                         applicationContext,
                                         retrogradeDb,
                                         explicit,
