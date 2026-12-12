@@ -31,6 +31,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
+import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
 /** Preparation remains separate from normal Shelf gameplay and runtime ownership. */
@@ -54,6 +56,9 @@ internal fun CartvaultScreen(
     initialPage: String = "home",
     onInitialPageConsumed: (() -> Unit)? = null,
     librarySyncInProgress: Boolean = !enabled,
+    authoriseVita: suspend () -> Boolean = { false },
+    onVitaCatalogueChanged: suspend (Boolean) -> Unit = {},
+    onOpenVitaFirmware: (() -> Unit)? = null,
 ) {
     var revision by remember { mutableStateOf(0) }
     var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
@@ -108,6 +113,15 @@ internal fun CartvaultScreen(
                             R.drawable.cartdeck_action_search,
                             "sources",
                         ),
+                    ) { page = it }
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "PlayStation Vita",
+                            "Install games and manage installed titles",
+                            R.drawable.cartdeck_action_controller,
+                            "vita",
+                        ),
+                        null,
                     ) { page = it }
                     if (visibility != null) {
                         VaultDestinationRow(
@@ -196,6 +210,27 @@ internal fun CartvaultScreen(
                                 Text("Return to Shelf")
                             }
                             CartmodFaq()
+                        }
+                        page == "vita" -> {
+                            VitaManagement(
+                                authorise = authoriseVita,
+                                onCatalogueChanged = onVitaCatalogueChanged,
+                                contentManagement = true,
+                                onOpenFirmware = onOpenVitaFirmware,
+                            )
+                            Text("Installed Vita cartridges", style = MaterialTheme.typography.titleMedium)
+                            val vitaGames = games.filter { it.systemId == VitaLaunchContract.SYSTEM_ID }
+                            if (vitaGames.isEmpty()) Text("No Vita cartridges on Shelf yet.")
+                            vitaGames.forEach { game ->
+                                OutlinedButton(
+                                    onClick = { onOpenGuest(game) },
+                                    enabled = enabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(game.title) }
+                            }
+                            OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
+                                Text("Return to Shelf")
+                            }
                         }
                         page == "library" -> {
                             Text("ROM Library", style = MaterialTheme.typography.titleLarge)
