@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/cartdeck-vita3k-native.yml'
 
+concurrency:
+  group: cartdeck-vita-native-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -19,6 +23,7 @@ jobs:
       VITA3K_REVISION: d9c2be18a3df779e0cd06301737251bd80edc99d
       VCPKG_REVISION: 77df67cfff9c12ccfdb52284e07c87c75092f723
       ANDROID_NDK_VERSION: 30.0.16248370
+      CMAKE_VERSION: 3.30.3
     steps:
       - uses: actions/setup-java@v4
         with:
@@ -42,15 +47,20 @@ jobs:
         working-directory: upstream
         run: |
           set -euo pipefail
-          bash .ci/setup-android.sh
+          sdkmanager --install "ndk;$ANDROID_NDK_VERSION" "cmake;$CMAKE_VERSION"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
-          cd android
-          bash gradlew --no-daemon --stacktrace :app:externalNativeBuildReldebug
+          export PATH="$ANDROID_HOME/cmake/$CMAKE_VERSION/bin:$PATH"
+          # Use the official native target directly. The upstream Android application build
+          # requires a Gradle plugin that the runner cannot resolve.
+          cmake -S . -B "$RUNNER_TEMP/vita-android-native" -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Android -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build "$RUNNER_TEMP/vita-android-native" --target vita3k --parallel 2
       - name: Verify ARM64, 16 KiB segments and the JNI ABI
         run: |
           set -euo pipefail
           mkdir -p evidence
-          mapfile -t libs < <(find upstream/android/app/build/intermediates/cxx -type f -path '*/arm64-v8a/libVita3K.so')
+          mapfile -t libs < <(find "$RUNNER_TEMP/vita-android-native" -type f -name libVita3K.so)
           test "${#libs[@]}" = 1
           binary="${libs[0]}"
           readelf -h "$binary" | tee evidence/elf-header.txt
@@ -63,8 +73,13 @@ jobs:
           assert segments and all(int(row[-1], 16) >= 16384 for row in segments), segments
           PY
           readelf -Wd "$binary" > evidence/elf-dynamic.txt
-          readelf -Ws "$binary" > evidence/elf-symbols.txt
+          readelf -W --dyn-syms "$binary" > evidence/elf-symbols.txt
           grep -F 'Java_org_vita3k_emulator_' evidence/elf-symbols.txt > evidence/jni-exports.txt
+          for entry_point in init getGlobalConfig getInstalledCustomDrivers getUsers getAppListDetailed \
+            installFirmware installArchive installPkg requestAppQuit getTrophyCollections; do
+            grep -Eq "Java_org_vita3k_emulator_NativeLib_${entry_point}$" evidence/jni-exports.txt
+          done
+          grep -Eq 'Java_org_vita3k_emulator_overlay_InputOverlay_setTouchState$' evidence/jni-exports.txt
           sha256sum "$binary" > evidence/library-sha256.txt
           git -C upstream rev-parse HEAD > evidence/source-sha.txt
           git -C upstream submodule status --recursive > evidence/submodules.txt
