@@ -22,7 +22,6 @@ fun BiosScreen(
     viewModel: BiosSettingsViewModel,
     onOpenFileManager: (() -> Unit)? = null,
     authoriseVita: suspend () -> Boolean = { false },
-    onVitaCatalogueChanged: suspend (Boolean) -> Unit = {},
 ) {
     val uiState =
         viewModel.uiState
@@ -47,7 +46,7 @@ fun BiosScreen(
                 )
             }
         }
-        VitaManagement(authoriseVita, onVitaCatalogueChanged)
+        VitaManagement(authoriseVita, onCatalogueChanged = {})
         Armsx2SetupSection()
         com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management()
         if (uiState.detected.isNotEmpty()) {
