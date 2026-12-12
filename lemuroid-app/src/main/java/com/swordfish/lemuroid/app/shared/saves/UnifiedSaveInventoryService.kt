@@ -56,6 +56,7 @@ data class UnifiedSaveRecord(
     val engineCompatibility: String,
     val locationLabel: String,
     val sha256: String? = null,
+    val nativeUserRef: String? = null,
 ) {
     val portable: Boolean get() = saveKind.portableAcrossEngines
 }
@@ -280,6 +281,14 @@ object UnifiedSaveInventoryService {
                                 },
                             engineCompatibility = familyEngineId(family),
                             locationLabel = target.relativePath,
+                            nativeUserRef =
+                                if (family == NativeStorageImports.Family.VITA ||
+                                    family == NativeStorageImports.Family.PS3
+                                ) {
+                                    target.relativePath.substringBeforeLast("/savedata/").substringAfterLast('/')
+                                } else {
+                                    null
+                                },
                         )
                 }
             }
@@ -302,6 +311,7 @@ object UnifiedSaveInventoryService {
             NativeStorageImports.Family.XBOX -> "xbox"
             NativeStorageImports.Family.XBOX_360 -> "xbox360"
             NativeStorageImports.Family.PS3 -> "ps3"
+            NativeStorageImports.Family.VITA -> "vita"
             NativeStorageImports.Family.PC -> "dos"
         }
 
@@ -315,6 +325,7 @@ object UnifiedSaveInventoryService {
             NativeStorageImports.Family.XBOX -> "hakux_sdl3"
             NativeStorageImports.Family.XBOX_360 -> "xenia_android"
             NativeStorageImports.Family.PS3 -> "ps3_native"
+            NativeStorageImports.Family.VITA -> "vita3k"
             NativeStorageImports.Family.PC -> "pc_dos_wine"
         }
 }

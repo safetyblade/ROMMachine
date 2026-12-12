@@ -257,6 +257,25 @@ class NativeStorageImportsTest {
     }
 
     @Test
+    fun vitaBackupKeepsNativeUserAndSavedataIdentity() {
+        val users = File(context.filesDir, "cartdeck/vita-owner/vita/ux0/user")
+        val source = file(users, "00/savedata/PCSA00001/progress.dat", "first progress")
+        val other = file(users, "01/savedata/PCSA00001/progress.dat", "other progress")
+        val targets = NativeStorageImports.discover(context, NativeStorageImports.Family.VITA)
+        val firstUser = targets.single { it.relativePath.contains("/00/savedata/") }
+        val secondUser = targets.single { it.relativePath.contains("/01/savedata/") }
+        val backup = File.createTempFile("vita-progress-", ".zip", context.cacheDir.canonicalFile)
+        NativeStorageImports.exportExisting(context, firstUser, backup)
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeStorageImports.importExisting(context, secondUser, backup)
+        }
+        assertEquals("other progress", other.readText())
+        source.writeText("changed progress")
+        assertEquals(1, NativeStorageImports.importExisting(context, firstUser, backup))
+        assertEquals("first progress", source.readText())
+    }
+
+    @Test
     fun pcImportIsCartridgeBoundAndExcludesGuestDisks() {
         val store = PcCartridgeStore(context.filesDir)
         val iso = ByteArray(40000).apply { "CD001".toByteArray(Charsets.US_ASCII).copyInto(this, 32769) }

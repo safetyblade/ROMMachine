@@ -38,12 +38,13 @@ object NativeStorageImports {
         XBOX("Xbox UDATA save group ZIP", true),
         XBOX_360("Xbox 360 profile saved game package", false),
         PS3("PS3 selected user savedata ZIP", true),
+        VITA("PS Vita native user savedata ZIP", true),
         PC("PC / DOS dedicated progress ZIP", true),
         ;
 
         val requiresCartridge: Boolean get() = this == WII_U || this == PC
 
-        val privateRoot: Boolean get() = this in setOf(WII_U, XBOX, XBOX_360, PS3, PC)
+        val privateRoot: Boolean get() = this in setOf(WII_U, XBOX, XBOX_360, PS3, VITA, PC)
     }
 
     data class Target internal constructor(
@@ -52,6 +53,16 @@ object NativeStorageImports {
         val cartridgeId: String?,
         val systemRoot: Boolean = false,
     )
+
+    private const val VITA_USERS = "cartdeck/vita-owner/vita/ux0/user"
+    private val vitaComponent = Regex("[A-Za-z0-9_-]{1,64}")
+
+    private fun vitaArchivePrefix(target: Target): String {
+        if (target.family != Family.VITA) return ""
+        val path = target.relativePath.split('/')
+        val nativeUser = path[path.size - 3]
+        return "vita/$nativeUser/${path.last()}/"
+    }
 
     private fun validComponent(name: String): Boolean =
         component.matches(name) && name !in setOf(".", "..") && name == name.trim()
@@ -132,6 +143,10 @@ object NativeStorageImports {
                     p.take(home.size) == home && p[home.size].matches(Regex("[0-9]{8}")) &&
                     p[home.size] != "00000000" && p[home.size + 1] == "savedata"
             }
+            Family.VITA ->
+                !target.systemRoot && target.cartridgeId == null && p.size == 8 &&
+                    p.take(5).joinToString("/") == VITA_USERS && vitaComponent.matches(p[5]) &&
+                    p[6] == "savedata" && vitaComponent.matches(p[7])
             Family.PC ->
                 !target.systemRoot && target.cartridgeId != null && p.size == 4 &&
                     p[0] == "pc" && p[1] == "00000000-0000-4000-8000-000000000001" &&
@@ -176,6 +191,7 @@ object NativeStorageImports {
                         val directory = File(storage.guest, "dev_hdd0/home/${user.id}/savedata")
                         directory.relativeTo(context.filesDir).invariantSeparatorsPath to false
                     }
+                Family.VITA -> listOf(VITA_USERS to false)
                 Family.PC -> {
                     val id = requireCartridgeUuid(requireNotNull(cartridgeId))
                     val store = PcCartridgeStore(context.filesDir)
@@ -198,6 +214,7 @@ object NativeStorageImports {
                     Family.XBOX -> 2
                     Family.XBOX_360 -> 3
                     Family.PS3 -> 1
+                    Family.VITA -> 3
                     Family.PC -> 0
                 }
             var visited = 0
@@ -458,12 +475,13 @@ object NativeStorageImports {
             }.toList()
         require(files.isNotEmpty() && files.size <= 512)
         require(bytes <= LIMIT - 1024 * 1024)
-        val hashes = files.associate { (name, file) -> name to ModFiles.sha256(file) }
+        val prefix = vitaArchivePrefix(target)
+        val hashes = files.associate { (name, file) -> prefix + name to ModFiles.sha256(file) }
         ZipOutputStream(destination.outputStream()).use { zip ->
             // No high-compression ratio surprises when this backup is re-imported.
             zip.setLevel(0)
             files.forEach { (name, file) ->
-                zip.putNextEntry(ZipEntry(name))
+                zip.putNextEntry(ZipEntry(prefix + name))
                 file.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
@@ -529,7 +547,10 @@ object NativeStorageImports {
                 ModArchive.Limits(entries = 512, compressedBytes = LIMIT, expandedBytes = LIMIT, ratio = 2000),
             )
         val entries = inspector.inspect(source).filterNot { it.directory }
-        require(entries.isNotEmpty() && entries.all { safeRelative(it.path) })
+        val prefix = vitaArchivePrefix(target)
+        require(entries.isNotEmpty() && entries.all { safeRelative(it.path) && it.path.startsWith(prefix) }) {
+            "Archive does not match the selected native user and savedata group."
+        }
         val existing = mutableSetOf<String>()
         var visited = 0
         destination.walkTopDown().onEnter { dir ->
@@ -542,7 +563,7 @@ object NativeStorageImports {
             require(it.isFile || it.isDirectory)
             if (it.isFile) existing += it.relativeTo(destination).invariantSeparatorsPath
         }
-        require(existing == entries.map { it.path }.toSet()) {
+        require(existing == entries.map { it.path.removePrefix(prefix) }.toSet()) {
             "Archive must match the existing save group's complete file set"
         }
         val stage = inspector.extract(source, context.cacheDir.canonicalFile, ::safeRelative)
@@ -561,7 +582,7 @@ object NativeStorageImports {
             val replacements =
                 entries.map { entry ->
                     val file = safeFile(stage, entry.path)
-                    val live = safeFile(destination, entry.path)
+                    val live = safeFile(destination, entry.path.removePrefix(prefix))
                     require(live.isFile)
                     BoundSaveRestore.Replacement(
                         live,
