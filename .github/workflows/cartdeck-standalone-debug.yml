@@ -139,12 +139,15 @@ jobs:
       force_rebuild: true
     secrets: inherit
 
+  vita-native:
+    uses: ./.github/workflows/cartdeck-vita3k-native.yml
+
   engineering:
     name: Complete CARTDECK ARM64 APK
-    needs: [native-preflight, native-selection, native-refresh, ps3-inputs]
+    needs: [native-preflight, native-selection, native-refresh, ps3-inputs, vita-native]
     if: >-
       always() && !cancelled() &&
-      needs.ps3-inputs.result == 'success' &&
+      needs.ps3-inputs.result == 'success' && needs.vita-native.result == 'success' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
       !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
@@ -154,6 +157,7 @@ jobs:
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
       include_pc: true
+      include_vita: true
       include_ps3: true
       ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
       # Jonathan Prestwich authorised PS3 redistribution for the unified development APK.

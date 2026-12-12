@@ -36,6 +36,9 @@ on:
       distribution_licensing_cleared:
         type: boolean
         default: false
+      include_vita:
+        type: boolean
+        default: false
       include_pc:
         type: boolean
         default: false
@@ -788,6 +791,22 @@ jobs:
           14-robolectric-10818077-i7 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
           15-robolectric-12650502-i7 87bdd0341838f5f630e1ff412ab29cb2f06e0f8cb7751f14679d11b4ee6084873001f8f6a8581ae6e139fa7c9a654b632412827430f984ebecc3c2588674f7e7
           SDKS
+      - name: Download the verified Vita component from this run
+        if: inputs.include_vita
+        uses: actions/download-artifact@v4
+        with:
+          name: vita3k-android-arm64-component-${{ github.sha }}
+          path: work/connected/vita
+      - name: Prepare the pinned isolated Vita Android host
+        if: inputs.include_vita
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/Vita3K/Vita3K.git work/connected/vita-host
+          git -C work/connected/vita-host checkout --detach d9c2be18a3df779e0cd06301737251bd80edc99d
+          git -C work/connected/vita-host submodule update --init external/sdl
+          python3 scripts/vita/isolate_sdl.py work/connected/vita-host work/connected/vita-host-evidence
+          cmp work/connected/vita-host-evidence/isolation.json work/connected/vita/source-patches/isolation.json
+          python3 vita-host/prepare_host.py work/connected/vita-host
       - name: Compile the connected application, mandatory checks and upgrade APK
         shell: bash
         run: |
@@ -800,6 +819,9 @@ jobs:
           git rev-parse HEAD > "$CARTDECK_OUTPUT/evidence/app-source-sha.txt"
           benchmark_args=()
           pc_args=()
+          if [[ '${{ inputs.include_vita }}' == true ]]; then
+            pc_args+=("-PcartdeckVitaHostDir=$PWD/work/connected/vita-host" "-PcartdeckVitaComponentDir=$PWD/work/connected/vita")
+          fi
           if [[ '${{ inputs.include_pc }}' == true ]]; then
             export CARTDECK_VERIFIED_PC_DIR="$GITHUB_WORKSPACE/work/connected/pc"
             export CARTDECK_CONSOLE_HOST_AAR="$GITHUB_WORKSPACE/work/connected/host/maven/com/github/Swordfish90/LibretroDroid/0.14.0-cartdeck3/LibretroDroid-0.14.0-cartdeck3.aar"
@@ -842,6 +864,15 @@ jobs:
           cp work/connected/xenia/source-manifest.json "$CARTDECK_OUTPUT/evidence/xenia-native-source.json"
           cp work/connected/bundle/assets/cartdeck/xenia-profile/profile-source.json "$CARTDECK_OUTPUT/evidence/xenia-profile-source.json"
           cp work/connected/armsx2/native-evidence.json "$CARTDECK_OUTPUT/evidence/armsx2-native-source.json"
+      - name: Verify packaged Vita library and private host
+        if: inputs.include_vita
+        run: |
+          set -euo pipefail
+          apk=dist/connected/CARTDECK_STANDALONE_ARM64_DEBUG.apk
+          unzip -p "$apk" lib/arm64-v8a/libVita3K.so | cmp - work/connected/vita/jniLibs/arm64-v8a/libVita3K.so
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > dist/connected/evidence/vita-manifest.txt
+          grep -F 'VitaRuntimeGateActivity' dist/connected/evidence/vita-manifest.txt
+          cp work/connected/vita/component.json dist/connected/evidence/vita-component.json
       - name: Verify both complete PS3 engines in the connected APK
         if: inputs.include_ps3
         shell: bash
@@ -863,7 +894,9 @@ jobs:
             else
               echo '- PS3 is absent from this build. PS3 remains a native component until redistribution clears.'
             fi
-            echo '- Vita3K embedding is pending. The Vita native component has its own verification job.'
+            if [[ '${{ inputs.include_vita }}' == true ]]; then
+              echo '- Verified the Vita3K binary and host manifest in the canonical APK.'
+            fi
             echo '- The all-engine delivery gate remains open.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact APK engine performance baseline
