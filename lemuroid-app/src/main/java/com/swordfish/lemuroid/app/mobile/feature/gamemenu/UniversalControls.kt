@@ -104,7 +104,7 @@ internal fun nativePreviewController(system: SystemID): TouchControllerID? =
     when (system) {
         SystemID.XBOX -> TouchControllerID.XBOX
         SystemID.XBOX360 -> TouchControllerID.XBOX360
-        SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3 -> TouchControllerID.PSX_DUALSHOCK
+        SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA -> TouchControllerID.PSX_DUALSHOCK
         SystemID.WII_U -> TouchControllerID.WII_CLASSIC
         else -> null
     }
@@ -193,6 +193,11 @@ internal fun UniversalControls(
                     }
                 }
             }
+        }
+        if (system == SystemID.PLAYSTATION_VITA) {
+            Text("Vita controller · dual analogue, L/R, Start and Select")
+            Text("Front touchscreen and rear touchpad are separate Vita inputs.")
+            Text("The DualShock preview is illustrative; L2/R2 and stick clicks are not Vita buttons.")
         }
         if (controllers.size > 1) {
             var chooseNative by remember { mutableStateOf(false) }
