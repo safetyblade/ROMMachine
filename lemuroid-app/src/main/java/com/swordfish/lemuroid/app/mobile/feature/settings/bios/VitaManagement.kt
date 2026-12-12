@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
 internal fun VitaManagement(
     authorise: suspend () -> Boolean,
     onCatalogueChanged: suspend (Boolean) -> Unit,
+    contentManagement: Boolean = false,
+    onOpenFirmware: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -38,7 +40,7 @@ internal fun VitaManagement(
                 try {
                     notice = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT)
                         ?: "Vita operation cancelled or interrupted."
-                    if (result.resultCode == Activity.RESULT_OK) onCatalogueChanged(explicit)
+                    if (result.resultCode == Activity.RESULT_OK && contentManagement) onCatalogueChanged(explicit)
                 } catch (_: Exception) {
                     notice = "Vita operation returned; Shelf reconciliation requires retry."
                 } finally {
@@ -104,30 +106,47 @@ internal fun VitaManagement(
                 null -> "Firmware not yet checked. Refresh or install your own firmware."
             },
         )
-        LemuroidSettingsMenuLink(
-            title = { Text("Install firmware / fonts") },
-            subtitle = { Text("Select your own PUP file; install both required components.") },
-            enabled = !busy && unavailable == null,
-            onClick = { start(VitaLaunchContract.FIRMWARE) },
-        )
-        LemuroidSettingsMenuLink(
-            title = { Text("Import game license") },
-            subtitle = { Text("Your own matching RIF or BIN license for PKG content.") },
-            enabled = !busy && unavailable == null,
-            onClick = { start(VitaLaunchContract.LICENSE) },
-        )
-        LemuroidSettingsMenuLink(
-            title = { Text("Install Vita game") },
-            subtitle = { Text("Select your own VPK, ZIP or licensed PKG. Adds installed titles to Shelf.") },
-            enabled = !busy && unavailable == null,
-            onClick = { start(VitaLaunchContract.GAME) },
-        )
-        LemuroidSettingsMenuLink(
-            title = { Text("Refresh installed Vita games") },
-            subtitle = { Text("Check native firmware readiness and discover installed titles.") },
-            enabled = !busy && unavailable == null,
-            onClick = { start(null) },
-        )
+        if (contentManagement) {
+            LemuroidSettingsMenuLink(
+                title = { Text("Import game license") },
+                subtitle = { Text("Your own matching RIF or BIN license for PKG content.") },
+                enabled = !busy && unavailable == null,
+                onClick = { start(VitaLaunchContract.LICENSE) },
+            )
+            LemuroidSettingsMenuLink(
+                title = { Text("Install Vita game") },
+                subtitle = { Text("Select your own VPK, ZIP or licensed PKG. Adds installed titles to Shelf.") },
+                enabled = !busy && unavailable == null,
+                onClick = { start(VitaLaunchContract.GAME) },
+            )
+            LemuroidSettingsMenuLink(
+                title = { Text("Refresh installed Vita games") },
+                subtitle = { Text("Discover installed titles and reconcile Shelf cartridges.") },
+                enabled = !busy && unavailable == null,
+                onClick = { start(null) },
+            )
+            onOpenFirmware?.let { open ->
+                LemuroidSettingsMenuLink(
+                    title = { Text("Manage firmware & BIOS") },
+                    subtitle = { Text("Install or refresh required Vita firmware and fonts.") },
+                    enabled = !busy,
+                    onClick = open,
+                )
+            }
+        } else {
+            LemuroidSettingsMenuLink(
+                title = { Text("Install firmware / fonts") },
+                subtitle = { Text("Select your own PUP file; install both required components.") },
+                enabled = !busy && unavailable == null,
+                onClick = { start(VitaLaunchContract.FIRMWARE) },
+            )
+            LemuroidSettingsMenuLink(
+                title = { Text("Refresh firmware readiness") },
+                subtitle = { Text("Check required firmware and fonts in Vita3K.") },
+                enabled = !busy && unavailable == null,
+                onClick = { start(null) },
+            )
+        }
         if (busy) Text("Vita operation in progress")
         if (notice.isNotBlank()) Text(notice)
     }
