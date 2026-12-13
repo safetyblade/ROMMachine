@@ -20,7 +20,34 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class Ps3StorageTest {
+    @Test fun stoppedOrUnstartedGuestCannotUnlockResume() {
+        val engine = com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
+        assertFalse(engine.hasFrameTiming(false, 0, 0))
+        assertFalse(engine.hasFrameTiming(true, 0, 16666667))
+        assertFalse(engine.hasFrameTiming(true, 3, 0))
+        assertFalse(engine.hasFrameTiming(false, 3, 16666667))
+        assertTrue(engine.hasFrameTiming(true, 3, 16666667))
+    }
+
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun firmwareDiscoveryIsEngineSpecificAndPendingIsNotInstalled() {
+        val arms = Ps3Storage(temporary.root, "armsx3")
+        val retro = Ps3Storage(temporary.root, "rpcs3-libretro")
+        val flash = File(arms.guest, "dev_flash/sys/external/liblv2.sprx")
+        flash.parentFile.mkdirs()
+        flash.createNewFile()
+        assertFalse(arms.firmwareInstalled())
+        flash.writeText("fixture")
+        assertTrue(arms.firmwareInstalled())
+        assertFalse(retro.firmwareInstalled())
+        val pup = File(retro.guest, "firmware/PS3UPDAT.pup")
+        pup.parentFile.mkdirs()
+        pup.writeText("fixture")
+        assertEquals(pup, retro.stagedFirmware())
+        assertNull(arms.stagedFirmware())
+        assertFalse(retro.firmwareInstalled())
+    }
 
     @Test fun realVirtualUsersAndEnginesNeverShareSavedata() {
         val a = Ps3Storage(temporary.root, "armsx3")

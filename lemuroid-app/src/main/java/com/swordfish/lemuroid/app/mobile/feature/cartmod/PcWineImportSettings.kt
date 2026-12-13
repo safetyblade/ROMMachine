@@ -587,7 +587,7 @@ internal fun PcWineImportSettings(
     com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(runtimeStatus?.headline ?: "Checking PC runtime…", style = MaterialTheme.typography.titleMedium)
-            if (folder == null && !busy) {
+            if (installedPcGames.isNotEmpty() && folder == null && !busy) {
                 Button(
                     onClick = { folderPicker.launch(null) },
                     enabled = storageWritable,

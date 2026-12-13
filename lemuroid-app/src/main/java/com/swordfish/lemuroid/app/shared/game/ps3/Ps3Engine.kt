@@ -6,6 +6,13 @@ import java.security.MessageDigest
 import java.util.Properties
 
 object Ps3Engine {
+    // ARMSX3 d396f0b6 returns system_state directly. RSX timing is not proof of display presentation.
+    fun hasFrameTiming(
+        bootAccepted: Boolean,
+        state: Int,
+        periodNs: Long,
+    ): Boolean = bootAccepted && state == 3 && periodNs > 0
+
     const val ARMSX3_REVISION = "d396f0b6b8372789e6423a4f4d242cab4c5135eb"
     const val RPCS3_REVISION = "993a9914a05361e6b3afe0487c463d9cb5f5b12b"
     val CONTROLLER = com.swordfish.touchinput.radial.settings.TouchControllerID.PSX_DUALSHOCK

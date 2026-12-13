@@ -274,6 +274,32 @@ class GameLauncher(
                         Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
                         return@launch
                     }
+                    val id = selection.engine.id
+                    val missing =
+                        withContext(Dispatchers.IO) {
+                            val storage = com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage(activity.filesDir, id)
+                            if (storage.firmwareInstalled() || storage.stagedFirmware() != null ||
+                                storage.firmwareInstallInterrupted()
+                            ) {
+                                null
+                            } else {
+                                storage.firmwareStatus()
+                            }
+                        }
+                    if (missing != null) {
+                        Toast.makeText(
+                            activity,
+                            "$id · $missing. Install PS3 firmware for this engine.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        activity.startActivity(
+                            Intent().setClassName(
+                                activity,
+                                "com.swordfish.lemuroid.app.debug.ps3.Ps3ManagementActivity",
+                            ).putExtra("engine", id),
+                        )
+                        return@launch
+                    }
                     enginePreferences.beginLaunch(game, selection.engine)
                     GameSessionCheckpoint.launch(
                         activity,

@@ -45,7 +45,7 @@ fun Ps3Management(initialEngine: String = "armsx3") {
     var profiles by remember { mutableStateOf(emptyList<Ps3Storage.Profile>()) }
     var saves by remember { mutableStateOf(emptyList<Ps3Storage.Save>()) }
     var backups by remember { mutableStateOf(emptyList<Ps3Storage.Backup>()) }
-    var firmware by remember { mutableStateOf(false) }
+    var firmware by remember { mutableStateOf("Checking") }
     var usage by remember { mutableStateOf(0L) }
     var readiness by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
@@ -136,14 +136,14 @@ fun Ps3Management(initialEngine: String = "armsx3") {
             profiles = storage.profiles()
             saves = profiles.firstOrNull { it.selected }?.let { storage.saves(it.id) }.orEmpty()
             backups = profiles.firstOrNull { it.selected }?.let { storage.savedBackups(it.id) }.orEmpty()
-            firmware = storage.firmwareInstalled()
+            firmware = storage.firmwareStatus()
             usage = storage.usage()
             readiness = Ps3Engine.readiness(context, engine)
         }
     }
     LemuroidCardSettingsGroup(title = { Text("PlayStation 3 setup") }) {
         Text(
-            "$engine · Firmware ${if (firmware) "installed" else "missing"} · ${usage / 1048576} MiB",
+            "$engine · Firmware $firmware · ${usage / 1048576} MiB",
             Modifier.padding(16.dp),
         )
         Text(readiness ?: "Native engine verified. Device gameplay remains unverified.", Modifier.padding(16.dp))

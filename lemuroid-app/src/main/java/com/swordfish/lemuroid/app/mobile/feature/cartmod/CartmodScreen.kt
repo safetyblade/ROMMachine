@@ -160,7 +160,7 @@ internal fun CartvaultScreen(
                     when {
                         cartridgeId != null || page == "pc" -> {
                             Text(
-                                "Add PC Game",
+                                if (games.any { it.systemId == "dos" }) "PC Games" else "Add PC Game",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )

@@ -341,5 +341,24 @@ class Ps3Storage(files: File, engine: String) {
 
     fun hasPendingFirmwareReplacement(): Boolean = File(root, "firmware-recovery.properties").isFile
 
-    fun firmwareInstalled(): Boolean = File(guest, "dev_flash/sys/external/liblv2.sprx").isFile
+    fun firmwareInstalled(): Boolean =
+        File(guest, "dev_flash/sys/external/liblv2.sprx").let { it.isFile && it.canRead() && it.length() > 0 }
+
+    // Match find_firmware_pup in the pinned libretro core. A staged update is not installed firmware.
+    fun stagedFirmware(): File? {
+        if (guest.name != "rpcs3") return null
+        return listOf(guest, File(root, "system"), File(guest, "firmware")).firstNotNullOfOrNull { directory ->
+            directory.listFiles()?.firstOrNull {
+                it.name.equals("PS3UPDAT.PUP", true) && it.isFile && it.canRead() && it.length() > 0
+            }
+        }
+    }
+
+    fun firmwareStatus(): String =
+        when {
+            firmwareInstalled() -> "Installed"
+            stagedFirmware() != null -> "Update staged for native validation"
+            File(guest, "dev_flash").exists() -> "Incomplete or unreadable firmware"
+            else -> "Missing firmware"
+        }
 }
