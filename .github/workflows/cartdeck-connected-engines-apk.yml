@@ -39,9 +39,6 @@ on:
       include_vita:
         type: boolean
         default: false
-      include_pc:
-        type: boolean
-        default: false
       include_ps3:
         type: boolean
         default: false
@@ -751,11 +748,6 @@ jobs:
             --native-bridge work/connected/ps3-bridge/libcartdeck_ps3.so \
             --libretro-host work/connected/ps3-vulkan/libcartdeckps3vulkanhost.so --ndk "$ndk"
           echo 'CARTDECK_APK_MAX_MIB=512' >> "$GITHUB_ENV"
-      - name: Stage verified DOSBox Pure and Wine inputs
-        if: inputs.include_pc
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/stage_verified_pc_runtime.sh work/connected/pc "$GITHUB_REPOSITORY"
       - name: Cache Robolectric SDK jars
         uses: actions/cache@v4
         with:
@@ -819,15 +811,9 @@ jobs:
           mkdir -p "$CARTDECK_OUTPUT/evidence"
           git rev-parse HEAD > "$CARTDECK_OUTPUT/evidence/app-source-sha.txt"
           benchmark_args=()
-          pc_args=()
+          host_args=()
           if [[ '${{ inputs.include_vita }}' == true ]]; then
-            pc_args+=("-PcartdeckVitaHostDir=$PWD/work/connected/vita-host" "-PcartdeckVitaComponentDir=$PWD/work/connected/vita")
-          fi
-          if [[ '${{ inputs.include_pc }}' == true ]]; then
-            export CARTDECK_VERIFIED_PC_DIR="$GITHUB_WORKSPACE/work/connected/pc"
-            export CARTDECK_CONSOLE_HOST_AAR="$GITHUB_WORKSPACE/work/connected/host/maven/com/github/Swordfish90/LibretroDroid/0.14.0-cartdeck3/LibretroDroid-0.14.0-cartdeck3.aar"
-            export CARTDECK_APK_MAX_MIB="$((CARTDECK_APK_MAX_MIB + 448))"
-            pc_args+=("-PcartdeckPcIntegrationDir=$CARTDECK_VERIFIED_PC_DIR/host" "-PcartdeckPcWineDir=$CARTDECK_VERIFIED_PC_DIR/wine")
+            host_args+=("-PcartdeckVitaHostDir=$PWD/work/connected/vita-host" "-PcartdeckVitaComponentDir=$PWD/work/connected/vita")
           fi
           if [[ '${{ inputs.measure_apk_reuse }}' == true ]]; then
             "$GRADLE_BIN" clean --no-daemon --no-configuration-cache --max-workers=2
@@ -844,11 +830,8 @@ jobs:
             -PcartdeckNativeBundleDir="$GITHUB_WORKSPACE/work/connected/bundle" \
             -PcartdeckHostMavenRepo="$GITHUB_WORKSPACE/work/connected/host/maven" \
             -PcartdeckLibretroDroidVersion=0.14.0-cartdeck3 \
-            -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-configuration-cache --max-workers=2 --stacktrace "${benchmark_args[@]}" "${pc_args[@]}"
+            -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-configuration-cache --max-workers=2 --stacktrace "${benchmark_args[@]}" "${host_args[@]}"
           bash scripts/ci/verify_standalone_apk.sh
-          if [[ -n "${CARTDECK_VERIFIED_PC_DIR:-}" ]]; then
-            cp -R "$CARTDECK_VERIFIED_PC_DIR/source" "$CARTDECK_OUTPUT/evidence/pc-source"
-          fi
           python3 scripts/ci/verify_citra_apk_provenance.py \
             "$CARTDECK_OUTPUT/CARTDECK_STANDALONE_ARM64_DEBUG.apk" \
             > "$CARTDECK_OUTPUT/evidence/citra-provenance.json"
@@ -887,13 +870,12 @@ jobs:
             | tee dist/connected/evidence/ps3-native-apk.json
           cp work/connected/bundle/ps3-engineering-evidence.json dist/connected/evidence/
       - name: Record coverage of the unified commission
-        if: inputs.include_pc
         env:
           PS3_INCLUDED: ${{ inputs.include_ps3 }}
         run: |
           {
             echo '## CARTDECK engine coverage'
-            echo '- Verified exact DOSBox Pure, Wine 10 and existing console payloads.'
+            echo '- PC runtimes retired; verified existing console payloads.'
             if [[ "$PS3_INCLUDED" == true ]]; then
               echo '- Verified both PS3 engine payloads. Existing PS3 distribution controls apply.'
             else
