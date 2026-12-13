@@ -125,7 +125,7 @@ object DeviceFit {
 
     private val light =
         setOf("gb", "gbc", "gg", "nes", "sms", "atari2600", "atari7800", "lynx", "ngp", "ws", "wsc", "pce")
-    private val standard = setOf("snes", "md", "scd", "gba", "psx", "fbneo", "mame2003plus", "dos")
+    private val standard = setOf("snes", "md", "scd", "gba", "psx", "fbneo", "mame2003plus")
 
     /** Hardware suitability is independent of software installation and cartridge prerequisites. */
     fun readiness(
