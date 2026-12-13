@@ -156,7 +156,6 @@ jobs:
         (needs.native-refresh.result == 'skipped' && needs.native-selection.outputs.count == '0'))
     uses: ./.github/workflows/cartdeck-connected-engines-apk.yml
     with:
-      include_pc: true
       include_vita: true
       include_ps3: true
       ps3_run_id: ${{ needs.ps3-inputs.outputs.run }}
