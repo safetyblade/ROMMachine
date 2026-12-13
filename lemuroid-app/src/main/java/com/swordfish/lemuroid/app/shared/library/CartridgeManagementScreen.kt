@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
  * .CARTRIDGE_MANAGEMENT ("library/cartridge/{cartridgeId}", parent HOME)
  * renders this screen via Wave3Hosts.CartridgeManagementDestination; the
  * cartridge context menu's "Cartridge management" entry opens it for
- * non-PC cartridges. The WriteUpgradeLauncher binds to
+ * cartridges. The WriteUpgradeLauncher binds to
  * StorageFrameworkPickerLauncher's write-access mode (see the host for the
  * async-grant contract).
  */

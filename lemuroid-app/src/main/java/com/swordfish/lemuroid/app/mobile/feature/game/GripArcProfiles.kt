@@ -277,7 +277,6 @@ internal fun standaloneGripFactory(
     val a = KeyEvent.KEYCODE_BUTTON_A
     val b = KeyEvent.KEYCODE_BUTTON_B
     val shoulderChord = listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)
-    // DOS_AUTO guest bindings are title-specific.
     if (system == SystemID.WII) {
         return when (controller) {
             TouchControllerID.GAMECUBE -> standaloneGripFactory(SystemID.GAMECUBE)

@@ -7,7 +7,7 @@ package com.swordfish.lemuroid.app.shared.library
  * verified by a standalone harness: the Android-facing glue (the SAF picker
  * activity and [GameDeleter]) stays where PREP-10 put it, and this layer drives
  * its seams. Nothing here weakens a PREP-10 safeguard: grouped-media deletion
- * stays refused, the shared-source and managed-PC refusals stay underneath in
+ * stays refused, the shared-source refusal stays in
  * [GameDeleter], and a declined write upgrade never touches browsing/launching.
  */
 

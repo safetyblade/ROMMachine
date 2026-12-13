@@ -27,7 +27,6 @@ PLATFORMS = {
     "Xbox": "xbox", "Xbox 360": "xbox360", "Wii": "wii", "Wii U": "wiiu",
 }
 # Arcade compatibility is core-specific, not a generic platform mapping.
-# DOS is not covered by this archive. Neither is mapped by inference.
 
 def baseline():
     systems = set(re.findall(r'^\s*[A-Z0-9_]+\("([^"]+)"\)', REGISTRY.read_text(), re.M))

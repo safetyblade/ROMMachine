@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-SYSTEMS = set("nes snes md gb gbc gba n64 sms psp nds gg atari2600 psx fbneo mame2003plus pce lynx atari7800 scd ngp ngc ws wsc dos 3ds dc gc ps2 xbox wii xbox360 wiiu ps3".split())
+SYSTEMS = set("nes snes md gb gbc gba n64 sms psp nds gg atari2600 psx fbneo mame2003plus pce lynx atari7800 scd ngp ngc ws wsc 3ds dc gc ps2 xbox wii xbox360 wiiu ps3 vita".split())
 SOURCE_FIELDS = {"id", "name", "url", "licence", "attribution", "revision"}
 RELEASE_FIELDS = {"releaseId", "systemId", "title", "sourceId", "sourceRecordId", "primaryGenre", "verifiedSha256", "verifiedSerials"}
 

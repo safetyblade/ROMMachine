@@ -25,8 +25,7 @@ import java.io.IOException
 
 /**
  * Permanent, user-initiated delete of a library game — the direct delete the
- * owner asked for, as opposed to hiding (presentation only) or the managed-PC
- * move to recovery (reversible, frees nothing).
+ * owner asked for. Hiding a game only changes its visibility.
  *
  * Order is the safety contract:
  * 1. Remove a single unshared source. Providers expose no safe rollback for
@@ -39,8 +38,7 @@ import java.io.IOException
  *    never a resurrection path. Past support reports keep their cartridgeId:
  *    they are historical evidence and are deliberately not rewritten.
  *
- * Callers must hold the library refresh lock and idle game access, exactly
- * like the managed-PC removal flow.
+ * Callers must hold the library refresh lock and idle game access.
  */
 
 class GameDeleter(
