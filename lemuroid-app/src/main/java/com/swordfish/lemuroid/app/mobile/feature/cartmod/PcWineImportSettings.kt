@@ -157,7 +157,7 @@ private val pcFolderReaders =
     }
 
 internal suspend fun <T> readPcFolder(
-    timeoutMillis: Long = 90_000,
+    timeoutMillis: Long = 300_000,
     read: (() -> Unit) -> T,
 ): T =
     withTimeout(timeoutMillis) {
@@ -585,7 +585,7 @@ internal fun PcWineImportSettings(
     }
 
     com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(runtimeStatus?.headline ?: "Checking PC runtime…", style = MaterialTheme.typography.titleMedium)
             if (installedPcGames.isNotEmpty() && folder == null && !busy) {
                 Button(
@@ -615,7 +615,8 @@ internal fun PcWineImportSettings(
                             "Installed PC Games (${installedPcGames.size})",
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        installedPcGames.take(12).forEach { pcGame ->
+                        var shown by remember(installedPcGames) { mutableStateOf(6) }
+                        installedPcGames.take(shown).forEach { pcGame ->
                             val contract = cartridgeContracts[pcGame.cartridgeId]
                             val subtitle =
                                 when (contract?.runtimeType) {
@@ -666,6 +667,9 @@ internal fun PcWineImportSettings(
                                 }
                             }
                         }
+                        if (shown < installedPcGames.size) {
+                            OutlinedButton(onClick = { shown += 6 }) { Text("Show more PC games") }
+                        }
                     }
                 }
             }
@@ -692,8 +696,7 @@ internal fun PcWineImportSettings(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(
-                        "Best for already-installed Windows games (such as Shandalar). Copies the complete game " +
-                            "folder, supporting DLLs, and data into a persistent cartridge workspace so saves survive.",
+                        "Copies the whole game folder and keeps saves in your cartridge.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1056,7 +1059,7 @@ internal fun PcWineImportSettings(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        runtimeStatus?.headline ?: "Checking PC runtime…",
+                        "Runtime compatibility",
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(

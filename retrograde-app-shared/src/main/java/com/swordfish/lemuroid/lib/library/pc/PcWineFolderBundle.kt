@@ -253,7 +253,7 @@ object PcWineFolderBundle {
             check(header.size == 2 && header[0] == HEADER)
             val selected = validPath(header[1])
             val records =
-                lines.lineSequence().take(MAX_FILES + 1).filter { it.isNotEmpty() }.map { line ->
+                lines.lineSequence().take(MAX_FILES + 1).map { line ->
                     val parts = line.split('\t')
                     check(parts.size == 3 && parts[2].matches(Regex("[a-f0-9]{64}")))
                     val size = parts[1].toLong()
