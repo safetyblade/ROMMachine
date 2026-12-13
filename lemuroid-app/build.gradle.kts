@@ -27,7 +27,10 @@ if (vitaComponent != null) {
     require(file("$vitaComponent/jniLibs/arm64-v8a/libVita3K.so").isFile)
 }
 
-require(!providers.gradleProperty("cartdeckPcIntegrationDir").isPresent && !providers.gradleProperty("cartdeckPcWineDir").isPresent) {
+require(
+    !providers.gradleProperty("cartdeckPcIntegrationDir").isPresent &&
+        !providers.gradleProperty("cartdeckPcWineDir").isPresent,
+) {
     "PC runtimes are retired from CARTDECK"
 }
 
