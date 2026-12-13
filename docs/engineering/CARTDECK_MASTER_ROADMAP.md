@@ -1,5 +1,23 @@
 # CARTDECK — Master product and delivery roadmap
 
+## 13 December 2026 — CONTROLLING PRODUCT FINISHING RUN (owner decision)
+
+Supersedes every earlier active PC/DOS/Wine and CARTMOD instruction below. Historical material remains for provenance only. Ring Trials and related creative work transfer to independent Vowmarked Studios under Roxanne; no CARTDECK dependency or mandatory inclusion. CARTLINK replaces CARTMOD; PokeDeck remains a free standalone web application. No new engine expansion.
+
+Baseline: PR #471, b03770850c0c462051eac8cb39341db048a3cce3, [successful canonical APK](https://github.com/safetyblade/ROMMachine/actions/runs/49082877103), artifact 16663808801. Vita compile, product screens and Citra maintenance passed; physical Vita/PS3 acceptance remains open. PC real Shandalar packaging failed and is retired, not a completion gate.
+
+| Order | Work package | Required exit |
+| --- | --- | --- |
+| 1 | RET-01 PC + CARTMOD retirement | Preserve rollback/source and user data; remove Wine/DOSBox payloads, PC routes/scanning/setup/DeviceFit/active CI and CARTMOD maker/ROM modification product routes. Preserve unrelated CARTVAULT storage and supported cartridge playback. Existing PC data remains exportable/removable with explicit consent; no destructive migration. Measure exact APK/install footprint before/after. |
+| 2 | PS3-FINAL | One themed firmware setup in BIOS, select PUP once and independently prepare/verify each compatible engine; preserve profiles and engine storage. Correct native boot, renderer, menu and diagnostic lifecycle; lightweight compatible title on each engine then Crysis 3 regression. |
+| 3 | VITA-FINAL | Physical firmware/fonts, VPK/ZIP/PKG licence recovery, Shelf launch, controls/front/rear, rotation, SmartVisual, native save/reopen, SafeSave and return to Shelf. Fix failures only. |
+| 4 | SAVE-04 | Inspect unassigned .cartsave, explicit compatible target assignment across UUID/revision, backup existing progress, checksum and restore, Launch Fresh as appropriate. Pokemon Fantasma regression; no assumed state portability. |
+| 5 | PROF-UX-02 / CARTY | Finish approved profile identity/customisation and child-friendly flow; protected Owner/Manager, JUNIOR, shared save fallback where isolation unsupported. Preserve existing assets and appearance. |
+| 6 | CARTLINK-01/02 | Bounded first-party companion feasibility and proof, then replace CARTMOD navigation with lightweight registry/Showcase and PokeDeck companion only if proof passes. See [technical assessment](CARTLINK-01_FEASIBILITY.md). Preserve free standalone web/PWA; no mandatory new runtime/backend. If proof fails, ship simple Showcase links or defer companion rather than block core product. |
+| 7 | FINISH-QA / PERF / release | Resolve current owner blockers (support Vercel delivery, Wii U two-controller play, mapping Select exit, outstanding legacy console regressions); reconcile existing acceptance ledger, test upgrade/signing/save retention, measure default frame pacing/input latency/footprint, one canonical APK, Marcus and owner acceptance before release. |
+
+Next reset: implement in this order on existing integration branch; commit incrementally, reuse existing approved designs, no repeated broad audits or new feature commissions. Distinguish source, CI and device acceptance. Preserve all supported console engines, existing saves, cartridge UUIDs, signatures and licensing records. No new Windows/DOS or CARTMOD development. Do not merge failing gates. Physical-only blockers must be explicitly recorded, not treated as passes.
+
 ## 12 December 2026 — Unified Application and Console Integration
 
 Jonathan authorised work on the canonical CARTDECK application while Shandalar device acceptance proceeds independently. The engineering branch carries forward the promoted integration baseline, approved D01 artwork and PC-FINAL. The canonical engineering build uses the standard package and signing path. Existing native component checks remain available to reproduce and verify their inputs.
