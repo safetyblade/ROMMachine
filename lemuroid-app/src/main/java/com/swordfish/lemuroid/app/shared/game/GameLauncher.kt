@@ -9,7 +9,6 @@ import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
-import com.swordfish.lemuroid.app.shared.game.pc.PcManagedSession
 import com.swordfish.lemuroid.app.shared.game.ps2next.Ps2Onboarding
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
@@ -23,7 +22,6 @@ import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -130,53 +128,8 @@ class GameLauncher(
                     gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                     return@launch
                 }
+                check(game.systemId != SystemID.DOS.dbname) { "PC support has been retired." }
                 val system = GameSystem.findById(game.systemId)
-                if (system.id == SystemID.DOS) {
-                    val isolationBlock =
-                        withContext(Dispatchers.IO) {
-                            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
-                                .checkNativeEngineAccess(activity.applicationContext, system)
-                        }
-                    if (isolationBlock != null) {
-                        Toast.makeText(activity, isolationBlock, Toast.LENGTH_LONG).show()
-                        return@launch
-                    }
-                    val managed =
-                        withContext(Dispatchers.IO) {
-                            PcManagedSession.resolve(activity, game)
-                        }
-                    if (managed != null) {
-                        val wine = withContext(Dispatchers.IO) { PcWineCartridges.isWine(managed) }
-                        if (wine && !BuildConfig.PC_WINE_NATIVE_ENABLED) {
-                            Toast.makeText(
-                                activity,
-                                "The Windows runtime is unavailable in this build. " +
-                                    "Your cartridge and saves are preserved.",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                            return@launch
-                        }
-                        if (BuildConfig.PC_INTEGRATION_ENABLED) {
-                            val host =
-                                if (wine) {
-                                    "org.winehq.wine.WineActivity"
-                                } else {
-                                    "com.swordfish.lemuroid.app.pc.PcIntegratedActivity"
-                                }
-                            val pcSystemLabel = if (wine) "Windows PC" else "DOS PC"
-                            val pcEngineLabel = if (wine) "Wine 10 ARM64" else "DOSBox Pure"
-                            val target =
-                                Intent().setClassName(activity, host)
-                                    .putExtra("cartdeck.game", game)
-                                    .putExtra("cartdeck.leanback", leanback)
-                                    .putExtra("cartdeck.gemOrigin", recommendation)
-                                    .putExtra("cartdeck.pcSystemLabel", pcSystemLabel)
-                            GameSessionCheckpoint.launch(activity, target, game, pcEngineLabel)
-                            gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
-                            return@launch
-                        }
-                    }
-                }
                 // The Wii U catalogue is independently searchable before Cemu's
                 // Vulkan host passes physical gameplay QA. Never try to launch
                 // a catalogue-only cartridge via the existing GLES frontend.
