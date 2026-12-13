@@ -144,6 +144,8 @@ android {
 
     packagingOptions {
         jniLibs {
+            // The pinned upstream core bundle still ships DOSBox for every ABI.
+            excludes += "**/libdosbox_pure_libretro_android.so"
             // Stripping created some issues with some libretro cores such as ppsspp
             keepDebugSymbols +=
                 setOf(
