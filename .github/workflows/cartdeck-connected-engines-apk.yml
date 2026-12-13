@@ -21,9 +21,6 @@ on:
       xenia_reuse_verified_xgfx01:
         type: boolean
         default: false
-      pc_host_native_run_id:
-        type: string
-        default: ""
       pc_host_reuse_run_id:
         type: string
         default: ""
