@@ -54,9 +54,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActi
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LemuroidGameTexts
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LemuroidSmallGameImage
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import timber.log.Timber
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,12 +69,9 @@ fun MainGameContextActions(
     onClearCustomName: (Game) -> Unit,
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
-    onManagePcInstallation: ((Game) -> Unit)? = null,
     onOpenCartridgeManagement: ((Game) -> Unit)? = null,
-    onOpenPcJourney: ((Game) -> Unit)? = null,
     onOpenVault: (() -> Unit)? = null,
     onHideFromShelf: ((Game) -> Unit)? = null,
-    onRemoveManagedMedia: ((Game) -> Unit)? = null,
     onDeleteGame: ((Game) -> Unit)? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
@@ -108,12 +103,9 @@ fun MainGameContextActions(
                 onClearCustomName = onClearCustomName,
                 onSetCustomCoverUri = onSetCustomCoverUri,
                 onClearCustomCoverUri = onClearCustomCoverUri,
-                onManagePcInstallation = onManagePcInstallation,
                 onOpenCartridgeManagement = onOpenCartridgeManagement,
-                onOpenPcJourney = onOpenPcJourney,
                 onOpenVault = onOpenVault,
                 onHideFromShelf = onHideFromShelf,
-                onRemoveManagedMedia = onRemoveManagedMedia,
                 onDeleteGame = onDeleteGame,
                 onUseOnlineCover = onUseOnlineCover,
             )
@@ -134,29 +126,13 @@ private fun ContextActionContent(
     onClearCustomName: (Game) -> Unit,
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
-    onManagePcInstallation: ((Game) -> Unit)?,
     onOpenCartridgeManagement: ((Game) -> Unit)?,
-    onOpenPcJourney: ((Game) -> Unit)?,
     onOpenVault: (() -> Unit)?,
     onHideFromShelf: ((Game) -> Unit)?,
-    onRemoveManagedMedia: ((Game) -> Unit)?,
     onDeleteGame: ((Game) -> Unit)?,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
 ) {
     val context = LocalContext.current
-    val managedPc =
-        remember(selectedGame.fileUri, selectedGame.cartridgeId) {
-            runCatching {
-                val uri = Uri.parse(selectedGame.fileUri)
-                if (uri.scheme != "file") {
-                    false
-                } else {
-                    val file = uri.path?.let(::File)
-                    val managed = file?.let { PcCartridgeStore(context.filesDir).resolve(it) }
-                    managed?.id?.toString() == selectedGame.cartridgeId
-                }
-            }.getOrDefault(false)
-        }
     var showCustomNameDialog by remember { mutableStateOf(false) }
     var searchingCovers by rememberSaveable(selectedGame.id) { mutableStateOf(false) }
 
@@ -235,17 +211,7 @@ private fun ContextActionContent(
                 },
             )
         }
-        if (managedPc && onRemoveManagedMedia != null) {
-            ContextActionEntry(
-                label = "Delete managed game files",
-                icon = R.drawable.cartdeck_action_close,
-                onClick = {
-                    selectedGameState.value = null
-                    onRemoveManagedMedia(selectedGame)
-                },
-            )
-        }
-        if (!managedPc && onDeleteGame != null) {
+        if (onDeleteGame != null) {
             ContextActionEntry(
                 label = "Delete game",
                 icon = R.drawable.cartdeck_action_close,
@@ -256,29 +222,9 @@ private fun ContextActionContent(
             )
         }
 
-        if (managedPc && onManagePcInstallation != null) {
-            ContextActionEntry(
-                label = stringResource(R.string.cartdeck_manage_pc_installation),
-                icon = R.drawable.cartdeck_action_controller,
-                onClick = {
-                    selectedGameState.value = null
-                    onManagePcInstallation(selectedGame)
-                },
-            )
-        }
 
-        if (managedPc && onOpenPcJourney != null) {
-            ContextActionEntry(
-                label = "PC cartridge journey",
-                icon = R.drawable.cartdeck_action_folder,
-                onClick = {
-                    selectedGameState.value = null
-                    onOpenPcJourney(selectedGame)
-                },
-            )
-        }
 
-        if (!managedPc && onOpenCartridgeManagement != null) {
+        if (onOpenCartridgeManagement != null) {
             ContextActionEntry(
                 label = "Cartridge management",
                 icon = R.drawable.cartdeck_action_edit,
