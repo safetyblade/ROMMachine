@@ -82,6 +82,8 @@ Java_com_swordfish_lemuroid_app_shared_cartvault_CitraCiaNative_apply(
 CPP
 # This isolated JNI installer never starts graphics. glslang does not need
 # an external SPIR-V optimizer for the CIA maintenance build.
+# Android logging in the pinned frontend requires liblog on the final shared target.
+printf "\ntarget_link_libraries(citra_libretro PRIVATE log)\n" >> "$src/src/citra_libretro/CMakeLists.txt"
 cmake -S "$src" -B "$workspace/build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
@@ -98,6 +100,8 @@ readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readel
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$core"
 "$readelf" --dyn-syms -W "$core" > "$out/exports.txt"
 grep -q 'Java_com_swordfish_lemuroid_app_shared_cartvault_CitraCiaNative_apply' "$out/exports.txt"
+"$readelf" -dW "$core" > "$out/dependencies.txt"
+grep -Fq "[liblog.so]" "$out/dependencies.txt"
 python3 - "$core" "$readelf" <<'PY'
 import pathlib, subprocess, sys
 sys.path.insert(0, "scripts/ci")
