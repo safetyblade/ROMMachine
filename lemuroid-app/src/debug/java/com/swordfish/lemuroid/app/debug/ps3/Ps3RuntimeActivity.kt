@@ -75,6 +75,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     @Volatile private var runActive = false
     private var loaded = false
     private var ready = false
+    private var surfaceGeneration = 0
+    private var probingSurface = false
+    private var frameEvidence = "NOT_OBSERVED"
+    private var lastState = "NOT_SAMPLED"
     private var operational by mutableStateOf(false)
     private var viewportWidth = 0
     private var viewportHeight = 0
@@ -469,6 +473,12 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         withContext(Dispatchers.IO) {
                             if (retro) -1 to 0L else Ps3Native.state() to Ps3Native.framePeriod()
                         }
+                    lastState =
+                        if (retro) {
+                            if (runActive) "RUN_ACTIVE" else "RUN_INACTIVE"
+                        } else {
+                            state.toString()
+                        }
                     val thermal =
                         withContext(Dispatchers.IO) {
                             com.swordfish.lemuroid.app.shared.game.ThermalStatusMonitor.read(applicationContext)
@@ -481,7 +491,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             appendLine("viewport=${surface.width}x${surface.height}")
                             appendLine("surface_attached=$surfaceAttached")
                             appendLine("frame_period_ns=$framePeriod")
-                            appendLine("native_state=$state")
+                            appendLine("native_state=$lastState")
+                            appendLine("first_frame=$frameEvidence")
                             appendLine("firmware=${storage.firmwareInstalled()}")
                             appendLine("profile=${storage.profiles().firstOrNull { it.selected }?.id}")
                             appendLine("thermal=${thermal?.summary() ?: "UNAVAILABLE"}")
@@ -506,7 +517,14 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     if (booting && !retro && acceptedAtSample && state == 0 && !leaving) {
                         error("PS3 guest stopped. Check the game files, licence and firmware, or try the other engine.")
                     }
-                    if (activeFrame && surfaceAttached) operational = true
+                    if (activeFrame && surfaceAttached && !operational && foreground && !leaving && !failure) {
+                        if (retro) {
+                            frameEvidence = "NATIVE_PRESENT"
+                        } else if (frameEvidence != "SURFACE_BUFFER") {
+                            probeFirstBuffer()
+                        }
+                        operational = frameEvidence == "NATIVE_PRESENT" || frameEvidence == "SURFACE_BUFFER"
+                    }
                     if (!operational && booting && message == "Compiling PS3 modules") {
                         message =
                             when {
@@ -555,7 +573,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 buildMap {
                                     putAll(sessionFields())
                                     put("selectedEngineVersion", activeRevision ?: "UNKNOWN")
-                                    put("nativeState", state.toString())
+                                    put("nativeState", lastState)
                                     put("lastNativeSampleAt", System.currentTimeMillis().toString())
                                     thermal?.let { put("thermalStatus", it.summary()) }
                                 }
@@ -703,11 +721,47 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
+    // RSX timing alone can advance without any image reaching the Android window.
+    // Sample only the game SurfaceView. Never retain or report pixel data.
+    private fun probeFirstBuffer() {
+        if (probingSurface || !surface.holder.surface.isValid) return
+        if (android.os.Build.VERSION.SDK_INT < 24) {
+            error("PS3 display verification requires Android 7 or later.")
+        }
+        val generation = surfaceGeneration
+        val pixel = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        probingSurface = true
+        try {
+            android.view.PixelCopy.request(surface, pixel, { result ->
+                pixel.recycle()
+                probingSurface = false
+                if (generation == surfaceGeneration && surfaceAttached && foreground && !leaving && !failure) {
+                    when (result) {
+                        android.view.PixelCopy.SUCCESS -> frameEvidence = "SURFACE_BUFFER"
+                        android.view.PixelCopy.ERROR_SOURCE_NO_DATA -> frameEvidence = "AWAITING_BUFFER"
+                        else -> {
+                            frameEvidence = "DISPLAY_CHECK_FAILED_$result"
+                            fail(
+                                IllegalStateException(
+                                    "Cannot verify the PS3 display ($result). Retry or switch engines.",
+                                ),
+                            )
+                        }
+                    }
+                }
+            }, android.os.Handler(mainLooper))
+        } catch (error: IllegalArgumentException) {
+            probingSurface = false
+            pixel.recycle()
+            if (surface.holder.surface.isValid) throw error
+        }
+    }
+
     private fun stageName() =
         when {
             failure -> "FAILED"
             !ready -> "FIRMWARE_REQUIRED"
-            operational -> if (retro) "PRESENTED" else "FRAME_TIMING_OBSERVED"
+            operational -> if (retro) "PRESENTED" else "SURFACE_BUFFER_OBSERVED"
             !surfaceAttached -> "WAITING_FOR_SURFACE"
             bootAccepted || runActive -> "WAITING_FOR_FRAME"
             else -> "PREPARING_MEDIA"
@@ -721,6 +775,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             "host" to if (retro) "RPCS3 Libretro" else "ARMSX3 Android",
             "renderer" to if (surfaceAttached) "Vulkan surface attached" else "Surface unavailable",
             "nativePresentation" to stageName(),
+            "nativeState" to lastState,
+            "frameProgress" to frameEvidence,
             "runtimeReceipt" to "firmware=${storage.firmwareStatus()} | boot=${bootAccepted || runActive}",
         )
 
@@ -1055,6 +1111,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surfaceGeneration++
         surfaceAttached = false
         release()
         if (loaded) {
