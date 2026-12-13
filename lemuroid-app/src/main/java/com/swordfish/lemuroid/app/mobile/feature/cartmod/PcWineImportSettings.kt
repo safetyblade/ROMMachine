@@ -586,6 +586,16 @@ internal fun PcWineImportSettings(
 
     com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(runtimeStatus?.headline ?: "Checking PC runtime…", style = MaterialTheme.typography.titleMedium)
+            if (folder == null && !busy) {
+                Button(
+                    onClick = { folderPicker.launch(null) },
+                    enabled = storageWritable,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Add PC Game")
+                }
+            }
             // 1. Installed PC Games (player-friendly titles, verified runtime badges, zero UUID filenames)
             if (installedPcGames.isNotEmpty()) {
                 Card(
@@ -862,6 +872,16 @@ internal fun PcWineImportSettings(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
+                                Text(
+                                    "Depth ${game.depth} · ${formatByteSize(game.freeBytes)} available",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                if (game.multipleRoots) {
+                                    Text(
+                                        "Multiple games possible. Choose one folder to avoid extra copies.",
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                                 val sizeSummary =
                                     if (game.totalBytes > 0L) " · ${formatByteSize(game.totalBytes)}" else ""
                                 Text(

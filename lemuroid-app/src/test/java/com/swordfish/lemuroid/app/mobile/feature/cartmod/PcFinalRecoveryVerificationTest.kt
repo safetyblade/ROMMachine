@@ -296,20 +296,31 @@ class PcFinalRecoveryVerificationTest {
     }
 
     @Test
-    fun largePortableGameFolderExceedingLegacy4096FileLimitImportsCleanly() {
+    fun providerAliasesCannotDoubleCountOrEscape() {
+        val budget = PcWineFolderTree.ScanBudget()
+        assertTrue(budget.accept("42", "card.dat", "cards/"))
+        assertFalse(budget.accept("42", "card.dat", "cards/"))
+        assertTrue(runCatching { budget.accept("42", "alias.dat", "") }.isFailure)
+        assertTrue(runCatching { budget.accept("43", "../unsafe", "") }.isFailure)
+        assertTrue(runCatching { budget.accept("44", "CARD.DAT", "cards/") }.isFailure)
+    }
+
+    @Test
+    fun largePortableGameFolderExceedingLegacy16384FileLimitImportsCleanly() {
         val appFiles = Files.createTempDirectory("pc-final-large-folder").toFile()
         try {
-            val sources = ArrayList<PcWineFolderBundle.Source>(4205)
-            val exeData = peBytes(0x014c)
-            sources += PcWineFolderBundle.Source("Shandalar.exe") { exeData.inputStream() }
-            val tiny = byteArrayOf(42)
-            for (i in 1..4200) {
-                sources += PcWineFolderBundle.Source("cards/card_$i.dat") { tiny.inputStream() }
-            }
-            val entry = PcWineFolderBundle.importFolder(appFiles, "Korath Large Pack", sources, "Shandalar.exe")
+            val folder = File(appFiles, "Shandalar").apply { mkdirs() }
+            File(folder, "Shandalar.exe").writeBytes(peBytes(0x014c))
+            val cards = File(folder, "cards").apply { mkdirs() }
+            for (i in 1..17000) File(cards, "card_$i.dat").writeBytes(byteArrayOf(42))
+            val scan = PcWineFolderTree.scan(compose.activity, DocumentFile.fromFile(folder))
+            assertEquals(17001, scan.files.size)
+            assertEquals(1, scan.depth)
+            val sources = scan.files
+            val entry = PcWineFolderBundle.importFolder(appFiles, "Shandalar 1997", sources, "Shandalar.exe")
             val meta = PcWineFolderBundle.inspect(entry)
             assertNotNull(meta)
-            assertEquals(4201, meta?.fileCount)
+            assertEquals(17001, meta?.fileCount)
             assertEquals("Shandalar.exe", meta?.selectedExecutable)
         } finally {
             appFiles.deleteRecursively()

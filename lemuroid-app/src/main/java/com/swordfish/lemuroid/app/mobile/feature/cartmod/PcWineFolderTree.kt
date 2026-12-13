@@ -54,11 +54,49 @@ internal object PcWineFolderTree {
         val totalBytes: Long = 0L,
         val skippedMetadataCount: Int = 0,
         val sourceTreeUri: Uri? = null,
+        val depth: Int = 0,
+        val freeBytes: Long = 0,
+        val multipleRoots: Boolean = false,
     )
 
     private val ignoredMetadataNames = setOf(".ds_store", "thumbs.db", "desktop.ini")
     private val ignoredMetadataDirs = setOf("__macosx", ".spotlight-v100", ".trashes")
     private const val MAX_DEPTH = 12
+
+    /** Bound wide trees, duplicate rows and long provider IDs independently of payload size. */
+    internal class ScanBudget {
+        private var remaining = 12_000_000L
+        private var rows = 0
+        private val documents = HashMap<String, String>()
+        private val paths = HashSet<String>()
+
+        fun accept(
+            id: String,
+            name: String,
+            prefix: String,
+        ): Boolean {
+            val path = prefix + name
+            remaining -= id.length + path.length * 2L
+            if (++rows > 80_000 || remaining < 0) {
+                throw ScanException(
+                    FailureReason.TOO_MANY_FILES,
+                    "This tree contains too many entries or long paths. Choose one game's install folder.",
+                )
+            }
+            if (name.isBlank() || '/' in name || id.isBlank()) {
+                throw ScanException(FailureReason.UNSAFE_FILENAME, "Invalid folder entry. Check the source folder.")
+            }
+            val previous = documents.put(id, path)
+            if (previous == path) return false
+            if (previous != null || !paths.add(path.lowercase(Locale.ROOT))) {
+                throw ScanException(
+                    FailureReason.CASE_COLLISION,
+                    "Repeated file, folder or conflicting Windows path: $path. Choose a narrower folder.",
+                )
+            }
+            return true
+        }
+    }
 
     fun scan(
         context: Context,
@@ -124,7 +162,7 @@ internal object PcWineFolderTree {
 
         val candidates = mutableListOf<PcWineFolderBundle.Source>()
         val exeSizes = linkedMapOf<String, Long>()
-        val seenLowerPaths = hashSetOf<String>()
+        val budget = ScanBudget()
         val visitedDocIds = hashSetOf<String>()
         var totalBytes = 0L
         var skippedMetadata = 0
@@ -178,7 +216,13 @@ internal object PcWineFolderTree {
                     checkCancellation()
                     val childId = if (idIdx >= 0) c.getString(idIdx) else null
                     val name = if (nameIdx >= 0) c.getString(nameIdx) else null
-                    if (childId.isNullOrBlank() || name.isNullOrBlank()) continue
+                    if (childId == null || name == null) {
+                        throw ScanException(
+                            FailureReason.IO_ERROR,
+                            "Provider returned incomplete file details. Re-select the folder.",
+                        )
+                    }
+                    if (!budget.accept(childId, name, prefix)) continue
                     val mime = if (mimeIdx >= 0) c.getString(mimeIdx) else null
                     val size = if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx).coerceAtLeast(0L) else 0L
                     val lowerName = name.lowercase(Locale.ROOT)
@@ -210,13 +254,6 @@ internal object PcWineFolderTree {
                                 FailureReason.TOO_MANY_FILES,
                                 "Game folder has more than ${PcWineFolderBundle.MAX_FILES} files. Select " +
                                     "the specific game subfolder instead of a parent PC folder.",
-                            )
-                        }
-                        if (!seenLowerPaths.add(relative.lowercase(Locale.ROOT))) {
-                            throw ScanException(
-                                FailureReason.CASE_COLLISION,
-                                "Two files in this folder share the same name with different " +
-                                    "capitalisation ($relative).",
                             )
                         }
                         if (size > PcWineFolderBundle.MAX_SINGLE) {
@@ -260,6 +297,7 @@ internal object PcWineFolderTree {
 
         walk(rootDocId, "", 0)
         return finalizeSelection(
+            context = context,
             title = rootTitle,
             candidates = candidates,
             exeSizes = exeSizes,
@@ -287,7 +325,7 @@ internal object PcWineFolderTree {
         val rootTitle = root.name?.take(120)?.ifBlank { "Windows game" } ?: "Windows game"
         val candidates = mutableListOf<PcWineFolderBundle.Source>()
         val exeSizes = linkedMapOf<String, Long>()
-        val seenLowerPaths = hashSetOf<String>()
+        val budget = ScanBudget()
         val visited = hashSetOf<Uri>()
         var totalBytes = 0L
         var skippedMetadata = 0
@@ -317,7 +355,8 @@ internal object PcWineFolderTree {
                 }
             for (child in children) {
                 checkCancellation()
-                val name = child.name ?: continue
+                val name = child.name ?: throw ScanException(FailureReason.IO_ERROR, "Missing file name.")
+                if (!budget.accept(child.uri.toString(), name, prefix)) continue
                 val lowerName = name.lowercase(Locale.ROOT)
                 if (child.isDirectory && lowerName in ignoredMetadataDirs) {
                     skippedMetadata++
@@ -345,13 +384,6 @@ internal object PcWineFolderTree {
                                 FailureReason.TOO_MANY_FILES,
                                 "Game folder has more than ${PcWineFolderBundle.MAX_FILES} files. Select " +
                                     "the specific game subfolder.",
-                            )
-                        }
-                        if (!seenLowerPaths.add(relative.lowercase(Locale.ROOT))) {
-                            throw ScanException(
-                                FailureReason.CASE_COLLISION,
-                                "Two files in this folder share the same name with different " +
-                                    "capitalisation ($relative).",
                             )
                         }
                         val size = child.length().coerceAtLeast(0L)
@@ -399,6 +431,7 @@ internal object PcWineFolderTree {
 
         walk(root, "", 0)
         return finalizeSelection(
+            context = context,
             title = rootTitle,
             candidates = candidates,
             exeSizes = exeSizes,
@@ -411,6 +444,7 @@ internal object PcWineFolderTree {
     }
 
     private fun finalizeSelection(
+        context: Context,
         title: String,
         candidates: List<PcWineFolderBundle.Source>,
         exeSizes: Map<String, Long>,
@@ -434,7 +468,14 @@ internal object PcWineFolderTree {
                     "game's install folder.",
             )
         }
-        val sourceByPath = candidates.associateBy { it.path }
+        val free = context.filesDir.usableSpace
+        if (free > 0 && totalBytes * 2 + PcWineFolderBundle.RESERVE > free) {
+            throw ScanException(
+                FailureReason.SIZE_LIMIT,
+                "Free space for both the cartridge and its writable game files, then select the folder again.",
+            )
+        }
+        val sourceByPath = candidates.filter { it.path in exeSizes }.associateBy { it.path }
         val exeCandidates =
             sortedExePaths.map { exePath ->
                 checkCancellation()
@@ -460,6 +501,11 @@ internal object PcWineFolderTree {
             ),
         )
         return Selection(
+            depth = candidates.maxOf { it.path.count { c -> c == '/' } },
+            freeBytes = free,
+            multipleRoots =
+                sortedExePaths.none { '/' !in it } &&
+                    sortedExePaths.map { it.substringBefore('/') }.distinct().size > 1,
             title = title.take(120).ifBlank { "Windows game" },
             files = candidates,
             exePaths = sortedExePaths,

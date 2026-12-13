@@ -26,10 +26,12 @@ object PcWineFolderBundle {
 
     private const val MANIFEST = "wine-folder-v1.tsv"
     private const val HEADER = "CARTDECK_FOLDER_V1"
-    const val MAX_FILES = 16384
+
+    // Stay below ZIP64 entry counts. The scanner separately budgets retained metadata.
+    const val MAX_FILES = 60_000
     const val MAX_SINGLE = 512L * 1024 * 1024
     const val MAX_TOTAL = 2L * 1024 * 1024 * 1024
-    private const val RESERVE = 256L * 1024 * 1024
+    const val RESERVE = 256L * 1024 * 1024
     private val forbidden =
         setOf("CON", "PRN", "AUX", "NUL") +
             (1..9).flatMap { listOf("COM" + it, "LPT" + it) }
@@ -110,17 +112,18 @@ object PcWineFolderBundle {
             var copiedFiles = 0
             val totalFiles = files.size
             val records = mutableListOf<Record>()
+            val buffer = ByteArray(128 * 1024)
             val archive = File(stage, id.toString() + ".dosz")
             archive.outputStream().use { output ->
                 ZipOutputStream(output).use { zip ->
-                    for (source in files.sortedBy { it.path.lowercase(Locale.ROOT) }) {
+                    for (source in files.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.path })) {
                         checkCancellation()
                         val path = validPath(source.path)
                         zip.putNextEntry(ZipEntry("payload/" + path))
                         val digest = MessageDigest.getInstance("SHA-256")
                         var size = 0L
                         source.open().use { input ->
-                            val buffer = ByteArray(128 * 1024)
+
                             while (true) {
                                 checkCancellation()
                                 val n = input.read(buffer)
@@ -165,15 +168,18 @@ object PcWineFolderBundle {
             } finally {
                 probe.delete()
             }
-            val manifest =
-                buildString {
+            File(stage, MANIFEST).outputStream().use { stream ->
+                val writer = stream.bufferedWriter()
+                with(writer) {
                     append(HEADER).append('\t').append(chosen.path).append('\n')
                     for (record in records) {
-                        append(record.path).append('\t').append(record.size).append('\t')
+                        append(record.path).append('\t').append(record.size.toString()).append('\t')
                         append(record.sha).append('\n')
                     }
                 }
-            write(File(stage, MANIFEST), manifest.toByteArray(Charsets.UTF_8))
+                writer.flush()
+                stream.fd.sync()
+            }
             write(File(stage, "title.txt"), clean.toByteArray(Charsets.UTF_8))
             check(archive.setReadOnly())
             checkCancellation()
@@ -196,6 +202,7 @@ object PcWineFolderBundle {
             val stage = File(workspace.runtime, ".folder-" + UUID.randomUUID() + ".tmp")
             check(stage.mkdir())
             try {
+                val buffer = ByteArray(128 * 1024)
                 ZipFile(entry.content).use { zip ->
                     val names = zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
                     check(names.sorted() == records.map { "payload/" + it.path }.sorted()) {
@@ -208,7 +215,7 @@ object PcWineFolderBundle {
                         var size = 0L
                         zip.getInputStream(checkNotNull(zip.getEntry("payload/" + record.path))).use { input ->
                             target.outputStream().use { output ->
-                                val buffer = ByteArray(128 * 1024)
+
                                 while (true) {
                                     val n = input.read(buffer)
                                     if (n < 0) break
@@ -240,22 +247,24 @@ object PcWineFolderBundle {
     private fun readManifest(entry: PcCartridgeStore.Entry): Pair<String, List<Record>> {
         val file = File(entry.content.parentFile, MANIFEST)
         check(file.isFile && !Files.isSymbolicLink(file.toPath()) && file.length() in 80..(MAX_FILES * 1200L))
-        val lines = file.readLines(Charsets.UTF_8)
-        val header = lines.first().split('\t')
-        check(header.size == 2 && header[0] == HEADER)
-        val selected = validPath(header[1])
-        val records =
-            lines.drop(1).filter { it.isNotEmpty() }.map { line ->
-                val parts = line.split('\t')
-                check(parts.size == 3 && parts[2].matches(Regex("[a-f0-9]{64}")))
-                val size = parts[1].toLong()
-                check(size in 0..MAX_SINGLE)
-                Record(validPath(parts[0]), size, parts[2])
-            }
-        check(records.isNotEmpty() && records.size <= MAX_FILES && records.sumOf { it.size } <= MAX_TOTAL)
-        check(records.map { it.path.lowercase(Locale.ROOT) }.toSet().size == records.size)
-        check(records.any { it.path == selected })
-        return selected to records
+        val lines = file.bufferedReader()
+        return lines.use {
+            val header = lines.readLine().split('\t')
+            check(header.size == 2 && header[0] == HEADER)
+            val selected = validPath(header[1])
+            val records =
+                lines.lineSequence().take(MAX_FILES + 1).filter { it.isNotEmpty() }.map { line ->
+                    val parts = line.split('\t')
+                    check(parts.size == 3 && parts[2].matches(Regex("[a-f0-9]{64}")))
+                    val size = parts[1].toLong()
+                    check(size in 0..MAX_SINGLE)
+                    Record(validPath(parts[0]), size, parts[2])
+                }.toList()
+            check(records.isNotEmpty() && records.size <= MAX_FILES && records.sumOf { it.size } <= MAX_TOTAL)
+            check(records.map { it.path.lowercase(Locale.ROOT) }.toSet().size == records.size)
+            check(records.any { it.path == selected })
+            selected to records
+        }
     }
 
     private fun safeFile(
@@ -284,5 +293,12 @@ object PcWineFolderBundle {
         }
     }
 
-    private fun hex(hash: MessageDigest): String = hash.digest().joinToString("") { "%02x".format(it) }
+    private fun hex(hash: MessageDigest): String =
+        buildString(64) {
+            val digits = "0123456789abcdef"
+            for (byte in hash.digest()) {
+                append(digits[(byte.toInt() ushr 4) and 15])
+                append(digits[byte.toInt() and 15])
+            }
+        }
 }
