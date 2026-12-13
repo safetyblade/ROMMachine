@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -117,7 +116,6 @@ import com.swordfish.lemuroid.lib.library.MetaSystemID
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
@@ -134,7 +132,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
@@ -323,7 +320,6 @@ class MainActivity :
             remember {
                 com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore.open(applicationContext).observe()
             }.collectAsState(com.swordfish.lemuroid.app.shared.setup.SystemExclusionState()).value
-        val removeCandidate = remember { mutableStateOf<Game?>(null) }
         val deleteCandidate = remember { mutableStateOf<Game?>(null) }
         val shelfAppearance = shelfState.layout?.appearance ?: CartdeckCuratedDesigns.defaultAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
@@ -441,7 +437,6 @@ class MainActivity :
                     !infoDialogDisplayed.value &&
                     coverGameId.value == null &&
                     selectedGameState.value == null &&
-                    removeCandidate.value == null &&
                     deleteCandidate.value == null &&
                     !mainUIState.operationInProgress
             val gemRoster =
@@ -727,10 +722,7 @@ class MainActivity :
                                     onShelfAppearance = { editingAppearance.value = true },
                                     onRefreshLibrary = onRefreshLibrary,
                                     onAddCartridges = { settingsInteractor.changeLocalStorageFolder() },
-                                    onAddPcGame = {
-                                        cartvaultInitialPage.value = "pc"
-                                        navController.navigateToRoute(MainRoute.CARTVAULT)
-                                    },
+
                                 )
                             },
                         )
@@ -813,9 +805,7 @@ class MainActivity :
                             onOpenStorageBrowser = {
                                 navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                             },
-                            onOpenPcFiles = {
-                                navController.navigate("files/${FileManagerEntry.PC_FINAL.name}")
-                            },
+
                             initialPage = cartvaultInitialPage.value,
                             onInitialPageConsumed = { cartvaultInitialPage.value = "home" },
                             authoriseVita = { authoriseDevicePolicyChange(profileHost) },
@@ -881,17 +871,6 @@ class MainActivity :
                             modifier = Modifier.padding(padding),
                             authoriseChange = { authoriseDevicePolicyChange(profileHost) },
                             onOpenFirmware = { navController.navigate(MainRoute.SETTINGS_BIOS.route) },
-                        )
-                    }
-                    composable(MainRoute.CARTMOD_INSTALLATION) { entry ->
-                        val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
-                            modifier = Modifier.padding(padding),
-                            enabled = !mainUIState.operationInProgress,
-                            games = gemRoster,
-                            onOpenGuest = { gameInteractor.onGamePlay(it) },
-                            onOpenShelf = navController::returnToShelf,
-                            cartridgeId = cartridgeId,
                         )
                     }
                     composable(MainRoute.FAVORITES) {
@@ -1100,13 +1079,6 @@ class MainActivity :
                             )
                         }
                     }
-                    composable(MainRoute.PC_JOURNEY) { entry ->
-                        val cartridgeId = entry.arguments?.getString("cartridgeId").orEmpty()
-                        PcJourneyDestination(
-                            cartridgeId = cartridgeId,
-                            modifier = Modifier.padding(padding),
-                        )
-                    }
                     composable(MainRoute.PROFILES) {
                         ProfileManagerDestination(
                             profileHost = profileHost,
@@ -1267,79 +1239,18 @@ class MainActivity :
                         }
                     }
                 },
-                onRemoveManagedMedia =
-                    if (mainUIState.operationInProgress) {
-                        null
-                    } else {
-                        { game -> removeCandidate.value = game }
-                    },
                 onDeleteGame =
                     if (mainUIState.operationInProgress) {
                         null
                     } else {
                         { game -> deleteCandidate.value = game }
                     },
-                onManagePcInstallation = { game ->
-                    navController.navigate("cartmod/install/${game.cartridgeId}")
-                },
+
                 onOpenCartridgeManagement = { game ->
                     navController.navigate("library/cartridge/${game.cartridgeId}")
                 },
-                onOpenPcJourney = { game ->
-                    navController.navigate("cartmod/journey/${game.cartridgeId}")
-                },
-            )
 
-            removeCandidate.value?.let { game ->
-                AlertDialog(
-                    onDismissRequest = { removeCandidate.value = null },
-                    title = { Text("Delete managed game files?") },
-                    text = {
-                        Text(
-                            game.displayName() + " will move to Recently deleted. " +
-                                "Its installed environment and saves stay intact. " +
-                                "This reversible removal does not free storage.",
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            removeCandidate.value = null
-                            refreshScope.launch {
-                                val result =
-                                    runCatching {
-                                        withContext(Dispatchers.IO) {
-                                            LibraryIndexWork.refreshLock.withLock {
-                                                check(
-                                                    GameProcessLock.withIdleAccess(applicationContext) {
-                                                        val store = PcCartridgeStore(filesDir)
-                                                        val uri = Uri.parse(game.fileUri)
-                                                        check(uri.scheme == "file")
-                                                        val source = File(checkNotNull(uri.path))
-                                                        val entry = checkNotNull(store.resolve(source))
-                                                        check(entry.id.toString() == game.cartridgeId)
-                                                        store.removeMedia(entry)
-                                                    },
-                                                ) { "Close the running game first" }
-                                            }
-                                        }
-                                    }
-                                if (result.isSuccess) {
-                                    vaultVisibility.setHidden(game.cartridgeId, true)
-                                    onRefreshLibrary()
-                                    refreshMessages.showSnackbar("Moved to Recently deleted in CARTVAULT")
-                                } else {
-                                    refreshMessages.showSnackbar("Could not remove media. Existing data retained.")
-                                }
-                            }
-                        }) { Text("Move to recovery") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { removeCandidate.value = null }) {
-                            Text("Cancel")
-                        }
-                    },
-                )
-            }
+            )
 
             deleteCandidate.value?.let { game ->
                 val deleteProgress = remember(game.cartridgeId) { mutableStateOf(false) }
