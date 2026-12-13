@@ -8,9 +8,10 @@ git -C "$host" apply "$PWD/vita-host/host-lint.patch"
 # Include renamed Kotlin files and generated controller art in the source receipt.
 git -C "$host" add --intent-to-add -- "$src"
 
+# A cached lint report cannot rewrite a fresh upstream checkout.
 format_host() {
   bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" :vita-host:ktlintMainSourceSetFormat \
-    "-PcartdeckVitaHostDir=$host" --no-daemon --no-configuration-cache --max-workers=2
+    "-PcartdeckVitaHostDir=$host" --no-build-cache --no-daemon --no-configuration-cache --max-workers=2
 }
 
 # ktlint 1.0.1 can report line lengths from before it wrapped nested calls.
