@@ -28,7 +28,6 @@ import com.swordfish.lemuroid.lib.R
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.DataFile
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.storage.BaseStorageFile
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
@@ -55,21 +54,10 @@ class LocalStorageProvider(
 
     override val enabledByDefault = true
 
-    private val pcStore = PcCartridgeStore(context.filesDir)
-
     override fun listBaseStorageFiles(): Flow<List<BaseStorageFile>> =
         flow {
             walkDirectory(getExternalFolder() ?: directoriesManager.getInternalRomsDirectory()).collect { emit(it) }
-            pcStore.entries().forEach { entry ->
-                val file = entry.content
-                emit(listOf(BaseStorageFile(file.name, file.length(), file.toUri(), file.path)))
-            }
         }
-
-    fun managedPcCartridge(file: BaseStorageFile): PcCartridgeStore.Entry? {
-        if (file.uri.scheme != "file") return null
-        return file.uri.path?.let { pcStore.resolve(File(it)) }
-    }
 
     override fun getStorageFile(baseStorageFile: BaseStorageFile): StorageFile? {
         return DocumentFileParser.parseDocumentFile(context, baseStorageFile)
