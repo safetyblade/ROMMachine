@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * FM-01 shared File Manager — storage model (pure, no Android imports).
  *
  * One file-management capability for the whole product: CARTVAULT, Cartridge
- * Management, SafeSave, Firmware/BIOS, Settings/Storage and PC-FINAL all browse
+ * Management, SafeSave, Firmware/BIOS and Settings/Storage all browse
  * and operate through this model and the [FileOperationEngine], never through
  * per-screen file browsers.
  *

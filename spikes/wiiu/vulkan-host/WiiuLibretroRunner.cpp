@@ -32,7 +32,7 @@
 namespace {
 std::atomic<bool> stop_requested{false};
 SessionControl session_control;
-WiiuInputLatch input_latch;
+WiiuInputLatch input_latch, second_latch;
 std::atomic<unsigned> frame_count{0};
 std::atomic<unsigned> image_width{0}, image_height{0};
 std::atomic<uint64_t> submitted_audio{0};
@@ -51,7 +51,12 @@ std::mutex diagnostics_mutex;
 std::string gpu_diagnostics;
 std::string native_error;
 std::atomic<bool> renderer_ready{false};
-std::array<std::atomic<int16_t>, 4> axes{};
+std::array<std::atomic<int16_t>, 8> axes{};
+void clearPads() {
+    input_latch.clear();
+    second_latch.clear();
+    for (auto& axis : axes) axis.store(0);
+}
 std::atomic<int16_t> pointer_x{0}, pointer_y{0};
 std::atomic<bool> pointer_down{false};
 
@@ -327,12 +332,12 @@ void audio(int16_t left, int16_t right) {
     const int16_t stereo[] = {left, right};
     audioBatch(stereo, 1);
 }
-void inputPoll() { input_latch.poll(); }
+void inputPoll() { input_latch.poll(); second_latch.poll(); }
 int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
-    if (port) return 0;
-    if (device == RETRO_DEVICE_KEYBOARD && !index && id == RETROK_TAB) return tab_down.load();
+    if (port > 1) return 0;
+    if (!port && device == RETRO_DEVICE_KEYBOARD && !index && id == RETROK_TAB) return tab_down.load();
     if (device == RETRO_DEVICE_ANALOG && index < 2 && id < 2)
-        return axes[index * 2 + id].load();
+        return axes[port * 4 + index * 2 + id].load();
     if (device == RETRO_DEVICE_POINTER && !index) {
         if (port != 0 || applied_controller.load() != RETRO_DEVICE_JOYPAD ||
             !(presented_screens.load() & 2u) || screen_requests.load() || tab_down.load()) return 0;
@@ -340,9 +345,9 @@ int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
         if (id == RETRO_DEVICE_ID_POINTER_Y) return pointer_y.load();
         if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return pointer_down.load();
     }
-    const auto applied = applied_controller.load();
+    const auto applied = port ? 513u : applied_controller.load();
     if (index || (device != RETRO_DEVICE_JOYPAD && device != applied)) return 0;
-    return static_cast<int16_t>(input_latch.read(id, id == RETRO_DEVICE_ID_JOYPAD_MASK));
+    return static_cast<int16_t>((port ? second_latch : input_latch).read(id, id == RETRO_DEVICE_ID_JOYPAD_MASK));
 }
 std::string jstringValue(JNIEnv* env, jstring str) {
     if (!str) return {};
@@ -402,6 +407,7 @@ std::string run(ANativeWindow* window, const std::string& root,
     host_stage.store(1);
     const auto initial_controller = requested_controller.load();
     session.core.set_controller(0, initial_controller);
+    session.core.set_controller(1, 513u); // Wii U Pro Controller
     applied_controller.store(initial_controller);
     retro_game_info game{};
     game.path = session.disc.c_str();
@@ -490,6 +496,7 @@ std::string run(ANativeWindow* window, const std::string& root,
                 tab_down.store(true);
             }
             input_latch.beginFrame();
+            second_latch.beginFrame();
             session.core.run();
             const auto elapsed = WiiuMetrics::nowUs() - runStart;
             WiiuMetrics::last_run_us.store(elapsed);
@@ -569,15 +576,15 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeButton(
     JNIEnv*, jobject, jint id, jboolean pressed) {
     // ABI-compatible cancellation sentinel; old rollback hosts ignore it.
-    if (id == -1) { input_latch.clear(); return; }
+    if (id == -1) { clearPads(); return; }
     if (id < 0 || frontend_paused.load() || stop_requested.load()) return;
-    input_latch.button(static_cast<unsigned>(id), pressed);
+    if (id < 32) (id < 16 ? input_latch : second_latch).button(static_cast<unsigned>(id % 16), pressed);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeAxis(
     JNIEnv*, jobject, jint axis, jint value) {
-    if (axis >= 0 && axis < 4 && value >= -32767 && value <= 32767)
+    if (axis >= 0 && axis < 8 && value >= -32767 && value <= 32767)
         axes[axis].store(static_cast<int16_t>(value));
 }
 extern "C" JNIEXPORT void JNICALL
@@ -617,7 +624,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     JNIEnv*, jobject) {
     // UI prepares before starting the VM thread. A subsequent stop must never
     // be erased by a late-starting nativeRun after Surface destruction/pause.
-    input_latch.clear();
+    clearPads();
     for (auto& axis : axes) axis.store(0);
     pointer_down.store(false);
     requested_resolution.store(0);
@@ -654,7 +661,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePause
     JNIEnv*, jobject, jboolean paused) {
         session_control.pause(paused);
         frontend_paused.store(paused);
-        if (paused) input_latch.clear();
+        if (paused) clearPads();
         WiiuMetrics::audio_paused.store(paused);
     }
 
@@ -663,7 +670,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeContr
     JNIEnv*, jobject, jboolean pro) {
     // Pinned Cemu RETRO_DEVICE_PRO = RETRO_DEVICE_SUBCLASS(JOYPAD, 1).
     pointer_down.store(false);
-    input_latch.clear();
+    clearPads();
     requested_controller.store(pro ? 513u : RETRO_DEVICE_JOYPAD);
 }
 
@@ -704,7 +711,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeSurfa
     ANativeWindow* next = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
     surfaces.update(next);
     if (!next) {
-        input_latch.clear();
+        clearPads();
         pointer_down.store(false);
         presented_screens.store(0);
     foreground_title_id.store(0);

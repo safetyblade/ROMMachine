@@ -2,7 +2,6 @@ package com.swordfish.lemuroid.lib.saves.safesave
 
 import android.content.Context
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.mods.ModArchive
 import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
@@ -39,12 +38,11 @@ object NativeStorageImports {
         XBOX_360("Xbox 360 profile saved game package", false),
         PS3("PS3 selected user savedata ZIP", true),
         VITA("PS Vita native user savedata ZIP", true),
-        PC("PC / DOS dedicated progress ZIP", true),
         ;
 
-        val requiresCartridge: Boolean get() = this == WII_U || this == PC
+        val requiresCartridge: Boolean get() = this == WII_U
 
-        val privateRoot: Boolean get() = this in setOf(WII_U, XBOX, XBOX_360, PS3, VITA, PC)
+        val privateRoot: Boolean get() = this in setOf(WII_U, XBOX, XBOX_360, PS3, VITA)
     }
 
     data class Target internal constructor(
@@ -147,11 +145,6 @@ object NativeStorageImports {
                 !target.systemRoot && target.cartridgeId == null && p.size == 8 &&
                     p.take(5).joinToString("/") == VITA_USERS && vitaComponent.matches(p[5]) &&
                     p[6] == "savedata" && vitaComponent.matches(p[7])
-            Family.PC ->
-                !target.systemRoot && target.cartridgeId != null && p.size == 4 &&
-                    p[0] == "pc" && p[1] == "00000000-0000-4000-8000-000000000001" &&
-                    p[2] == target.cartridgeId && runCatching { requireCartridgeUuid(p[2]) }.isSuccess &&
-                    p[3] == "progress"
             Family.THREE_DS -> {
                 val start = if (p.take(2) == listOf("Citra", "Citra")) 2 else 1
                 !target.systemRoot && target.cartridgeId == null && p.firstOrNull() == "Citra" &&
@@ -192,13 +185,6 @@ object NativeStorageImports {
                         directory.relativeTo(context.filesDir).invariantSeparatorsPath to false
                     }
                 Family.VITA -> listOf(VITA_USERS to false)
-                Family.PC -> {
-                    val id = requireCartridgeUuid(requireNotNull(cartridgeId))
-                    val store = PcCartridgeStore(context.filesDir)
-                    val entry = store.entries().singleOrNull { it.id.toString() == id } ?: return emptyList()
-                    val progress = store.workspace(entry).progress.relativeTo(context.filesDir).invariantSeparatorsPath
-                    listOf(progress to false)
-                }
             }
         val result = mutableListOf<Target>()
         for ((prefix, system) in roots) {
@@ -215,7 +201,6 @@ object NativeStorageImports {
                     Family.XBOX_360 -> 3
                     Family.PS3 -> 1
                     Family.VITA -> 3
-                    Family.PC -> 0
                 }
             var visited = 0
 
@@ -319,7 +304,6 @@ object NativeStorageImports {
                 val id =
                     when (family) {
                         Family.WII_U -> parts.getOrNull(3)
-                        Family.PC -> parts.getOrNull(2)
                         else -> null
                     }
                 if (!family.directory && matches(Target(family, path, id, system))) return true
@@ -327,8 +311,7 @@ object NativeStorageImports {
                     for (end in 1 until parts.size) {
                         val group = parts.take(end).joinToString("/")
                         if (matches(Target(family, group, id, system)) &&
-                            safeRelative(parts.drop(end).joinToString("/")) &&
-                            (family != Family.PC || pcProgressFile(parts.drop(end).joinToString("/")))
+                            safeRelative(parts.drop(end).joinToString("/"))
                         ) {
                             return true
                         }
@@ -390,9 +373,6 @@ object NativeStorageImports {
         }
         return result
     }
-
-    private fun pcProgressFile(path: String): Boolean =
-        safeRelative(path) && path.substringAfterLast('.', "").lowercase() in setOf("sav", "srm", "save", "sgm")
 
     private fun receipt(target: Target): BoundSaveRestore.NativeReceipt =
         BoundSaveRestore.NativeReceipt(
@@ -468,7 +448,7 @@ object NativeStorageImports {
                 it.isFile
             }.map { file ->
                 val path = file.relativeTo(source).invariantSeparatorsPath
-                require(safeRelative(path) && (target.family != Family.PC || pcProgressFile(path)))
+                require(safeRelative(path))
                 require(file.length() <= LIMIT - bytes)
                 bytes += file.length()
                 path to file
@@ -572,11 +552,6 @@ object NativeStorageImports {
                 val old = ps3SaveIdentity(destination)
                 require(old["SAVEDATA_DIRECTORY"] == destination.name && old == ps3SaveIdentity(stage)) {
                     "PS3 save metadata identity differs"
-                }
-            }
-            if (target.family == Family.PC) {
-                require(entries.all { pcProgressFile(it.path) }) {
-                    "Only explicitly classified PC progress files are allowed"
                 }
             }
             val replacements =

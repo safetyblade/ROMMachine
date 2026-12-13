@@ -516,7 +516,7 @@ internal object StandaloneGripArcLayout {
                 "RS" to Seat(650, 349),
             )
 
-    private val dosPortrait =
+    private val classicPortrait =
         dualShockPortrait +
             mapOf(
                 "X" to Seat(196, 188),
@@ -524,11 +524,10 @@ internal object StandaloneGripArcLayout {
                 "B" to Seat(310, 188),
                 "Y" to Seat(253, 135),
                 "Select" to Seat(49, 430),
-                "Keyboard" to Seat(135, 430),
                 "Menu" to Seat(225, 430),
                 "Start" to Seat(311, 430),
             )
-    private val dosLandscape =
+    private val classicLandscape =
         dualShockLandscape +
             mapOf(
                 "X" to Seat(609, 147),
@@ -538,7 +537,6 @@ internal object StandaloneGripArcLayout {
                 "AnalogL" to Seat(82, 242, 74f),
                 "AnalogR" to Seat(648, 274, 64f),
                 "Select" to Seat(215, 365),
-                "Keyboard" to Seat(315, 365),
                 "Menu" to Seat(415, 365),
                 "Start" to Seat(515, 365),
             )
@@ -574,9 +572,9 @@ internal object StandaloneGripArcLayout {
     private val wiiSidewaysProgramLandscape =
         mapOf(1 to Seat(44, 239), 2 to Seat(114, 239), 3 to Seat(615, 255), 4 to Seat(682, 255))
     private val wiiClassicPortrait =
-        dosPortrait - "Keyboard" + ("Home" to Seat(135, 430))
+        classicPortrait + ("Home" to Seat(135, 430))
     private val wiiClassicLandscape =
-        dosLandscape - "Keyboard" + ("Home" to Seat(315, 365))
+        classicLandscape + ("Home" to Seat(315, 365))
 
     private val wiiuGamePadPortrait =
         mapOf(
@@ -739,7 +737,6 @@ internal object StandaloneGripArcLayout {
             TouchControllerID.ARCADE_3,
             TouchControllerID.XBOX,
             TouchControllerID.XBOX360,
-            TouchControllerID.DOS,
             TouchControllerID.WII_CLASSIC,
             TouchControllerID.WII_SIDEWAYS,
             TouchControllerID.WII_NUNCHUK,
@@ -754,7 +751,6 @@ internal object StandaloneGripArcLayout {
                 TouchControllerID.XBOX360,
                 TouchControllerID.WII_CLASSIC,
                 TouchControllerID.WII_NUNCHUK,
-                TouchControllerID.DOS,
             )
 
     fun supports(controller: TouchControllerID?): Boolean = controller in controllers
@@ -833,7 +829,6 @@ internal object StandaloneGripArcLayout {
             TouchControllerID.DREAMCAST -> analogueInventory(SystemID.DREAMCAST, controller)
             TouchControllerID.GAMECUBE -> analogueInventory(SystemID.GAMECUBE, controller)
             TouchControllerID.N64 -> analogueInventory(SystemID.N64, controller)
-            TouchControllerID.DOS -> labelledFaces(analogueInventory(SystemID.DOS, controller))
             TouchControllerID.XBOX, TouchControllerID.XBOX360 -> withStickClicks(controller, "LS", "RS")
             TouchControllerID.MELONDS, TouchControllerID.DESMUME -> NativeControlInventory.forHoldTray(controller)
             TouchControllerID.PSP, TouchControllerID.PSX_DUALSHOCK, TouchControllerID.NINTENDO_3DS -> {
@@ -1151,7 +1146,6 @@ internal object StandaloneGripArcLayout {
                     TouchControllerID.ARCADE_3,
                 )
         val xbox = native.controller in setOf(TouchControllerID.XBOX, TouchControllerID.XBOX360)
-        val dos = native.controller == TouchControllerID.DOS
         val ds = native.controller in setOf(TouchControllerID.MELONDS, TouchControllerID.DESMUME)
         val wiiClassic = native.controller == TouchControllerID.WII_CLASSIC && native.controls.any { it.key == "Home" }
         val wiiSideways = native.controller == TouchControllerID.WII_SIDEWAYS
@@ -1163,7 +1157,6 @@ internal object StandaloneGripArcLayout {
                 390f
             } else if (
                 xbox ||
-                dos ||
                 wiiu ||
                 wiiClassic ||
                 native.controller in setOf(TouchControllerID.GAMECUBE, TouchControllerID.PSX_DUALSHOCK)
@@ -1230,7 +1223,6 @@ internal object StandaloneGripArcLayout {
                 ds -> if (landscape) dsLandscape else dsPortrait
                 native.controller == TouchControllerID.PCE_SIX -> if (landscape) pceSixLandscape else pceSixPortrait
                 xbox -> if (landscape) xboxLandscape else xboxPortrait
-                dos -> if (landscape) dosLandscape else dosPortrait
                 wiiClassic -> if (landscape) wiiClassicLandscape else wiiClassicPortrait
                 wiiSideways -> if (landscape) wiiSidewaysLandscape else wiiSidewaysPortrait
                 wiiu -> {
@@ -1312,7 +1304,7 @@ internal object StandaloneGripArcLayout {
                     } else {
                         playStationProgram(landscape = false, dualShock = true)
                     }
-                dos || wiiClassic -> playStationProgram(landscape, dualShock = true)
+                wiiClassic -> playStationProgram(landscape, dualShock = true)
                 wiiSideways -> if (landscape) wiiSidewaysProgramLandscape else wiiSidewaysProgramPortrait
                 wiiu -> if (landscape) wiiuProgramLandscape else wiiuProgramPortrait
                 wonderSwan -> if (landscape) wonderSwanProgramLandscape else wonderSwanProgramPortrait
@@ -1345,7 +1337,6 @@ internal object StandaloneGripArcLayout {
                     key == "Menu" ||
                         (xbox && key in setOf("Select", "Start")) ||
                         (sonyHost && key in setOf("LS", "RS")) ||
-                        (dos && key in setOf("Select", "Start", "Keyboard")) ||
                         ((wiiClassic || wiiSideways) && key in setOf("Select", "Start", "Home")) ||
                         (wiiu && key in setOf("Select", "Start", "Screen", "RS")) ||
                         (

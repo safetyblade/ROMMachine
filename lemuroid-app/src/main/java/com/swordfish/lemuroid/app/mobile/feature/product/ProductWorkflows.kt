@@ -123,7 +123,7 @@ internal fun GrownUpsSurface(
 
 internal data class SourceDraft(val name: String = "", val url: String = "", val category: String = "")
 
-/** Draft editor: persistence, URL validation and navigation are delegated to CARTMOD services. */
+/** Draft editor: persistence, URL validation and navigation are delegated to CARTLINK services. */
 @Composable
 internal fun SourceEditor(
     initial: SourceDraft,
@@ -139,7 +139,7 @@ internal fun SourceEditor(
         title = { Text("My Sources") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Add a site you choose. CARTMOD does not automatically download games.")
+                Text("Add a site you choose. CARTLINK does not automatically download games.")
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(url, { url = it }, label = { Text("HTTPS address") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("Platform or type") }, singleLine = true)

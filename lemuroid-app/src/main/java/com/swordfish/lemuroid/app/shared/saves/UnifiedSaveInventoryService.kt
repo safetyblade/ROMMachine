@@ -15,7 +15,7 @@ import java.io.File
 /**
  * Canonical classification of every supported CARTDECK save artifact across
  * portable cartridge battery saves, engine-bound save states, memory cards,
- * virtual console storage, PC persistent data, and RTC files.
+ * virtual console storage, and RTC files.
  */
 enum class UnifiedSaveKind(
     val label: String,
@@ -27,7 +27,6 @@ enum class UnifiedSaveKind(
     MEMORY_CARD("Memory card", portableAcrossEngines = false),
     NATIVE_CONSOLE_STORAGE("Native console storage", portableAcrossEngines = false),
     PSP_SAVEDATA_SNAPSHOT("PSP SafeSave snapshot", portableAcrossEngines = false),
-    PC_PERSISTENT_DATA("PC persistent data", portableAcrossEngines = false),
     RTC_DATA("Real-time clock", portableAcrossEngines = true),
 }
 
@@ -78,8 +77,7 @@ data class UnifiedSaveSummary(
         get() =
             records.count {
                 it.saveKind == UnifiedSaveKind.NATIVE_CONSOLE_STORAGE ||
-                    it.saveKind == UnifiedSaveKind.PSP_SAVEDATA_SNAPSHOT ||
-                    it.saveKind == UnifiedSaveKind.PC_PERSISTENT_DATA
+                    it.saveKind == UnifiedSaveKind.PSP_SAVEDATA_SNAPSHOT
             }
 }
 
@@ -87,7 +85,7 @@ data class UnifiedSaveSummary(
  * Unified read-only save inventory aggregating:
  * 1. App-managed cartridge battery saves, save states, autosaves, and memory cards ([CartridgeSaveBinding])
  * 2. SafeSave Room database snapshots ([SafeSaveDatabase])
- * 3. Engine-native virtual storage across Dreamcast, GameCube, Wii, Wii U, 3DS, Xbox, Xbox 360, PS3, and PC
+ * 3. Engine-native virtual storage across Dreamcast, GameCube, Wii, Wii U, 3DS, Xbox, Xbox 360 and PS3
  *    ([NativeStorageImports])
  *
  * Never fabricates compatibility: non-portable states and engine-specific memory cards
@@ -221,7 +219,7 @@ object UnifiedSaveInventoryService {
             }
         }
 
-        // 3. Live engine-native virtual storage targets (including PS3 HDD savedata & PC progress).
+        // 3. Live engine-native virtual storage targets (including PS3 HDD savedata).
         if (includeNativeStorage) {
             val filesRoot = context.filesDir.canonicalFile
             val savesRoot = directories.getSavesDirectory().canonicalFile
@@ -265,11 +263,7 @@ object UnifiedSaveInventoryService {
                             gameTitle = game?.displayName() ?: family.label,
                             consoleId = familyConsoleId(family),
                             saveKind =
-                                if (family == NativeStorageImports.Family.PC) {
-                                    UnifiedSaveKind.PC_PERSISTENT_DATA
-                                } else {
-                                    UnifiedSaveKind.NATIVE_CONSOLE_STORAGE
-                                },
+                                UnifiedSaveKind.NATIVE_CONSOLE_STORAGE,
                             ownerProfileId = ownerProfileId,
                             timestampMillis = file.lastModified(),
                             sizeBytes = bytes,
@@ -312,7 +306,6 @@ object UnifiedSaveInventoryService {
             NativeStorageImports.Family.XBOX_360 -> "xbox360"
             NativeStorageImports.Family.PS3 -> "ps3"
             NativeStorageImports.Family.VITA -> "vita"
-            NativeStorageImports.Family.PC -> "dos"
         }
 
     private fun familyEngineId(family: NativeStorageImports.Family): String =
@@ -326,6 +319,5 @@ object UnifiedSaveInventoryService {
             NativeStorageImports.Family.XBOX_360 -> "xenia_android"
             NativeStorageImports.Family.PS3 -> "ps3_native"
             NativeStorageImports.Family.VITA -> "vita3k"
-            NativeStorageImports.Family.PC -> "pc_dos_wine"
         }
 }

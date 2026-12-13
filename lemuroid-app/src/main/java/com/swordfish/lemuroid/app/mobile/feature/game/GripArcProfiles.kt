@@ -257,7 +257,7 @@ internal fun supportsStandaloneGripActions(system: SystemID?): Boolean =
             SystemID.GENESIS, SystemID.SEGACD, SystemID.ATARI2600, SystemID.ATARI7800, SystemID.LYNX,
             SystemID.DREAMCAST, SystemID.GAMECUBE, SystemID.PSP, SystemID.PSX, SystemID.NINTENDO_3DS,
             SystemID.WS, SystemID.WSC, SystemID.FBNEO, SystemID.MAME2003PLUS, SystemID.N64,
-            SystemID.XBOX, SystemID.XBOX360, SystemID.DOS, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3,
+            SystemID.XBOX, SystemID.XBOX360, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3,
             SystemID.WII_U, SystemID.WII, SystemID.NDS,
         )
 
@@ -278,7 +278,6 @@ internal fun standaloneGripFactory(
     val b = KeyEvent.KEYCODE_BUTTON_B
     val shoulderChord = listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)
     // DOS_AUTO guest bindings are title-specific.
-    if (system == SystemID.DOS) return GripArcProfile()
     if (system == SystemID.WII) {
         return when (controller) {
             TouchControllerID.GAMECUBE -> standaloneGripFactory(SystemID.GAMECUBE)
@@ -641,13 +640,9 @@ class GripArcProfileStore(context: Context) {
                     .mapNotNull { StandaloneGripArcLayout.inventoryFor(it, SystemID.WII) }
                     .forEach { existing.addAll(StandaloneGripArcLayout.actionLabels(it).keys) }
             }
-            SystemID.DOS.dbname, SystemID.WII_U.dbname -> {
+            SystemID.WII_U.dbname -> {
                 val inventory =
-                    if (game.systemId == SystemID.DOS.dbname) {
-                        StandaloneGripArcLayout.inventoryFor(TouchControllerID.DOS)
-                    } else {
-                        StandaloneGripArcLayout.inventoryFor(TouchControllerID.WII_CLASSIC, SystemID.WII_U)
-                    }
+                    StandaloneGripArcLayout.inventoryFor(TouchControllerID.WII_CLASSIC, SystemID.WII_U)
                 inventory?.let { existing.addAll(StandaloneGripArcLayout.actionLabels(it).keys) }
             }
             SystemID.XBOX.dbname, SystemID.XBOX360.dbname,

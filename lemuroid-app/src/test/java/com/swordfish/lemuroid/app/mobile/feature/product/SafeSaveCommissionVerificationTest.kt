@@ -109,7 +109,7 @@ class SafeSaveCommissionVerificationTest {
                             ProductAction("Import native save", "Raw battery saves and supported PlayStation cards") {},
                             ProductAction(
                                 "Native console storage",
-                                "Import engine-native cards, title and PC savedata",
+                                "Import engine-native cards and title folders",
                             ) {},
                             ProductAction("Backup library", "Review recorded SafeSave snapshots and import history") {},
                         ),

@@ -102,9 +102,9 @@ enum class MainRoute(
         route = "cartvault",
         titleId = R.string.cartdeck_cartvault_title,
     ),
-    CARTMOD(
-        route = "cartmod",
-        titleId = R.string.cartdeck_cartmod_title,
+    CARTLINK(
+        route = "cartlink",
+        titleId = R.string.cartdeck_cartlink_title,
     ),
     FAVORITES(
         route = "favorites",

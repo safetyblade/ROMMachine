@@ -162,8 +162,7 @@ class FileManagerTest {
             biosFileNames = setOf("scph1001.bin"),
         )
 
-    private fun recogniser(pcPermitted: Boolean = false) =
-        ContentRecogniser(capabilities.copy(pcContentPermitted = pcPermitted))
+    private fun recogniser() = ContentRecogniser(capabilities)
 
     private fun fileNode(
         name: String,
@@ -230,12 +229,8 @@ class FileManagerTest {
             recogniser().recognise(RecognitionInput(fileNode("roms.7z"))).disposition,
         )
         assertEquals(
-            RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
+            RecognitionDisposition.UNSUPPORTED,
             recogniser().recognise(RecognitionInput(fileNode("game.exe"))).disposition,
-        )
-        assertEquals(
-            RecognitionDisposition.ROUTABLE,
-            recogniser(pcPermitted = true).recognise(RecognitionInput(fileNode("game.exe"))).disposition,
         )
     }
 

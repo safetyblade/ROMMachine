@@ -170,6 +170,24 @@ class CartridgeSaveBinding(
         return !unresolvedRetired && matches.size == 1 && matches.single().cartridgeId == game.cartridgeId
     }
 
+    /** Read-only preview for an installed GBA cartridge that has never created a binding. */
+    fun newGbaBatteryDestination(game: Game): File? {
+        require(game.systemId == SystemID.GBA.dbname)
+        val legacy = legacySharedSram(game)
+        val scope = key("shared")
+        val cartridge = id(game)
+        val marker = File(directories.getSaveBindingsDirectory(), "$cartridge/sram/$scope.active")
+        val folder = File(directories.getSavesDirectory().canonicalFile, "cartridges/$cartridge/sram/$scope")
+        if (folder.exists() || folder.canonicalFile != folder) return null
+        if (listOf(legacy, marker).any { file ->
+                listOf("", ".bak", ".new").any { File(file.path + it).exists() }
+            }
+        ) {
+            return null
+        }
+        return File(folder, legacy.name)
+    }
+
     /** Caller must hold the save storage lease and verify the active owner. */
     suspend fun nativeGbaBatteryFile(game: Game): File {
         require(game.systemId == SystemID.GBA.dbname)

@@ -17,7 +17,7 @@ import java.io.File
 import java.util.Properties
 import java.util.UUID
 
-/** Extends the native journal to every private game process, including the shared Libretro and PC hosts. */
+/** Extends the native journal to every private game process, including the shared Libretro host. */
 internal class GameSessionCheckpoint(
     private val context: Context,
 ) {
@@ -369,7 +369,7 @@ internal class GameSessionCheckpoint(
         // HS-1: GL evidence keys, and the hosts that produce GL evidence. Any other known
         // host is a non-GL native host, for which unset GL keys are NOT_APPLICABLE.
         private val glKeys = setOf("GL_VENDOR", "GL_RENDERER", "GL_VERSION")
-        private val glHosts = setOf("LibretroDroid", "CARTDECK PC Libretro")
+        private val glHosts = setOf("LibretroDroid")
         private val evidenceKeys =
             setOf(
                 "actualEngine",

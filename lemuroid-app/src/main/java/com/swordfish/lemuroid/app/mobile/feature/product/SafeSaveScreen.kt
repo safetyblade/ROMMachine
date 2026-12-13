@@ -893,7 +893,7 @@ internal fun SafeSaveScreen(
                         add(
                             ProductAction(
                                 "Native console storage",
-                                "Advanced: engine-native cards, title folders and PC savedata",
+                                "Advanced: engine-native cards, title folders",
                             ) {
                                 nativeStorageOpen = true
                             },
@@ -1569,7 +1569,7 @@ private fun compatibility(
         else -> "cartdeck-${BuildConfig.VERSION_CODE}/state-protocol-${group.stateVersion}"
     }
 
-private fun restoreDocument(
+private suspend fun restoreDocument(
     context: Context,
     binding: CartridgeSaveBinding,
     games: List<Game>,
@@ -1608,6 +1608,16 @@ private fun restoreDocument(
                                 )
                             ) {
                                 throw RestoreRefused("The save does not match the destination's native format.")
+                            }
+                        }
+                        if (preview.destinationId != null && target.game.systemId == SystemID.GBA.dbname) {
+                            binding.requireInstalledCartridge(target.game)
+                            if (binding.newGbaBatteryDestination(target.game) == target.file) {
+                                check(
+                                    binding.nativeGbaBatteryFile(target.game) == target.file && !target.file.exists(),
+                                ) {
+                                    "Save binding changed. Review the backup again."
+                                }
                             }
                         }
                         if (artifact.saveKind == CartSaveArchive.Kind.MEMORY_CARD) {
@@ -1653,6 +1663,12 @@ internal fun existingSaveFingerprints(destinations: List<File>): Map<File, Strin
         if (file.isFile) file to ModFiles.sha256(file) else null
     }.toMap()
 
+internal fun isNewGbaAssignment(group: CartSaveArchive.Group): Boolean =
+    group.platformId == SystemID.GBA.dbname && group.engineId == "shared" && group.nativeUserRef == null &&
+        group.artifacts.singleOrNull()?.let {
+            it.saveKind == CartSaveArchive.Kind.GAME_SAVE && it.relativePath == "sram" && it.slot == null
+        } == true
+
 internal fun supportsManualArchiveAssignment(group: CartSaveArchive.Group): Boolean =
     group.nativeUserRef == null && group.artifacts.isNotEmpty() &&
         group.artifacts.all {
@@ -1694,6 +1710,11 @@ private fun restoreTargets(
         val portableBattery =
             destinationId != null && group.artifacts.all { it.saveKind == CartSaveArchive.Kind.GAME_SAVE } &&
                 group.engineVersion.matches(Regex("cartdeck-[0-9]+/state-protocol-null"))
+        if (portableBattery && isNewGbaAssignment(group)) {
+            binding.newGbaBatteryDestination(game)?.let { file ->
+                return@flatMap listOf(RestoreTarget(game, file, group.artifacts.single(), group.engineId))
+            }
+        }
         val destination =
             files(context, binding, game, includeMissing = true).singleOrNull {
                 it.engineId == group.engineId &&

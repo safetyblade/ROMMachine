@@ -5,7 +5,7 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
-import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.LemuroidLibrary
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager

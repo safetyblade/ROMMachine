@@ -10,9 +10,6 @@
     <string name="controller_standard">Standardní</string>
     <string name="controller_landscape">Na šířku</string>
     <string name="controller_portrait">Na výšku</string>
-    <string name="controller_dos_auto">Automatické</string>
-    <string name="controller_dos_mouse_left">Myš pomocí levé páky</string>
-    <string name="controller_dos_mouse_right">Myš pomocí pravé páky</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Televizní efekt</string>
     <string name="setting_stella_crop_hoverscan">Oříznout horizontální přeskenování</string>

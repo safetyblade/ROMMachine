@@ -222,8 +222,6 @@ private fun ContextActionContent(
             )
         }
 
-
-
         if (onOpenCartridgeManagement != null) {
             ContextActionEntry(
                 label = "Cartridge management",

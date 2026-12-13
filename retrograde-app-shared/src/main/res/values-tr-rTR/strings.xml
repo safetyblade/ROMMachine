@@ -10,9 +10,6 @@
     <string name="controller_standard">Standart</string>
     <string name="controller_landscape">Yatay</string>
     <string name="controller_portrait">Dikey</string>
-    <string name="controller_dos_auto">Otomatik</string>
-    <string name="controller_dos_mouse_left">Sol Çubuklu Fare</string>
-    <string name="controller_dos_mouse_right">Sağ Çubuklu Fare</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">TV Efekti</string>
     <string name="setting_stella_crop_hoverscan">Yatay taramayı bırak</string>

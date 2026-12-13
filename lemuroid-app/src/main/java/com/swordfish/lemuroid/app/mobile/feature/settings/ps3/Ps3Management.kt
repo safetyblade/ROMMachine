@@ -155,7 +155,9 @@ fun Ps3Management(initialEngine: String = "armsx3") {
         LemuroidSettingsMenuLink(title = {
             Text("Import / replace PS3 firmware")
         }, subtitle = {
-            Text("Select your legally supplied firmware in the integrated engine setup.")
+            Text(
+                "Select one PUP. Each engine with missing firmware installs it separately on launch.",
+            )
         }, enabled = readiness == null && !busy, onClick = {
             context.startActivity(
                 Intent().setClassName(

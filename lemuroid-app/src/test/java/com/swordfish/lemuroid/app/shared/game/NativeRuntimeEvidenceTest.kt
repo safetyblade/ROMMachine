@@ -70,8 +70,8 @@ class NativeRuntimeEvidenceTest {
 
     @Test
     fun terminalEvidenceSeparatesHostFailureAndNativeMessage() {
-        val host = NativeRuntimeEvidence.hostFailure("WINE_HOST_FAILURE_IOException")
-        assertEquals("WINE_HOST_FAILURE_IOException", host["nativeState"])
+        val host = NativeRuntimeEvidence.hostFailure("PS3_HOST_FAILURE_IOException")
+        assertEquals("PS3_HOST_FAILURE_IOException", host["nativeState"])
         assertFalse(host.containsKey("nativeError"))
         assertEquals("HOST_FAILURE", NativeRuntimeEvidence.hostFailure("/private/path")["nativeState"])
         val native = NativeRuntimeEvidence.nativeFailure("boot failed /storage/private/game; token=secret-value")

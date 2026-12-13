@@ -372,15 +372,6 @@ class GameCrashActivity : ComponentActivity() {
             val engineLabel =
                 report["engine"].takeUnless { it in sentinels }
                     ?: report.diagnosticValue("requestedEngine").takeUnless { it in sentinels }
-            val startupLine =
-                report["diagnostic"]
-                    .lineSequence()
-                    .map { it.trim() }
-                    .firstOrNull {
-                        it.startsWith("Windows PC runtime") ||
-                            it.startsWith("Wine startup failed") ||
-                            it.startsWith("PC runtime could not start")
-                    }
             val message =
                 buildString {
                     if (game != null) appendLine(game)
@@ -389,7 +380,6 @@ class GameCrashActivity : ComponentActivity() {
                     append(
                         when {
                             biosRecovery != null -> "Add a PS2 BIOS to use Enhanced Compatibility."
-                            startupLine != null -> startupLine
                             else -> report["category"] + "."
                         },
                     )

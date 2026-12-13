@@ -196,7 +196,7 @@ class MiniatureCartComponentsTest {
         }
         compose.onNodeWithText("Demo player").performClick()
         compose.onNodeWithText("Owner · Manager").assertIsDisplayed()
-        compose.onNodeWithText("Rocket CART").performClick().assertIsSelected()
+        compose.onNodeWithText("Rocket CARTY").performClick().assertIsSelected()
         compose.runOnIdle {
             assertEquals(1, opens)
             assertEquals(JuniorCartPreset.ROCKET, delivered)

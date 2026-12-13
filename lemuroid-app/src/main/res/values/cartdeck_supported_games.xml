@@ -19,6 +19,5 @@
     <string name="cartdeck_formats_note_lynx">Atari Lynx requires the lynxboot.img firmware file from a lawful source.</string>
     <string name="cartdeck_formats_note_nds">Nintendo DS uses two screens and touch controls. Firmware needs depend on the selected game engine.</string>
     <string name="cartdeck_formats_note_arcade">Arcade .zip files are compatible game sets, not ordinary single-game ZIP archives. They must match the arcade engine version.</string>
-    <string name="cartdeck_formats_note_dos">DOS games use .dosz archives. Controls and compatibility vary between games.</string>
     <string name="cartdeck_formats_note_bin">The .bin ending is shared by different systems. Keep game files in appropriately named folders so CARTDECK can identify them.</string>
 </resources>

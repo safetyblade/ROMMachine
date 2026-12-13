@@ -93,16 +93,8 @@ class GameSessionEvidenceCoverageTest {
         assertEveryKeyExactlyOnce(describeFor("hakuX SDL3"), "NOT_APPLICABLE")
 
     @Test
-    fun wineFixtureCoversEveryKeyWithNotApplicableGl() =
-        assertEveryKeyExactlyOnce(describeFor("Wine Android"), "NOT_APPLICABLE")
-
-    @Test
     fun libretroFixtureCoversEveryKeyWithNotCapturedGl() =
         assertEveryKeyExactlyOnce(describeFor("LibretroDroid"), "NOT_CAPTURED")
-
-    @Test
-    fun dosboxFixtureCoversEveryKeyWithNotCapturedGl() =
-        assertEveryKeyExactlyOnce(describeFor("CARTDECK PC Libretro"), "NOT_CAPTURED")
 
     @Test
     fun noHostFixtureCoversEveryKeyWithNotCapturedGl() = assertEveryKeyExactlyOnce(describeFor(null), "NOT_CAPTURED")

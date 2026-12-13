@@ -222,7 +222,7 @@ internal object UniversalSaveInspector {
                 formatSummary = "Unrecognised save format ($displayName · ${formatSize(bytes)})",
                 advisoryNote =
                     "Supported direct imports include .cartsave backups, GBA battery saves (.sav/.srm), " +
-                        "PS1/PS2 memory cards, and matching console SRAM. For Switch/3DS/Wii/PS3/PC bundles, " +
+                        "PS1/PS2 memory cards, and matching console SRAM. For Switch/3DS/Wii/PS3 bundles, " +
                         "use Native console storage.",
             )
         } finally {

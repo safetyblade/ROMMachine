@@ -468,7 +468,7 @@ internal fun SafeSaveRecordedLibrary(
                                 )
                                 Text(
                                     "${summary.batteryCount} battery · ${summary.stateCount} states · " +
-                                        "${summary.memoryCardCount} cards · ${summary.nativeStorageCount} native/PC",
+                                        "${summary.memoryCardCount} cards · ${summary.nativeStorageCount} native",
                                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                     color = palette.creamInk,
                                 )

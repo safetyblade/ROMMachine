@@ -127,7 +127,7 @@ class CartdeckChromeTest {
         compose.onNodeWithText("Search").assertDoesNotExist()
         compose.onNodeWithText("Done").assertDoesNotExist()
         compose.onNodeWithText("Shelf").assertExists()
-        compose.onNodeWithText("CARTMOD").assertExists()
+        compose.onNodeWithText("CARTLINK").assertExists()
         compose.onNodeWithText("GEM").assertExists()
         compose.onNodeWithText("Vault").assertExists()
         compose.onNodeWithText("Settings").assertExists()

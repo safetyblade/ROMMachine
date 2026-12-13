@@ -302,7 +302,7 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Choose identity").performScrollTo().performClick()
         captureScreen("d01-choose-identity.png")
         compose.onNodeWithText("Quick Pick").performScrollTo().performClick()
-        compose.onNodeWithText("Rocket CART").performScrollTo().performClick()
+        compose.onNodeWithText("Rocket CARTY").performScrollTo().performClick()
         captureScreen("d01-quick-pick.png")
         compose.onNodeWithText("Use this identity").performScrollTo().performClick()
         captureScreen("d01-junior-setup.png")
@@ -376,9 +376,9 @@ class ProfilesJuniorCommissionVerificationTest {
             compose.onAllNodesWithText("Ape Escape").fetchSemanticsNodes().isEmpty(),
         )
         captureScreen("junior-playroom-approved.png")
-        compose.onNodeWithContentDescription("My CART identity").performClick()
+        compose.onNodeWithContentDescription("My CARTY identity").performClick()
         compose.onNodeWithText("My Playroom identity").assertIsDisplayed()
-        compose.onNodeWithContentDescription("My CART companion").assertIsDisplayed()
+        compose.onNodeWithContentDescription("My CARTY companion").assertIsDisplayed()
         captureScreen("d01-junior-identity-entry.png")
         compose.onNodeWithText("Back to Playroom").performClick()
         assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
@@ -558,7 +558,7 @@ class ProfilesJuniorCommissionVerificationTest {
         }
 
     @Test
-    fun unsupportedNativeAndLibretroEnginesFailClosedForNonOwnerProfiles() {
+    fun unsupportedNativeAndLibretroIsolationUsesSharedSaves() {
         val context = compose.activity.applicationContext
         val registryFile = File(context.filesDir, "cartdeck/profile-registry.txt")
         val alexId = UUID.randomUUID().toString()
@@ -573,20 +573,17 @@ class ProfilesJuniorCommissionVerificationTest {
             ),
         )
 
-        // Native engines without per-profile save isolation MUST fail closed for non-Owner
         listOf(
             SystemID.PLAYSTATION_2,
             SystemID.PLAYSTATION_3,
             SystemID.WII_U,
-            SystemID.DOS,
             SystemID.XBOX,
             SystemID.XBOX360,
         ).forEach { systemId ->
             val refusal = ProfileRuntimeResolver.checkNativeEngineAccess(context, GameSystem.findById(systemId.dbname))
-            assertNotNull("Expected fail-closed refusal for $systemId under non-Owner profile", refusal)
+            assertNull("Native saves should be shared for $systemId", refusal)
         }
 
-        // Unsupported Libretro cores (PSP/PPSSPP, NDS/DeSmuME) MUST fail closed for non-Owner
         val pspGame =
             Game(
                 id = 9,
@@ -606,8 +603,8 @@ class ProfilesJuniorCommissionVerificationTest {
                 SystemCoreConfig(coreID = CoreID.PPSSPP, controllerConfigs = hashMapOf()),
             )
         assertTrue(
-            "PSP/PPSSPP must fail closed for non-Owner profile",
-            pspResolution is ProfileRuntimeResolver.LaunchResolution.BlockedUnsupportedIsolation,
+            "PSP uses shared saves where isolation is unsupported",
+            pspResolution == ProfileRuntimeResolver.LaunchResolution.UseSharedSave,
         )
 
         // Switch back to Owner -> all engines remain permitted
@@ -719,7 +716,7 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         assertEquals(player.profileId, host.state.activeProfileId)
 
-        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build or choose your CARTY").performScrollTo().performClick()
         compose.onNodeWithText("Build Your CARTY").performScrollTo().performClick()
         captureScreen("d01-build-cart.png")
         compose.onNodeWithText("Shield").performScrollTo().performClick()
@@ -733,7 +730,7 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             host.state.active()?.identityRecipe == cart.encode()
         }
-        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build or choose your CARTY").performScrollTo().performClick()
         compose.onNodeWithText("Choose an icon").performScrollTo().performClick()
         captureScreen("d01-icon-selection.png")
         compose.onNodeWithText("Whale").performScrollTo().performClick()
@@ -822,7 +819,7 @@ class ProfilesJuniorCommissionVerificationTest {
             }
         }
         compose.onNodeWithText("My profile").performScrollTo().performClick()
-        compose.onNodeWithText("Build or choose your CART").performScrollTo().performClick()
+        compose.onNodeWithText("Build or choose your CARTY").performScrollTo().performClick()
         compose.onNodeWithText("Build Your CARTY").performScrollTo().performClick()
         return host to state
     }

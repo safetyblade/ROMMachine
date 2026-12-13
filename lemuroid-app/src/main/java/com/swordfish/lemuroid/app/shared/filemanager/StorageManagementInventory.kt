@@ -45,12 +45,6 @@ internal enum class StorageCategoryId(
         protectedReason = "Protected: rollback and recovery backups. Manage via SafeSave.",
         safeCleanupEligible = false,
     ),
-    PC_GAMES_AND_DRIVES(
-        title = "PC games & virtual drives",
-        description = "Imported PC game folders, executables, guest disk images, and PC workspaces.",
-        protectedReason = "Protected: installed PC game data and campaign saves.",
-        safeCleanupEligible = false,
-    ),
     NATIVE_CONSOLE_CONTENT(
         title = "Native console HDD, NAND & content",
         description = "Per-console virtual storage (PS2, PS3, Wii, Wii U, 3DS, Xbox, Xbox 360, GameCube).",
@@ -225,7 +219,7 @@ internal object StorageManagementInventory {
             )
         }
 
-        // 2. Saves, states, backups, firmware, PC games, artwork, engines, native console storage
+        // 2. Saves, states, backups, firmware, artwork, engines, native console storage
         if (filesRoot != null && filesRoot.isDirectory) {
             record(StorageCategoryId.IN_GAME_SAVES, "Cartridge & battery saves", File(filesRoot, "saves"))
             record(StorageCategoryId.IN_GAME_SAVES, "Memory cards", File(filesRoot, "memcards"))
@@ -242,12 +236,6 @@ internal object StorageManagementInventory {
                 "Per-profile isolated saves & states",
                 File(filesRoot, "cartdeck/player-saves-v1"),
             )
-            record(
-                StorageCategoryId.PC_GAMES_AND_DRIVES,
-                "PC cartridges & workspaces",
-                File(filesRoot, "pc-cartridges-v1"),
-            )
-            record(StorageCategoryId.PC_GAMES_AND_DRIVES, "PC runtime rootfs", File(filesRoot, "pc-wine-runtime"))
             record(StorageCategoryId.FIRMWARE_AND_BIOS, "Console BIOS & firmware", File(filesRoot, "system"))
             record(StorageCategoryId.FIRMWARE_AND_BIOS, "BIOS directory", File(filesRoot, "bios"))
             record(StorageCategoryId.ARTWORK_AND_IMAGES, "Custom cartridge covers", File(filesRoot, "custom-covers"))

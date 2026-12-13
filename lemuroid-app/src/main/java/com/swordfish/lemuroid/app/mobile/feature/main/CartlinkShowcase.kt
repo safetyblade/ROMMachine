@@ -1,0 +1,72 @@
+package com.swordfish.lemuroid.app.mobile.feature.main
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+// Only fixed, first-party browser destinations. No game, profile or session data crosses this boundary.
+internal enum class CartlinkExtension(val id: String, val title: String, val url: String) {
+    POKEDECK("pokedeck", "PokeDeck", "https://pokecartdex.vercel.app/"),
+}
+
+@Composable
+internal fun CartlinkShowcase(
+    authorise: suspend () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Showcase", style = MaterialTheme.typography.headlineMedium)
+        for (entry in CartlinkExtension.entries) {
+            Text(entry.title, style = MaterialTheme.typography.titleLarge)
+            Text("Explore Pokémon and plan a team. Free in your browser. Your cartridges and saves stay in CARTDECK.")
+            Button(
+                enabled = !pending,
+                onClick = {
+                    pending = true
+                    message = ""
+                    scope.launch {
+                        try {
+                            if (authorise()) {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url)))
+                            } else {
+                                message = "Approval required"
+                            }
+                        } catch (_: ActivityNotFoundException) {
+                            message = "Open ${entry.url} in a browser."
+                        } catch (_: SecurityException) {
+                            message = "Browser access is restricted."
+                        } finally {
+                            pending = false
+                        }
+                    }
+                },
+            ) { Text("Open ${entry.title}") }
+        }
+        if (message.isNotEmpty()) Text(message)
+    }
+}

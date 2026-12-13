@@ -16,7 +16,7 @@ package com.swordfish.lemuroid.app.shared.filemanager
  * Cartridge Management opens CARTRIDGE_FILES; SafeSave's "Browse save
  * files" action opens SAFESAVE_FILES; Firmware/BIOS settings open
  * FIRMWARE_BIOS; Settings → Shelf & library opens SETTINGS_STORAGE; the
- * CARTVAULT PC page opens PC_FINAL. The destination adopts the literal
+ * The destination adopts the literal
  * W3-00 components where they fit a free-standing screen (ConfirmationDialog
  * for delete, StatusLine, PrimaryActionButton); the pre-built B3 screens
  * keep their own shells because their models are not ScreenState<T>.
@@ -28,7 +28,6 @@ enum class FileManagerEntry {
     SAFESAVE_FILES,
     FIRMWARE_BIOS,
     SETTINGS_STORAGE,
-    PC_FINAL,
 }
 
 enum class FileFilter {

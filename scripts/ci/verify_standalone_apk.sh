@@ -26,27 +26,25 @@ if grep -qE 'lib/(x86|x86_64|armeabi-v7a)/' "$evidence/native-libraries.tsv"; th
   echo 'Unexpected non-ARM64 native libraries.' >&2
   exit 1
 fi
-if [[ -n "${CARTDECK_VERIFIED_PC_DIR:-}" ]]; then
-  pc="$CARTDECK_VERIFIED_PC_DIR"
-  "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree "$source" AndroidManifest.xml > "$evidence/manifest.txt"
-  for component in PcIntegratedActivity WineActivity PcRetentionService WineRetentionService \
-    Ps3RuntimeActivity Ps3ManagementActivity Armsx2RetentionService CemuRetentionService; do
-    grep -Eq "android:name.*\.$component\"" "$evidence/manifest.txt"
-  done
-  python3 spikes/pc/verify_integrated_apk.py "$source" "$pc/host/PcLibretroHost.aar" \
-    "${CARTDECK_CONSOLE_HOST_AAR:?Verified console host is required}" \
-    "$pc/host/jniLibs/arm64-v8a/libcartdeckpc_dosbox.so" | tee "$evidence/dosbox-packaging.txt"
-  python3 spikes/pc/wine-android/verify_native_apk.py "$source" "$pc/wine" | tee "$evidence/wine-packaging.txt"
-  "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$source" > "$evidence/zipalign.txt"
-fi
 python3 - "$source" <<'PY'
 import os
 import sys
+import zipfile
 from pathlib import Path
+apk = Path(sys.argv[1])
+# Exact APK_BYTES from canonical run 49082877103, before PC retirement.
+baseline = 649335615
+print(f"APK_REDUCTION_BYTES: {baseline - apk.stat().st_size}")
+with zipfile.ZipFile(apk) as bundle:
+    removed = [name for name in bundle.namelist()
+               if any(token in name.lower() for token in
+                      ("dosbox", "libcartdeckpc", "pc-wine", "libwine", "wine-rootfs", "cartmod"))]
+    if removed:
+        raise SystemExit(f"Retired content packaged: {removed}")
+    print(f"UNCOMPRESSED_APK_CONTENT_BYTES: {sum(item.file_size for item in bundle.infolist())}")
 limit = int(os.environ.get("CARTDECK_APK_MAX_MIB", "100"))
-pc_allowance = 448 if os.environ.get("CARTDECK_VERIFIED_PC_DIR") else 0
-assert 1 <= limit <= 512 + pc_allowance, "Invalid engineering APK size limit"
-if limit > 256 + pc_allowance:
+assert 1 <= limit <= 512, "Invalid engineering APK size limit"
+if limit > 256:
     # A larger bound is valid only for a genuine two-engine PS3 APK, not arbitrary bloat.
     import subprocess
     subprocess.run([sys.executable, "scripts/ps3/verify_apk.py", sys.argv[1]], check=True)

@@ -7,7 +7,7 @@ import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
 import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
-import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -60,7 +60,6 @@ class GameDeleter(
             val current =
                 database.gameDao().selectByCartridgeId(game.cartridgeId)
                     ?: throw IOException("The game is no longer in the library")
-            refuseManagedPc(current)
             val dataFiles = database.dataFileDao().selectDataFilesForGame(current.id)
             check(dataFiles.all { it.fileUri == current.fileUri }) { "Grouped media cannot be removed safely" }
             check(!database.dataFileDao().isSharedSource(current.fileUri, current.id)) {
@@ -90,22 +89,6 @@ class GameDeleter(
             val failures = if (deleteProgress) cleanupCartridgeRecords(current, vaultVisibility) else emptyList()
             GameDeleteResult(cleanupFailures = failures)
         }
-
-    /**
-     * Managed PC media has its own verified two-step delete (move to
-     * recovery, then permanent purge in CARTVAULT). Deleting its archive
-     * directly here would bypass the store's ownership checks and strand the
-     * cartridge's workspace, so it is refused rather than approximated.
-     */
-    private fun refuseManagedPc(game: Game) {
-        val uri = Uri.parse(game.fileUri)
-        if (uri.scheme != "file") return
-        val file = uri.path?.let(::File) ?: return
-        val managedRoot = File(appContext.filesDir, "pc-cartridges-v1").canonicalFile.toPath()
-        check(!file.canonicalFile.toPath().startsWith(managedRoot)) {
-            "Managed PC games are deleted from CARTVAULT recovery"
-        }
-    }
 
     /** Returns the labels of the record types whose cleanup failed (inert orphans). */
     private fun cleanupCartridgeRecords(

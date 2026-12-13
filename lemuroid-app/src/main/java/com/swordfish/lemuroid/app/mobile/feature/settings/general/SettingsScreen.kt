@@ -97,7 +97,7 @@ fun SettingsScreen(
                         onSupportedGames = { navController.navigateToRoute(MainRoute.SETTINGS_SUPPORTED_GAMES) },
                         navController = navController,
                     )
-                "Help & guides" -> com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodHelpSettings(onOpenHelp)
+                "Help & guides" -> com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultHelpSettings(onOpenHelp)
                 "System & advanced" ->
                     MiscSettings(
                         indexingInProgress = indexingInProgress,

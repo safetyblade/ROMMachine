@@ -62,13 +62,16 @@ internal fun VitaManagement(
                 try {
                     notice = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT)
                         ?: "Vita operation cancelled or interrupted."
-                    needsLicense = result.data?.getBooleanExtra(VitaLaunchContract.NEEDS_LICENSE, false) == true
-                    if (result.resultCode == Activity.RESULT_OK && contentManagement) {
+                    // A cancelled or rejected licence must not unlock the pending package.
+                    if (operation == VitaLaunchContract.GAME || result.resultCode == Activity.RESULT_OK) {
+                        needsLicense = result.data?.getBooleanExtra(VitaLaunchContract.NEEDS_LICENSE, false) == true
+                    }
+                    if (result.resultCode == Activity.RESULT_OK && contentManagement && !needsLicense) {
                         if (explicit) notice += " Creating Shelf cartridges…"
                         onCatalogueChanged(explicit)
                         notice = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT).orEmpty()
                         if (explicit) notice += " Shelf updated. Choose Play below."
-                        if (explicit) retryPackage = null
+                        if (explicit && !needsLicense) retryPackage = null
                         if (operation == VitaLaunchContract.LICENSE && retryPackage != null) {
                             notice += " Retry the selected package to verify this licence."
                         }
@@ -91,8 +94,14 @@ internal fun VitaManagement(
             intent.data = uri
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        if (operation == VitaLaunchContract.GAME) retryPackage = uri?.toString()
-        host.launch(intent)
+        try {
+            host.launch(intent)
+            if (operation == VitaLaunchContract.GAME) retryPackage = uri?.toString()
+        } catch (_: android.content.ActivityNotFoundException) {
+            notice = "Vita installer unavailable. Check the installed engine in BIOS Management."
+            busy = false
+            operation = null
+        }
     }
 
     val picker =

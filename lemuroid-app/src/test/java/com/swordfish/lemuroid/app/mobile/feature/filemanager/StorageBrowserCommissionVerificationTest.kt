@@ -111,11 +111,6 @@ class StorageBrowserCommissionVerificationTest {
                 parentFile?.mkdirs()
                 writeBytes(ByteArray(12_288) { 0x55 })
             }
-        val pcFile =
-            File(context.filesDir, "pc-cartridges-v1/shandalar/MAGIC.EXE").apply {
-                parentFile?.mkdirs()
-                writeBytes(ByteArray(40_960) { 0x66 })
-            }
         val ps2Native =
             File(context.filesDir, "native/ps2/armsx2/memcards/Mcd001.ps2").apply {
                 parentFile?.mkdirs()
@@ -155,7 +150,6 @@ class StorageBrowserCommissionVerificationTest {
             "save" to saveFile,
             "state" to stateFile,
             "backup" to backupFile,
-            "pc" to pcFile,
             "ps2" to ps2Native,
             "ps3" to ps3Native,
             "bios" to biosFile,
@@ -192,7 +186,6 @@ class StorageBrowserCommissionVerificationTest {
         val saveBytesBefore = seeded.getValue("save").readBytes()
         val stateBytesBefore = seeded.getValue("state").readBytes()
         val biosBytesBefore = seeded.getValue("bios").readBytes()
-        val pcBytesBefore = seeded.getValue("pc").readBytes()
         val ps2BytesBefore = seeded.getValue("ps2").readBytes()
         val ps3BytesBefore = seeded.getValue("ps3").readBytes()
         val coverBytesBefore = seeded.getValue("cover").readBytes()
@@ -223,7 +216,6 @@ class StorageBrowserCommissionVerificationTest {
         assertTrue(byId.getValue(StorageCategoryId.IN_GAME_SAVES).bytes >= 32_768L)
         assertTrue(byId.getValue(StorageCategoryId.SAVE_STATES).bytes >= 65_536L)
         assertTrue(byId.getValue(StorageCategoryId.BACKUP_SNAPSHOTS).bytes >= 12_288L)
-        assertTrue(byId.getValue(StorageCategoryId.PC_GAMES_AND_DRIVES).bytes >= 40_960L)
         assertTrue(byId.getValue(StorageCategoryId.NATIVE_CONSOLE_CONTENT).bytes >= 98_304L + 131_072L)
         assertTrue(byId.getValue(StorageCategoryId.FIRMWARE_AND_BIOS).bytes >= 524_288L)
         assertTrue(byId.getValue(StorageCategoryId.ARTWORK_AND_IMAGES).bytes >= 8_192L + 24_576L)
@@ -241,7 +233,6 @@ class StorageBrowserCommissionVerificationTest {
         assertArrayEquals(saveBytesBefore, seeded.getValue("save").readBytes())
         assertArrayEquals(stateBytesBefore, seeded.getValue("state").readBytes())
         assertArrayEquals(biosBytesBefore, seeded.getValue("bios").readBytes())
-        assertArrayEquals(pcBytesBefore, seeded.getValue("pc").readBytes())
         assertArrayEquals(ps2BytesBefore, seeded.getValue("ps2").readBytes())
         assertArrayEquals(ps3BytesBefore, seeded.getValue("ps3").readBytes())
         assertArrayEquals(coverBytesBefore, seeded.getValue("cover").readBytes())

@@ -4,7 +4,6 @@ import android.content.Context
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
-import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.mods.ModFiles
@@ -79,14 +78,11 @@ object ProfileRuntimeResolver {
         return ActiveIdentity.SecondaryProfile(active)
     }
 
-    /** Vita uses shared engine-owned saves. Content authorization is separate. */
+    /** Content authorization is enforced by canPlay before native dispatch. */
     fun checkNativeEngineAccess(
         context: Context,
         system: GameSystem,
-    ): String? {
-        if (system.id == SystemID.PLAYSTATION_VITA || activeIdentity(context) is ActiveIdentity.LegacyOwner) return null
-        return "${system.id.dbname.uppercase()} cannot isolate saves per profile yet. Switch to Owner to play."
-    }
+    ): String? = null
 
     /** Whether a Junior cartridge is actually approved, independent of save scope. */
     fun canPlay(
@@ -124,11 +120,7 @@ object ProfileRuntimeResolver {
                 )
         val core = coreConfig.coreID
         if (!ProfileSaveStorage.supportsCandidate(system, core) || coreConfig.stateNamespace != core.coreName) {
-            return LaunchResolution.BlockedUnsupportedIsolation(
-                profile = profile,
-                systemName = system.dbname.uppercase(),
-                reason = "${system.dbname.uppercase()} cannot isolate saves for ${profile.displayName}.",
-            )
+            return LaunchResolution.UseSharedSave
         }
         val app = context.applicationContext
         val directories = DirectoriesManager(app)

@@ -14,9 +14,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
-import com.swordfish.lemuroid.app.feature.cartmod.maker.MakerStudio
-import com.swordfish.lemuroid.app.feature.cartmod.maker.MakerStudioStore
-import com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
@@ -240,24 +237,6 @@ class Stage3BTo3DVerificationTest {
     }
 
     @Test
-    fun makerStudioFileStoragePersistsProjectsAcrossReopen() {
-        val context = compose.activity.applicationContext
-        val store = MakerStudioStore.open(context)
-        val studio = MakerStudio(store.load())
-        val first = studio.create("Vowmarked", 8, 6, "gbc", "11111111-1111-4111-8111-111111111111", 1_000L)
-        val second = studio.create("Clockwork Quarry", 8, 6, "gb", "22222222-2222-4222-8222-222222222222", 2_000L)
-        assertTrue(first.errors.joinToString(), first.succeeded)
-        assertTrue(second.errors.joinToString(), second.succeeded)
-        store.save(studio.projects())
-        assertEquals(2, studio.projects().size)
-
-        val reopened = MakerStudio(MakerStudioStore.open(context).load())
-        val titles = reopened.projects().map { it.project.title }.toSet()
-        assertTrue("Vowmarked" in titles)
-        assertTrue("Clockwork Quarry" in titles)
-    }
-
-    @Test
     @Config(qualifiers = "w393dp-h852dp-port")
     fun stage3bCartVaultConsolesRendersCleanDarkSurface() {
         val context = compose.activity.applicationContext
@@ -442,34 +421,42 @@ class Stage3BTo3DVerificationTest {
 
     @Test
     @Config(qualifiers = "w393dp-h852dp-port")
-    fun stage3dMakerStudioRendersProjectStudioAndEditors() {
-        val context = compose.activity.applicationContext
-        val store = MakerStudioStore.open(context)
-        val studio = MakerStudio(store.load())
-        val created = studio.create("Vowmarked", 8, 6, "gbc", "33333333-3333-4333-8333-333333333333", 1_000L)
-        assertTrue(created.errors.joinToString(), created.succeeded)
-        store.save(studio.projects())
-        var expectedSurface = 0
+    fun cartvaultHomeRetainsConsoleAndLibraryActions() {
         compose.setContent {
             CartridgeLibraryTheme {
-                val color = MaterialTheme.colorScheme.surface.toArgb()
-                SideEffect { expectedSurface = color }
-                CartmodCreatorScreen(
+                com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                    enabled = false,
                     games = sampleGames(),
-                    modifier = Modifier.fillMaxSize(),
+                    onOpenGuest = {},
+                    onOpenShelf = {},
                 )
             }
         }
-        compose.waitUntil(5_000) {
-            runCatching {
-                compose.onNodeWithText("Vowmarked · GBC · 8×6").assertIsDisplayed()
-                true
-            }.getOrDefault(false)
+        compose.onNodeWithText("ROM Library").assertExists()
+        compose.onNodeWithText("PlayStation Vita").assertExists()
+        compose.onNodeWithText("PC Games").assertDoesNotExist()
+        capture("cartvault-home-clean")
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun showcaseRequiresApproval() {
+        var requests = 0
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkShowcase(
+                    authorise = {
+                        requests++
+                        false
+                    },
+                )
+            }
         }
-        compose.onNodeWithText("CARTMOD Maker Project Studio").assertIsDisplayed()
-        compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithText("Open PokeDeck").performClick()
         compose.waitForIdle()
-        capture("stage3d-maker-studio", expectedSurface)
+        assertEquals(1, requests)
+        compose.onNodeWithText("Approval required").assertExists()
+        capture("cartlink-showcase")
     }
 
     private fun capture(

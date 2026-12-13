@@ -450,23 +450,6 @@ object ControllerConfigs {
                 ),
         )
 
-    val DOS_AUTO =
-        ControllerConfig(
-            "auto",
-            R.string.controller_dos_auto,
-            TouchControllerID.DOS,
-            allowTouchRotation = true,
-            tiltConfigurations =
-                listOf(
-                    TILT_CONFIGURATION_DISABLED,
-                    TILT_CONFIGURATION_CROSS,
-                    TILT_CONFIGURATION_ANALOG_LEFT,
-                    TILT_CONFIGURATION_ANALOG_RIGHT,
-                    TILT_CONFIGURATION_L1_R1,
-                    TILT_CONFIGURATION_L2_R2,
-                ),
-        )
-
     val WS_LANDSCAPE =
         ControllerConfig(
             "landscape",

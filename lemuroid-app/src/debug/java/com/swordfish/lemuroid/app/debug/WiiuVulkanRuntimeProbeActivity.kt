@@ -162,6 +162,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     }
 
     private val hardware = XboxPadState()
+    private val secondPad = XboxPadState()
     private val grip = XboxPadState()
     private val gripSlots = mutableMapOf<Int, Set<Int>>()
     private val presence by lazy { GameplayControllerPresence(this) }
@@ -777,6 +778,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         sendInput()
     }
 
+    private fun physicalPad(deviceId: Int): XboxPadState? =
+        when (presence.port(deviceId)) {
+            0 -> hardware
+            1 -> secondPad
+            else -> null
+        }
+
     private fun sendInput() {
         if (!loaded || !started) return
         val base = Xbox360Pad.merged(hardware, touch)
@@ -785,14 +793,28 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             IntArray(
                 24,
             ) { if (kotlin.math.abs(base[it]) >= kotlin.math.abs(accessory[it])) base[it] else accessory[it] }
-        WiiuPad.retroToXenia.forEachIndexed { retro, source -> nativeButton(retro, merged[source] != 0) }
-        WiiuPad.analog(merged).forEachIndexed { index, value -> nativeAxis(index, value.coerceIn(-32767, 32767)) }
+        sendPort(0, merged)
+        sendPort(1, Xbox360Pad.values(secondPad))
+    }
+
+    private fun sendPort(
+        port: Int,
+        merged: IntArray,
+    ) {
+        WiiuPad.retroToXenia.forEachIndexed { retro, source -> nativeButton(port * 16 + retro, merged[source] != 0) }
+        WiiuPad.analog(merged).forEachIndexed {
+                index,
+                value,
+            ->
+            nativeAxis(port * 4 + index, value.coerceIn(-32767, 32767))
+        }
     }
 
     private fun releaseInput() {
         pivotGate.clear()
         touch.clear()
         hardware.clear()
+        secondPad.clear()
         grip.clear()
         gripSlots.clear()
         clearGamePadPointer()
@@ -874,9 +896,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             lifecycleScope,
             TouchControllerID.WII_CLASSIC,
             cartridge = game?.cartridgeId,
+            portCapacity = 2,
         ) { device ->
             presence.port(device.id)?.takeIf {
-                it == 0
+                it in 0..1
             }
         }
     }
@@ -915,7 +938,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         if (menuOpen && physicalMapping.captureKey(event)) return true
         if (!menuOpen && !physicalMapping.acceptsGameplay(event)) return true
         if (!menuOpen && hostForeground && event.action in setOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) &&
-            hardware.key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
+            physicalPad(event.deviceId)?.key(mappedKey, event.action == KeyEvent.ACTION_DOWN) == true
         ) {
             sendInput()
             return true
@@ -930,7 +953,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menuOpen && hostForeground && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            hardware.motion({ physicalMapping.axis(event, it) }, event.device)
+            physicalPad(event.deviceId)?.motion({ physicalMapping.axis(event, it) }, event.device)
             sendInput()
             return true
         }

@@ -10,9 +10,6 @@
     <string name="controller_standard">일반</string>
     <string name="controller_landscape">가로</string>
     <string name="controller_portrait">세로</string>
-    <string name="controller_dos_auto">자동</string>
-    <string name="controller_dos_mouse_left">왼쪽 스틱으로 마우스 조작</string>
-    <string name="controller_dos_mouse_right">오른쪽 스틱으로 마우스 조작</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">TV 효과</string>
     <string name="setting_stella_crop_hoverscan">가로 오버스캔 잘라내기</string>

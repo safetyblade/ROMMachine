@@ -27,7 +27,7 @@ internal object SupportTicketTransport {
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 8_000
-            connection.readTimeout = 12_000
+            connection.readTimeout = 30_000
             connection.doOutput = true
             connection.requestMethod = "POST"
             connection.setRequestProperty("Content-Type", "application/zip")

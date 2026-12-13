@@ -207,17 +207,17 @@ class SupportVisualComplianceVerificationTest {
         val faqBitmap = captureView(faqRoot, "support-help-centre")
         assertZeroLegacyTurquoiseOrHotPink(faqBitmap, "support-help-centre")
 
-        // Search filter narrows down to matching Shandalar article
+        // Search filter narrows down to matching SmartVisual article
         val searchBox = findEditText(faqRoot)
         assertTrue("Expected searchable EditText inside Help Centre", searchBox != null)
-        searchBox!!.setText("Shandalar")
+        searchBox!!.setText("SmartVisual")
         val filteredTexts = collectText(faqRoot)
         assertTrue(
-            "Expected Shandalar FAQ article after searching",
-            filteredTexts.any { it.contains("Shandalar", ignoreCase = true) },
+            "Expected SmartVisual FAQ article after searching",
+            filteredTexts.any { it.contains("SmartVisual", ignoreCase = true) },
         )
         assertTrue(
-            "Unrelated BIOS question should be filtered out when searching Shandalar",
+            "Unrelated BIOS question should be filtered out when searching SmartVisual",
             filteredTexts.none { it.contains("BIOS files belong") },
         )
         controller.destroy()

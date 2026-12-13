@@ -228,16 +228,8 @@ class SupportActivity : ComponentActivity() {
                 question = "What does 'Clean safe cache' delete?",
                 answer =
                     "Safe cache cleanup only removes disposable thumbnails and staged temporary ROM copies. " +
-                        "Your ROM folders, in-game saves, save states, SafeSave backups, PC game folders, " +
+                        "Your ROM folders, in-game saves, save states, SafeSave backups, " +
                         "installed console content, and BIOS files are strictly protected.",
-            ),
-            HelpFaqItem(
-                category = "PC Games & Wine",
-                question = "How do I add a Windows PC game like Shandalar?",
-                answer =
-                    "Open CARTVAULT -> PC Games -> Select Game Folder and pick the installed game folder so " +
-                        "all DLLs, data, and subfolders are preserved. DOS games run via DOSBox; Windows .exe " +
-                        "games use Wine when the Windows runtime is available.",
             ),
             HelpFaqItem(
                 category = "SmartVisual",
@@ -264,7 +256,7 @@ class SupportActivity : ComponentActivity() {
         column.card().apply {
             label("Help Centre & FAQ", 18, palette.accent, bold = true)
             label(
-                "Quick answers for SafeSave, Profiles & JUNIOR, Storage Health, PC Games, and SmartVisual.",
+                "Quick answers for SafeSave, Profiles & JUNIOR, Storage Health, and SmartVisual.",
                 14,
                 palette.muted,
             )
@@ -309,7 +301,7 @@ class SupportActivity : ComponentActivity() {
 
         val searchCard = column.card()
         searchCard.label("Search topics", 16, palette.accent, bold = true)
-        val searchBox = field(searchCard, "Search e.g. Final Fire, JUNIOR, Shandalar, cache…", initialQuery)
+        val searchBox = field(searchCard, "Search e.g. Final Fire, JUNIOR, SmartVisual, cache…", initialQuery)
 
         val categoryBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         searchCard.addView(categoryBar)
@@ -545,7 +537,7 @@ class SupportActivity : ComponentActivity() {
                 "Controller or input" to R.drawable.ic_menu_controls,
                 "Save or loading" to R.drawable.ic_menu_save,
                 "Library or shelf" to R.drawable.ic_menu_load,
-                "CARTMOD" to R.drawable.ic_menu_settings,
+                "CARTLINK" to R.drawable.ic_menu_settings,
                 "General application problem" to R.drawable.ic_menu,
                 "Other" to R.drawable.ic_menu,
             )

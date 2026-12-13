@@ -128,7 +128,6 @@ class GameLauncher(
                     gameLaunchTaskHandler.handleGameStart(activity.applicationContext)
                     return@launch
                 }
-                check(game.systemId != SystemID.DOS.dbname) { "PC support has been retired." }
                 val system = GameSystem.findById(game.systemId)
                 // The Wii U catalogue is independently searchable before Cemu's
                 // Vulkan host passes physical gameplay QA. Never try to launch

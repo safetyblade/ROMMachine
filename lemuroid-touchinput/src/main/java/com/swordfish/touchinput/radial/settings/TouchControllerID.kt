@@ -14,8 +14,6 @@ import com.swordfish.touchinput.radial.layouts.Atari2600Left
 import com.swordfish.touchinput.radial.layouts.Atari2600Right
 import com.swordfish.touchinput.radial.layouts.Atari7800Left
 import com.swordfish.touchinput.radial.layouts.Atari7800Right
-import com.swordfish.touchinput.radial.layouts.DOSLeft
-import com.swordfish.touchinput.radial.layouts.DOSRight
 import com.swordfish.touchinput.radial.layouts.DesmumeLeft
 import com.swordfish.touchinput.radial.layouts.DesmumeRight
 import com.swordfish.touchinput.radial.layouts.DreamcastLeft
@@ -93,7 +91,6 @@ enum class TouchControllerID {
     PCE,
     PCE_SIX,
     NGP,
-    DOS,
     WS_LANDSCAPE,
     WS_PORTRAIT,
     NINTENDO_3DS,
@@ -300,12 +297,6 @@ enum class TouchControllerID {
                     Config(
                         { modifier, settings -> NGPLeft(modifier, settings) },
                         { modifier, settings -> NGPRight(modifier, settings) },
-                    )
-
-                DOS ->
-                    Config(
-                        { modifier, settings -> DOSLeft(modifier, settings) },
-                        { modifier, settings -> DOSRight(modifier, settings) },
                     )
 
                 WS_LANDSCAPE ->

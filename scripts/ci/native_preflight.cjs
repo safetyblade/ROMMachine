@@ -3,7 +3,6 @@ const ENGINES = ["ps1","psp","dc","gc","ps2","hakux","xenia","armsx2","cemu","li
 const STANDALONE = '.github/workflows/cartdeck-standalone-debug.yml';
 const PRODUCER = '.github/workflows/cartdeck-ci01-native-engine.yml';
 const RECOVERY = '.github/workflows/cartdeck-emu-recovery.yml';
-const PC = '.github/workflows/cartdeck-pc-host-recovery.yml';
 const JOB = 'Verify and retain one genuine native component';
 const PRODUCT_PR = 417;
 const PRODUCT_BASE = '4188ed5c59876e683b8291739507530f3af0b9e0';
@@ -71,8 +70,6 @@ async function trusted({github, context, engine, artifact, run, jobs}) {
       (engine === 'xenia' && run.head_branch === 'engineering/perf-stage02-xbox-20261121'));
   if (recovered) return run.conclusion === 'success' ||
     (engine === 'xenia' && (await jobs()).some(j => j.name === 'instrumented-xenia / ' + JOB && j.conclusion === 'success'));
-  if (engine === 'libretrodroid' && run.path === PC &&
-      run.head_branch?.startsWith('engineering/perf-pc01-input-continuation-')) return run.conclusion === 'success';
   // Previously authorised immutable host producer (legacy compatibility only).
   return engine === 'libretrodroid' && run.path === STANDALONE &&
     String(run.id) === '44483195468' && run.head_sha === '54afc6f1efe9ddf0e6d10d0ff3e2fa35b71a25b2' &&

@@ -50,7 +50,6 @@ internal object ArcConsoleHardwareCatalog {
             SystemID.FBNEO, SystemID.MAME2003PLUS -> ArcHardwareFamily.ARCADE
             SystemID.ATARI2600, SystemID.ATARI7800 -> ArcHardwareFamily.ATARI
             SystemID.WII -> ArcHardwareFamily.WII_REMOTE
-            SystemID.DOS -> ArcHardwareFamily.DESKTOP
             SystemID.LYNX -> ArcHardwareFamily.HANDHELD_OPTIONS
             SystemID.WII_U -> ArcHardwareFamily.WII_U_GAMEPAD
         }

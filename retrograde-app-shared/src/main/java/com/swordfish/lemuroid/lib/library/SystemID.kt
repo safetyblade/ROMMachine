@@ -24,7 +24,6 @@ enum class SystemID(val dbname: String) {
     NGC("ngc"),
     WS("ws"),
     WSC("wsc"),
-    DOS("dos"),
     NINTENDO_3DS("3ds"),
     DREAMCAST("dc"),
     GAMECUBE("gc"),

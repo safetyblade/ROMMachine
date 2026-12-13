@@ -124,7 +124,7 @@ class ScreenFoundationModelsTest {
 
     @Test
     fun backWithUnsavedDraftRequiresConfirmationAndPreservesDraft() {
-        val resolution = resolveBack(current = Destination.CARTMOD, isFlowRoot = false, hasUnsavedDraft = true)
+        val resolution = resolveBack(current = Destination.CARTLINK, isFlowRoot = false, hasUnsavedDraft = true)
         assertTrue(resolution is BackResolution.ConfirmBeforeLeaving)
         assertTrue((resolution as BackResolution.ConfirmBeforeLeaving).draftPreserved)
     }

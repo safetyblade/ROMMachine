@@ -49,6 +49,19 @@ class Ps3StorageTest {
         assertFalse(retro.firmwareInstalled())
     }
 
+    @Test fun selectedFirmwareIsIndependentAndRejectedInputCannotReplaceIt() {
+        val arms = Ps3Storage(temporary.root, "armsx3")
+        val retro = Ps3Storage(temporary.root, "rpcs3-libretro")
+        val fixture = "SCEUF123fixture"
+        arms.queueFirmware(fixture.byteInputStream())
+        arms.queuedFirmware.inputStream().use(retro::queueFirmware)
+        assertThrows(IllegalArgumentException::class.java) { retro.queueFirmware("wrong-header".byteInputStream()) }
+        assertTrue(arms.queuedFirmware.delete())
+        assertEquals(fixture, retro.queuedFirmware.readText())
+        assertFalse(retro.firmwareInstalled())
+        assertFalse(retro.hasPendingFirmwareReplacement())
+    }
+
     @Test fun realVirtualUsersAndEnginesNeverShareSavedata() {
         val a = Ps3Storage(temporary.root, "armsx3")
         val b = Ps3Storage(temporary.root, "rpcs3-libretro")

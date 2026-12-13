@@ -85,7 +85,7 @@ internal class NativeControllerMappingSession(
         replay: (KeyEvent) -> Boolean,
     ): Boolean {
         val gameplayPad = event.device?.let(ControllerHardwareProfile::isGameplayPad) == true
-        if (pressAssignment.waiting || replaying || !gameplayPad) return false
+        if (pending != null || guidedSwap || pressAssignment.active || replaying || !gameplayPad) return false
         val keys =
             shortcuts[event.device]?.firstOrNull {
                 it.type == GameShortcutType.MENU
@@ -189,13 +189,16 @@ internal class NativeControllerMappingSession(
                 ControllerHardwareProfile.isGameplayPad(device) && acceptsDevice(device, event.deviceId)
             } == true
 
-    fun gameplayKey(event: KeyEvent): Int =
-        heldOutputs.key(
+    fun gameplayKey(event: KeyEvent): Int {
+        // A previous menu binding must not close the editor while learning its replacement.
+        if (pending != null || guidedSwap || pressAssignment.active) return event.keyCode
+        return heldOutputs.key(
             event.deviceId,
             event.keyCode,
             event.action == KeyEvent.ACTION_DOWN,
             liveBindings(event.device)[InputKey(event.keyCode)]?.keyCode,
         )
+    }
 
     fun cancelInput() {
         heldOutputs.clear()

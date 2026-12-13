@@ -255,7 +255,7 @@ object OperationMachine {
 /**
  * Top-level navigation anchors. Mapping to the baseline `MainRoute` enum
  * (read-only for this package): SHELF -> HOME, GEM -> GEM, SAFESAVE -> SAFESAVE,
- * CARTVAULT -> CARTVAULT, CARTMOD -> CARTMOD, SETTINGS -> SETTINGS,
+ * CARTVAULT -> CARTVAULT, CARTLINK -> CARTLINK, SETTINGS -> SETTINGS,
  * PROFILES -> the profile surface hosted under SETTINGS/HOME at integration.
  * SHELF is the central anchor every flow returns to.
  */
@@ -264,7 +264,7 @@ enum class Destination {
     GEM,
     SAFESAVE,
     CARTVAULT,
-    CARTMOD,
+    CARTLINK,
     SETTINGS,
     PROFILES,
 }

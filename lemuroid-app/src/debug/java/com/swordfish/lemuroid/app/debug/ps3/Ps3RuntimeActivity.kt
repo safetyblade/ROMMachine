@@ -139,49 +139,30 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     loading = true
                     menu = false
                     message = "Validating and installing PS3 firmware"
+                    var companionStatus = ""
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            if (retro) {
-                                check(storage.guest.mkdirs() || storage.guest.isDirectory)
-                                val pending = File(storage.guest, ".firmware.pending")
-                                contentResolver.openInputStream(uri)?.use { input ->
-                                    pending.outputStream().use { output ->
-                                        val buffer = ByteArray(65536)
-                                        var total = 0L
-                                        while (true) {
-                                            val count = input.read(buffer)
-                                            if (count < 0) break
-                                            total += count
-                                            require(total <= 1073741824) { "Firmware exceeds 1 GiB" }
-                                            output.write(buffer, 0, count)
-                                        }
+                            requireNotNull(contentResolver.openInputStream(uri)).use(storage::queueFirmware)
+                            val other = if (retro) "armsx3" else "rpcs3-libretro"
+                            val sibling = Ps3Storage(filesDir.canonicalFile, other)
+                            companionStatus =
+                                runCatching {
+                                    if (sibling.firmwareInstalled() || sibling.hasPendingFirmwareReplacement() ||
+                                        sibling.stagedFirmware() != null || sibling.queuedFirmware.exists()
+                                    ) {
+                                        "$other kept its existing firmware."
+                                    } else {
+                                        storage.queuedFirmware.inputStream().use(sibling::queueFirmware)
+                                        "$other will install independently on launch."
                                     }
-                                } ?: error("Firmware cannot be opened")
-                                val header = pending.inputStream().use { it.readNBytesCompat(8) }
-                                require(
-                                    header.size == 8 && header.copyOfRange(0, 5).toString(Charsets.US_ASCII) == "SCEUF",
-                                ) {
-                                    "Not a PS3 PUP firmware file"
-                                }
-                                if (!storage.hasPendingFirmwareReplacement()) storage.beginFirmwareReplacement()
-                                check(pending.renameTo(File(storage.guest, "PS3UPDAT.PUP")))
-                            } else {
-                                val fd =
-                                    contentResolver.openFileDescriptor(uri, "r")
-                                        ?: error("Firmware cannot be opened")
-                                storage.beginFirmwareReplacement()
-                                storage.markFirmwareInstallStarted()
-                                var installed = false
-                                try {
-                                    installed = Ps3Native.install(fd.detachFd(), true) && storage.firmwareInstalled()
-                                    check(installed) { "PS3 firmware validation or installation failed" }
-                                } finally {
-                                    storage.finishFirmwareReplacement(installed)
-                                }
-                            }
+                                }.getOrElse { "$other could not stage firmware. Retry from BIOS." }
+                            prepareQueuedFirmware()
                         }
                     }.onSuccess {
-                        message = "Firmware accepted. Return to Shelf and reopen to complete native validation."
+                        ready = storage.firmwareInstalled() || storage.stagedFirmware() != null
+                        val result = if (retro) "Staged for validation on game launch." else "Firmware installed."
+                        message = "$engine · $result $companionStatus"
+                        report = message
                     }
                         .onFailure { fail(it) }
                     loading = false
@@ -189,6 +170,30 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 }
             }
         }
+
+    private fun prepareQueuedFirmware() {
+        val pup = storage.queuedFirmware
+        if (!pup.isFile) return
+        if (!storage.hasPendingFirmwareReplacement()) storage.beginFirmwareReplacement()
+        var accepted = false
+        try {
+            if (retro) {
+                check(pup.renameTo(File(storage.guest, "PS3UPDAT.PUP")))
+                // RPCS3 completes the recovery journal after its native boot report.
+            } else {
+                storage.markFirmwareInstallStarted()
+                check(Ps3Native.install(pup.inputStream().fdCompat(), true) && storage.firmwareInstalled()) {
+                    "PS3 firmware validation or installation failed"
+                }
+            }
+            accepted = true
+        } finally {
+            if (!retro || !accepted) {
+                storage.finishFirmwareReplacement(accepted)
+                pup.delete()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -399,6 +404,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         Thread({ Ps3Native.process(true) }, "cartdeck-ps3-compiler").start()
                     }
                     loaded = true
+                    if (!intent.getBooleanExtra("cartdeck.setup", false)) prepareQueuedFirmware()
                 }
                 ready = storage.firmwareInstalled() || storage.stagedFirmware() != null
                 if (intent.getBooleanExtra("cartdeck.package-recover", false)) {

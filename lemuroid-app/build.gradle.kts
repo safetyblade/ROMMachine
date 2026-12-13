@@ -27,13 +27,6 @@ if (vitaComponent != null) {
     require(file("$vitaComponent/jniLibs/arm64-v8a/libVita3K.so").isFile)
 }
 
-require(
-    !providers.gradleProperty("cartdeckPcIntegrationDir").isPresent &&
-        !providers.gradleProperty("cartdeckPcWineDir").isPresent,
-) {
-    "PC runtimes are retired from CARTDECK"
-}
-
 val supportSourceRevision =
     providers.exec {
         workingDir(rootProject.projectDir)
@@ -48,8 +41,6 @@ android {
     defaultConfig {
         buildConfigField("String", "SUPPORT_SOURCE_REVISION", "\"${supportSourceRevision.get()}\"")
         buildConfigField("boolean", "VITA_HOST_ENABLED", (vitaHost != null && vitaComponent != null).toString())
-        buildConfigField("boolean", "PC_INTEGRATION_ENABLED", "false")
-        buildConfigField("boolean", "PC_WINE_NATIVE_ENABLED", "false")
         buildConfigField(
             "boolean",
             "P1_EMU_ENABLED",

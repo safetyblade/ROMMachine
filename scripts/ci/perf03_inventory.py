@@ -19,7 +19,7 @@ LEGACY = {
     "mednafen_wswan": ["ws", "wsc"], "mupen64plus_next_gles3": ["n64"],
     "pcsx_rearmed": ["psx"], "ppsspp": ["psp"], "desmume": ["nds"],
     "melonds": ["nds"], "citra": ["3ds"], "fbneo": ["fbneo"],
-    "mame2003_plus": ["mame2003plus"], "dosbox_pure": ["dos"],
+    "mame2003_plus": ["mame2003plus"],
 }
 MODERN = {
     "pcsx_rearmed_modern": (["psx"], "cartdeck/pcsx-rearmed-modern.properties"),

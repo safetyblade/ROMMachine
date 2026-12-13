@@ -126,18 +126,15 @@ object PivotArcSoloProfiles {
             if (select) add(utility("Select", KeyEvent.KEYCODE_BUTTON_SELECT, selectLabel))
         }
 
-    private fun sony(
-        dual: Boolean,
-        dos: Boolean = false,
-    ): PivotArcSoloProfile {
+    private fun sony(dual: Boolean): PivotArcSoloProfile {
         val dx = if (dual) 88 else 0
         val seats =
             buildList {
                 add(dpad(24 + dx, 185, 72f))
-                add(button("Y", 76 + dx, 105, y, if (dos) "X" else "Square"))
-                add(button("X", 136 + dx, 132, x, if (dos) "Y" else "Triangle"))
-                add(button("B", 136 + dx, 249, b, if (dos) "A" else "Cross"))
-                add(button("A", 76 + dx, 280, a, if (dos) "B" else "Circle"))
+                add(button("Y", 76 + dx, 105, y, "Square"))
+                add(button("X", 136 + dx, 132, x, "Triangle"))
+                add(button("B", 136 + dx, 249, b, "Cross"))
+                add(button("A", 76 + dx, 280, a, "Circle"))
                 add(hold("Y", 76 + dx, 48))
                 add(hold("X", 195 + dx, 109))
                 add(hold("B", 194 + dx, 284))
@@ -149,29 +146,13 @@ object PivotArcSoloProfiles {
                 if (dual) {
                     add(stick("AnalogL", 36, 124, ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK, 64f))
                     add(stick("AnalogR", 36, 248, ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK, 64f))
-                    if (!dos) {
-                        add(button("LS", 36, 42, ls, "L3"))
-                        add(button("RS", 36, 330, rs, "R3"))
-                    }
+                    add(button("LS", 36, 42, ls, "L3"))
+                    add(button("RS", 36, 330, rs, "R3"))
                 }
                 addAll(rail())
-                if (dos) add(utility("Keyboard", ls, "Keyboard"))
             }
         return PivotArcSoloProfile(
-            if (!dos) {
-                seats
-            } else {
-                // DOS_AUTO retains the host ABXY identities corresponding to the visible legends.
-                seats.map {
-                    when (it.label) {
-                        "X" -> it.copy(keyCode = x)
-                        "Y" -> it.copy(keyCode = y)
-                        "A" -> it.copy(keyCode = a)
-                        "B" -> it.copy(keyCode = b)
-                        else -> it
-                    }
-                }
-            },
+            seats,
         )
     }
 
@@ -589,7 +570,6 @@ object PivotArcSoloProfiles {
                 SystemID.ATARI7800,
                 SystemID.ATARI2600,
                 SystemID.WII,
-                SystemID.DOS,
                 SystemID.GAMECUBE,
                 SystemID.FBNEO,
                 SystemID.MAME2003PLUS,
@@ -653,7 +633,6 @@ object PivotArcSoloProfiles {
                     TouchControllerID.GAMECUBE -> gameCube()
                     else -> null
                 }
-            SystemID.DOS -> if (controller == TouchControllerID.DOS) sony(true, dos = true) else null
             else -> null
         }
 }

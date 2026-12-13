@@ -25,6 +25,21 @@ import java.util.zip.ZipFile
 @Config(sdk = [28], application = Application::class)
 class SupportReportTest {
     @Test
+    fun sparseReportMatchesIntakeFieldLimits() {
+        val report =
+            SupportReport.create(
+                "settings",
+                "Game problem",
+                "",
+                gameTitle = "a".repeat(600),
+                selectedEngineSHA256 = "NOT_APPLICABLE",
+            )
+        assertEquals(SupportReport.NOT_CAPTURED, report["selectedEngineSHA256"])
+        assertEquals(SupportReport.NOT_CAPTURED, report["diagnostic"])
+        assertEquals(512, report["game"].length)
+    }
+
+    @Test
     fun sourceDiscEvidenceRetainsCartridgeAndOnlyExportsConfirmedId() {
         val cartridge = "78bb531a-8ef3-4390-9713-3e6dfb7852e1"
         val disc = GemDiscIdentity.SourceDisc("redump:123", "Source title", "verified", false)

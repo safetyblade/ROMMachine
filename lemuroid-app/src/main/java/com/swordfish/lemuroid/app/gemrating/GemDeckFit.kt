@@ -105,7 +105,6 @@ object GemDeckFit {
             "3ds" to 8,
             "fbneo" to 7,
             "mame2003plus" to 6,
-            "dos" to 4,
             "dc" to 6,
             "gc" to 6,
             "ps2" to 6,

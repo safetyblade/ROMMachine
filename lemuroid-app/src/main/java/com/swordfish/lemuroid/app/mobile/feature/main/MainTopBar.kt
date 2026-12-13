@@ -128,7 +128,7 @@ fun LemuroidTopAppBar(
                         inkOverride = topBarInk,
                     )
                 MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
-                MainRoute.CARTMOD -> BrandHeader("CARTMOD", R.drawable.cartdeck_brand_cartmod)
+                MainRoute.CARTLINK -> BrandHeader("CARTLINK", R.drawable.cartdeck_action_controller)
                 MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
                 else -> Text(text = stringResource(route.titleId))
             }
@@ -202,7 +202,6 @@ private fun BrandHeader(
                 "CARTDECK" -> R.drawable.cartdeck_wordmark_native
                 "GEM" -> R.drawable.cartdeck_brand_gem_wordmark
                 "SafeSave" -> R.drawable.cartdeck_brand_safesave_wordmark
-                "CARTMOD" -> R.drawable.cartdeck_brand_cartmod_wordmark
                 "CARTVAULT" -> R.drawable.cartdeck_brand_cartvault_wordmark
                 else -> null
             }
@@ -234,7 +233,6 @@ internal fun ShelfActions(
     onShelfAppearance: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onAddCartridges: () -> Unit,
-    onAddPcGame: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var libraryOptionsExpanded by remember { mutableStateOf(false) }
@@ -255,16 +253,6 @@ internal fun ShelfActions(
                     onAddCartridges()
                 },
             )
-            if (onAddPcGame != null) {
-                DropdownMenuItem(
-                    text = { Text("Add PC Game") },
-                    enabled = !operationsInProgress,
-                    onClick = {
-                        libraryOptionsExpanded = false
-                        onAddPcGame()
-                    },
-                )
-            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
                 enabled = !operationsInProgress,

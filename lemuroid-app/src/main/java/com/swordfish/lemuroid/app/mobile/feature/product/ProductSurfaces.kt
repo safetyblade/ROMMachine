@@ -490,7 +490,7 @@ internal fun WorkshopSurface(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("CARTMOD", style = MaterialTheme.typography.headlineMedium) }
+        item { Text("CARTLINK", style = MaterialTheme.typography.headlineMedium) }
         items(actions, key = { it.label }) { action -> ProductActionCard(action) }
     }
 }

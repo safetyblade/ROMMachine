@@ -281,7 +281,7 @@ internal fun NativeStorageImportScreen(
                         }
                     }
                     kind.requiresCartridge && cartridge == null -> {
-                        val system = if (kind == NativeStorageImports.Family.PC) SystemID.DOS else SystemID.WII_U
+                        val system = SystemID.WII_U
                         val candidates = games.filter { it.systemId == system.dbname }
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(candidates, key = { it.cartridgeId }) { game ->
@@ -369,7 +369,7 @@ private suspend fun importExistingNative(
             checkOwner(context)
             if (target.family.requiresCartridge) {
                 val cartridge = checkNotNull(game)
-                val system = if (target.family == NativeStorageImports.Family.PC) SystemID.DOS else SystemID.WII_U
+                val system = SystemID.WII_U
                 require(cartridge.cartridgeId == target.cartridgeId && cartridge.systemId == system.dbname)
                 binding.requireInstalledCartridge(cartridge)
             }

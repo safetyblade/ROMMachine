@@ -147,7 +147,7 @@ class SupportReport private constructor(
     ): SupportReport =
         SupportReport(
             JSONObject(json)
-                .put("description", sanitise(description.take(2_000)))
+                .put("description", sanitise(description).take(2_000))
                 .put("category", sanitise(category.take(100)))
                 .put("frequency", sanitise(frequency.take(40))),
         )
@@ -193,7 +193,7 @@ class SupportReport private constructor(
                     .put("createdAt", utcTimestamp())
                     .put("source", sanitise(source).take(100))
                     .put("category", sanitise(category).take(100))
-                    .put("game", gameTitle?.let(::sanitise) ?: NOT_CAPTURED)
+                    .put("game", firstCaptured(gameTitle))
                     .put("console", system?.take(100)?.let(::sanitise) ?: NOT_CAPTURED)
                     .put("engine", engine?.take(200)?.let(::sanitise) ?: NOT_CAPTURED)
                     .put("session", firstCaptured(session))
@@ -212,7 +212,7 @@ class SupportReport private constructor(
                     .put("abis", Build.SUPPORTED_ABIS.joinToString())
                     .put("description", NOT_CAPTURED)
                     .put("frequency", NOT_CAPTURED)
-                    .put("diagnostic", diagnostic?.let(::sanitise) ?: NOT_CAPTURED)
+                    .put("diagnostic", cleanDiagnostic.takeIf { it.isNotBlank() } ?: NOT_CAPTURED)
                     .apply {
                         evidenceKeys.forEach { key ->
                             diagnosticField(cleanDiagnostic, key)?.let { put(key, it.take(512)) }
@@ -230,7 +230,8 @@ class SupportReport private constructor(
             )
             data.put(
                 "selectedEngineSHA256",
-                firstCaptured(selectedEngineSHA256, diagnosticField(cleanDiagnostic, "selectedEngineSHA256")),
+                firstCaptured(selectedEngineSHA256, diagnosticField(cleanDiagnostic, "selectedEngineSHA256"))
+                    .takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) } ?: NOT_CAPTURED,
             )
             data.put("host", firstCaptured(host, diagnosticField(cleanDiagnostic, "host")))
             data.put(

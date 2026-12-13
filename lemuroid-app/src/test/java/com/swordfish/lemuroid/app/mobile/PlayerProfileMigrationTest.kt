@@ -6,7 +6,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
-import com.swordfish.lemuroid.app.shared.game.pc.PcManagedSession
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.dao.Migrations
 import com.swordfish.lemuroid.lib.library.db.dao.PlayerProfileSchema
@@ -87,7 +86,7 @@ class PlayerProfileMigrationTest {
                     try {
                         assertEquals(14, first.openHelper.writableDatabase.version)
                         val player = first.playerProfileDao().selectAll().single()
-                        assertEquals(PcManagedSession.localOwner.toString(), player.profileId)
+                        assertEquals(PlayerProfile.LEGACY_OWNER_ID, player.profileId)
                         assertEquals(PlayerProfile.Role.MANAGER.name, player.role)
                         assertFalse(player.archived)
                         assertFalse(PlayerProfile.MULTI_PLAYER_ENABLED)

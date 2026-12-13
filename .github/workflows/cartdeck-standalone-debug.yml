@@ -24,8 +24,7 @@ jobs:
       (github.ref == 'refs/heads/master' && github.event_name == 'push') ||
       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
-        !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-'))
+        !startsWith(github.head_ref, 'engineering/emu-recovery-'))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -150,7 +149,6 @@ jobs:
       needs.ps3-inputs.result == 'success' && needs.vita-native.result == 'success' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       !startsWith(github.head_ref, 'engineering/emu-recovery-') &&
-      !startsWith(github.head_ref, 'engineering/perf-pc01-input-continuation-') &&
       needs.native-selection.result == 'success' &&
       (needs.native-refresh.result == 'success' ||
         (needs.native-refresh.result == 'skipped' && needs.native-selection.outputs.count == '0'))

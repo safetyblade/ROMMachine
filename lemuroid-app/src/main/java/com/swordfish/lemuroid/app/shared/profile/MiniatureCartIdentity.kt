@@ -99,7 +99,7 @@ internal data class MiniatureCartIdentity(
 
 internal enum class JuniorCartPreset(val title: String, val identity: MiniatureCartIdentity) {
     DINO(
-        "Dino CART",
+        "Dino CARTY",
         MiniatureCartIdentity(
             CartBody.BUDDY,
             CartExpression.HAPPY,
@@ -110,7 +110,7 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
         ),
     ),
     ROCKET(
-        "Rocket CART",
+        "Rocket CARTY",
         MiniatureCartIdentity(
             CartBody.SPEED,
             CartExpression.EXCITED,
@@ -121,7 +121,7 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
         ),
     ),
     OCEAN(
-        "Ocean CART",
+        "Ocean CARTY",
         MiniatureCartIdentity(
             CartBody.POCKET,
             CartExpression.CURIOUS,
@@ -132,7 +132,7 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
         ),
     ),
     STAR(
-        "Star CART",
+        "Star CARTY",
         MiniatureCartIdentity(
             CartBody.BUDDY,
             CartExpression.EXCITED,
@@ -143,7 +143,7 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
         ),
     ),
     TREASURE(
-        "Treasure CART",
+        "Treasure CARTY",
         MiniatureCartIdentity(
             CartBody.SHIELD,
             CartExpression.BRAVE,
@@ -154,7 +154,7 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
         ),
     ),
     JUNGLE(
-        "Jungle CART",
+        "Jungle CARTY",
         MiniatureCartIdentity(
             CartBody.BUDDY,
             CartExpression.CHEEKY,
@@ -165,7 +165,7 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
         ),
     ),
     MOON(
-        "Moon CART",
+        "Moon CARTY",
         MiniatureCartIdentity(
             CartBody.ARCADE,
             CartExpression.SLEEPY,
@@ -176,7 +176,7 @@ internal enum class JuniorCartPreset(val title: String, val identity: MiniatureC
         ),
     ),
     RAINBOW(
-        "Rainbow CART",
+        "Rainbow CARTY",
         MiniatureCartIdentity(
             CartBody.POCKET,
             CartExpression.HAPPY,

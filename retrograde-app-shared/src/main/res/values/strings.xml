@@ -17,9 +17,6 @@
     <string name="controller_landscape">Landscape</string>
     <string name="controller_portrait">Portrait</string>
 
-    <string name="controller_dos_auto">Auto</string>
-    <string name="controller_dos_mouse_left">Mouse with Left Stick</string>
-    <string name="controller_dos_mouse_right">Mouse with Right Stick</string>
 
     <!-- Core settings titles -->
     <string name="setting_stella_filter">TV effect</string>

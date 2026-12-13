@@ -354,8 +354,37 @@ class Ps3Storage(files: File, engine: String) {
         }
     }
 
+    val queuedFirmware: File get() = File(root, "selected.PUP")
+
+    /** Copy into this engine only. The installer owns dev_flash and its recovery journal. */
+    fun queueFirmware(input: InputStream) {
+        check(root.mkdirs() || root.isDirectory)
+        val pending = File.createTempFile("firmware-", ".tmp", root)
+        try {
+            pending.outputStream().use { output ->
+                val buffer = ByteArray(65536)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 1073741824L) { "Firmware exceeds 1 GiB" }
+                    output.write(buffer, 0, count)
+                }
+                output.fd.sync()
+            }
+            val header = ByteArray(8)
+            java.io.DataInputStream(pending.inputStream()).use { it.readFully(header) }
+            require(String(header, 0, 5, Charsets.US_ASCII) == "SCEUF") { "Not a PS3 PUP firmware file" }
+            check(pending.renameTo(queuedFirmware)) { "Could not stage firmware" }
+        } finally {
+            pending.delete()
+        }
+    }
+
     fun firmwareStatus(): String =
         when {
+            queuedFirmware.isFile -> "Selected for native installation"
             firmwareInstalled() -> "Installed"
             stagedFirmware() != null -> "Update staged for native validation"
             File(guest, "dev_flash").exists() -> "Incomplete or unreadable firmware"

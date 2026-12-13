@@ -48,7 +48,7 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
 import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
 import com.swordfish.lemuroid.app.gemrating.PlayerActivityRoute
-import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
@@ -778,16 +778,16 @@ class MainActivity :
                             )
                         }
                     }
-                    composable(MainRoute.CARTMOD) {
+                    composable(MainRoute.CARTLINK) {
                         com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
-                            com.swordfish.lemuroid.app.mobile.feature.cartmod.CartmodCreatorScreen(
-                                games = gemRoster,
+                            CartlinkShowcase(
+                                authorise = { authoriseDevicePolicyChange(profileHost) },
                                 modifier = Modifier.padding(padding),
                             )
                         }
                     }
                     composable(MainRoute.CARTVAULT) {
-                        com.swordfish.lemuroid.app.mobile.feature.cartmod.CartvaultScreen(
+                        com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
                             librarySyncInProgress = mainUIState.operationInProgress,
@@ -804,7 +804,6 @@ class MainActivity :
                             onOpenStorageBrowser = {
                                 navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                             },
-
                             initialPage = cartvaultInitialPage.value,
                             onInitialPageConsumed = { cartvaultInitialPage.value = "home" },
                             authoriseVita = { authoriseDevicePolicyChange(profileHost) },
@@ -1247,7 +1246,6 @@ class MainActivity :
                 onOpenCartridgeManagement = { game ->
                     navController.navigate("library/cartridge/${game.cartridgeId}")
                 },
-
             )
 
             deleteCandidate.value?.let { game ->

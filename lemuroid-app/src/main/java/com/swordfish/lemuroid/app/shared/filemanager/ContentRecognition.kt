@@ -35,15 +35,13 @@ enum class ContentKind {
     IMPORTED_SAVE,
     CARTSAVE_ARCHIVE,
     CONFIG_FILE,
-    PC_GAME_FOLDER,
-    PC_EXECUTABLE,
 }
 
 enum class RecognitionDisposition {
     /** A product surface can act on this content now. */
     ROUTABLE,
 
-    /** The type is known but no supported route exists (e.g. PC content without PC-FINAL). */
+    /** The type is known but no supported route exists. */
     RECOGNISED_NOT_ROUTABLE,
 
     /** Not recognised as any supported content. */
@@ -63,8 +61,6 @@ data class RecognitionResult(
  * extension to the system ids whose engines accept it (from GameSystem).
  * [archiveExtensions] are archive extensions at least one engine accepts.
  * [biosFileNames] are exact firmware/BIOS file names (from BiosManager).
- * [pcContentPermitted] is true only where existing PC-FINAL functionality
- * permits PC folders/executables.
  */
 data class RecognitionCapabilities(
     val gameExtensions: Map<String, List<String>>,
@@ -72,7 +68,6 @@ data class RecognitionCapabilities(
     val biosFileNames: Set<String>,
     val saveExtensions: Set<String> = DEFAULT_SAVE_EXTENSIONS,
     val memoryCardExtensions: Set<String> = DEFAULT_MEMORY_CARD_EXTENSIONS,
-    val pcContentPermitted: Boolean = false,
 ) {
     companion object {
         /** Native save extensions handled by lib/saves bindings (SRAM, EEPROM, flash, DS saves). */
@@ -88,7 +83,7 @@ data class RecognitionCapabilities(
 
 data class RecognitionInput(
     val node: FileNode,
-    /** Names of a directory's children; empty for files. Used for multi-file game and PC folders. */
+    /** Names of a directory's children; empty for files. Used for multi-file game folders. */
     val childNames: List<String> = emptyList(),
     /** First bytes of a file when the provider could read them; empty when unavailable. */
     val header: ByteArray = ByteArray(0),
@@ -143,20 +138,6 @@ class ContentRecogniser(
                     "Possible memory-card image; SafeSave must validate the selected engine and format.",
                 )
             ext in capabilities.saveExtensions -> recogniseSave(input)
-            ext == "exe" ->
-                if (capabilities.pcContentPermitted) {
-                    result(
-                        ContentKind.PC_EXECUTABLE,
-                        RecognitionDisposition.ROUTABLE,
-                        "PC executable; routes to PC-FINAL.",
-                    )
-                } else {
-                    result(
-                        ContentKind.PC_EXECUTABLE,
-                        RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
-                        "PC executable, but PC-FINAL does not permit executables here.",
-                    )
-                }
             ext in capabilities.archiveExtensions ->
                 result(
                     ContentKind.EMULATOR_ARCHIVE,
@@ -258,25 +239,12 @@ class ContentRecogniser(
                 it in DISC_DESCRIPTOR_EXTENSIONS &&
                     it in capabilities.gameExtensions.keys
             }
-        val hasExecutable = "exe" in childExtensions
         return when {
             discDescriptor ->
                 result(
                     ContentKind.GAME_DIRECTORY,
                     RecognitionDisposition.ROUTABLE,
                     "Multi-file game directory with a supported disc descriptor.",
-                )
-            hasExecutable && capabilities.pcContentPermitted ->
-                result(
-                    ContentKind.PC_GAME_FOLDER,
-                    RecognitionDisposition.ROUTABLE,
-                    "PC game folder; routes to PC-FINAL.",
-                )
-            hasExecutable ->
-                result(
-                    ContentKind.PC_GAME_FOLDER,
-                    RecognitionDisposition.RECOGNISED_NOT_ROUTABLE,
-                    "PC game folder, but PC-FINAL does not permit PC folders here.",
                 )
             else ->
                 RecognitionResult(

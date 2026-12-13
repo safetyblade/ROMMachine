@@ -34,6 +34,12 @@ class SafeSaveRestorePreviewTest {
                 listOf(save),
             )
         assertTrue(supportsManualArchiveAssignment(group))
+        val fantasma = group.copy(engineId = "shared", artifacts = listOf(save.copy(relativePath = "sram")))
+        assertTrue(isNewGbaAssignment(fantasma))
+        assertFalse(isNewGbaAssignment(fantasma.copy(nativeUserRef = "native")))
+        assertFalse(
+            isNewGbaAssignment(fantasma.copy(artifacts = listOf(save.copy(saveKind = CartSaveArchive.Kind.AUTOSAVE)))),
+        )
         assertFalse(supportsManualArchiveAssignment(group.copy(nativeUserRef = "native-user")))
         assertFalse(
             supportsManualArchiveAssignment(

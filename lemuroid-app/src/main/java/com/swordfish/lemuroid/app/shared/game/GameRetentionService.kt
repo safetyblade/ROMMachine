@@ -58,8 +58,6 @@ abstract class GameRetentionService : Service() {
                 "xbox360" -> Xbox360RetentionService::class.java
                 "ps2next" -> Armsx2RetentionService::class.java
                 "wiiulab" -> CemuRetentionService::class.java
-                "pc_runtime" -> PcRetentionService::class.java
-                "pc_wine" -> WineRetentionService::class.java
                 else -> null
             }
 
@@ -95,7 +93,3 @@ class Xbox360RetentionService : GameRetentionService()
 class Armsx2RetentionService : GameRetentionService()
 
 class CemuRetentionService : GameRetentionService()
-
-class PcRetentionService : GameRetentionService()
-
-class WineRetentionService : GameRetentionService()

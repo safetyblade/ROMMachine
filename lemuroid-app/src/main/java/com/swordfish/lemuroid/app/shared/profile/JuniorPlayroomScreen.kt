@@ -114,7 +114,7 @@ fun JuniorPlayroomScreen(
                     (identityDetailContent ?: identityContent).invoke()
                     Text("Hi, ${playerName ?: "player"}!", color = creamInk)
                     Text(
-                        "Ask your grown-up to change your CART. Your approved games stay the same.",
+                        "Ask your grown-up to change your CARTY. Your approved games stay the same.",
                         color = creamInk,
                         textAlign = TextAlign.Center,
                     )

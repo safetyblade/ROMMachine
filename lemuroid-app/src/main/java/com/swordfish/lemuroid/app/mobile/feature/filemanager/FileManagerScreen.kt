@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
-import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.app.mobile.feature.product.ConsoleDocument
 import com.swordfish.lemuroid.app.mobile.feature.product.ConsoleStorageScreen
 import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
@@ -88,7 +87,7 @@ import kotlinx.coroutines.withContext
  * FM-01 File Manager destination: the Compose surface over
  * FileManagerScreenCore, mounted at MainRoute.FILE_MANAGER. One shared
  * file-management capability for the whole product — CARTVAULT, Cartridge
- * Management, SafeSave, Firmware/BIOS, Settings/Storage and PC-FINAL all open
+ * Management, SafeSave, Firmware/BIOS and Settings/Storage all open
  * this destination with their FileManagerEntry; none of them grows a private
  * file browser.
  *
@@ -160,7 +159,7 @@ fun FileManagerDestination(
     var recogniser by remember(biosManager) {
         mutableStateOf(
             ContentRecogniser(
-                RecognitionCapabilities(emptyMap(), emptySet(), emptySet(), pcContentPermitted = false),
+                RecognitionCapabilities(emptyMap(), emptySet(), emptySet()),
             ),
         )
     }
@@ -542,7 +541,7 @@ fun FileManagerDestination(
                     )
                     Text(
                         "Protected data is NEVER deleted: ROM libraries, in-game saves, save states, " +
-                            "SafeSave backups, PC games, installed console data, firmware, and BIOS stay untouched.",
+                            "SafeSave backups, installed console data, firmware, and BIOS stay untouched.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -1031,7 +1030,6 @@ private fun entryTitle(entry: FileManagerEntry): String =
         FileManagerEntry.SAFESAVE_FILES -> "Storage Browser · Save files"
         FileManagerEntry.FIRMWARE_BIOS -> "Storage Browser · Firmware & BIOS"
         FileManagerEntry.SETTINGS_STORAGE -> "Storage Browser"
-        FileManagerEntry.PC_FINAL -> "Storage Browser · PC files"
     }
 
 private fun currentDirectoryNode(state: FileManagerScreenState): FileNode {
@@ -1066,7 +1064,6 @@ private fun fileManagerCapabilities(biosManager: BiosManager): RecognitionCapabi
         gameExtensions = gameExtensions,
         archiveExtensions = archiveExtensions,
         biosFileNames = biosNames,
-        pcContentPermitted = BuildConfig.PC_WINE_NATIVE_ENABLED,
     )
 }
 
@@ -1074,7 +1071,6 @@ private fun storageCategoryColor(category: StorageCategoryId): androidx.compose.
     when (category) {
         StorageCategoryId.NATIVE_CONSOLE_CONTENT -> androidx.compose.ui.graphics.Color(0xFFE7C67F) // Antique gold
         StorageCategoryId.FIRMWARE_AND_BIOS -> androidx.compose.ui.graphics.Color(0xFFC58BF2) // Amethyst orchid
-        StorageCategoryId.PC_GAMES_AND_DRIVES -> androidx.compose.ui.graphics.Color(0xFF7FA6E7) // Slate sapphire
         StorageCategoryId.ENGINES_AND_RUNTIMES -> androidx.compose.ui.graphics.Color(0xFFA28AD8) // Soft violet
         StorageCategoryId.IN_GAME_SAVES -> androidx.compose.ui.graphics.Color(0xFF8FD3A5) // Sage emerald
         StorageCategoryId.SAVE_STATES -> androidx.compose.ui.graphics.Color(0xFF69C2B0) // Soft seafoam
@@ -1198,7 +1194,7 @@ private fun FileManagerHome(
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                 )
                                 Text(
-                                    "Saves, states, backups, PC installs, firmware, and ROM folders are protected.",
+                                    "Saves, states, backups, firmware, and ROM folders are protected.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

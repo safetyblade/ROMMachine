@@ -35,7 +35,7 @@ import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.PlayerActivityService
-import com.swordfish.lemuroid.app.mobile.feature.cartmod.VaultVisibility
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultConsoleScreen
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultConsoleScreenCore
@@ -43,11 +43,6 @@ import com.swordfish.lemuroid.app.shared.cartvault.CartVaultManager
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultStateStore
 import com.swordfish.lemuroid.app.shared.cartvault.ConsoleIdentity
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
-import com.swordfish.lemuroid.app.shared.game.pc.PcBundleListing
-import com.swordfish.lemuroid.app.shared.game.pc.PcBundleListingProvider
-import com.swordfish.lemuroid.app.shared.game.pc.PcJourneyProgressStore
-import com.swordfish.lemuroid.app.shared.game.pc.PcJourneyScreen
-import com.swordfish.lemuroid.app.shared.game.pc.PcJourneyScreenCore
 import com.swordfish.lemuroid.app.shared.library.CartridgeManagementScreen
 import com.swordfish.lemuroid.app.shared.library.CleanupFailureReport
 import com.swordfish.lemuroid.app.shared.library.CleanupFailureSection
@@ -87,7 +82,6 @@ import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import kotlinx.coroutines.Dispatchers
@@ -1134,7 +1128,7 @@ internal fun ProfileManagerDestination(
                                     showIdentityJourney = true
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Build or choose your CART") }
+                            ) { Text("Build or choose your CARTY") }
                             TextButton(
                                 enabled = !busy,
                                 onClick = {
@@ -1191,7 +1185,7 @@ internal fun ProfileManagerDestination(
                             ) {
                                 ProfileIdentityArtwork(
                                     CartProfileIdentity.forProfile(activeProfile),
-                                    "CART for $currentDisplayName",
+                                    "CARTY for $currentDisplayName",
                                     Modifier.size(56.dp),
                                 )
                                 Column(Modifier.weight(1f)) {
@@ -1275,7 +1269,7 @@ internal fun ProfileManagerDestination(
                                     ) {
                                         ProfileIdentityArtwork(
                                             CartProfileIdentity.forProfile(profile),
-                                            "CART for ${profile.displayName}",
+                                            "CARTY for ${profile.displayName}",
                                             Modifier.size(72.dp),
                                         )
                                         Column(Modifier.weight(1f)) {
@@ -1838,7 +1832,7 @@ internal fun JuniorPlayroomDestination(
                     {
                         ProfileIdentityArtwork(
                             CartProfileIdentity.forProfile(activeProfile),
-                            "My CART identity",
+                            "My CARTY identity",
                             Modifier.size(56.dp),
                         )
                     }
@@ -1850,7 +1844,7 @@ internal fun JuniorPlayroomDestination(
                     {
                         ProfileIdentityArtwork(
                             CartProfileIdentity.forProfile(activeProfile),
-                            "My CART companion",
+                            "My CARTY companion",
                             Modifier.size(176.dp),
                         )
                     }
@@ -1894,62 +1888,6 @@ internal fun SmartVisualDestination(
             }
         }
     }
-}
-
-/** B3-05h host: PC journey over the persisted progress repository. */
-@Composable
-internal fun PcJourneyDestination(
-    cartridgeId: String,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val repository = remember(context) { PcJourneyProgressStore.repository(context) }
-    val provider =
-        remember(context) {
-            PcBundleListingProvider { id -> pcBundleListing(context, id) }
-        }
-    val core = remember(repository, provider) { PcJourneyScreenCore(repository, provider) }
-    var revision by remember(core, cartridgeId) { mutableStateOf(0) }
-    val model = remember(core, revision, cartridgeId) { core.model(cartridgeId) }
-
-    androidx.compose.material3.Surface(
-        modifier = modifier,
-        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            PcJourneyScreen(
-                model = model,
-                onAdvance = {
-                    if (core.advance(cartridgeId)) revision++
-                },
-            )
-        }
-    }
-}
-
-/**
- * The bundle listing for one managed PC cartridge: the bundle-relative paths
- * actually present in its PcCartridgeStore directory. An unknown cartridge
- * lists nothing, so recorded progress for it reports its files missing
- * instead of being silently reset (the B2-13 resume contract).
- */
-private fun pcBundleListing(
-    context: Context,
-    cartridgeId: String,
-): PcBundleListing {
-    val entry =
-        runCatching {
-            PcCartridgeStore(context.filesDir).entries().firstOrNull { it.id.toString() == cartridgeId }
-        }.getOrNull() ?: return PcBundleListing(emptySet())
-    val directory = entry.content.parentFile ?: return PcBundleListing(emptySet())
-    val paths =
-        directory
-            .walkTopDown()
-            .filter { it.isFile }
-            .map { it.relativeTo(directory).path.replace(File.separator, "/") }
-            .toSet()
-    return PcBundleListing(paths)
 }
 
 /** True when a persisted write grant is held for the library folder. */

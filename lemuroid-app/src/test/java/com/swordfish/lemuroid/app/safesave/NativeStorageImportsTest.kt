@@ -3,7 +3,6 @@ package com.swordfish.lemuroid.app.safesave
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.NativeStorageImports
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
@@ -273,31 +272,6 @@ class NativeStorageImportsTest {
         source.writeText("changed progress")
         assertEquals(1, NativeStorageImports.importExisting(context, firstUser, backup))
         assertEquals("first progress", source.readText())
-    }
-
-    @Test
-    fun pcImportIsCartridgeBoundAndExcludesGuestDisks() {
-        val store = PcCartridgeStore(context.filesDir)
-        val iso = ByteArray(40000).apply { "CD001".toByteArray(Charsets.US_ASCII).copyInto(this, 32769) }
-        val entry = store.importIso("First", iso.inputStream())
-        val otherEntry = store.importIso("Second", iso.inputStream())
-        val workspace = store.workspace(entry)
-        val other = store.workspace(otherEntry)
-        val save = file(workspace.progress, "game.sav", "old")
-        val otherSave = file(other.progress, "game.sav", "other")
-        val disk = file(workspace.guest, "guest.img", "os")
-        val target =
-            NativeStorageImports.discover(context, NativeStorageImports.Family.PC, entry.id.toString()).single()
-        assertEquals(1, NativeStorageImports.importExisting(context, target, zip("game.sav" to "new")))
-        assertEquals("new", save.readText())
-        assertEquals("other", otherSave.readText())
-        assertEquals("os", disk.readText())
-        file(workspace.progress, "credential.dat", "private")
-        val unsafe = zip("game.sav" to "newer", "credential.dat" to "replacement")
-        assertThrows(IllegalArgumentException::class.java) {
-            NativeStorageImports.importExisting(context, target, unsafe)
-        }
-        assertEquals("new", save.readText())
     }
 
     @Test

@@ -122,11 +122,6 @@ enum class CoreID(
         "Citra",
         "libcitra_libretro_android.so",
     ),
-    DOSBOX_PURE(
-        "dosbox_pure",
-        "DosBox Pure",
-        "libdosbox_pure_libretro_android.so",
-    ),
     ;
 
     companion object {

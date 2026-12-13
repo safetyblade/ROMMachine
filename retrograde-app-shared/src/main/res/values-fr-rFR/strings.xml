@@ -10,9 +10,6 @@
     <string name="controller_standard">Par défaut</string>
     <string name="controller_landscape">Paysage</string>
     <string name="controller_portrait">Portrait</string>
-    <string name="controller_dos_auto">Auto</string>
-    <string name="controller_dos_mouse_left">Souris avec stick gauche</string>
-    <string name="controller_dos_mouse_right">Souris avec Stick droit</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Effet TV</string>
     <string name="setting_stella_crop_hoverscan">Rogner la surbande horizontale</string>
