@@ -1228,31 +1228,6 @@ data class GameSystem(
                     uniqueExtensions = listOf("wsc"),
                 ),
                 GameSystem(
-                    SystemID.DOS,
-                    "DOS",
-                    R.string.game_system_title_dos,
-                    R.string.game_system_abbr_dos,
-                    listOf(
-                        SystemCoreConfig(
-                            CoreID.DOSBOX_PURE,
-                            controllerConfigs =
-                                hashMapOf(
-                                    0 to arrayListOf(ControllerConfigs.DOS_AUTO),
-                                ),
-                            statesSupported = false,
-                        ),
-                    ),
-                    fastForwardSupport = false,
-                    uniqueExtensions = listOf("dosz"),
-                    scanOptions =
-                        ScanOptions(
-                            scanByFilename = false,
-                            scanByUniqueExtension = true,
-                            scanByPathAndFilename = false,
-                            scanByPathAndSupportedExtensions = true,
-                        ),
-                ),
-                GameSystem(
                     SystemID.NINTENDO_3DS,
                     "Nintendo - Nintendo 3DS",
                     R.string.game_system_title_3ds,
