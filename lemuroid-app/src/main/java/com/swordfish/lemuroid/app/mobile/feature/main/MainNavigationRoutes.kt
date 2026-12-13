@@ -106,13 +106,6 @@ enum class MainRoute(
         route = "cartmod",
         titleId = R.string.cartdeck_cartmod_title,
     ),
-    CARTMOD_INSTALLATION(
-        route = "cartmod/install/{cartridgeId}",
-        titleId = R.string.cartdeck_cartmod_installation,
-        parent = CARTVAULT,
-        arguments = listOf(navArgument("cartridgeId") { type = NavType.StringType }),
-        showBottomNavigation = false,
-    ),
     FAVORITES(
         route = "favorites",
         titleId = R.string.favorites,
@@ -216,13 +209,6 @@ enum class MainRoute(
         route = "library/cartridge/{cartridgeId}",
         titleId = R.string.cartdeck_cartridge_management_title,
         parent = HOME,
-        arguments = listOf(navArgument("cartridgeId") { type = NavType.StringType }),
-        showBottomNavigation = false,
-    ),
-    PC_JOURNEY(
-        route = "cartmod/journey/{cartridgeId}",
-        titleId = R.string.cartdeck_pc_journey_title,
-        parent = CARTVAULT,
         arguments = listOf(navArgument("cartridgeId") { type = NavType.StringType }),
         showBottomNavigation = false,
     ),
