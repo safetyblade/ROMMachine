@@ -828,6 +828,8 @@ class MainActivity :
                                     )
                                 }
                             },
+                            onOpenCartridge = onGameClick,
+                            onOpenSafeSave = { navController.navigateToRoute(MainRoute.SAFESAVE) },
                             onOpenVitaFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
                         )
                     }

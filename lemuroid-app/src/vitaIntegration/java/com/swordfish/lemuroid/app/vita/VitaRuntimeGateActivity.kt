@@ -11,22 +11,29 @@ import android.provider.OpenableColumns
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
+import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
@@ -56,16 +63,17 @@ import java.io.File
 /** Gate and real Vita3K renderer share one private process and game/save lease. */
 class VitaRuntimeGateActivity : ComponentActivity() {
     private val started = SystemClock.elapsedRealtime()
-    private lateinit var operationStatus: TextView
-    private lateinit var cancelOperation: Button
+    private var operationStatus by mutableStateOf("Preparing PlayStation Vita…")
+    private var canCancel by mutableStateOf(true)
+    private var needsLicense = false
     private val installPhase = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun requestOperationCancellation() {
         if (installPhase.compareAndSet(0, 1)) {
-            operationStatus.text = "Cancelling preparation…"
-            cancelOperation.isEnabled = false
+            operationStatus = "Cancelling preparation…"
+            canCancel = false
         } else if (installPhase.get() == 2) {
-            operationStatus.text = "Native installation is active. Finishing safely; do not close the app."
+            operationStatus = "Native installation is active. Finishing safely; do not close the app."
         }
     }
 
@@ -78,8 +86,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             throw VitaInstallRejected("Installation cancelled before native changes.")
         }
         runOnUiThread {
-            cancelOperation.isEnabled = false
-            operationStatus.text = "Native operation in progress…"
+            canCancel = false
+            operationStatus = "Native operation in progress…"
         }
     }
 
@@ -87,23 +95,31 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(TextView(this).apply { text = "Preparing PlayStation Vita…" })
+
         if (intent.getBooleanExtra(VitaLaunchContract.EXTRA_DISCOVER, false) ||
             intent.hasExtra(VitaLaunchContract.EXTRA_OPERATION)
         ) {
-            operationStatus = TextView(this).apply { text = "Preparing PlayStation Vita…" }
-            cancelOperation =
-                Button(this).apply {
-                    text = "Cancel preparation"
-                    setOnClickListener { requestOperationCancellation() }
+            setContent {
+                CartdeckSafeSaveTheme {
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                        ) {
+                            Text("PlayStation Vita", style = MaterialTheme.typography.headlineSmall)
+                            Text(operationStatus)
+                            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (canCancel) {
+                                androidx.compose.material3.OutlinedButton(onClick = ::requestOperationCancellation) {
+                                    Text("Cancel preparation")
+                                }
+                            } else {
+                                Text("Keep CARTDECK open until the operation finishes.")
+                            }
+                        }
+                    }
                 }
-            setContentView(
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(operationStatus)
-                    addView(cancelOperation)
-                },
-            )
+            }
             onBackPressedDispatcher.addCallback(
                 this,
                 object : OnBackPressedCallback(true) {
@@ -112,6 +128,13 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             )
             discover(savedInstanceState == null)
             return
+        }
+        setContent {
+            CartdeckSafeSaveTheme {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    Text("Preparing PlayStation Vita…", Modifier.padding(24.dp))
+                }
+            }
         }
         if (savedInstanceState != null) {
             fail("Vita session interrupted. Return to Shelf and reopen the cartridge.")
@@ -164,9 +187,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         check(!NativeLib.isInitialized())
         check(NativeLib.init(root.absolutePath))
         check(File(NativeLib.getCurrentEmulatorPath()).canonicalFile == File(root, "vita").canonicalFile)
-        val ready = FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask()).hasRequiredComponents
-        VitaReadiness.recordFirmwareObservation(this, ready)
-        return ready
+        val ready = FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask())
+        VitaReadiness.recordFirmwareObservation(this, ready.hasMainFirmware, ready.hasFontPackage)
+        return ready.hasRequiredComponents
     }
 
     private fun readNativeTitles(): List<VitaInstalledCatalogue.Title> {
@@ -201,9 +224,13 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 val currentReady =
                                     FirmwareInstallState.fromMask(
                                         NativeLib.getFirmwareInstallStateMask(),
-                                    ).hasRequiredComponents
-                                VitaReadiness.recordFirmwareObservation(this@VitaRuntimeGateActivity, currentReady)
-                                if (currentReady) {
+                                    )
+                                VitaReadiness.recordFirmwareObservation(
+                                    this@VitaRuntimeGateActivity,
+                                    currentReady.hasMainFirmware,
+                                    currentReady.hasFontPackage,
+                                )
+                                if (currentReady.hasRequiredComponents) {
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
                                 } else {
                                     receipt += " Required firmware or fonts still missing."
@@ -222,7 +249,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             installPhase.set(3)
             setResult(
                 if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
-                Intent().putExtra(VitaLaunchContract.EXTRA_RECEIPT, message),
+                Intent().putExtra(VitaLaunchContract.EXTRA_RECEIPT, message)
+                    .putExtra(VitaLaunchContract.NEEDS_LICENSE, needsLicense),
             )
             finish()
         }
@@ -257,7 +285,12 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         val count = input.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
+                        val previous = total
                         total += count
+                        if (previous == 0L || previous.shr(24) != total.shr(24)) {
+                            val mb = total.shr(20)
+                            runOnUiThread { operationStatus = "Preparing package · $mb MiB copied" }
+                        }
                         if (total > 16L * 1024 * 1024 * 1024) {
                             throw VitaInstallRejected("Selected package exceeds the supported staging limit.")
                         }
@@ -278,7 +311,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     ) {
                         runOnUiThread {
                             if (!isFinishing) {
-                                operationStatus.text = "Installing Vita content: $percent% — $status"
+                                operationStatus = "Installing Vita content: $percent% — $status"
                             }
                         }
                     }
@@ -295,10 +328,30 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     "Vita license imported."
                 }
                 else -> {
+                    val available = filesDir.usableSpace - 256L * 1024 * 1024
+                    if (extension != "pkg") {
+                        java.util.zip.ZipFile(staged).use { zip ->
+                            var remaining = available
+                            val entries = zip.entries()
+                            while (entries.hasMoreElements()) {
+                                ensurePreparing()
+                                val entry = entries.nextElement()
+                                if (entry.size !in 0..remaining) {
+                                    throw VitaInstallRejected(
+                                        "Not enough storage for the expanded game. Free space and retry.",
+                                    )
+                                }
+                                remaining -= entry.size
+                            }
+                        }
+                    } else if (available < staged.length()) {
+                        throw VitaInstallRejected("Free space for the installed game and retry.")
+                    }
                     val installed =
                         if (extension == "pkg") {
                             val license = NativeLib.findPkgZrif(staged.absolutePath)
                             if (license.isBlank()) {
+                                needsLicense = true
                                 throw VitaInstallRejected(
                                     "Import the matching PKG license first, then retry installation.",
                                 )
@@ -430,10 +483,20 @@ class VitaGameplayActivity : Emulator() {
                 }
             }
         rearPad = pad
+        applyControllerOpacity()
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(pad)
+        parent.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oldRight, ob ->
+            if (r - l != oldRight - ol || b - t != ob - ot) positionRearPad()
+        }
         positionRearPad()
         ensureOverlayUiOrder()
+    }
+
+    private fun applyControllerOpacity() {
+        val opacity = getSharedPreferences("vita-controls", MODE_PRIVATE).getInt("opacity", 100) / 100f
+        getmOverlay()?.alpha = opacity
+        rearPad?.alpha = opacity
     }
 
     private fun positionRearPad() {
@@ -686,6 +749,17 @@ class VitaGameplayActivity : Emulator() {
             override fun run() {
                 if (isFinishing || isDestroyed) return
                 if (runCatching { NativeLib.isAppRunning() }.getOrDefault(false)) {
+                    if (!observedRunning) {
+                        GameSessionCheckpoint(this@VitaGameplayActivity).observe(
+                            "NATIVE_RUNNING",
+                            mapOf(
+                                "actualEngine" to "vita3k",
+                                "host" to "Vita3K Android",
+                                "saveScope" to "Vita native user savedata",
+                                "nativeState" to "RUNNING",
+                            ),
+                        )
+                    }
                     observedRunning = true
                     installRearPad()
                     val visible = !cartdeckMenuOpen && !NativeLib.isImeActive() && !NativeLib.isAppPaused()
@@ -707,6 +781,7 @@ class VitaGameplayActivity : Emulator() {
 
     override fun onResume() {
         super.onResume()
+        applyControllerOpacity()
         mappingJob?.cancel()
         mappingJob =
             lifecycleScope.launch {
@@ -771,11 +846,48 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         GameMenuLink("Resume") { finish() }
+                        val id = game?.let { VitaLaunchContract.titleId(it.systemId, it.fileUri) }
+                        if (id != null) {
+                            var visual by androidx.compose.runtime.remember {
+                                androidx.compose.runtime.mutableStateOf("SmartVisual · display options")
+                            }
+                            var expanded by androidx.compose.runtime.remember {
+                                androidx.compose.runtime.mutableStateOf(false)
+                            }
+                            GameMenuLink(visual) { expanded = !expanded }
+                            if (expanded) {
+                                for (filter in listOf("Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR")) {
+                                    GameMenuLink(filter) {
+                                        visual =
+                                            runCatching {
+                                                val cfg = NativeLib.getCustomConfig(id) ?: NativeLib.getGlobalConfig()
+                                                cfg.screenFilter = filter
+                                                cfg.stretchDisplayArea = false
+                                                val restart = NativeLib.saveSettings(id, cfg)
+                                                if (restart.isEmpty()) {
+                                                    "SmartVisual · $filter"
+                                                } else {
+                                                    "$filter · restart game"
+                                                }
+                                            }.getOrDefault("Could not save filter · retry")
+                                        expanded = false
+                                    }
+                                }
+                            }
+                        }
                         GameMenuLink("Controls") {
                             startActivity(
                                 Intent(this@VitaCartdeckMenuActivity, ControllerSettingsActivity::class.java)
                                     .putExtra("cartdeck.game", game),
                             )
+                        }
+                        val controls = getSharedPreferences("vita-controls", MODE_PRIVATE)
+                        var opacity by androidx.compose.runtime.remember {
+                            androidx.compose.runtime.mutableStateOf(controls.getInt("opacity", 100))
+                        }
+                        GameMenuLink("Controller opacity · $opacity%") {
+                            opacity = if (opacity <= 40) 100 else opacity - 20
+                            controls.edit().putInt("opacity", opacity).apply()
                         }
                         GameMenuLink("Controller mapping") {
                             startActivity(

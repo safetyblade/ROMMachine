@@ -31,13 +31,14 @@ object VitaReadiness {
 
     fun recordFirmwareObservation(
         context: Context,
-        ready: Boolean,
+        firmware: Boolean,
+        fonts: Boolean = firmware,
     ) {
         val file = receipt(context)
         file.baseFile.parentFile?.mkdirs()
         val stream = file.startWrite()
         try {
-            stream.write("${buildIdentity(context)}:$ready".toByteArray())
+            stream.write("${buildIdentity(context)}:$firmware:$fonts".toByteArray())
             file.finishWrite(stream)
         } catch (error: Exception) {
             file.failWrite(stream)
@@ -45,15 +46,24 @@ object VitaReadiness {
         }
     }
 
-    fun lastFirmwareObservation(context: Context): Boolean? {
-        if (runtimeUnavailable(context) != null) return null
+    data class Components(val firmware: Boolean?, val fonts: Boolean?) {
+        val ready get() = firmware == true && fonts == true
+    }
+
+    fun components(context: Context): Components {
+        val unknown = Components(null, null)
+        if (runtimeUnavailable(context) != null) return unknown
         return runCatching {
-            val value = receipt(context).readFully().decodeToString()
-            when (value) {
-                "${buildIdentity(context)}:true" -> true
-                "${buildIdentity(context)}:false" -> false
-                else -> null
-            }
-        }.getOrNull()
+            val fields = receipt(context).readFully().decodeToString().split(':')
+            if (fields.first() != buildIdentity(context)) return unknown
+            if (fields.size == 2 && fields[1] == "true") return Components(true, true)
+            if (fields.size != 3) return unknown
+            Components(fields[1].toBooleanStrictOrNull(), fields[2].toBooleanStrictOrNull())
+        }.getOrDefault(unknown)
+    }
+
+    fun lastFirmwareObservation(context: Context): Boolean? {
+        val state = components(context)
+        return if (state.firmware == null || state.fonts == null) null else state.ready
     }
 }

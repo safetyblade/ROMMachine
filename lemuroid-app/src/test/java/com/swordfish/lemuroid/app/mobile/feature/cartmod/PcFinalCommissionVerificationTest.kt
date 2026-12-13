@@ -14,8 +14,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe
+import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
+import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.library.pc.PcWineCartridges
 import com.swordfish.lemuroid.lib.library.pc.PcWineFolderBundle
@@ -294,6 +298,72 @@ class PcFinalCommissionVerificationTest {
             compose.onAllNodesWithText("8b9c2d10", substring = true).fetchSemanticsNodes().isEmpty(),
         )
         capture("pc-games-hub")
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun vitaPortrait() = vitaLibrary("portrait")
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun vitaLandscape() = vitaLibrary("landscape")
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun pcLandscape() {
+        compose.setContent {
+            CartridgeLibraryTheme {
+                CartvaultScreen(
+                    enabled = true,
+                    games = emptyList(),
+                    onOpenGuest = {},
+                    onOpenShelf = {},
+                    initialPage = "pc",
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        compose.onNodeWithText("Add PC Game").assertIsDisplayed()
+        capture("pc-landscape")
+    }
+
+    private fun vitaLibrary(orientation: String) {
+        val title = VitaInstalledCatalogue.Title("TEST00001", "Demo cartridge")
+        VitaInstalledCatalogue.publish(compose.activity, listOf(title))
+        val game =
+            Game(
+                fileName = title.id,
+                fileUri = requireNotNull(VitaLaunchContract.installedTitleUri(title.id)),
+                title = title.name,
+                systemId = "vita",
+                developer = null,
+                coverFrontUrl = null,
+                lastIndexedAt = 1,
+            )
+        var setup = false
+        var opened = false
+        compose.setContent {
+            CartridgeLibraryTheme {
+                CartvaultScreen(
+                    enabled = true,
+                    games = listOf(game),
+                    onOpenGuest = {},
+                    onOpenShelf = {},
+                    initialPage = "vita",
+                    modifier = Modifier.fillMaxSize(),
+                    onOpenVitaFirmware = { setup = true },
+                    onOpenCartridge = { opened = it.cartridgeId == game.cartridgeId },
+                )
+            }
+        }
+        compose.onNodeWithText("PlayStation Vita").assertIsDisplayed()
+        compose.onNodeWithText("Installed games · 1").assertExists()
+        compose.onNodeWithText("Demo cartridge").assertExists()
+        capture("vita-$orientation")
+        compose.onNodeWithText("Complete Setup").performScrollTo().performClick()
+        compose.onNodeWithText("Open Cartridge").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(setup && opened) }
+        capture("vita-library-$orientation")
     }
 
     private fun capture(name: String) {

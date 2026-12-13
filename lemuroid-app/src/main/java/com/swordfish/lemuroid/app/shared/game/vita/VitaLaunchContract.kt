@@ -9,6 +9,7 @@ object VitaLaunchContract {
     const val EXTRA_DISCOVER = "cartdeck.vita.discover"
     const val EXTRA_OPERATION = "cartdeck.vita.operation"
     const val EXTRA_RECEIPT = "cartdeck.vita.receipt"
+    const val NEEDS_LICENSE = "cartdeck.vita.needs_license"
     const val FIRMWARE = "firmware"
     const val GAME = "game"
     const val LICENSE = "license"

@@ -61,6 +61,8 @@ internal fun CartvaultScreen(
     authoriseVita: suspend () -> Boolean = { false },
     onVitaCatalogueChanged: suspend (Boolean) -> Unit = {},
     onOpenVitaFirmware: (() -> Unit)? = null,
+    onOpenCartridge: (Game) -> Unit = onOpenGuest,
+    onOpenSafeSave: (() -> Unit)? = null,
 ) {
     var revision by remember { mutableStateOf(0) }
     var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
@@ -224,31 +226,16 @@ internal fun CartvaultScreen(
                                 },
                                 contentManagement = true,
                                 onOpenFirmware = onOpenVitaFirmware,
-                            )
-                            Text("Installed Vita games", style = MaterialTheme.typography.titleMedium)
-                            val titles = nativeTitles
-                            if (titles == null) {
-                                Text("Native inventory not verified. Refresh installed Vita games.")
-                            } else if (titles.isEmpty()) {
-                                Text("No installed Vita games reported by Vita3K.")
-                            } else {
-                                titles.forEach { title ->
-                                    val game =
-                                        games.firstOrNull {
-                                            VitaLaunchContract.titleId(it.systemId, it.fileUri) == title.id
-                                        }
-                                    Text(title.name)
-                                    Text(title.id, style = MaterialTheme.typography.bodySmall)
-                                    if (game != null) {
-                                        OutlinedButton(
-                                            onClick = { onOpenGuest(game) },
-                                            enabled = enabled,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) { Text("Play") }
-                                    } else {
-                                        Text("Installed · not on Shelf")
-                                    }
-                                }
+                            ) { ready ->
+                                VitaLibrary(nativeTitles, games, enabled, ready, onOpenGuest, onOpenCartridge)
+                            }
+                            onOpenStorageBrowser?.let { open ->
+                                TextButton(
+                                    onClick = open,
+                                ) { Text("Storage · ${context.filesDir.usableSpace / 1048576} MiB free") }
+                            }
+                            onOpenSafeSave?.let { open ->
+                                TextButton(onClick = open) { Text("SafeSave · Vita native saves") }
                             }
                             OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
                                 Text("Return to Shelf")
@@ -367,6 +354,92 @@ internal fun WorkshopPanel(
                 Text(if (expanded) "Hide details" else "Open")
             }
             if (expanded) content()
+        }
+    }
+}
+
+@Composable
+private fun VitaLibrary(
+    nativeTitles: List<VitaInstalledCatalogue.Title>?,
+    games: List<Game>,
+    enabled: Boolean,
+    ready: Boolean,
+    onOpenGuest: (Game) -> Unit,
+    onOpenCartridge: (Game) -> Unit,
+) {
+    val context = LocalContext.current
+    val titles = nativeTitles
+    Text(
+        "Installed games · ${titles?.size ?: "—"}",
+        style = MaterialTheme.typography.titleMedium,
+    )
+    when {
+        titles == null -> Text("Refresh to check this device for installed games.")
+        titles.isEmpty() -> Text("Install a game to create your first Vita cartridge.")
+        else -> {
+            val byId =
+                remember(games) {
+                    games.associateBy {
+                        VitaLaunchContract.titleId(it.systemId, it.fileUri)
+                    }
+                }
+            var limit by remember(titles) { mutableStateOf(12) }
+            titles.take(limit).forEach { title ->
+                val game = byId[title.id]
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val fallback =
+                                painterResource(
+                                    com.swordfish.lemuroid.lib.R.drawable.game_system_vita,
+                                )
+                            val icon =
+                                java.io.File(
+                                    context.filesDir,
+                                    "cartdeck/vita-owner/vita/ux0/app/${title.id}/sce_sys/icon0.png",
+                                )
+                            coil.compose.AsyncImage(
+                                model = icon,
+                                contentDescription = null,
+                                placeholder = fallback,
+                                error = fallback,
+                                modifier = Modifier.size(58.dp),
+                            )
+                            Column {
+                                Text(
+                                    title.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(title.id, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        if (game != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                androidx.compose.material3.Button(
+                                    onClick = { onOpenGuest(game) },
+                                    enabled = enabled && ready,
+                                ) { Text("Play") }
+                                TextButton(
+                                    onClick = { onOpenCartridge(game) },
+                                    enabled = enabled,
+                                ) {
+                                    Text("Open Cartridge")
+                                }
+                            }
+                        } else {
+                            Text("Installed · refresh to reconcile Shelf")
+                        }
+                    }
+                }
+            }
+            if (limit < titles.size) {
+                TextButton(
+                    onClick = { limit += 12 },
+                ) { Text("Show more games") }
+            }
         }
     }
 }

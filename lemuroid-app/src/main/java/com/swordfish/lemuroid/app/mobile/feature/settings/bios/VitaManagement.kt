@@ -5,17 +5,30 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
@@ -30,12 +43,15 @@ internal fun VitaManagement(
     onCatalogueChanged: suspend (Boolean) -> Unit,
     contentManagement: Boolean = false,
     onOpenFirmware: (() -> Unit)? = null,
+    library: @Composable (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var operation by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by rememberSaveable { mutableStateOf(false) }
-    var notice by remember { mutableStateOf("") }
+    var retryPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var needsLicense by rememberSaveable { mutableStateOf(false) }
+    var notice by rememberSaveable { mutableStateOf("") }
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }
     var inspection by rememberSaveable { mutableStateOf<String?>(null) }
     val unavailable = VitaReadiness.runtimeUnavailable(context)
@@ -46,7 +62,17 @@ internal fun VitaManagement(
                 try {
                     notice = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT)
                         ?: "Vita operation cancelled or interrupted."
-                    if (result.resultCode == Activity.RESULT_OK && contentManagement) onCatalogueChanged(explicit)
+                    needsLicense = result.data?.getBooleanExtra(VitaLaunchContract.NEEDS_LICENSE, false) == true
+                    if (result.resultCode == Activity.RESULT_OK && contentManagement) {
+                        if (explicit) notice += " Creating Shelf cartridges…"
+                        onCatalogueChanged(explicit)
+                        notice = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT).orEmpty()
+                        if (explicit) notice += " Shelf updated. Choose Play below."
+                        if (explicit) retryPackage = null
+                        if (operation == VitaLaunchContract.LICENSE && retryPackage != null) {
+                            notice += " Retry the selected package to verify this licence."
+                        }
+                    }
                 } catch (_: Exception) {
                     notice = "Vita operation returned; Shelf reconciliation requires retry."
                 } finally {
@@ -65,6 +91,7 @@ internal fun VitaManagement(
             intent.data = uri
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        if (operation == VitaLaunchContract.GAME) retryPackage = uri?.toString()
         host.launch(intent)
     }
 
@@ -104,6 +131,7 @@ internal fun VitaManagement(
         if (busy || unavailable != null) return
         busy = true
         operation = next
+        notice = if (next == null) "Checking installed titles…" else "Select a file to inspect"
         if (next != null) {
             picker.launch(arrayOf("*/*"))
         } else {
@@ -152,7 +180,7 @@ internal fun VitaManagement(
                             }
                         }
                     }
-                }) { Text("Continue") }
+                }) { Text("Install") }
             },
             dismissButton = {
                 TextButton(onClick = ::cancelSelection) { Text("Cancel") }
@@ -160,42 +188,106 @@ internal fun VitaManagement(
         )
     }
 
-    LemuroidCardSettingsGroup(title = { Text("PlayStation Vita") }) {
-        Text(
-            unavailable ?: when (VitaReadiness.lastFirmwareObservation(context)) {
-                true -> "Firmware and fonts verified by Vita3K at last check."
-                false -> "Required firmware or fonts missing."
-                null -> "Firmware not yet checked. Refresh or install your own firmware."
-            },
-        )
-        if (contentManagement) {
-            LemuroidSettingsMenuLink(
-                title = { Text("Import game license") },
-                subtitle = { Text("Your own matching RIF or BIN license for PKG content.") },
-                enabled = !busy && unavailable == null,
-                onClick = { start(VitaLaunchContract.LICENSE) },
-            )
-            LemuroidSettingsMenuLink(
-                title = { Text("Install Vita game") },
-                subtitle = { Text("Select your own VPK, ZIP or licensed PKG. Adds installed titles to Shelf.") },
-                enabled = !busy && unavailable == null,
-                onClick = { start(VitaLaunchContract.GAME) },
-            )
-            LemuroidSettingsMenuLink(
-                title = { Text("Refresh installed Vita games") },
-                subtitle = { Text("Discover installed titles and reconcile Shelf cartridges.") },
-                enabled = !busy && unavailable == null,
-                onClick = { start(null) },
-            )
-            onOpenFirmware?.let { open ->
-                LemuroidSettingsMenuLink(
-                    title = { Text("Manage firmware & BIOS") },
-                    subtitle = { Text("Install or refresh required Vita firmware and fonts.") },
-                    enabled = !busy,
-                    onClick = open,
+    val state = VitaReadiness.components(context)
+
+    fun status(value: Boolean?) =
+        when (value) {
+            true -> "Ready"
+            false -> "Missing"
+            null -> "Check required"
+        }
+    if (contentManagement) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(
+                        painterResource(com.swordfish.lemuroid.lib.R.drawable.game_system_vita),
+                        null,
+                        Modifier.size(62.dp),
+                        tint = androidx.compose.ui.graphics.Color.Unspecified,
+                    )
+                    Column {
+                        Text("PlayStation Vita", style = MaterialTheme.typography.titleLarge)
+                        Text(unavailable ?: "Vita3K · Ready", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text(
+                    "Firmware · ${status(state.firmware)}    Fonts · ${status(state.fonts)}",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && (state.ready || onOpenFirmware != null),
+                    onClick = { if (state.ready) start(VitaLaunchContract.GAME) else onOpenFirmware?.invoke() },
+                ) {
+                    Text(if (state.ready) "Install Game" else "Complete Setup")
+                }
+                Text(
+                    if (state.ready) {
+                        "Select a VPK, ZIP or PKG. Installed games appear on Shelf."
+                    } else {
+                        "Check firmware and fonts in BIOS Management before installing games."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
-        } else {
+        }
+        if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
+        if (needsLicense) {
+            Button(onClick = { start(VitaLaunchContract.LICENSE) }, enabled = !busy) {
+                Text("Select matching licence")
+            }
+        }
+        if (retryPackage != null && !busy && state.ready && !needsLicense) {
+            OutlinedButton(onClick = {
+                val selected = retryPackage ?: return@OutlinedButton
+                busy = true
+                scope.launch {
+                    try {
+                        if (authorise()) {
+                            val uri = Uri.parse(selected)
+                            val summary =
+                                withContext(Dispatchers.IO) {
+                                    inspectVitaSelection(context, uri, VitaLaunchContract.GAME)
+                                }
+                            operation = VitaLaunchContract.GAME
+                            pendingUri = selected
+                            inspection = summary
+                        } else {
+                            busy = false
+                        }
+                    } catch (_: Exception) {
+                        notice = "Select the package again to renew file access."
+                        busy = false
+                        retryPackage = null
+                    }
+                }
+            }) { Text("Retry selected package") }
+        }
+        library(!busy && state.ready)
+        Text("Manage Vita", style = MaterialTheme.typography.titleMedium)
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy && unavailable == null,
+            onClick = { start(null) },
+        ) {
+            Text("Refresh installed Vita games")
+        }
+        TextButton(onClick = { start(VitaLaunchContract.LICENSE) }, enabled = !busy && unavailable == null) {
+            Text("Import licence · RIF or BIN")
+        }
+        onOpenFirmware?.let {
+            TextButton(
+                onClick = it,
+                enabled = !busy,
+            ) { Text("BIOS Management · firmware and fonts") }
+        }
+    } else {
+        LemuroidCardSettingsGroup(title = { Text("PlayStation Vita") }) {
+            Text(unavailable ?: "Firmware · ${status(state.firmware)}   Fonts · ${status(state.fonts)}")
             LemuroidSettingsMenuLink(
                 title = { Text("Install firmware / fonts") },
                 subtitle = { Text("Select your own PUP file; install both required components.") },
@@ -240,7 +332,8 @@ private fun inspectVitaSelection(
     val reserve = 256L * 1024 * 1024
     if (size != null && size >= 0) {
         require(size in 1..limit) { "Selected file is empty or exceeds the staging limit." }
-        require(size <= context.cacheDir.usableSpace - reserve) { "Insufficient storage to stage this file." }
+        val copies = if (operation == VitaLaunchContract.GAME) 2 else 1
+        require(size * copies <= context.cacheDir.usableSpace - reserve) { "Insufficient storage to stage this file." }
     }
     val header = ByteArray(4)
     val count =
@@ -268,7 +361,8 @@ private fun inspectVitaSelection(
         appendLine(name)
         appendLine("Type: ${extension.uppercase(java.util.Locale.ROOT)}")
         appendLine("Size: ${size?.takeIf { it >= 0 }?.let { "$it bytes" } ?: "Unknown"}")
-        if (extension == "pkg") appendLine("A matching imported license is required and checked by Vita3K.")
+        appendLine("Available storage · ${context.filesDir.usableSpace / 1048576} MiB")
+        if (extension == "pkg") appendLine("We’ll check for a matching licence before installing.")
         append("Native installation validates content before admission to Shelf.")
     }
 }
