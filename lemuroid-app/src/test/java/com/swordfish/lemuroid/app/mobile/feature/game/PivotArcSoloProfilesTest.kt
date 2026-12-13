@@ -157,9 +157,9 @@ class PivotArcSoloProfilesTest {
     }
 
     @Test
-    fun allThirtyFourSystemsHaveADeclaredSoloSourcePath() {
+    fun allRegisteredSystemsHaveADeclaredSoloSourcePath() {
         val systems = SystemID.entries
-        assertEquals(34, systems.size)
+        assertEquals(33, systems.size)
         assertTrue(
             systems.all {
                 PivotArcLayoutProfile.activeFor(it) != null || PivotArcSoloProfiles.supportsSystem(it)

@@ -4,7 +4,6 @@ import subprocess
 import sys
 import tempfile
 
-root = pathlib.Path(sys.argv[1]) / "libretrodroid/src/main/cpp"
 source = r'''
 #include "shadermanager.h"
 #include <cassert>
@@ -31,11 +30,19 @@ int main() {
     assert(M::getShader({M::Type::SHADER_LCD, {}}) != original);
 }
 '''
-with tempfile.TemporaryDirectory() as tmp:
-    test = pathlib.Path(tmp) / "contract.cpp"
-    binary = pathlib.Path(tmp) / "contract"
-    test.write_text(source)
-    subprocess.run(["c++", "-std=c++17", "-include", "algorithm", "-I", str(root),
-                    str(test), str(root / "shadermanager.cpp"), "-o", str(binary)], check=True)
-    subprocess.run([str(binary)], check=True)
-print("SmartVisual native shader dispatch contract PASS (not GPU output verification)")
+
+
+def main(source_dir):
+    root = pathlib.Path(source_dir) / "libretrodroid/src/main/cpp"
+    with tempfile.TemporaryDirectory() as tmp:
+        test = pathlib.Path(tmp) / "contract.cpp"
+        binary = pathlib.Path(tmp) / "contract"
+        test.write_text(source)
+        subprocess.run(["c++", "-std=c++17", "-include", "algorithm", "-I", str(root),
+                        str(test), str(root / "shadermanager.cpp"), "-o", str(binary)], check=True)
+        subprocess.run([str(binary)], check=True)
+    print("SmartVisual native shader dispatch contract PASS (not GPU output verification)")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
