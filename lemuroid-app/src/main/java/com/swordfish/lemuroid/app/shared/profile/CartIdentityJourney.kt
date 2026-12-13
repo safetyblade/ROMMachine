@@ -1,7 +1,9 @@
 package com.swordfish.lemuroid.app.shared.profile
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
@@ -51,6 +55,26 @@ internal fun ProfileIdentityArtwork(
         MiniatureCartAvatar(identity.cart, description, modifier)
     } else {
         StandaloneCartIcon(icon, modifier, identity.cart.colours)
+    }
+}
+
+@Composable
+internal fun CartyBanner(
+    identity: CartProfileIdentity,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    val colours = identity.cart.colours
+    Box(
+        modifier.fillMaxWidth().background(
+            Brush.horizontalGradient(
+                listOf(Color(colours.accent).copy(alpha = 0.42f), Color(colours.shell).copy(alpha = 0.16f)),
+            ),
+            MaterialTheme.shapes.extraLarge,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        ProfileIdentityArtwork(identity, description, Modifier.size(144.dp))
     }
 }
 

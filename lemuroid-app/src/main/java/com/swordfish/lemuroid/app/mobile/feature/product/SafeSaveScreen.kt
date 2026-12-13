@@ -177,16 +177,17 @@ internal fun SafeSaveScreen(
         uri: Uri,
         alreadyStored: Boolean = false,
         destinationId: String? = null,
+        chooseTarget: Boolean = false,
     ) {
         busy = true
         scope.launch {
             val result =
                 withContext(
                     Dispatchers.IO,
-                ) { runCatching { previewDocument(context, binding, games, uri, destinationId) } }
+                ) { runCatching { previewDocument(context, binding, games, uri, destinationId, chooseTarget) } }
             result.onSuccess { importPreview = it }.onFailure { err ->
                 if (err is UnassignedBackup) {
-                    if (alreadyStored) assignment = err else keepUnassigned = err
+                    if (alreadyStored || chooseTarget) assignment = err else keepUnassigned = err
                 } else {
                     val reason = (err as? RestoreRefused)?.message
                     latestReceipt =
@@ -1085,7 +1086,7 @@ internal fun SafeSaveScreen(
                             TextButton(onClick = {
                                 assignment = null
                                 review(backup.uri, alreadyStored = true, destinationId = game.cartridgeId)
-                            }) { Text(game.title) }
+                            }) { Text("${game.title} · ${game.fileName}") }
                         }
                     }
                 },
@@ -1115,6 +1116,16 @@ internal fun SafeSaveScreen(
                         Text("$groupCount save groups · $states states · $bytes bytes")
                         Text("Games: $gamesSummary")
                         Text("Player: $activeProfileLabel")
+                        if (preview.destinationId == null &&
+                            manifest.saveGroups.singleOrNull(::supportsManualArchiveAssignment) != null
+                        ) {
+                            TextButton(onClick = {
+                                importPreview = null
+                                review(preview.uri, chooseTarget = true)
+                            }) { Text("Choose a different cartridge") }
+                        } else if (preview.destinationId != null) {
+                            Text("Only the portable save group will be restored. Check that the game versions match.")
+                        }
                         Text("${preview.existingFiles.size} existing files will be backed up before replacement.")
                         if (files.any { it.saveKind == CartSaveArchive.Kind.MEMORY_CARD }) {
                             Text("Restoring a full memory card can replace progress from other games.")
@@ -1161,7 +1172,9 @@ internal fun SafeSaveScreen(
                                                 "Archive restore confirmed. Launch the game to verify " +
                                                     "in-game progress.",
                                             importedGame =
-                                                games.singleOrNull { it.cartridgeId == chosen.destinationId },
+                                                games.singleOrNull {
+                                                    it.cartridgeId == (chosen.destinationId ?: chosen.originalId)
+                                                },
                                             hasAutosaveConflict = chosen.hasAutosaveConflict,
                                         )
                                     },
@@ -1195,7 +1208,17 @@ internal fun SafeSaveScreen(
                 titleContentColor = palette.goldAccent,
                 textContentColor = palette.creamInk,
                 title = { Text("Keep unassigned backup?") },
-                text = { Text(candidate.message.orEmpty()) },
+                text = {
+                    Column {
+                        Text(candidate.message.orEmpty())
+                        if (candidate.compatibleGames.isNotEmpty()) {
+                            TextButton(onClick = {
+                                keepUnassigned = null
+                                assignment = candidate
+                            }) { Text("Choose a compatible cartridge") }
+                        }
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         val chosen = candidate
@@ -1320,14 +1343,17 @@ internal fun SafeSaveScreen(
 
 private data class ExportRequest(val games: List<Game>, val scope: CartSaveArchive.Scope)
 
-private data class ImportPreview(
+internal data class ImportPreview(
     val uri: Uri,
     val manifest: CartSaveArchive.Manifest,
     val titles: List<String>,
     val existingFiles: Map<File, String>,
     val destinationId: String? = null,
     val hasAutosaveConflict: Boolean = false,
-)
+) {
+    val originalId: String?
+        get() = manifest.saveGroups.flatMap { it.linkedCartridgeIds }.distinct().singleOrNull()
+}
 
 private fun files(
     context: Context,
@@ -1508,12 +1534,13 @@ internal fun storeUnassignedArchive(
     }
 }
 
-private fun previewDocument(
+internal fun previewDocument(
     context: Context,
     binding: CartridgeSaveBinding,
     games: List<Game>,
     uri: Uri,
     destinationId: String? = null,
+    chooseTarget: Boolean = false,
 ): ImportPreview {
     val manifest = inspectDocument(context, uri)
     val lease = SaveStorageLease.acquire(context) ?: throw RestoreRefused("Close the game or wait for save sync.")
@@ -1525,6 +1552,7 @@ private fun previewDocument(
         val owner = GemRatingLocalStore.open(context).session.profileId
         val targets =
             try {
+                if (chooseTarget) throw UnmatchedBackupTarget("Choose a cartridge for the portable save.")
                 restoreTargets(context, binding, games, manifest, owner, destinationId)
             } catch (unmatched: UnmatchedBackupTarget) {
                 val group = manifest.saveGroups.singleOrNull(::supportsManualArchiveAssignment)
@@ -1569,7 +1597,7 @@ private fun compatibility(
         else -> "cartdeck-${BuildConfig.VERSION_CODE}/state-protocol-${group.stateVersion}"
     }
 
-private suspend fun restoreDocument(
+internal suspend fun restoreDocument(
     context: Context,
     binding: CartridgeSaveBinding,
     games: List<Game>,

@@ -230,7 +230,8 @@ class GameLauncher(
                     val missing =
                         withContext(Dispatchers.IO) {
                             val storage = com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage(activity.filesDir, id)
-                            if (storage.firmwareInstalled() || storage.stagedFirmware() != null ||
+                            if (storage.queuedFirmware.isFile || storage.firmwareInstalled() ||
+                                storage.stagedFirmware() != null ||
                                 storage.firmwareInstallInterrupted()
                             ) {
                                 null

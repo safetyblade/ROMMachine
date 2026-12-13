@@ -63,6 +63,8 @@ import gg.padkit.inputevents.InputEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -75,7 +77,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     @Volatile private var runActive = false
     private var loaded = false
     private var ready = false
+    private val lifecycleCommands = Mutex()
+    private var commandGeneration = 0L
     private var surfaceGeneration = 0
+    private var awaitingNewSurface = false
     private var probingSurface = false
     private var frameEvidence = "NOT_OBSERVED"
     private var lastState = "NOT_SAMPLED"
@@ -355,7 +360,13 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() = openMenu()
+                override fun handleOnBackPressed() {
+                    when {
+                        !menu -> openMenu()
+                        operational && surfaceAttached && !failure -> closeMenu()
+                        else -> leave()
+                    }
+                }
             },
         )
         preparation.start(lifecycleScope) launch@{
@@ -474,6 +485,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 while (!leaving && loaded && !failure) {
                     delay(500)
                     if (leaving || failure) break
+                    val generation = surfaceGeneration
                     val acceptedAtSample = bootAccepted
                     val (state, framePeriod) =
                         withContext(Dispatchers.IO) {
@@ -523,13 +535,15 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     if (booting && !retro && acceptedAtSample && state == 0 && !leaving) {
                         error("PS3 guest stopped. Check the game files, licence and firmware, or try the other engine.")
                     }
+                    if (generation != surfaceGeneration) continue
                     if (activeFrame && surfaceAttached && !operational && foreground && !leaving && !failure) {
-                        if (retro) {
+                        if (retro && !awaitingNewSurface) {
                             frameEvidence = "NATIVE_PRESENT"
                         } else if (frameEvidence != "SURFACE_BUFFER") {
                             probeFirstBuffer()
                         }
                         operational = frameEvidence == "NATIVE_PRESENT" || frameEvidence == "SURFACE_BUFFER"
+                        if (operational) awaitingNewSurface = false
                     }
                     if (!operational && booting && message == "Compiling PS3 modules") {
                         message =
@@ -767,8 +781,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         when {
             failure -> "FAILED"
             !ready -> "FIRMWARE_REQUIRED"
-            operational -> if (retro) "PRESENTED" else "SURFACE_BUFFER_OBSERVED"
             !surfaceAttached -> "WAITING_FOR_SURFACE"
+            operational -> if (frameEvidence == "NATIVE_PRESENT") "PRESENTED" else "SURFACE_BUFFER_OBSERVED"
             bootAccepted || runActive -> "WAITING_FOR_FRAME"
             else -> "PREPARING_MEDIA"
         }
@@ -832,6 +846,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         release()
         pause(false) {
             menu = false
+            if (awaitingNewSurface) {
+                operational = false
+                loading = true
+            }
             boot()
         }
     }
@@ -844,11 +862,17 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             after?.invoke()
             return
         }
+        val request = ++commandGeneration
         lifecycleScope.launch {
             val result =
-                withContext(Dispatchers.IO) {
-                    menuHost.dispatch(if (value) GameplayMenuCommand.PAUSE else GameplayMenuCommand.RESUME)
+                lifecycleCommands.withLock {
+                    if (request != commandGeneration || leaving || failure) return@launch
+                    if (!value && (!foreground || !surfaceAttached)) return@launch
+                    withContext(Dispatchers.IO) {
+                        menuHost.dispatch(if (value) GameplayMenuCommand.PAUSE else GameplayMenuCommand.RESUME)
+                    }
                 }
+            if (request != commandGeneration || leaving || failure) return@launch
             if (value) {
                 menuPauseFeedback = result.menuFeedback()
             } else {
@@ -1073,7 +1097,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 }
             }
         }
-        pause(menu)
+        if (surfaceAttached) pause(menu)
         boot()
     }
 
@@ -1096,6 +1120,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 surfaceAttached = Ps3Native.surface(holder.surface, 0, surface.width, surface.height)
             }
         }
+        if (foreground && surfaceAttached && !menu) pause(false)
         boot()
     }
 
@@ -1105,6 +1130,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         width: Int,
         height: Int,
     ) {
+        val wasAttached = surfaceAttached
         if (loaded) {
             if (retro) {
                 Ps3Libretro.nativeSurface(holder.surface)
@@ -1113,12 +1139,21 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 surfaceAttached = Ps3Native.surface(holder.surface, 1, width, height)
             }
         }
+        if (!wasAttached && foreground && surfaceAttached && !menu) pause(false)
         boot()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceGeneration++
+        // The old swapchain's callbacks cannot establish presentation on a replacement surface.
+        awaitingNewSurface = booting
+        frameEvidence = "NOT_OBSERVED"
         surfaceAttached = false
+        if (!menu && operational) {
+            operational = false
+            loading = true
+        }
+        if (foreground) pause(true)
         release()
         if (loaded) {
             if (retro) {

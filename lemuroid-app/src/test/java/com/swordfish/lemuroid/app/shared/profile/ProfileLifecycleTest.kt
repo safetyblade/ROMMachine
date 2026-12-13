@@ -31,6 +31,19 @@ class ProfileLifecycleTest {
     }
 
     @Test
+    fun juniorPresetCannotChangeRoleOrSwitchPlayers() {
+        val state = twoProfiles().copy(activeProfileId = "p-2")
+        val child = requireNotNull(state.active())
+        val preset = JuniorCartPreset.ROCKET
+        assertTrue(manager.setJuniorPreset(state, child, preset) is ProfileOperation.Refused)
+        managerAuthed = true
+        val next = applied(manager.setJuniorPreset(state, child, preset))
+        assertEquals(child.copy(identityRecipe = CartProfileIdentity(preset.identity).encode()), next.active())
+        assertEquals(state.profile("p-1"), next.profile("p-1"))
+        assertTrue(manager.setJuniorPreset(next, child, preset) is ProfileOperation.Refused)
+    }
+
+    @Test
     fun firstProfileBecomesActiveAndDuplicateIdsAreRefused() {
         val state = twoProfiles()
         assertEquals("p-1", state.activeProfileId)

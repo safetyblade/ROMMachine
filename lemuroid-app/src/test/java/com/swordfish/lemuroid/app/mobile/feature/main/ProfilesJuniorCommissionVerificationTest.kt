@@ -380,7 +380,12 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("My Playroom identity").assertIsDisplayed()
         compose.onNodeWithContentDescription("My CARTY companion").assertIsDisplayed()
         captureScreen("d01-junior-identity-entry.png")
-        compose.onNodeWithText("Back to Playroom").performClick()
+        val original = profileHost.activeProfile
+        compose.onNodeWithText("Dino CARTY").performClick()
+        compose.onNodeWithText("Ask to save").performScrollTo().performClick()
+        compose.onNodeWithText("Ask a grown-up to try again.").assertExists()
+        assertEquals(original, profileHost.activeProfile)
+        compose.onNodeWithText("Back to Playroom").performScrollTo().performClick()
         assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
 
         // 5. Launch approved cartridge

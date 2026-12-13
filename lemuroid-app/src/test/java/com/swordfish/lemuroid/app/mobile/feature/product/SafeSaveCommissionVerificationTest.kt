@@ -22,6 +22,7 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
+import com.swordfish.lemuroid.lib.saves.safesave.CartSaveArchive
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -36,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.UUID
 
 /**
  * Stage 3B.03 (SafeSave visual compliance) + Stage 3B.04 (Universal Save Import & Final Fire GBA)
@@ -243,6 +245,58 @@ class SafeSaveCommissionVerificationTest {
         assertZeroElectricTurquoise(bitmap)
         bitmap.recycle()
     }
+
+    @Test
+    fun pokemonFantasmaAcrossUuidAndBuildCanBindBeforeFirstLaunch() =
+        runBlocking {
+            val context = compose.activity.applicationContext
+            val game =
+                finalFireGame().copy(
+                    cartridgeId = UUID.randomUUID().toString(),
+                    fileName = "Fantasma-revision.gba",
+                    fileUri = "file:///games/Fantasma-revision.gba",
+                    title = "Pokémon Fantasma",
+                )
+            val games = listOf(game)
+            val binding = CartridgeSaveBinding(DirectoriesManager(context), installedGames = { games })
+            val payload = File(context.cacheDir, "fantasma.sav").apply { writeBytes(ByteArray(131072) { it.toByte() }) }
+            val artifact = CartSaveArchive.artifact(CartSaveArchive.Kind.GAME_SAVE, payload, "sram")
+            val group =
+                CartSaveArchive.Group(
+                    UUID.randomUUID().toString(),
+                    CartSaveArchive.Scope.GAME,
+                    game.systemId,
+                    "shared",
+                    "cartdeck-1/state-protocol-null",
+                    listOf(UUID.randomUUID().toString()),
+                    listOf(artifact),
+                    ownerId = PlayerProfile.LEGACY_OWNER_ID,
+                )
+            val manifest =
+                CartSaveArchive.Manifest(
+                    UUID.randomUUID().toString(),
+                    "2026-12-01T00:00:00Z",
+                    CartSaveArchive.Scope.GAME,
+                    CartSaveArchive.Source(1, CartSaveArchive.Player(PlayerProfile.LEGACY_OWNER_ID)),
+                    CartSaveArchive.Coverage(1, 0, emptyList()),
+                    listOf(group),
+                )
+            val archive = File(context.cacheDir, "${manifest.snapshotId}.cartsave")
+            CartSaveArchive.write(archive, manifest, mapOf(artifact.artifactId to payload))
+            val uri = Uri.fromFile(archive)
+            val preview = previewDocument(context, binding, games, uri, game.cartridgeId)
+            assertTrue(preview.existingFiles.isEmpty())
+            val destination = requireNotNull(binding.newGbaBatteryDestination(game))
+            assertFalse(destination.exists())
+            restoreDocument(context, binding, games, preview)
+            assertEquals(destination, binding.nativeGbaBatteryFile(game))
+            assertArrayEquals(payload.readBytes(), destination.readBytes())
+            val next = previewDocument(context, binding, games, uri, game.cartridgeId)
+            assertEquals(artifact.sha256, next.existingFiles[destination])
+            destination.writeBytes(ByteArray(131072) { 42 })
+            assertTrue(runCatching { restoreDocument(context, binding, games, next) }.isFailure)
+            assertArrayEquals(ByteArray(131072) { 42 }, destination.readBytes())
+        }
 
     @Test
     fun finalFireGbaSaveImportInspectsCommitsBacksUpRollsBackAndRefusesInvalidFiles() =

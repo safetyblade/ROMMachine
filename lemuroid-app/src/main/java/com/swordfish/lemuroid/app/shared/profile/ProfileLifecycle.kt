@@ -106,6 +106,23 @@ class ProfileLifecycleManager(
         )
     }
 
+    /** A one-use parent check approves only the selected preset for the current child. */
+    internal fun setJuniorPreset(
+        state: ProfileRegistryState,
+        expected: ManagedProfile,
+        preset: JuniorCartPreset,
+    ): ProfileOperation {
+        if (expected.kind != ProfileKind.JUNIOR || expected.archived || state.active() != expected ||
+            !managerAuthenticated()
+        ) {
+            return refused(state, "Ask a grown-up to approve this CARTY.")
+        }
+        val recipe = CartProfileIdentity(preset.identity).encode()
+        return ProfileOperation.Applied(
+            state.copy(profiles = state.profiles.map { if (it == expected) it.copy(identityRecipe = recipe) else it }),
+        )
+    }
+
     /** Identity-only updates never alter profile ID, permissions or data references. */
     internal fun setIdentity(
         state: ProfileRegistryState,

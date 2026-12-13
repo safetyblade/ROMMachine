@@ -13,13 +13,13 @@ class InventoryTest(unittest.TestCase):
         coreid = root / "retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/CoreID.kt"
         configured = set(re.findall(r'"lib([^"]+)_libretro_android\.so"', coreid.read_text()))
         self.assertEqual(configured, set(LEGACY) | set(MODERN))
-        self.assertEqual(len(LEGACY) + len(MODERN) + len(NATIVE), 32)
+        self.assertEqual(len(LEGACY) + len(MODERN) + len(NATIVE), 31)
         system_id = coreid.with_name("SystemID.kt")
         configured_systems = set(re.findall(r'\b[A-Z0-9_]+\("([^"]+)"\)', system_id.read_text()))
         systems = set().union(*LEGACY.values(), *(row[0] for row in MODERN.values()),
                               *(row[0] for row in NATIVE.values()))
         self.assertEqual(configured_systems, systems)
-        self.assertEqual(len(systems), 34)
+        self.assertEqual(len(systems), 33)
 
     def test_vita_revision_requires_packaged_library_digest(self):
         systems, libraries, manifest = NATIVE["vita3k"]

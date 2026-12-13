@@ -58,6 +58,8 @@ import com.swordfish.lemuroid.app.shared.presentation.PresentationProfileChoices
 import com.swordfish.lemuroid.app.shared.presentation.PresentationProfileLoad
 import com.swordfish.lemuroid.app.shared.profile.CartIdentityJourney
 import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
+import com.swordfish.lemuroid.app.shared.profile.CartyBanner
+import com.swordfish.lemuroid.app.shared.profile.JuniorCartPreset
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroom
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreen
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreenCore
@@ -76,6 +78,7 @@ import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryState
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryStore
 import com.swordfish.lemuroid.app.shared.profile.ProfileRemovalReview
 import com.swordfish.lemuroid.app.shared.profile.ProfileRoleMarker
+import com.swordfish.lemuroid.app.shared.profile.QuickPickPresetCard
 import com.swordfish.lemuroid.app.shared.screen.StatusKind
 import com.swordfish.lemuroid.app.shared.screen.StatusLine
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
@@ -1114,11 +1117,7 @@ internal fun ProfileManagerDestination(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Save name") }
                     } else {
-                        ProfileIdentityArtwork(
-                            CartProfileIdentity.forProfile(profile),
-                            "Profile identity",
-                            Modifier.size(144.dp),
-                        )
+                        CartyBanner(CartProfileIdentity.forProfile(profile), "Profile identity")
                         if (mayEditIdentity) {
                             androidx.compose.material3.Button(
                                 enabled = !busy,
@@ -1741,6 +1740,7 @@ internal fun JuniorPlayroomDestination(
     onOpenManagerSettings: () -> Unit,
     authNotice: String? = null,
     modifier: Modifier = Modifier,
+    approvePreset: suspend () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val activeProfile = profileHost.activeProfile
@@ -1842,11 +1842,62 @@ internal fun JuniorPlayroomDestination(
             identityDetailContent =
                 if (activeKind == ProfileKind.JUNIOR) {
                     {
-                        ProfileIdentityArtwork(
-                            CartProfileIdentity.forProfile(activeProfile),
-                            "My CARTY companion",
-                            Modifier.size(176.dp),
-                        )
+                        val child = requireNotNull(activeProfile)
+                        val scope = rememberCoroutineScope()
+                        var choice by remember(child) { mutableStateOf<JuniorCartPreset?>(null) }
+                        var saving by remember { mutableStateOf(false) }
+                        var feedback by remember { mutableStateOf("") }
+                        val preview = choice?.let { CartProfileIdentity(it.identity) }
+                        CartyBanner(preview ?: CartProfileIdentity.forProfile(child), "My CARTY companion")
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            JuniorCartPreset.entries.forEach { preset ->
+                                QuickPickPresetCard(preset, choice == preset, {
+                                    if (!saving) {
+                                        choice = preset
+                                        feedback = ""
+                                    }
+                                }, Modifier.width(116.dp))
+                            }
+                        }
+                        choice?.let { selected ->
+                            androidx.compose.material3.Button(
+                                enabled = !saving,
+                                onClick = {
+                                    saving = true
+                                    scope.launch {
+                                        try {
+                                            val verified = approvePreset()
+                                            val lifecycle = ProfileLifecycleManager(policy) { verified }
+                                            val fence =
+                                                com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters
+                                                    .idleFence(context)
+                                            var saved = false
+                                            if (verified) {
+                                                fence.whileIdle {
+                                                    withContext(Dispatchers.IO) { profileHost.reload() }
+                                                    val result =
+                                                        lifecycle.setJuniorPreset(
+                                                            profileHost.state,
+                                                            child,
+                                                            selected,
+                                                        )
+                                                    if (result is ProfileOperation.Applied) {
+                                                        saved = profileHost.persistAsync(result.state)
+                                                    }
+                                                }
+                                            }
+                                            feedback = if (saved) "CARTY saved!" else "Ask a grown-up to try again."
+                                        } finally {
+                                            saving = false
+                                        }
+                                    }
+                                },
+                            ) { Text("Ask to save") }
+                        }
+                        if (feedback.isNotBlank()) Text(feedback)
                     }
                 } else {
                     null
