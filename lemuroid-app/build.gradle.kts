@@ -27,9 +27,9 @@ if (vitaComponent != null) {
     require(file("$vitaComponent/jniLibs/arm64-v8a/libVita3K.so").isFile)
 }
 
-val pcIntegration = providers.gradleProperty("cartdeckPcIntegrationDir").orNull
-val pcWine = providers.gradleProperty("cartdeckPcWineDir").orNull
-require(pcWine == null || pcIntegration != null) { "Wine requires the isolated CARTDECK PC host" }
+require(!providers.gradleProperty("cartdeckPcIntegrationDir").isPresent && !providers.gradleProperty("cartdeckPcWineDir").isPresent) {
+    "PC runtimes are retired from CARTDECK"
+}
 
 val supportSourceRevision =
     providers.exec {
@@ -45,8 +45,8 @@ android {
     defaultConfig {
         buildConfigField("String", "SUPPORT_SOURCE_REVISION", "\"${supportSourceRevision.get()}\"")
         buildConfigField("boolean", "VITA_HOST_ENABLED", (vitaHost != null && vitaComponent != null).toString())
-        buildConfigField("boolean", "PC_INTEGRATION_ENABLED", (pcIntegration != null).toString())
-        buildConfigField("boolean", "PC_WINE_NATIVE_ENABLED", (pcWine != null).toString())
+        buildConfigField("boolean", "PC_INTEGRATION_ENABLED", "false")
+        buildConfigField("boolean", "PC_WINE_NATIVE_ENABLED", "false")
         buildConfigField(
             "boolean",
             "P1_EMU_ENABLED",
@@ -60,7 +60,7 @@ android {
         // test app, so old library data and saves remain untouched. This property
         // is used ONLY for an internal debug APK; it is not the public release ID
         // or permission to reuse inherited debug signing for production.
-        if (pcIntegration != null || providers.gradleProperty("cartdeck.dev.standaloneId").orNull == "true") {
+        if (providers.gradleProperty("cartdeck.dev.standaloneId").orNull == "true") {
             applicationId = "dev.prestwich.cartdeck"
         }
 
@@ -86,7 +86,6 @@ android {
         dynamicFeatures.addAll(
             setOf(
                 ":lemuroid_core_desmume",
-                ":lemuroid_core_dosbox_pure",
                 ":lemuroid_core_fbneo",
                 ":lemuroid_core_fceumm",
                 ":lemuroid_core_gambatte",
@@ -149,18 +148,6 @@ android {
         }
     }
 
-    if (pcIntegration != null) {
-        sourceSets.getByName("debug") {
-            java.srcDir("src/pcIntegration/java")
-            if (pcWine != null) {
-                java.srcDir("src/pcWine/java")
-                assets.srcDir("$pcWine/assets")
-                jniLibs.srcDir("$pcWine/jniLibs")
-            }
-            jniLibs.srcDir("$pcIntegration/jniLibs")
-        }
-    }
-
     packagingOptions {
         jniLibs {
             // Stripping created some issues with some libretro cores such as ppsspp
@@ -176,19 +163,8 @@ android {
                 // The connected bundle is already stripped and hash-bound to retained native symbols.
                 keepDebugSymbols += "**/*.so"
             }
-            if (pcIntegration != null) {
-                keepDebugSymbols +=
-                    setOf(
-                        "**/libcartdeckpcruntime.so",
-                        "**/libcartdeckpc_dosbox.so",
-                        "**/liblibretrodroid.so",
-                    )
-            }
             if (vitaComponent != null) {
                 keepDebugSymbols += "**/libVita3K.so"
-            }
-            if (pcWine != null) {
-                keepDebugSymbols += "**/libcartdeckwine_*.so"
             }
             useLegacyPackaging = true
             if (providers.gradleProperty("cartdeck.ps2.preserveNativeSymbols").orNull == "true") {
@@ -286,31 +262,10 @@ abstract class GenerateCartdeckNativeAssets : Exec() {
     abstract val resourceDirectory: DirectoryProperty
 }
 
-abstract class StageWineAndroidDriver : org.gradle.api.tasks.Sync() {
-    @get:OutputDirectory
-    abstract val javaDirectory: DirectoryProperty
-}
-
 androidComponents.onVariants { variant ->
     val capitalizedVariant = variant.name.replaceFirstChar { it.uppercase() }
     if (vitaHost != null && variant.buildType == "debug") {
         variant.sources.manifests.addStaticManifestFile("src/vitaIntegration/AndroidManifest.xml")
-    }
-    if (pcIntegration != null && variant.buildType == "debug") {
-        variant.sources.manifests.addStaticManifestFile("src/pcIntegration/AndroidManifest.xml")
-    }
-    if (pcWine != null && variant.buildType == "debug") {
-        variant.sources.manifests.addStaticManifestFile("src/pcWine/AndroidManifest.xml")
-        val driver = file("$pcWine/java/org/winehq/wine/WineActivity.java")
-        require(driver.isFile) { "Verified Wine payload is missing its Android driver source" }
-        val stageDriver =
-            tasks.register<StageWineAndroidDriver>("stage${capitalizedVariant}WineAndroidDriver") {
-                from(driver) {
-                    into("org/winehq/wine")
-                }
-                into(javaDirectory)
-            }
-        variant.sources.java?.addGeneratedSourceDirectory(stageDriver) { it.javaDirectory }
     }
 
     val generator =
@@ -353,9 +308,6 @@ dependencies {
 
     if (vitaHost != null) {
         debugImplementation(project(":vita-host"))
-    }
-    if (pcIntegration != null) {
-        debugImplementation(files("$pcIntegration/PcLibretroHost.aar"))
     }
     implementation(project(":retrograde-util"))
     implementation(project(":retrograde-app-shared"))
