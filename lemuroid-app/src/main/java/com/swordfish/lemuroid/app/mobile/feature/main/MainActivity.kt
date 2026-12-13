@@ -722,7 +722,6 @@ class MainActivity :
                                     onShelfAppearance = { editingAppearance.value = true },
                                     onRefreshLibrary = onRefreshLibrary,
                                     onAddCartridges = { settingsInteractor.changeLocalStorageFolder() },
-
                                 )
                             },
                         )
@@ -1245,7 +1244,6 @@ class MainActivity :
                     } else {
                         { game -> deleteCandidate.value = game }
                     },
-
                 onOpenCartridgeManagement = { game ->
                     navController.navigate("library/cartridge/${game.cartridgeId}")
                 },
