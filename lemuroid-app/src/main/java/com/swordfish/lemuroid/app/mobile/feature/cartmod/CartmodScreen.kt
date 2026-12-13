@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
@@ -64,12 +63,10 @@ internal fun CartvaultScreen(
     onOpenCartridge: (Game) -> Unit = onOpenGuest,
     onOpenSafeSave: (() -> Unit)? = null,
 ) {
-    var revision by remember { mutableStateOf(0) }
-    var selectedFolder by remember { mutableStateOf<androidx.documentfile.provider.DocumentFile?>(null) }
-    var page by rememberSaveable { mutableStateOf(initialPage) }
+    var page by rememberSaveable { mutableStateOf(if (initialPage in setOf("pc", "disc")) "home" else initialPage) }
     androidx.compose.runtime.LaunchedEffect(initialPage) {
         if (initialPage != "home") {
-            page = initialPage
+            page = if (initialPage in setOf("pc", "disc")) "home" else initialPage
             onInitialPageConsumed?.invoke()
         }
     }
@@ -85,31 +82,12 @@ internal fun CartvaultScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (cartridgeId == null && page == "home") {
-                    val pcCount =
-                        games.count {
-                            it.systemId == com.swordfish.lemuroid.lib.library.SystemID.DOS.dbname
-                        }
-                    val pcSubtitle =
-                        if (pcCount > 0) {
-                            "$pcCount PC cartridge(s) · Add from folder or disc"
-                        } else {
-                            "Add from game folder, executable, or disc"
-                        }
                     VaultDestinationRow(
                         VaultDestination(
                             "ROM Library",
                             "Folder and refresh",
                             R.drawable.cartdeck_brand_shelf,
                             "library",
-                        ),
-                        VaultDestination("PC Games", pcSubtitle, R.drawable.cartdeck_action_controller, "pc"),
-                    ) { page = it }
-                    VaultDestinationRow(
-                        VaultDestination(
-                            "Disc Media",
-                            "PC ISO or installer",
-                            R.drawable.cartdeck_brand_cartvault,
-                            "disc",
                         ),
                         VaultDestination(
                             "Sources",
@@ -160,58 +138,11 @@ internal fun CartvaultScreen(
                         TextButton(onClick = { page = "home" }) { Text("Back to CARTVAULT") }
                     }
                     when {
-                        cartridgeId != null || page == "pc" -> {
-                            Text(
-                                if (games.any { it.systemId == "dos" }) "PC Games" else "Add PC Game",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            if (cartridgeId == null) {
-                                PcWineImportSettings(
-                                    enabled = true,
-                                    librarySyncInProgress = librarySyncInProgress,
-                                    onImported = {
-                                        revision++
-                                        selectedFolder = null
-                                    },
-                                    selectedFolder = selectedFolder,
-                                    games = games,
-                                    onPlayCartridge = onOpenGuest,
-                                    onOpenShelf = onOpenShelf,
-                                    nativeRuntimeBundled = BuildConfig.PC_WINE_NATIVE_ENABLED,
-                                )
-                                Text(
-                                    "Other PC Setup Routes",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    "For classic DOS / Windows disc images (ISO) running via DOSBox Pure " +
-                                        "with a persistent guest drive. " +
-                                        "Wine folder games use Select Game Folder above.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                OutlinedButton(onClick = { page = "disc" }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Disc Image or Installer (ISO)")
-                                }
-                            }
-                            PcWindowsSetupSettings(
-                                enabled = true,
-                                revision = revision,
-                                cartridgeId = cartridgeId,
-                                games = games,
-                                onOpenGuest = onOpenGuest,
-                            )
-                            if (onOpenPcFiles != null) {
-                                OutlinedButton(onClick = onOpenPcFiles, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Browse PC files")
-                                }
-                            }
+                        cartridgeId != null || page in setOf("pc", "disc") -> {
+                            Text("PC support has been retired. Existing files are retained.")
                             OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
                                 Text("Return to Shelf")
                             }
-                            CartmodFaq()
                         }
                         page == "vita" -> {
                             val context = LocalContext.current
@@ -259,22 +190,7 @@ internal fun CartvaultScreen(
                             }
                         }
                         page == "sources" -> {
-                            VaultSourceBrowser(
-                                enabled = enabled,
-                                onPrepare =
-                                    if (BuildConfig.PC_WINE_NATIVE_ENABLED) {
-                                        { folder ->
-                                            selectedFolder = folder
-                                            page = "pc"
-                                        }
-                                    } else {
-                                        null
-                                    },
-                            )
-                        }
-                        page == "disc" -> {
-                            Text("Disc Media", style = MaterialTheme.typography.titleLarge)
-                            PcImportSettings(enabled = enabled, onImported = { revision++ })
+                            VaultSourceBrowser(enabled = enabled, onPrepare = null)
                         }
                         page == "recovery" -> {
                             visibility?.let { VaultRecoveryPanel(games, it, enabled, onRefreshSources) }
