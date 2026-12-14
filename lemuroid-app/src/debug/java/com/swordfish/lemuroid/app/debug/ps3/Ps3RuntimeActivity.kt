@@ -88,7 +88,9 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var lastState = "NOT_SAMPLED"
 
     @Volatile private var hostPhase = "NOT_STARTED"
+
     @Volatile private var rawBootResult = "NOT_RETURNED"
+
     @Volatile private var mediaKind = "UNKNOWN"
 
     private fun recordHostPhase(phase: String) {
@@ -107,9 +109,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     setProperty("timestamp", System.currentTimeMillis().toString())
                     setProperty("gameplay", "UNVERIFIED")
                 }
-            com.swordfish.lemuroid.lib.storage.FirmwareEvidence.write(File(storage.root, "host-stage.properties"), evidence)
+            val stageFile = File(storage.root, "host-stage.properties")
+            com.swordfish.lemuroid.lib.storage.FirmwareEvidence.write(stageFile, evidence)
         }
     }
+
     private var operational by mutableStateOf(false)
     private var viewportWidth = 0
     private var viewportHeight = 0

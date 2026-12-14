@@ -69,7 +69,14 @@ object NativeSessionJournal {
                 )
                 appendLine("pid=${props.getProperty("pid")} started=${props.getProperty("started")}")
                 if (root.path.startsWith(context.filesDir.canonicalPath + File.separator)) {
-                    for (name in listOf("host-stage.properties", "native-stage.txt", "last-report.txt", "native-core.log")) {
+                    val stageLogs =
+                        listOf(
+                            "host-stage.properties",
+                            "native-stage.txt",
+                            "last-report.txt",
+                            "native-core.log",
+                        )
+                    for (name in stageLogs) {
                         val source = File(root, name)
                         if (source.isFile && source.lastModified() >= started) {
                             appendLine("\n$name:")
