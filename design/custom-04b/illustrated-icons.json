@@ -1,0 +1,146 @@
+[
+  {
+    "id": "DINO",
+    "label": "Dino",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "ROCKET",
+    "label": "Rocket",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "STAR",
+    "label": "Star",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "WHALE",
+    "label": "Whale",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "TURTLE",
+    "label": "Turtle",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "CAT",
+    "label": "Cat",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "PAW",
+    "label": "Paw",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "RAINBOW",
+    "label": "Rainbow",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "MOON",
+    "label": "Moon",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "TREASURE",
+    "label": "Treasure",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "CLOUD",
+    "label": "Cloud",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "PUZZLE",
+    "label": "Puzzle",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "KNIGHT",
+    "label": "Knight",
+    "symbol": "icon-knight",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-knight.svg"
+  },
+  {
+    "id": "CRYSTAL",
+    "label": "Crystal",
+    "symbol": "icon-crystal",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-crystal.svg"
+  },
+  {
+    "id": "GEAR",
+    "label": "Gear",
+    "symbol": "icon-gear",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-gear.svg"
+  },
+  {
+    "id": "LIGHTNING_CREST",
+    "label": "Lightning Crest",
+    "symbol": "icon-lightning-crest",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-lightning-crest.svg"
+  },
+  {
+    "id": "FLAG",
+    "label": "Flag",
+    "symbol": "icon-flag",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-flag.svg"
+  },
+  {
+    "id": "CONTROLLER",
+    "label": "Controller",
+    "symbol": "icon-controller",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-controller.svg"
+  },
+  {
+    "id": "TREASURE_KEY",
+    "label": "Treasure Key",
+    "symbol": "icon-treasure-key",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-treasure-key.svg"
+  },
+  {
+    "id": "PLANET",
+    "label": "Planet",
+    "symbol": "icon-planet",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-planet.svg"
+  },
+  {
+    "id": "RACEWAY",
+    "label": "Raceway",
+    "symbol": "icon-raceway",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-raceway.svg"
+  },
+  {
+    "id": "MUSIC_NOTE",
+    "label": "Music Note",
+    "symbol": "icon-music-note",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-music-note.svg"
+  },
+  {
+    "id": "FLAME",
+    "label": "Flame",
+    "symbol": "icon-flame",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-flame.svg"
+  },
+  {
+    "id": "SNOWFLAKE",
+    "label": "Snowflake",
+    "symbol": "icon-snowflake",
+    "viewBox": "0 0 24 24",
+    "source": "illustrated-icons/icon-snowflake.svg"
+  }
+]

@@ -1,0 +1,148 @@
+[
+  {
+    "id": "NONE",
+    "label": "None",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "STAR",
+    "label": "Star",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "ROCKET",
+    "label": "Rocket",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "DINO",
+    "label": "Dino",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "WAVE",
+    "label": "Wave",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "MOON",
+    "label": "Moon",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "HEART",
+    "label": "Heart",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "LIGHTNING",
+    "label": "Lightning",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "TREASURE",
+    "label": "Treasure",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "PAW",
+    "label": "Paw",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "RAINBOW",
+    "label": "Rainbow",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "CROWN",
+    "label": "Crown",
+    "symbol": "decal-crown",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-crown.svg"
+  },
+  {
+    "id": "SWORD",
+    "label": "Sword",
+    "symbol": "decal-sword",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-sword.svg"
+  },
+  {
+    "id": "SHIELD_CREST",
+    "label": "Shield Crest",
+    "symbol": "decal-shield-crest",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-shield-crest.svg"
+  },
+  {
+    "id": "FLAME",
+    "label": "Flame",
+    "symbol": "decal-flame",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-flame.svg"
+  },
+  {
+    "id": "SNOWFLAKE",
+    "label": "Snowflake",
+    "symbol": "decal-snowflake",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-snowflake.svg"
+  },
+  {
+    "id": "ORBITAL_RING",
+    "label": "Orbital Ring",
+    "symbol": "decal-orbital-ring",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-orbital-ring.svg"
+  },
+  {
+    "id": "PIXEL_SPARK",
+    "label": "Pixel Spark",
+    "symbol": "decal-pixel-spark",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-pixel-spark.svg"
+  },
+  {
+    "id": "RACING_STRIPE",
+    "label": "Racing Stripe",
+    "symbol": "decal-racing-stripe",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-racing-stripe.svg"
+  },
+  {
+    "id": "CRYSTAL",
+    "label": "Crystal",
+    "symbol": "decal-crystal",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-crystal.svg"
+  },
+  {
+    "id": "RELIC_SEAL",
+    "label": "Relic Seal",
+    "symbol": "decal-relic-seal",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-relic-seal.svg"
+  },
+  {
+    "id": "GEAR",
+    "label": "Gear",
+    "symbol": "decal-gear",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-gear.svg"
+  },
+  {
+    "id": "MUSIC_NOTE",
+    "label": "Music Note",
+    "symbol": "decal-music-note",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-music-note.svg"
+  },
+  {
+    "id": "LEAF",
+    "label": "Leaf",
+    "symbol": "decal-leaf",
+    "viewBox": "0 0 24 24",
+    "source": "decals/decal-leaf.svg"
+  }
+]

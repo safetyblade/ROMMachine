@@ -1,0 +1,67 @@
+[
+  {
+    "id": "POCKET",
+    "label": "Pocket",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "ARCADE",
+    "label": "Arcade",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "SHIELD",
+    "label": "Shield",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "SPEED",
+    "label": "Speed",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "BUDDY",
+    "label": "Buddy",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "RANGER",
+    "label": "Ranger",
+    "symbol": "body-ranger",
+    "family": "Adventure / Wildbound",
+    "viewBox": "0 0 100 100",
+    "source": "bodies/body-ranger.svg"
+  },
+  {
+    "id": "TITAN",
+    "label": "Titan",
+    "symbol": "body-titan",
+    "family": "Mecha / Sentinel",
+    "viewBox": "0 0 100 100",
+    "source": "bodies/body-titan.svg"
+  },
+  {
+    "id": "SCOUT",
+    "label": "Scout",
+    "symbol": "body-scout",
+    "family": "Sci-fi / Orbital",
+    "viewBox": "0 0 100 100",
+    "source": "bodies/body-scout.svg"
+  },
+  {
+    "id": "NOVA",
+    "label": "Nova",
+    "symbol": "body-nova",
+    "family": "Space opera / Eternity",
+    "viewBox": "0 0 100 100",
+    "source": "bodies/body-nova.svg"
+  },
+  {
+    "id": "RELIC",
+    "label": "Relic",
+    "symbol": "body-relic",
+    "family": "Fantasy / Kingdom",
+    "viewBox": "0 0 100 100",
+    "source": "bodies/body-relic.svg"
+  }
+]
