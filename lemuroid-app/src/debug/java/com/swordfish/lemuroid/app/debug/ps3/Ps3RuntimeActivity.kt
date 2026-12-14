@@ -183,6 +183,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         val queued = storage.queuedFirmware
         val selected = if (queued.isFile) queued else storage.stagedFirmware()
         val pup = requireNotNull(selected) { "Select the official PS3UPDAT.PUP first." }
+        storage.beginFirmwareEvidence(pup, activeRevision, activeSha)
         if (!storage.hasPendingFirmwareReplacement()) storage.beginFirmwareReplacement()
         var accepted = false
         var outcome = "PS3_FIRMWARE_NATIVE_NOT_RUN"
@@ -214,6 +215,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         } finally {
             try {
                 storage.finishFirmwareReplacement(accepted)
+                storage.finishFirmwareEvidence(outcome, accepted)
                 if (nativeInput != queued && nativeInput.isFile) {
                     val archive = File(storage.backups, "firmware-PUP-${java.util.UUID.randomUUID()}.pup")
                     check(nativeInput.renameTo(archive)) { "Could not archive staged firmware; source retained." }
@@ -440,8 +442,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     check(storage.guest.mkdirs() || storage.guest.isDirectory)
                     if (storage.firmwareInstallInterrupted()) {
                         storage.finishFirmwareReplacement(false)
+                        storage.finishFirmwareEvidence("PS3_FIRMWARE_INTERRUPTED_ROLLED_BACK", false)
                         val pup = File(storage.guest, "PS3UPDAT.PUP")
-                        if (pup.exists()) check(pup.renameTo(File(storage.root, "interrupted-PS3UPDAT.PUP")))
+                        if (pup.exists()) {
+                            check(pup.renameTo(File(storage.backups, "interrupted-PUP-${java.util.UUID.randomUUID()}.pup")))
+                        }
                     }
                     val config = File(storage.guest, "config").apply { mkdirs() }
                     val path = storage.guest.canonicalPath.replace("'", "''") + "/"

@@ -80,6 +80,25 @@ class Ps3StorageTest {
         }
     }
 
+    @Test fun firmwareEvidenceDetectsChangedPreviouslyVerifiedMarker() {
+        val storage = Ps3Storage(temporary.root, "armsx3")
+        storage.queueFirmware("SCEUF123fixture".byteInputStream())
+        storage.beginFirmwareEvidence(storage.queuedFirmware, "test-revision", "test-core")
+        storage.beginFirmwareReplacement()
+        val marker = File(storage.guest, "dev_flash/sys/external/liblv2.sprx")
+        marker.parentFile!!.mkdirs()
+        marker.writeText("installed marker")
+        storage.finishFirmwareReplacement(true)
+        storage.finishFirmwareEvidence("PS3_FIRMWARE_NATIVE_ACCEPTED", true)
+        assertTrue(storage.queuedFirmware.delete())
+        val reopened = Ps3Storage(temporary.root, "armsx3")
+        assertEquals("ACCEPTED", reopened.firmwareEvidence()!!.getProperty("state"))
+        assertEquals(64, reopened.firmwareEvidence()!!.getProperty("package.sha256").length)
+        assertTrue(reopened.firmwareReady())
+        marker.writeText("changed marker")
+        assertFalse(reopened.firmwareReady())
+    }
+
     @Test fun realVirtualUsersAndEnginesNeverShareSavedata() {
         val a = Ps3Storage(temporary.root, "armsx3")
         val b = Ps3Storage(temporary.root, "rpcs3-libretro")

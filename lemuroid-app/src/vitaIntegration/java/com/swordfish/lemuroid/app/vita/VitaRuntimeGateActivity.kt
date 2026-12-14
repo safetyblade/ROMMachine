@@ -242,7 +242,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         diagnosticStage = "READINESS_CHECK"
         val ready = FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask())
         VitaReadiness.recordFirmwareObservation(this, ready.hasMainFirmware, ready.hasFontPackage)
-        return ready.hasRequiredComponents
+        return ready.hasRequiredComponents && !VitaReadiness.firmwareRecoveryRequired(this)
     }
 
     private fun readNativeTitles(): List<VitaInstalledCatalogue.Title> {
@@ -286,11 +286,15 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     currentReady.hasMainFirmware,
                                     currentReady.hasFontPackage,
                                 )
-                                if (currentReady.hasRequiredComponents) {
+                                if (currentReady.hasRequiredComponents && !VitaReadiness.firmwareRecoveryRequired(this@VitaRuntimeGateActivity)) {
                                     diagnosticStage = "CATALOGUE_REFRESH"
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
                                 } else {
-                                    receipt += " Required firmware or fonts still missing."
+                                    receipt += if (VitaReadiness.firmwareRecoveryRequired(this@VitaRuntimeGateActivity)) {
+                                        " Previous firmware installation requires recovery. Reinstall official firmware and fonts."
+                                    } else {
+                                        " Required firmware or fonts still missing."
+                                    }
                                 }
                             },
                         ) { "Another game or storage operation is active." }
@@ -397,14 +401,26 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     }
                     diagnosticStage = "NATIVE_FIRMWARE_INSTALL"
                     beginNativeOperation()
-                    val version = NativeLib.installFirmware(staged.absolutePath, callback)
-                    val observed = FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask())
-                    VitaReadiness.recordFirmwareObservation(this, observed.hasMainFirmware, observed.hasFontPackage)
-                    val components = "Firmware=${observed.hasMainFirmware}; fonts=${observed.hasFontPackage}."
-                    if (version.isBlank()) {
-                        throw VitaInstallRejected("Vita3K returned no firmware version. $components Check the package and native log.")
+                    VitaReadiness.beginFirmwareEvidence(this, staged, name, NativeLib.getAppVersion())
+                    var mask: Int? = null
+                    try {
+                        val version = NativeLib.installFirmware(staged.absolutePath, callback)
+                        val nativeMask = NativeLib.getFirmwareInstallStateMask()
+                        mask = nativeMask
+                        val observed = FirmwareInstallState.fromMask(nativeMask)
+                        VitaReadiness.recordFirmwareObservation(this, observed.hasMainFirmware, observed.hasFontPackage)
+                        val components = "Firmware=${observed.hasMainFirmware}; fonts=${observed.hasFontPackage}."
+                        if (version.isBlank()) {
+                            throw VitaInstallRejected("Vita3K returned no firmware version. $components Check the package and native log.")
+                        }
+                        VitaReadiness.finishFirmwareEvidence(this, version, true, nativeMask)
+                        "Vita firmware installer returned a version. $components"
+                    } catch (error: Throwable) {
+                        runCatching {
+                            VitaReadiness.finishFirmwareEvidence(this, error.javaClass.simpleName, false, mask)
+                        }
+                        throw error
                     }
-                    "Vita firmware installer returned a version. $components"
                 }
                 VitaLaunchContract.LICENSE -> {
                     diagnosticStage = "NATIVE_LICENCE_IMPORT"

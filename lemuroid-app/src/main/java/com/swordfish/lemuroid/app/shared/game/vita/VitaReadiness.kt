@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.util.AtomicFile
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.lib.storage.FirmwareEvidence
 import java.io.File
 
 /** Native observations are evidence, not a replacement for live firmware validation at launch. */
@@ -46,17 +47,46 @@ object VitaReadiness {
         }
     }
 
+    private fun attempt(context: Context): File =
+        File(context.filesDir, "cartdeck/vita-firmware-install.properties")
+
+    fun beginFirmwareEvidence(context: Context, pup: File, name: String, nativeVersion: String) {
+        val binary = File(context.applicationInfo.nativeLibraryDir, "libVita3K.so")
+        val evidence = FirmwareEvidence.packageReceipt(pup, "VITA", nativeVersion, FirmwareEvidence.sha256(binary))
+        evidence.setProperty("package.name", name.take(255))
+        evidence.setProperty("build.identity", buildIdentity(context))
+        FirmwareEvidence.write(attempt(context), evidence)
+    }
+
+    fun finishFirmwareEvidence(context: Context, outcome: String, accepted: Boolean, mask: Int?) {
+        val evidence = FirmwareEvidence.read(attempt(context)) ?: error("Vita firmware attempt receipt missing")
+        evidence.setProperty("state", if (accepted) "ACCEPTED" else "FAILED")
+        evidence.setProperty("outcome", outcome.take(256))
+        evidence.setProperty("native.mask", mask?.toString() ?: "UNKNOWN")
+        evidence.setProperty("finished.epoch.ms", System.currentTimeMillis().toString())
+        FirmwareEvidence.write(attempt(context), evidence)
+        val history = File(context.filesDir, "cartdeck/vita-firmware-history")
+        val id = evidence.getProperty("attempt.id")
+        if (id != null && Regex("[0-9a-f-]{36}").matches(id)) {
+            FirmwareEvidence.write(File(history, "$id.properties"), evidence)
+        }
+    }
+
+    fun firmwareRecoveryRequired(context: Context): Boolean {
+        val file = attempt(context)
+        return file.exists() && FirmwareEvidence.read(file)?.getProperty("state") != "ACCEPTED"
+    }
+
     data class Components(val firmware: Boolean?, val fonts: Boolean?) {
         val ready get() = firmware == true && fonts == true
     }
 
     fun components(context: Context): Components {
         val unknown = Components(null, null)
-        if (runtimeUnavailable(context) != null) return unknown
+        if (runtimeUnavailable(context) != null || firmwareRecoveryRequired(context)) return unknown
         return runCatching {
             val fields = receipt(context).readFully().decodeToString().split(':')
             if (fields.first() != buildIdentity(context)) return unknown
-            if (fields.size == 2 && fields[1] == "true") return Components(true, true)
             if (fields.size != 3) return unknown
             Components(fields[1].toBooleanStrictOrNull(), fields[2].toBooleanStrictOrNull())
         }.getOrDefault(unknown)
