@@ -20,3 +20,6 @@ Use actual product rendering in portrait and landscape, Original and Thunder plu
 - Existing ShelfAppearance, NamedAppearance, ShelfStore, CartdeckCuratedDesigns, AppearanceSelector, CartdeckAppearanceResolver and approved profile identity work.
 
 This is production design preparation, not implemented Compose screens. Next CUSTOM-05 consolidated Codex integration; do not create a parallel branch.
+
+## Owner-approved additive CARTY expansion (CUSTOM-04B)
+In CUSTOM-05, include CUSTOM-05B as part of the same implementation run. Read ../custom-04b/README.md, carty-expansion.json, carty-components.svg and carty-presets.svg. Extend CS-08 using all additive tokens and presets: 10 bodies, 12 expressions, 20 colourways, 20 accessory options, 24 decal options, 12 backgrounds, 24 illustrated icons, 16 JUNIOR presets and 15 Standard presets. Preserve existing approved art, legacy IDs and permissions. Implement native layers, tinting and fallback mapping, not a browser-based preview. Verify mixed old/new recipes and every new option; the expansion sheets are design sources, not physical-device evidence.
