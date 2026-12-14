@@ -66,6 +66,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     private var operationStatus by mutableStateOf("Preparing PlayStation Vita…")
     private var canCancel by mutableStateOf(true)
     private var needsLicense = false
+    private var diagnosticStage = "PREPARATION"
     private val installPhase = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun requestOperationCancellation() {
@@ -221,15 +222,24 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     }
 
     private fun initialiseNative(): Boolean {
-        check(VitaReadiness.runtimeUnavailable(this) == null)
+        diagnosticStage = "ENGINE_AVAILABILITY"
+        VitaReadiness.runtimeUnavailable(this)?.let { throw VitaInstallRejected(it) }
+        diagnosticStage = "STORAGE_ROOT"
         val root = File(filesDir, "cartdeck/vita-owner").canonicalFile
         check(root.toPath().startsWith(filesDir.canonicalFile.toPath()))
-        check(root.isDirectory || root.mkdirs())
+        check(root.isDirectory || root.mkdirs()) { "Cannot create Vita storage." }
+        diagnosticStage = "NATIVE_LIBRARY"
         System.loadLibrary("Vita3K")
+        diagnosticStage = "SDL_ENVIRONMENT"
         SDLActivity.nativeSetenv("SDL_ANDROID_ALLOW_RECREATE_ACTIVITY", "0")
-        check(!NativeLib.isInitialized())
-        check(NativeLib.init(root.absolutePath))
-        check(File(NativeLib.getCurrentEmulatorPath()).canonicalFile == File(root, "vita").canonicalFile)
+        diagnosticStage = "NATIVE_INITIALISATION"
+        check(!NativeLib.isInitialized()) { "Previous Vita process is still initialised. Close and reopen CARTDECK." }
+        check(NativeLib.init(root.absolutePath)) { "Vita3K initialisation rejected the storage or device configuration." }
+        diagnosticStage = "NATIVE_STORAGE_PATH"
+        check(File(NativeLib.getCurrentEmulatorPath()).canonicalFile == File(root, "vita").canonicalFile) {
+            "Native storage path does not match CARTDECK. Existing storage was not redirected."
+        }
+        diagnosticStage = "READINESS_CHECK"
         val ready = FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask())
         VitaReadiness.recordFirmwareObservation(this, ready.hasMainFirmware, ready.hasFontPackage)
         return ready.hasRequiredComponents
@@ -245,11 +255,13 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             val result =
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        check(fresh)
+                        diagnosticStage = "REQUEST_VALIDATION"
+                        check(fresh) { "Interrupted operation. Reopen Vita setup." }
                         check(
                             ProfileRuntimeResolver.activeIdentity(this@VitaRuntimeGateActivity).kind ==
                                 ProfileKind.MANAGER,
-                        )
+                        ) { "Manager authorisation required." }
+                        diagnosticStage = "STORAGE_LOCK"
                         var receipt = "Vita catalogue refreshed."
                         check(
                             GameProcessLock.withIdleAccess(this@VitaRuntimeGateActivity) {
@@ -264,6 +276,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 } else {
                                     beginNativeOperation()
                                 }
+                                diagnosticStage = "READINESS_CHECK"
                                 val currentReady =
                                     FirmwareInstallState.fromMask(
                                         NativeLib.getFirmwareInstallStateMask(),
@@ -274,6 +287,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     currentReady.hasFontPackage,
                                 )
                                 if (currentReady.hasRequiredComponents) {
+                                    diagnosticStage = "CATALOGUE_REFRESH"
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
                                 } else {
                                     receipt += " Required firmware or fonts still missing."
@@ -285,9 +299,16 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                 }
             val message =
                 result.getOrElse { failure ->
-                    val reason = (failure as? VitaInstallRejected)?.message
-                    val prefix = reason ?: "Vita operation failed."
-                    "$prefix Existing cartridge records and source files retained."
+                    android.util.Log.e("CartdeckVita", "Operation failed at $diagnosticStage", failure)
+                    val reason =
+                        when (failure) {
+                            is VitaInstallRejected -> failure.message.orEmpty()
+                            is SecurityException -> "File or storage access denied. Select the document again."
+                            is java.io.IOException -> "Storage read or write failed. Check available space and file access."
+                            is LinkageError -> "Native Vita library or JNI entry point unavailable. Check the installed APK."
+                            else -> "Operation stopped at $diagnosticStage (${failure.javaClass.simpleName})."
+                        }
+                    "[$diagnosticStage] $reason Existing cartridge records and source files retained."
                 }
             installPhase.set(3)
             setResult(
@@ -300,12 +321,13 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     }
 
     private fun install(operation: String): String {
-        val uri = requireNotNull(intent.data)
-        require(uri.scheme == "content")
+        diagnosticStage = "DOCUMENT_ACCESS"
+        val uri = intent.data ?: throw VitaInstallRejected("No document selected.")
+        if (uri.scheme != "content") throw VitaInstallRejected("Select a document through Android's file picker.")
         val name =
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
-            } ?: error("File name unavailable")
+            } ?: throw VitaInstallRejected("Document name unavailable. Select the file again.")
         val extension = name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
         val accepted =
             when (operation) {
@@ -317,9 +339,12 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         if (extension !in accepted) {
             throw VitaInstallRejected("Unsupported file type. Select ${accepted.sorted().joinToString()} content.")
         }
+        diagnosticStage = "PACKAGE_STAGING"
         val staged = File.createTempFile("vita-import-", ".$extension", cacheDir)
         try {
-            requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+            val source = contentResolver.openInputStream(uri)
+                ?: throw VitaInstallRejected("Cannot read selected document. Select it again.")
+            source.use { input ->
                 staged.outputStream().use { output ->
                     val buffer = ByteArray(128 * 1024)
                     var total = 0L
@@ -361,13 +386,32 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                 }
             return when (operation) {
                 VitaLaunchContract.FIRMWARE -> {
+                    diagnosticStage = "PUP_FORMAT"
+                    val header = ByteArray(5)
+                    if (staged.length() < 128L) {
+                        throw VitaInstallRejected("PUP file is truncated. Download the official package again.")
+                    }
+                    java.io.DataInputStream(staged.inputStream()).use { it.readFully(header) }
+                    if (header.decodeToString() != "SCEUF") {
+                        throw VitaInstallRejected("Not a recognised PUP container. Download the official Vita package.")
+                    }
+                    diagnosticStage = "NATIVE_FIRMWARE_INSTALL"
                     beginNativeOperation()
-                    check(NativeLib.installFirmware(staged.absolutePath, callback).isNotBlank())
-                    "Vita firmware installation completed."
+                    val version = NativeLib.installFirmware(staged.absolutePath, callback)
+                    val observed = FirmwareInstallState.fromMask(NativeLib.getFirmwareInstallStateMask())
+                    VitaReadiness.recordFirmwareObservation(this, observed.hasMainFirmware, observed.hasFontPackage)
+                    val components = "Firmware=${observed.hasMainFirmware}; fonts=${observed.hasFontPackage}."
+                    if (version.isBlank()) {
+                        throw VitaInstallRejected("Vita3K returned no firmware version. $components Check the package and native log.")
+                    }
+                    "Vita firmware installer returned a version. $components"
                 }
                 VitaLaunchContract.LICENSE -> {
+                    diagnosticStage = "NATIVE_LICENCE_IMPORT"
                     beginNativeOperation()
-                    check(NativeLib.copyLicense(staged.absolutePath))
+                    if (!NativeLib.copyLicense(staged.absolutePath)) {
+                        throw VitaInstallRejected("Vita3K rejected the licence. Select the matching legitimate licence.")
+                    }
                     "Vita license imported."
                 }
                 else -> {
@@ -390,6 +434,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     } else if (available < staged.length()) {
                         throw VitaInstallRejected("Free space for the installed game and retry.")
                     }
+                    diagnosticStage = "NATIVE_GAME_INSTALL"
                     val installed =
                         if (extension == "pkg") {
                             val license = NativeLib.findPkgZrif(staged.absolutePath)
