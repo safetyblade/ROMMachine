@@ -115,14 +115,21 @@ internal fun ReferenceOverlay(
                     movable.then(
                         drag,
                     ).width(
-                        (200 + size * 56).dp,
+                        (212 + size * 48).dp,
                     ).alpha(
                         opacity,
                     ).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium).padding(6.dp),
                 ) {
-                    Text(card.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text(
+                        card.title,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
                     Text(
                         card.body,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = if (docked && top && !state.locked) 2 else 3 + size * 2,
                     )
@@ -144,7 +151,7 @@ internal fun ReferenceOverlay(
                                 store.edit().putInt("size", size).apply()
                             }) { Text(listOf("S", "M", "L")[size]) }
                             TextButton(onClick = {
-                                opacity = if (opacity < 0.6f)1f else opacity - 0.2f
+                                opacity = if (opacity <= 0.6f) 1f else opacity - 0.2f
                                 store.edit().putFloat("opacity", opacity).apply()
                             }) { Text("${(opacity * 100).toInt()}%") }
                             TextButton(onClick = { state.locked = true }) { Text("Lock") }

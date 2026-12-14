@@ -10,6 +10,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -513,6 +516,54 @@ class Stage3BTo3DVerificationTest {
         compose.onNodeWithText("Eevee").assertIsDisplayed()
         compose.onNodeWithText("Playing").assertIsDisplayed()
         assertEquals(1, mounts)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun restartRequiresExplicitConfirmation() {
+        var calls = 0
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.mobile.feature.gamemenu.RestartGameLink { calls++ }
+            }
+        }
+        compose.onNodeWithText("Restart game").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, calls)
+        compose.onNodeWithText("Restart game").performClick()
+        compose.onNodeWithText("Restart game?").assertIsDisplayed()
+        compose.onNode(hasText("Restart game") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun guidedFirmwareStepsHaveSeparateReceipts() {
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Column {
+                        com.swordfish.lemuroid.app.mobile.feature.settings.bios.GuidedSetup(
+                            "PlayStation 3",
+                            "Select PS3UPDAT.PUP from PlayStation Support.",
+                            "Option 1 · Installed\nOption 2 · Selected for native installation",
+                            "Launch a cartridge to finish installation.",
+                            false,
+                        )
+                        com.swordfish.lemuroid.app.mobile.feature.settings.bios.GuidedSetup(
+                            "Vita",
+                            "Install system firmware and fonts in BIOS.",
+                            "Firmware · Ready   Fonts · Missing",
+                            "Select the fonts PUP.",
+                            false,
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Select the fonts PUP.").assertIsDisplayed()
+        capture("guided-console-receipts")
     }
 
     private fun capture(

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,50 +37,56 @@ internal fun CartlinkManagement(
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    Column(
-        modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Text("Gameplay companions", style = MaterialTheme.typography.headlineMedium)
-        var enabled by remember { mutableStateOf(companionEnabled(context)) }
-        Button(enabled = !pending, onClick = {
-            scope.launch {
-                if (authorise()) {
-                    enabled = !enabled
-                    setCompanionEnabled(context, enabled)
-                } else {
-                    message = "Approval required"
-                }
-            }
-        }) { Text(if (enabled) "Disable in-game access" else "Enable in-game access") }
-        for (entry in CartlinkExtension.entries) {
-            Text(entry.title, style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Choose CARTLINK in the Pokémon game menu. Select text in PokeDeck to pin it.",
-            )
-            Button(
-                enabled = !pending,
-                onClick = {
-                    pending = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            if (authorise()) {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url)))
-                            } else {
-                                message = "Approval required"
-                            }
-                        } catch (_: ActivityNotFoundException) {
-                            message = "Open ${entry.url} in a browser."
-                        } catch (_: SecurityException) {
-                            message = "Browser access is restricted."
-                        } finally {
-                            pending = false
-                        }
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Gameplay companions", style = MaterialTheme.typography.headlineMedium)
+            var enabled by remember { mutableStateOf(companionEnabled(context)) }
+            Button(enabled = !pending, onClick = {
+                scope.launch {
+                    if (authorise()) {
+                        enabled = !enabled
+                        setCompanionEnabled(context, enabled)
+                    } else {
+                        message = "Approval required"
                     }
-                },
-            ) { Text("Open ${entry.title}") }
+                }
+            }) { Text(if (enabled) "Disable in-game access" else "Enable in-game access") }
+            for (entry in CartlinkExtension.entries) {
+                Text(entry.title, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Choose CARTLINK in the Pokémon game menu. Select text in PokeDeck to pin it.",
+                )
+                Button(
+                    enabled = !pending,
+                    onClick = {
+                        pending = true
+                        message = ""
+                        scope.launch {
+                            try {
+                                if (authorise()) {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url)))
+                                } else {
+                                    message = "Approval required"
+                                }
+                            } catch (_: ActivityNotFoundException) {
+                                message = "Open ${entry.url} in a browser."
+                            } catch (_: SecurityException) {
+                                message = "Browser access is restricted."
+                            } finally {
+                                pending = false
+                            }
+                        }
+                    },
+                ) { Text("Open ${entry.title}") }
+            }
+            if (message.isNotEmpty()) Text(message)
         }
-        if (message.isNotEmpty()) Text(message)
     }
 }
