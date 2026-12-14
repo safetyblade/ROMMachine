@@ -97,6 +97,15 @@ class GameLauncher(
                 check(withContext(Dispatchers.IO) { ProfileRuntimeResolver.canPlay(activity, game) }) {
                     "This cartridge is not approved for the active player."
                 }
+                if (!ExperimentalConsoles.allowed(activity, game.systemId)) {
+                    val name = ExperimentalConsoles.names[game.systemId]
+                    Toast.makeText(
+                        activity,
+                        "$name is experimental. Ask a Manager to enable it in Settings → BIOS. Saves are safe.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    return@launch
+                }
                 if (game.systemId == VitaLaunchContract.SYSTEM_ID) {
                     engineId = VitaLaunchContract.ENGINE_ID
                     check(
@@ -242,7 +251,7 @@ class GameLauncher(
                     if (missing != null) {
                         Toast.makeText(
                             activity,
-                            "$id · $missing. Install PS3 firmware for this engine.",
+                            "$missing. Select official PS3 firmware to continue. Your saves are safe.",
                             Toast.LENGTH_LONG,
                         ).show()
                         activity.startActivity(

@@ -531,6 +531,10 @@ class NativeCoreActivity : SDLActivity() {
                                     ),
                                 pauseFeedback = menuPauseFeedback,
                                 onResume = ::closeMenu,
+                                onRestart = {
+                                    restartRequested = true
+                                    leave()
+                                },
                                 onReturnToShelf = { leave() },
                                 onCopyReport = { copyDiagnosticSnapshot() },
                                 supportDiagnostic = { diagnosticReport("Manual diagnostic snapshot", null) },
@@ -1036,6 +1040,8 @@ class NativeCoreActivity : SDLActivity() {
             hardware.ry,
         )
 
+    private var restartRequested = false
+
     private fun leave(
         error: String? = null,
         forwarded: Boolean = false,
@@ -1062,7 +1068,7 @@ class NativeCoreActivity : SDLActivity() {
                             ),
                     )
             if (error == null) {
-                setResult(Activity.RESULT_OK, result)
+                setResult(Activity.RESULT_OK, result.putExtra("cartdeck.reopen", restartRequested))
             } else {
                 setResult(
                     BaseGameActivity.RESULT_ERROR,

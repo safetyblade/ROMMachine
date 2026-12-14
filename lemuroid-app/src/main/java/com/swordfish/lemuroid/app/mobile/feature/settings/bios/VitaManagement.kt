@@ -220,7 +220,10 @@ internal fun VitaManagement(
                     )
                     Column {
                         Text("PlayStation Vita", style = MaterialTheme.typography.titleLarge)
-                        Text(unavailable ?: "Vita3K · Ready", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            unavailable ?: if (state.ready) "System files verified" else "Setup required",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
                 Text(
@@ -296,7 +299,18 @@ internal fun VitaManagement(
         }
     } else {
         LemuroidCardSettingsGroup(title = { Text("PlayStation Vita") }) {
-            Text(unavailable ?: "Firmware · ${status(state.firmware)}   Fonts · ${status(state.fonts)}")
+            GuidedSetup(
+                included = unavailable ?: "Vita engine included · Experimental",
+                required = "Use official PlayStation Vita system software and the fonts from your own console.",
+                receipt = "Firmware · ${status(state.firmware)}   Fonts · ${status(state.fonts)}",
+                ready = state.ready && unavailable == null,
+                next =
+                    if (state.ready && unavailable == null) {
+                        "Install a game in CARTVAULT. Add its matching licence if requested, then launch from Shelf."
+                    } else {
+                        "Select each required PUP separately, then refresh to verify both components."
+                    },
+            )
             LemuroidSettingsMenuLink(
                 title = { Text("Install firmware / fonts") },
                 subtitle = { Text("Select your own PUP file; install both required components.") },

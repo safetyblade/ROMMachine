@@ -87,6 +87,15 @@ class SafeSaveCommissionVerificationTest {
         )
 
     @Test
+    fun originalUsesTheSameMaterialsAsSettings() {
+        val appearance = ShelfAppearance()
+        val materials = com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(appearance)
+        val palette = resolveSafeSavePalette(appearance, materials)
+        assertEquals(materials.roomBackdrop, palette.backdrop)
+        assertEquals(materials.shelfBackboard, palette.surface)
+    }
+
+    @Test
     fun customPaletteWithoutCuratedIdIsUsedByProductSurfaces() {
         val appearance = ShelfAppearance(custom = mapOf("chassis" to 0xFFE8E0D2L, "focus" to 0xFF17543DL))
         val materials = com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(appearance)
@@ -100,7 +109,9 @@ class SafeSaveCommissionVerificationTest {
     fun safeSaveCentreRendersCanonicalPurpleGoldCreamWithZeroTurquoise() {
         val canonicalBackdrop = canonicalPurpleGoldCreamPalette().backdrop.toArgb()
         compose.setContent {
-            CartridgeLibraryTheme(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID)) {
+            CartridgeLibraryTheme(
+                appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID),
+            ) {
                 SafeSaveSurface(
                     playerName = "Jonathan (Manager)",
                     inventory = sampleInventory(),
@@ -150,7 +161,9 @@ class SafeSaveCommissionVerificationTest {
             )
         val canonicalBackdrop = canonicalPurpleGoldCreamPalette().backdrop.toArgb()
         compose.setContent {
-            CartridgeLibraryTheme(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID)) {
+            CartridgeLibraryTheme(
+                appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID),
+            ) {
                 SafeSaveSurface(
                     playerName = "Jonathan (Manager)",
                     inventory = sampleInventory(),
@@ -230,7 +243,9 @@ class SafeSaveCommissionVerificationTest {
         val binding = CartridgeSaveBinding(dirs, installedGames = { games })
         val canonicalBackdrop = canonicalPurpleGoldCreamPalette().backdrop.toArgb()
         compose.setContent {
-            CartridgeLibraryTheme(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID)) {
+            CartridgeLibraryTheme(
+                appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID),
+            ) {
                 NativeStorageImportScreen(
                     games = games,
                     binding = binding,
@@ -501,7 +516,9 @@ class SafeSaveCommissionVerificationTest {
         var launchedRestartFlag = false
 
         compose.setContent {
-            CartridgeLibraryTheme(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID)) {
+            CartridgeLibraryTheme(
+                appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID),
+            ) {
                 SafeSaveScreen(
                     games = games,
                     binding = binding,

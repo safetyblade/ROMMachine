@@ -304,7 +304,14 @@ private fun GemFinderScreenContent(
     }
 
     // Load catalogue, preferences, freshness history, and O(1) platform index completely off-main
-    LaunchedEffect(catalogue, games, ratingRevision) {
+    var retry by remember { mutableStateOf(0) }
+    LaunchedEffect(catalogue, games, ratingRevision, retry) {
+        failed = false
+        val timeout =
+            launch {
+                kotlinx.coroutines.delay(15000)
+                if (input == null) failed = true
+            }
         val result =
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -357,7 +364,9 @@ private fun GemFinderScreenContent(
                     )
                 }
             }
+        timeout.cancel()
         result.onSuccess { loaded ->
+            failed = false
             input = loaded.input
             platformByRelease = loaded.platformIndex
             preferences = loaded.preferences
@@ -529,6 +538,7 @@ private fun GemFinderScreenContent(
                         "Discovery unavailable. Existing ratings are retained.",
                         color = MaterialTheme.colorScheme.error,
                     )
+                    androidx.compose.material3.TextButton(onClick = { retry++ }) { Text("Try again") }
                 } else if (data == null || currentBatch == null) {
                     Text("Preparing three curated picks…", style = MaterialTheme.typography.bodySmall)
                 } else {

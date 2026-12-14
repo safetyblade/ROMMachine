@@ -45,6 +45,8 @@ fun Ps3Management(initialEngine: String = "armsx3") {
     var profiles by remember { mutableStateOf(emptyList<Ps3Storage.Profile>()) }
     var saves by remember { mutableStateOf(emptyList<Ps3Storage.Save>()) }
     var backups by remember { mutableStateOf(emptyList<Ps3Storage.Backup>()) }
+    var advanced by remember { mutableStateOf(false) }
+    var receipt by remember { mutableStateOf("") }
     var firmware by remember { mutableStateOf("Checking") }
     var usage by remember { mutableStateOf(0L) }
     var readiness by remember { mutableStateOf<String?>(null) }
@@ -137,21 +139,36 @@ fun Ps3Management(initialEngine: String = "armsx3") {
             saves = profiles.firstOrNull { it.selected }?.let { storage.saves(it.id) }.orEmpty()
             backups = profiles.firstOrNull { it.selected }?.let { storage.savedBackups(it.id) }.orEmpty()
             firmware = storage.firmwareStatus()
+            receipt =
+                listOf("armsx3", "rpcs3-libretro").mapIndexed { index, id ->
+                    val status = Ps3Storage(context.filesDir, id).firmwareStatus()
+                    "Option ${index + 1} · $status"
+                }.joinToString("\n")
             usage = storage.usage()
             readiness = Ps3Engine.readiness(context, engine)
         }
     }
     LemuroidCardSettingsGroup(title = { Text("PlayStation 3 setup") }) {
-        Text(
-            "$engine · Firmware $firmware · ${usage / 1048576} MiB",
-            Modifier.padding(16.dp),
+        val installed = firmware == "Installed" && readiness == null
+        com.swordfish.lemuroid.app.mobile.feature.settings.bios.GuidedSetup(
+            included = "Two PS3 engines · Experimental",
+            required = "Download PS3UPDAT.PUP from PlayStation Support. One file serves both options.",
+            receipt = receipt,
+            ready = installed,
+            next =
+                when {
+                    readiness != null -> "Check engine availability under Advanced."
+                    installed -> "Try a cartridge from Shelf. Compatibility varies by game."
+                    firmware.startsWith("Selected") || firmware.startsWith("Update") ->
+                        "Launch a cartridge to finish installation. Keep CARTDECK open."
+                    else -> "Select the official update file below. Your game saves stay in place."
+                },
         )
-        Text(readiness ?: "Native engine verified. Device gameplay remains unverified.", Modifier.padding(16.dp))
-        LemuroidSettingsMenuLink(title = {
-            Text("Storage: $engine")
-        }, subtitle = {
-            Text("Switch view; each engine retains independent firmware, users and saves.")
-        }, onClick = { engine = if (engine == "armsx3") "rpcs3-libretro" else "armsx3" })
+        TextButton(onClick = {
+            val url = "https://www.playstation.com/en-us/support/hardware/ps3/system-software/"
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                .onFailure { message = "Open PlayStation Support in your browser and choose PS3 system software." }
+        }) { Text("Get official PS3 firmware") }
         LemuroidSettingsMenuLink(title = {
             Text("Import / replace PS3 firmware")
         }, subtitle = {
@@ -166,61 +183,76 @@ fun Ps3Management(initialEngine: String = "armsx3") {
                 ).putExtra("cartdeck.engine", engine).putExtra("cartdeck.setup", true),
             )
         })
-        LemuroidSettingsMenuLink(
-            title = { Text("Import user-supplied RAP licence") },
-            subtitle = { Text("Original 16-byte file; stored only for the selected user and engine.") },
-            enabled = active != null && !busy,
-            onClick = { licence.launch(arrayOf("*/*")) },
-        )
-        Text("PS3 virtual users", Modifier.padding(16.dp))
-        profiles.forEach { profile ->
+        TextButton(onClick = { advanced = !advanced }) {
+            Text(if (advanced) "Hide advanced settings" else "Advanced · engine, licences and saved games")
+        }
+        if (advanced) {
+            Text(
+                "$engine · Firmware $firmware · ${usage / 1048576} MiB",
+                Modifier.padding(16.dp),
+            )
+            Text(readiness ?: "Native engine verified. Device gameplay remains unverified.", Modifier.padding(16.dp))
             LemuroidSettingsMenuLink(title = {
-                Text("${profile.name}${if (profile.selected) " (selected)" else ""}")
+                Text("Storage: $engine")
             }, subtitle = {
-                Text(
-                    "User ${profile.id}",
-                )
-            }, enabled = !busy, onClick = { mutate { storage.select(profile.id) } })
-            TextButton(onClick = {
-                rename = profile.id
-                text = profile.name
+                Text("Switch view; each engine retains independent firmware, users and saves.")
+            }, onClick = { engine = if (engine == "armsx3") "rpcs3-libretro" else "armsx3" })
+            LemuroidSettingsMenuLink(
+                title = { Text("Import user-supplied RAP licence") },
+                subtitle = { Text("Original 16-byte file; stored only for the selected user and engine.") },
+                enabled = active != null && !busy,
+                onClick = { licence.launch(arrayOf("*/*")) },
+            )
+            Text("PS3 virtual users", Modifier.padding(16.dp))
+            profiles.forEach { profile ->
+                LemuroidSettingsMenuLink(title = {
+                    Text("${profile.name}${if (profile.selected) " (selected)" else ""}")
+                }, subtitle = {
+                    Text(
+                        "User ${profile.id}",
+                    )
+                }, enabled = !busy, onClick = { mutate { storage.select(profile.id) } })
+                TextButton(onClick = {
+                    rename = profile.id
+                    text = profile.name
+                    editing = true
+                }, enabled = !busy) { Text("Rename ${profile.name}") }
+                if (profiles.size > 1) {
+                    TextButton(onClick = {
+                        deleting = profile.id to true
+                    }, enabled = !busy) { Text("Remove ${profile.name}") }
+                }
+            }
+            Button(onClick = {
+                rename = null
+                text = ""
                 editing = true
-            }, enabled = !busy) { Text("Rename ${profile.name}") }
-            if (profiles.size > 1) {
-                TextButton(onClick = {
-                    deleting = profile.id to true
-                }, enabled = !busy) { Text("Remove ${profile.name}") }
+            }, enabled = !busy) { Text("Create PS3 user") }
+            Text("Save Management", Modifier.padding(16.dp))
+            if (saves.isEmpty()) Text("No saves found for the selected engine and user.", Modifier.padding(16.dp))
+            saves.forEach { save ->
+                Column(Modifier.padding(16.dp)) {
+                    Text("${save.title} · ${save.bytes} bytes")
+                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(save.modified)))
+                    TextButton(onClick = {
+                        exportName = save.name
+                        export.launch("${save.name}.zip")
+                    }, enabled = !busy) { Text("Backup / Export") }
+                    TextButton(onClick = { deleting = save.name to false }, enabled = !busy) { Text("Delete save") }
+                    TextButton(onClick = { restoreName = save.name }, enabled = !busy) { Text("Restore / Import") }
+                }
             }
-        }
-        Button(onClick = {
-            rename = null
-            text = ""
-            editing = true
-        }, enabled = !busy) { Text("Create PS3 user") }
-        Text("Save Management", Modifier.padding(16.dp))
-        if (saves.isEmpty()) Text("No saves found for the selected engine and user.", Modifier.padding(16.dp))
-        saves.forEach { save ->
-            Column(Modifier.padding(16.dp)) {
-                Text("${save.title} · ${save.bytes} bytes")
-                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(save.modified)))
-                TextButton(onClick = {
-                    exportName = save.name
-                    export.launch("${save.name}.zip")
-                }, enabled = !busy) { Text("Backup / Export") }
-                TextButton(onClick = { deleting = save.name to false }, enabled = !busy) { Text("Delete save") }
-                TextButton(onClick = { restoreName = save.name }, enabled = !busy) { Text("Restore / Import") }
+            backups.forEach { backup ->
+                TextButton(onClick = { deleting = backup.directory to false }, enabled = !busy) {
+                    Text("Restore backup: ${backup.saveName}")
+                }
             }
+            Text(
+                "PS3 save imports require complete PARAM.SFO and PARAM.PFD data. " +
+                    "Account-bound saves may need their original user. Engine switches never copy saves automatically.",
+                Modifier.padding(16.dp),
+            )
         }
-        backups.forEach { backup ->
-            TextButton(onClick = { deleting = backup.directory to false }, enabled = !busy) {
-                Text("Restore backup: ${backup.saveName}")
-            }
-        }
-        Text(
-            "PS3 in-game saves are not emulator save states. Imports require complete PARAM.SFO / PARAM.PFD data; " +
-                "account-bound saves may need their original user. Engine switches never copy saves automatically.",
-            Modifier.padding(16.dp),
-        )
         if (message.isNotBlank()) Text(message, Modifier.padding(16.dp))
     }
     if (editing) {

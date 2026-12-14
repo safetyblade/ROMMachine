@@ -22,6 +22,7 @@ grep -Ei 'application-label.*CARTDECK' "$evidence/package.txt"
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$source" > "$evidence/signing.txt"
 grep -Fi 'Signer #1 certificate SHA-256 digest: ce3ebf1d972c09583470e184d9b86edd20eb4679fedc632d31ac9f58e8741fc8' "$evidence/signing.txt"
 python3 scripts/p0_apk_inventory.py "$source" "$evidence"
+python3 scripts/ci/cartlink_footprint.py "$source" | tee "$evidence/cartlink-footprint.txt"
 if grep -qE 'lib/(x86|x86_64|armeabi-v7a)/' "$evidence/native-libraries.tsv"; then
   echo 'Unexpected non-ARM64 native libraries.' >&2
   exit 1

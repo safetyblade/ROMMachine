@@ -16,6 +16,9 @@ import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfLayout
+import com.swordfish.lemuroid.app.mobile.feature.shelf.persistPlayerShelf
+import com.swordfish.lemuroid.app.mobile.feature.shelf.resolvePlayerShelf
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe
@@ -286,10 +289,9 @@ class Stage3BTo3DVerificationTest {
             (created as com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied).state,
         )
         val expectedSurface =
-            com.swordfish.lemuroid.app.mobile.feature.product
-                .canonicalPurpleGoldCreamPalette()
-                .backdrop
-                .toArgb()
+            com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
+            ).roomBackdrop.toArgb()
         compose.setContent {
             CartridgeLibraryTheme {
                 ProfileManagerDestination(
@@ -322,10 +324,9 @@ class Stage3BTo3DVerificationTest {
             writeBytes(ByteArray(256) { 0x11 })
         }
         val expectedSurface =
-            com.swordfish.lemuroid.app.mobile.feature.product
-                .canonicalPurpleGoldCreamPalette()
-                .backdrop
-                .toArgb()
+            com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
+            ).roomBackdrop.toArgb()
         compose.setContent {
             CartridgeLibraryTheme {
                 SafeSaveRecordedLibrary(
@@ -354,10 +355,9 @@ class Stage3BTo3DVerificationTest {
         val binding = CartridgeSaveBinding(dirs, installedGames = { games })
         val db = Room.inMemoryDatabaseBuilder(context, RetrogradeDatabase::class.java).allowMainThreadQueries().build()
         val expectedSurface =
-            com.swordfish.lemuroid.app.mobile.feature.product
-                .canonicalPurpleGoldCreamPalette()
-                .backdrop
-                .toArgb()
+            com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
+            ).roomBackdrop.toArgb()
         try {
             compose.setContent {
                 CartridgeLibraryTheme {
@@ -440,11 +440,11 @@ class Stage3BTo3DVerificationTest {
 
     @Test
     @Config(qualifiers = "w393dp-h852dp-port")
-    fun showcaseRequiresApproval() {
+    fun companionRequiresApproval() {
         var requests = 0
         compose.setContent {
             CartridgeLibraryTheme {
-                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkShowcase(
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkManagement(
                     authorise = {
                         requests++
                         false
@@ -456,7 +456,63 @@ class Stage3BTo3DVerificationTest {
         compose.waitForIdle()
         assertEquals(1, requests)
         compose.onNodeWithText("Approval required").assertExists()
-        capture("cartlink-showcase")
+        capture("cartlink-management")
+    }
+
+    @Test
+    fun companionRejectsWrongChannelSchemaAndOversizedFields() {
+        val raw = """{"v":1,"type":"pin","nonce":"session","title":"Eevee","body":"Normal"}"""
+        assertEquals(ReferenceCard("Eevee", "Normal"), parseCard(raw, "session"))
+        assertNull(parseCard(raw, "expired"))
+        assertNull(parseCard(raw.replace("pin", "launch"), "session"))
+        assertNull(parseCard(raw.replace("Normal", "x".repeat(321)), "session"))
+        assertNull(parseCard(raw.replace("Normal", "x".repeat(4096)), "session"))
+        assertNull(parseCard(raw.replace("1,", "2,"), "session"))
+        assertNull(parseCard(raw.replace("1,", "1,\"path\":\"x\","), "session"))
+        assertNull(parseCard("not json", "session"))
+    }
+
+    @Test
+    fun appearanceSwitchKeepsPlayerChoicesAndSharedLayout() {
+        val owner = com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
+        val base = ShelfLayout()
+        val selected = base.copy(appearance = base.appearance.choosePreset("green"))
+        val saved = persistPlayerShelf(null, selected, "guest")
+        val updated = persistPlayerShelf(saved, base.copy(revision = 5), owner)
+        assertEquals(selected.appearance, resolvePlayerShelf(updated, "guest").appearance)
+        assertEquals(base.appearance, resolvePlayerShelf(updated, owner).appearance)
+        assertEquals(5L, resolvePlayerShelf(updated, "guest").revision)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h640dp-land")
+    fun companionPinsDocksHidesAndRestoresWithoutRecreatingPlay() {
+        val game = sampleGames().first()
+        val state = CompanionState()
+        state.reference = ReferenceCard("Eevee", "Normal")
+        var mounts = 0
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ReferenceOverlay(game, state, true, play = {
+                    androidx.compose.runtime.DisposableEffect(Unit) {
+                        mounts++
+                        onDispose {}
+                    }
+                    androidx.compose.material3.Text("Playing")
+                }) { }
+            }
+        }
+        compose.onNodeWithText("Eevee").assertIsDisplayed()
+        capture("cartlink-pinned")
+        compose.onNodeWithText("Dock").performClick()
+        compose.onNodeWithText("Float").assertIsDisplayed()
+        capture("cartlink-docked")
+        compose.onNodeWithText("Hide").performClick()
+        compose.onNodeWithText("Show").performClick()
+        compose.onNodeWithText("Lock").performClick()
+        compose.onNodeWithText("Eevee").assertIsDisplayed()
+        compose.onNodeWithText("Playing").assertIsDisplayed()
+        assertEquals(1, mounts)
     }
 
     private fun capture(

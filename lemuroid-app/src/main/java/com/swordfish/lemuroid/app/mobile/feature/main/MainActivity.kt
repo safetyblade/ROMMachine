@@ -321,6 +321,9 @@ class MainActivity :
                 com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore.open(applicationContext).observe()
             }.collectAsState(com.swordfish.lemuroid.app.shared.setup.SystemExclusionState()).value
         val deleteCandidate = remember { mutableStateOf<Game?>(null) }
+        LaunchedEffect(profileHost.activeProfile?.profileId) {
+            shelfViewModel.reload(clearUndo = true)
+        }
         val shelfAppearance = shelfState.layout?.appearance ?: CartdeckCuratedDesigns.defaultAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val navBackStackEntry = navController.currentBackStackEntryAsState()
@@ -780,7 +783,7 @@ class MainActivity :
                     }
                     composable(MainRoute.CARTLINK) {
                         com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
-                            CartlinkShowcase(
+                            CartlinkManagement(
                                 authorise = { authoriseDevicePolicyChange(profileHost) },
                                 modifier = Modifier.padding(padding),
                             )
@@ -980,6 +983,7 @@ class MainActivity :
                     }
                     composable(MainRoute.SETTINGS_BIOS) {
                         BiosScreen(
+                            onOpenVault = { navController.navigateToRoute(MainRoute.CARTVAULT) },
                             modifier = Modifier.padding(padding),
                             viewModel =
                                 viewModel(
@@ -1079,6 +1083,7 @@ class MainActivity :
                     }
                     composable(MainRoute.PROFILES) {
                         ProfileManagerDestination(
+                            onAppearance = { editingAppearance.value = true },
                             profileHost = profileHost,
                             games = gemRoster,
                             managerVerified = juniorSessionGate.isManagerSetupValid(),

@@ -17,6 +17,12 @@ import com.alorma.compose.settings.storage.memory.rememberMemoryBooleanSettingSt
 import com.alorma.compose.settings.storage.memory.rememberMemoryIntSettingState
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.tilt.TiltConfigurationMenuEntry
+import com.swordfish.lemuroid.app.mobile.feature.main.CONSULT
+import com.swordfish.lemuroid.app.mobile.feature.main.Consult
+import com.swordfish.lemuroid.app.mobile.feature.main.PIN_BODY
+import com.swordfish.lemuroid.app.mobile.feature.main.PIN_TITLE
+import com.swordfish.lemuroid.app.mobile.feature.main.eligible
+import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsList
@@ -48,7 +54,55 @@ fun GameMenuHomeScreen(
             reporting = true,
             audio = gameMenuRequest.gameplayAudio,
         )
-    SharedGameMenuHome(capabilities) { action ->
+    val game = gameMenuRequest.game
+    val intent = (context as? android.app.Activity)?.intent
+    val available = androidx.compose.runtime.remember(game) { eligible(context, game) }
+    val consult =
+        androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(available && intent?.getBooleanExtra(CONSULT, false) == true)
+        }
+    val confirm = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (consult.value) {
+        Consult(game, close = { onResult {} }, pin = {
+                card ->
+            onResult {
+                putExtra(PIN_TITLE, card.title)
+                putExtra(PIN_BODY, card.body)
+            }
+        })
+        return
+    }
+    if (confirm.value) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm.value = false },
+            title = { Text("Restart game?") },
+            text = { Text("Unsaved progress will be lost. In-game saves and memory cards will stay in place.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    onResult { putExtra(GameMenuContract.RESULT_RESET, true) }
+                }) { Text("Restart game") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { confirm.value = false },
+                ) { Text("Cancel") }
+            },
+        )
+    }
+    SharedGameMenuHome(capabilities, extras = {
+        GameMenuLink("Restart game") { confirm.value = true }
+        if (available) {
+            GameMenuLink("CARTLINK · PokeDeck") { consult.value = true }
+            val quick = intent?.getBooleanExtra("cartlink.quick", false) == true
+            GameMenuLink(
+                if (quick)"Hide Dex shortcut" else "Show Dex shortcut",
+            ) { onResult { putExtra("cartlink.quick", !quick) } }
+            if (intent?.getBooleanExtra("cartlink.pinned", false) == true) {
+                GameMenuLink("Unlock and show reference") { onResult { putExtra("cartlink.unlock", true) } }
+                GameMenuLink("Unpin reference") { onResult { putExtra("cartlink.clear", true) } }
+            }
+        }
+    }) { action ->
         when (action) {
             GameMenuAction.RESUME -> onResult { }
             GameMenuAction.CONTROLS -> navController.navigateToRoute(GameMenuRoute.CONTROLS)
@@ -122,19 +176,6 @@ fun GameMenuAdvancedScreen(
 ) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         GameMenuLink("Diagnostics", onClick = onDiagnostics)
-        LemuroidSettingsMenuLink(
-            title = { Text(text = stringResource(id = R.string.game_menu_restart)) },
-            icon = {
-                Icon(
-                    painterResource(R.drawable.ic_menu_restart),
-                    contentDescription = stringResource(id = R.string.game_menu_restart),
-                )
-            },
-            onClick = {
-                onResult { putExtra(GameMenuContract.RESULT_RESET, true) }
-            },
-        )
-
         if (!gameMenuRequest.gameplayAudio) {
             LemuroidSettingsSwitch(
                 title = { Text(text = stringResource(id = R.string.game_menu_mute_audio)) },

@@ -118,6 +118,9 @@ internal fun CartvaultScreen(
                     onOpenDeviceSetup?.let {
                         OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Device Setup") }
                     }
+                    if (onOpenSystemManagement != null && onOpenConsoleManager != null) {
+                        Text("System Management changes which consoles appear. Console Manager manages their files.")
+                    }
                     onOpenSystemManagement?.let {
                         OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("System Management") }
                     }

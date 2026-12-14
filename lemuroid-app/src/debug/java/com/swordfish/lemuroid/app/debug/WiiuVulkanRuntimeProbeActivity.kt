@@ -390,6 +390,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 pauseFeedback = menuPauseFeedback,
                                 canResume = !failed && !leaving,
                                 onResume = ::closeMenu,
+                                onRestart = {
+                                    restartRequested = true
+                                    leave()
+                                },
                                 onReturnToShelf = ::leave,
                                 supportDiagnostic = {
                                     if (loaded && started) report = engineReport(nativeReport())
@@ -1025,6 +1029,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         )
     }
 
+    private var restartRequested = false
+
     private fun leave() {
         if (leaving) return
         leaving = true
@@ -1056,6 +1062,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             setResult(
                 if (failed) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
                 Intent().putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, report)
+                    .putExtra("cartdeck.reopen", restartRequested && !failed)
                     .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game)
                     .putExtra(
                         BaseGameActivity.PLAY_GAME_RESULT_LEANBACK,

@@ -42,10 +42,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 /**
  * Canonical CARTDECK brand palette for SafeSave and nested Save Centre screens.
  *
- * Uses the player's saved appearance theme whenever a custom or curated theme
- * is selected, and defaults to CARTDECK's SIGNATURE amethyst purple, antique
- * gold, and warm cream presentation instead of legacy electric-cyan / Material
- * near-black overrides.
+ * Inherit the active shelf appearance, including Original and custom palettes.
  */
 internal data class SafeSavePalette(
     val backdrop: Color,
@@ -97,23 +94,6 @@ internal fun resolveSafeSavePalette(
     appearance: ShelfAppearance,
     materials: ShelfMaterials,
 ): SafeSavePalette {
-    // Legacy SIGNATURE_ID ("signature-005") shipped with electric-cyan (#19F5DA) focus/accent.
-    // Whenever the player is on the default/legacy signature without custom colour overrides,
-    // use the canonical CARTDECK purple, gold, and cream brand palette.
-    val isLegacyTurquoiseDefault =
-        (appearance.curatedDesignId == null && appearance.custom.isEmpty()) ||
-            (
-                appearance.curatedDesignId == CartdeckCuratedDesigns.SIGNATURE_ID &&
-                    appearance.custom.isEmpty()
-            ) ||
-            (
-                appearance.curatedDesignId == CartdeckCuratedDesigns.SIGNATURE_ID &&
-                    appearance.custom["focus"] == 0xFF19F5DAL &&
-                    appearance.custom["chassis"] == 0xFF13131AL
-            )
-    if (isLegacyTurquoiseDefault) {
-        return canonicalPurpleGoldCreamPalette()
-    }
     val effectiveAppearance =
         if (appearance.custom.isEmpty()) {
             val curated = CartdeckCuratedDesigns.byId(appearance.curatedDesignId)
@@ -125,7 +105,7 @@ internal fun resolveSafeSavePalette(
         } else {
             appearance
         }
-    val resolvedMaterials = shelfMaterials(effectiveAppearance)
+    val resolvedMaterials = if (effectiveAppearance == appearance) materials else shelfMaterials(effectiveAppearance)
     val isLight = resolvedMaterials.roomBackdrop.luminance() > 0.5f
     val accent =
         readableColor(

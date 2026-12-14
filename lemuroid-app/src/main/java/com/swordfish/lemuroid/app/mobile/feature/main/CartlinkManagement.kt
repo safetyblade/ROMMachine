@@ -28,7 +28,7 @@ internal enum class CartlinkExtension(val id: String, val title: String, val url
 }
 
 @Composable
-internal fun CartlinkShowcase(
+internal fun CartlinkManagement(
     authorise: suspend () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -40,10 +40,23 @@ internal fun CartlinkShowcase(
         modifier.verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Showcase", style = MaterialTheme.typography.headlineMedium)
+        Text("Gameplay companions", style = MaterialTheme.typography.headlineMedium)
+        var enabled by remember { mutableStateOf(companionEnabled(context)) }
+        Button(enabled = !pending, onClick = {
+            scope.launch {
+                if (authorise()) {
+                    enabled = !enabled
+                    setCompanionEnabled(context, enabled)
+                } else {
+                    message = "Approval required"
+                }
+            }
+        }) { Text(if (enabled) "Disable in-game access" else "Enable in-game access") }
         for (entry in CartlinkExtension.entries) {
             Text(entry.title, style = MaterialTheme.typography.titleLarge)
-            Text("Explore Pokémon and plan a team. Free in your browser. Your cartridges and saves stay in CARTDECK.")
+            Text(
+                "Choose CARTLINK in the Pokémon game menu. Select text in PokeDeck to pin it.",
+            )
             Button(
                 enabled = !pending,
                 onClick = {

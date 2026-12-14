@@ -280,6 +280,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 pauseFeedback = menuPauseFeedback,
                                 canResume = operational && surfaceAttached && !failure && !leaving,
                                 onResume = ::closeMenu,
+                                onRestart = { leave(reopen = true) },
                                 onReturnToShelf = ::leave,
                                 supportDiagnostic = { report },
                                 supportReportFactory = {

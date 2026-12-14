@@ -229,6 +229,7 @@ internal fun GameMenuLink(
 internal fun SharedGameMenuHome(
     capabilities: GameMenuCapabilities,
     canResume: Boolean = true,
+    extras: @Composable () -> Unit = {},
     onAction: (GameMenuAction) -> Unit,
 ) {
     val firstFocus = remember { FocusRequester() }
@@ -240,6 +241,7 @@ internal fun SharedGameMenuHome(
             modifier = if (canResume) Modifier.focusRequester(firstFocus) else Modifier,
             leading = Icons.Default.PlayArrow,
         ) { onAction(GameMenuAction.RESUME) }
+        extras()
         if (!canResume && capabilities.advanced) {
             GameMenuLink(
                 "Recovery options",

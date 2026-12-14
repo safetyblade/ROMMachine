@@ -56,7 +56,7 @@ class SupportVisualComplianceVerificationTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         runBlocking {
             ShelfStore(app).update {
-                it.copy(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID))
+                it.copy(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID))
             }
         }
 
@@ -114,7 +114,7 @@ class SupportVisualComplianceVerificationTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         runBlocking {
             ShelfStore(app).update {
-                it.copy(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID))
+                it.copy(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID))
             }
         }
         val canonicalBackdrop = canonicalPurpleGoldCreamPalette().backdrop.toArgb()
@@ -161,7 +161,7 @@ class SupportVisualComplianceVerificationTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         runBlocking {
             ShelfStore(app).update {
-                it.copy(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.SIGNATURE_ID))
+                it.copy(appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID))
             }
         }
         val controller = Robolectric.buildActivity(SupportActivity::class.java).setup()

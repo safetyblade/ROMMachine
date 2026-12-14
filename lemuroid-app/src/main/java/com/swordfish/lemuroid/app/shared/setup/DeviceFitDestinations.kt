@@ -208,7 +208,7 @@ internal fun DeviceFitProductSurface(
                 enabled = report.isFresh(System.currentTimeMillis()),
                 onClick = onShare,
             ) { Text("Share assessment") }
-            Text("Saved DeviceFit choices are advisory; gameplay engine selection is unchanged.")
+            Text("Scores estimate hardware fit. Setup checks files. Only play sessions show how a game runs.")
             DeviceFitStepContent(report, choices, onManualChoice)
         }
     }

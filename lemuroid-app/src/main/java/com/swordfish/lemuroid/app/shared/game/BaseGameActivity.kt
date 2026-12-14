@@ -14,8 +14,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.GameActivity
 import com.swordfish.lemuroid.app.mobile.feature.game.GameService
+import com.swordfish.lemuroid.app.mobile.feature.main.CONSULT
+import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
+import com.swordfish.lemuroid.app.mobile.feature.main.PIN_BODY
+import com.swordfish.lemuroid.app.mobile.feature.main.PIN_TITLE
+import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceCard
+import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
+import com.swordfish.lemuroid.app.mobile.feature.main.eligible
+import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.ImmersiveActivity
 import com.swordfish.lemuroid.app.shared.coreoptions.CoreOption
@@ -30,7 +37,6 @@ import com.swordfish.lemuroid.app.tv.game.TVGameActivity
 import com.swordfish.lemuroid.common.animationDuration
 import com.swordfish.lemuroid.common.coroutines.launchOnState
 import com.swordfish.lemuroid.common.displayToast
-import com.swordfish.lemuroid.common.dump
 import com.swordfish.lemuroid.common.kotlin.serializable
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.game.GameLoader
@@ -54,6 +60,7 @@ import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
 abstract class BaseGameActivity : ImmersiveActivity() {
+    private val companionState = CompanionState()
     protected lateinit var game: Game
     private lateinit var system: GameSystem
     protected lateinit var systemCoreConfig: SystemCoreConfig
@@ -192,10 +199,18 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
         lifecycle.addObserver(baseGameScreenViewModel)
 
+        val supportsCompanion = eligible(this, game)
+        if (supportsCompanion) {
+            companionState.quick = getSharedPreferences("cartlink", 0).getBoolean(settings(this, game).name, false)
+        }
         setContent {
-            AppTheme {
-                BaseGameScreen(viewModel = baseGameScreenViewModel) {
-                    GameScreen(viewModel)
+            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme {
+                ReferenceOverlay(game, companionState, supportsCompanion, play = {
+                    BaseGameScreen(viewModel = baseGameScreenViewModel) { GameScreen(viewModel) }
+                }) {
+                    if (!baseGameScreenViewModel.retroGameView.isPreparing()) {
+                        companionState.consult = requestGameMenuFromHardware()
+                    }
                 }
             }
         }
@@ -324,6 +339,11 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 // TODO PADS... Make sure to avoid passing this if a physical pad is connected.
                 this.putExtra(GameMenuContract.EXTRA_TILT_ALL_CONFIGS, tiltConfigurations.toTypedArray())
             }
+        baseGameScreenViewModel.releaseForMenu()
+        intent.putExtra(CONSULT, companionState.consult)
+        intent.putExtra("cartlink.quick", companionState.quick)
+        intent.putExtra("cartlink.pinned", companionState.reference != null)
+        companionState.consult = false
         startActivityForResult(intent, DIALOG_REQUEST)
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
@@ -543,7 +563,21 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DIALOG_REQUEST) {
-            Timber.i("Game menu dialog response: ${data?.extras.dump()}")
+            if (data?.hasExtra("cartlink.quick") == true) {
+                companionState.quick = data.getBooleanExtra("cartlink.quick", false)
+                getSharedPreferences(
+                    "cartlink",
+                    0,
+                ).edit().putBoolean(settings(this, game).name, companionState.quick).apply()
+            }
+            if (data?.hasExtra("cartlink.clear") == true)companionState.reference = null
+            val title = data?.getStringExtra(PIN_TITLE)
+            val body = data?.getStringExtra(PIN_BODY)
+            if (title != null && body != null)companionState.reference = ReferenceCard(title, body)
+            if (title != null || data?.hasExtra("cartlink.unlock") == true) {
+                companionState.locked = false
+                companionState.hidden = false
+            }
             if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET, false) == true) {
                 GlobalScope.launch {
                     baseGameScreenViewModel.reset()

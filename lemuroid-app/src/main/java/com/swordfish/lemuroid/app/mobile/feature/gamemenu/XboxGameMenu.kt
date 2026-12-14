@@ -44,6 +44,7 @@ internal fun XboxGameMenu(
     onCopyReport: () -> Unit,
     onProbe: () -> Unit,
     onPreviousEngine: () -> Unit,
+    onRestart: (() -> Unit)? = null,
     appearance: ShelfAppearance? = null,
     console: String = "Xbox",
     storageHelp: String = "Xbox saves in-game to its virtual HDD. Emulator save states are not available.",
@@ -111,6 +112,9 @@ internal fun XboxGameMenu(
                                 reporting = supportDiagnostic != null,
                                 audio = audio != null,
                             ),
+                        extras = {
+                            if (safeResume && onRestart != null) RestartGameLink(onRestart)
+                        },
                         onAction = { action ->
                             when (action) {
                                 GameMenuAction.RESUME -> if (safeResume) onResume()
@@ -303,6 +307,30 @@ private fun NativeTouchAdjustments(
             { edited = edited.copy(marginY = it) },
             modifier = Modifier.semantics { contentDescription = "Vertical spacing" },
             onValueChangeFinished = { onSave(orientation, edited) },
+        )
+    }
+}
+
+@Composable
+internal fun RestartGameLink(onRestart: () -> Unit) {
+    val confirming = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    GameMenuLink("Restart game") { confirming.value = true }
+    if (confirming.value) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirming.value = false },
+            title = { androidx.compose.material3.Text("Restart game?") },
+            text = { androidx.compose.material3.Text("Unsaved progress will be lost. Your saved games will be kept.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirming.value = false
+                    onRestart()
+                }) { androidx.compose.material3.Text("Restart game") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirming.value = false }) {
+                    androidx.compose.material3.Text("Cancel")
+                }
+            },
         )
     }
 }

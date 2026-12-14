@@ -411,6 +411,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                 pauseFeedback = menuPauseFeedback,
                                 canResume = !failed && !leaving,
                                 onResume = ::closeMenu,
+                                onRestart = {
+                                    restartRequested = true
+                                    leave()
+                                },
                                 onReturnToShelf = ::leave,
                                 supportDiagnostic = ::supportDiagnosticSnapshot,
                                 supportReportFactory = ::supportSnapshot,
@@ -1114,6 +1118,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         ).setPrimaryClip(ClipData.newPlainText("CARTDECK Xbox 360", supportDiagnosticSnapshot()))
     }
 
+    private var restartRequested = false
+
     private fun leave() {
         if (leaving) return
         runCatching { emulator?.cartdeck_set_xgfx_diagnostics(false) }
@@ -1144,6 +1150,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             setResult(
                 if (failed) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
                 result.apply {
+                    putExtra("cartdeck.reopen", restartRequested && !failed)
                     if (failed) putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, message)
                 },
             )

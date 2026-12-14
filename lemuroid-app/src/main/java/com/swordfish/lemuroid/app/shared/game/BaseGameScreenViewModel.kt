@@ -500,6 +500,11 @@ class BaseGameScreenViewModel(
         }
 
     /** Remote/Menu action uses the same existing side-effect path as a controller shortcut. */
+    fun releaseForMenu() {
+        pivotArcHeldInputGate.clear()
+        inputs.releasePhysicalInputs()
+    }
+
     fun requestGameMenuFromHardware(): Boolean {
         if (retroGameView.isPreparing()) {
             cancelLoading()

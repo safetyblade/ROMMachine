@@ -593,6 +593,7 @@ private enum class ProfileSurfaceTab {
 
 @Composable
 internal fun ProfileManagerDestination(
+    onAppearance: (() -> Unit)? = null,
     profileHost: Wave3ProfileHost,
     games: List<Game> = emptyList(),
     managerVerified: Boolean,
@@ -1072,7 +1073,7 @@ internal fun ProfileManagerDestination(
                         ProfileIdentityArtwork(
                             CartProfileIdentity.forProfile(profile),
                             "Profile identity",
-                            Modifier.size(164.dp),
+                            Modifier.size(80.dp),
                         )
                         androidx.compose.material3.OutlinedTextField(
                             value = draftProfileName,
@@ -1118,6 +1119,14 @@ internal fun ProfileManagerDestination(
                         ) { Text("Save name") }
                     } else {
                         CartyBanner(CartProfileIdentity.forProfile(profile), "Profile identity")
+                        if (mayEditIdentity && onAppearance != null) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = onAppearance,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Appearance")
+                            }
+                        }
                         if (mayEditIdentity) {
                             androidx.compose.material3.Button(
                                 enabled = !busy,
@@ -2041,6 +2050,7 @@ internal fun CartridgeManagementDestination(
     val formModel = remember(revision, formCore) { formCore.model() }
 
     Column(modifier.verticalScroll(rememberScrollState())) {
+        CartridgeCompanion(game)
         failureText?.let { StatusLine(it, StatusKind.ERROR) }
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),

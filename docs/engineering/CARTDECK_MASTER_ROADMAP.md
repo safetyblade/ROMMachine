@@ -1,6 +1,20 @@
 # CARTDECK — Master product and delivery roadmap
 
-## 13 December 2026 — CONTROLLING PRODUCT FINISHING RUN (owner decision)
+## 14 December 2026 — CARTLINK & POLISH-FINAL-01 (controlling owner decision)
+
+This entry supersedes earlier product directions. PC, Wine, DOSBox Pure, CARTMOD, ROM modification, Showcase and independent game promotion are retired. Ring Trials and other Vowmarked Studios games stay independent. Retain console engines and cartridge progress. The baseline is [e1827e17c](https://github.com/safetyblade/ROMMachine/actions/runs/49179900895), 305,387,145 APK bytes.
+
+| Area | Implementation and release evidence |
+| --- | --- |
+| CL-03–05 | [Companion contract](CARTLINK-01_FEASIBILITY.md). PokeDeck remains free and standalone. Verify the game menu, shortcut, manual generation, consult, pin, view changes and return on hardware. |
+| POL-01–02 | One shared Shelf layout with player-specific appearance choices. Product palettes inherit Original and explicitly chosen designs. Exercise profile switching, restoration and independent hosts. |
+| POL-03–04 | BIOS guides system files. CARTVAULT installs games and licences. Both PS3 engines and Vita remain **Experimental**, off by default pending Manager opt-in. No change to other consoles' automatic setup. |
+| POL-05–06 | Confirmed restart uses the existing core reset or native exit and fresh relaunch. Test each engine for input release, save retention, process exclusion, failure recovery and retained settings. |
+| POL-07–08 | Check the product screen artifacts, Android suite and signed ARM64 package. Record performance only from instrumented play. DEX instruction totals exclude shared code, resources, compression and tables. |
+
+Promotion requires physical evidence for setup, first visible frame, controls, gameplay, saves, process restart and recovery. Verify PS3 installation independently per engine. A selected PUP is pending. Verify both Vita firmware and fonts, package and licence retry, Shelf discovery and a real save round trip. No emulator expansion or permanent retirement is authorised.
+
+## 13 December 2026 — Product finishing run (historical)
 
 Supersedes every earlier active PC/DOS/Wine and CARTMOD instruction below. Historical material remains for provenance only. Ring Trials and related creative work transfer to independent Vowmarked Studios under Roxanne; no CARTDECK dependency or mandatory inclusion. CARTLINK replaces CARTMOD; PokeDeck remains a free standalone web application. No new engine expansion.
 

@@ -449,14 +449,11 @@ internal fun ConsoleStorageScreen(
             TextButton(enabled = !busy, onClick = {
                 nativeSetup.launch(Armsx2BiosRecovery.fromSettings(context))
             }) { Text("ARMSX2 BIOS setup") }
-            for (engine in listOf("armsx3", "rpcs3-libretro")) {
-                TextButton(enabled = !busy, onClick = {
-                    nativeSetup.launch(
-                        Intent().setClassName(context, Ps3Engine.ACTIVITY)
-                            .putExtra("cartdeck.engine", engine).putExtra("cartdeck.setup", true),
-                    )
-                }) { Text("PS3 firmware setup · $engine") }
-            }
+            TextButton(enabled = !busy, onClick = {
+                nativeSetup.launch(
+                    Intent().setClassName(context, "com.swordfish.lemuroid.app.debug.ps3.Ps3ManagementActivity"),
+                )
+            }) { Text("PS3 firmware setup") }
             for (engine in listOf("armsx3", "rpcs3-libretro")) {
                 TextButton(
                     enabled = !busy && engine !in recovery,

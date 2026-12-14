@@ -323,6 +323,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 pauseFeedback = menuPauseFeedback,
                                 canResume = !failed && !leaving,
                                 onResume = ::closeMenu,
+                                onRestart = {
+                                    reopen = true
+                                    leave()
+                                },
                                 onReturnToShelf = ::leave,
                                 supportDiagnostic = { report + "\n" + viewportAudit.summary() },
                                 onCopyReport = ::copyReport,

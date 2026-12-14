@@ -385,6 +385,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         setResult(
             Activity.RESULT_OK,
             Intent()
+                .putExtra("cartdeck.reopen", data?.getBooleanExtra("cartdeck.reopen", false) == true)
                 .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game)
                 .putExtra(
                     BaseGameActivity.PLAY_GAME_RESULT_LEANBACK,
@@ -523,6 +524,7 @@ class VitaGameplayActivity : Emulator() {
         rearPad?.post { positionRearPad() }
     }
 
+    private var restartRequested = false
     private var cartdeckMenuOpen = false
 
     override fun openPauseMenuFromController() {
@@ -572,7 +574,10 @@ class VitaGameplayActivity : Emulator() {
         }
         val exit = resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.exit", false) == true
         closeCartdeckMenu()
-        if (exit) requestNativeQuit()
+        if (exit) {
+            restartRequested = data?.getBooleanExtra("cartdeck.reopen", false) == true
+            requestNativeQuit()
+        }
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -814,7 +819,7 @@ class VitaGameplayActivity : Emulator() {
 
     override fun finish() {
         if (quitRequested && observedRunning && runCatching { !NativeLib.isAppRunning() }.getOrDefault(false)) {
-            setResult(Activity.RESULT_OK)
+            setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.reopen", restartRequested))
         } else {
             setResult(Activity.RESULT_CANCELED)
         }
@@ -846,6 +851,13 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         GameMenuLink("Resume") { finish() }
+                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.RestartGameLink {
+                            setResult(
+                                Activity.RESULT_OK,
+                                Intent().putExtra("cartdeck.exit",true).putExtra("cartdeck.reopen",true),
+                            )
+                            finish()
+                        }
                         val id = game?.let { VitaLaunchContract.titleId(it.systemId, it.fileUri) }
                         if (id != null) {
                             var visual by androidx.compose.runtime.remember {

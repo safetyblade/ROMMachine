@@ -156,7 +156,7 @@ fun LemuroidTopAppBar(
             }
         },
         actions = {
-            if (onOpenProfiles != null && route != MainRoute.SEARCH && route != MainRoute.PROFILES) {
+            if (onOpenProfiles != null && route != MainRoute.SEARCH) {
                 val badgeLabel =
                     when {
                         activeProfile == null -> "Owner"

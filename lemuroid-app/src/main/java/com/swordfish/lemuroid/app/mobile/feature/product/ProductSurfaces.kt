@@ -253,6 +253,10 @@ internal fun SafeSaveSurface(
                             }
                         }
                     }
+                    Text(
+                        "Manual snapshots · Automatic resume points · In-game memory cards",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
             if (onUnassigned != null) {

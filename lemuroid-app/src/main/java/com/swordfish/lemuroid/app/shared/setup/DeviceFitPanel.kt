@@ -83,14 +83,11 @@ fun DeviceFitWelcomeContent(
                 val evidence = report.gameplay.firstOrNull { it.systemId == fit.systemId }
                 var expanded by remember(fit.systemId) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = { expanded = !expanded },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(names[fit.systemId] ?: fit.systemId, modifier = Modifier.weight(1f))
-                            Text(score?.let { "${it.value}/100" } ?: "—")
-                            Text(if (expanded) "  −" else "  +")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(names[fit.systemId] ?: fit.systemId, modifier = Modifier.weight(1f))
+                        Text(score?.let { "${it.value}/100" } ?: "—")
+                        TextButton(onClick = { expanded = !expanded }) {
+                            Text(if (expanded) "Less" else "Details")
                         }
                     }
                     Text(
