@@ -38,6 +38,8 @@ internal data class ResolvedCartdeckAppearance(
         get() = if (source.highContrast) CartdeckSurfaceDesign.PATTERN_NONE else source.patternId
     val stampId: String
         get() = if (source.highContrast) CartdeckSurfaceDesign.STAMP_NONE else source.stampId
+    val finishId: String
+        get() = if (source.highContrast) CartdeckSurfaceDesign.FINISH_NONE else source.finishId
     val decal: CartdeckPersonalDecal?
         get() = if (source.highContrast) null else source.decal
     val lighting: CartdeckLighting
@@ -51,21 +53,35 @@ internal fun resolveCartdeckAppearance(
     appearance: ShelfAppearance,
     base: CartdeckEditionTokens,
 ): ResolvedCartdeckAppearance {
+    val effective =
+        if (appearance.custom.isEmpty() && appearance.curatedDesignId != null) {
+            CartdeckCuratedDesigns.byId(appearance.curatedDesignId)?.let { design ->
+                appearance.copy(
+                    edition = design.baseEdition,
+                    custom = design.colours,
+                    patternId = design.patternId,
+                    stampId = design.stampId,
+                    finishId = design.finishId,
+                )
+            } ?: appearance
+        } else {
+            appearance
+        }
     val tokens =
         base.copy(
-            chassis = appearance.appearanceColour("chassis", base.chassis),
-            secondary = appearance.appearanceColour("secondary", base.secondary),
-            bezel = appearance.appearanceColour("bezel", base.bezel),
-            glass = appearance.appearanceColour("glass", base.glass),
-            button = appearance.appearanceColour("button", base.button),
-            accent = appearance.appearanceColour("accent", base.accent),
-            onChassis = appearance.appearanceColour("onChassis", base.onChassis),
-            onButton = appearance.appearanceColour("onButton", base.onButton),
-            focus = appearance.appearanceColour("focus", base.focus),
+            chassis = effective.appearanceColour("chassis", base.chassis),
+            secondary = effective.appearanceColour("secondary", base.secondary),
+            bezel = effective.appearanceColour("bezel", base.bezel),
+            glass = effective.appearanceColour("glass", base.glass),
+            button = effective.appearanceColour("button", base.button),
+            accent = effective.appearanceColour("accent", base.accent),
+            onChassis = effective.appearanceColour("onChassis", base.onChassis),
+            onButton = effective.appearanceColour("onButton", base.onButton),
+            focus = effective.appearanceColour("focus", base.focus),
         )
     return ResolvedCartdeckAppearance(
         source = appearance,
-        edition = cartdeckEditionPreset(appearance.edition),
+        edition = cartdeckEditionPreset(effective.edition),
         tokens = tokens,
         controllerPalette =
             CartdeckPadPalette(

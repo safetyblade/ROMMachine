@@ -62,6 +62,32 @@ fun GameMenuHomeScreen(
             androidx.compose.runtime.mutableStateOf(available && intent?.getBooleanExtra(CONSULT, false) == true)
         }
     val confirm = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val showAppearance = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (showAppearance.value) {
+        val currentAppearance =
+            androidx.compose.runtime.remember {
+                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(context)
+            }
+        val activeIdentity =
+            androidx.compose.runtime.remember {
+                com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(context)
+            }
+        com.swordfish.lemuroid.app.mobile.feature.shelf.CustomisationStudioDialog(
+            appearance = currentAppearance,
+            onDismiss = { showAppearance.value = false },
+            onSave = { updated ->
+                scope.launch {
+                    com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore(context).update {
+                        it.copy(appearance = updated)
+                    }
+                }
+            },
+            initialDestination = com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination.CREATOR,
+            initialCreatorDomain = com.swordfish.lemuroid.app.mobile.feature.shelf.CreatorDomain.HARDWARE,
+            playerName = activeIdentity.displayName,
+            playerKind = activeIdentity.kind,
+        )
+    }
     if (consult.value) {
         Consult(game, close = { onResult {} }, pin = {
                 card ->
@@ -91,6 +117,7 @@ fun GameMenuHomeScreen(
     }
     SharedGameMenuHome(capabilities, extras = {
         GameMenuLink("Restart game") { confirm.value = true }
+        GameMenuLink("Appearance") { showAppearance.value = true }
         if (available) {
             GameMenuLink("CARTLINK · PokeDeck") { consult.value = true }
             val quick = intent?.getBooleanExtra("cartlink.quick", false) == true

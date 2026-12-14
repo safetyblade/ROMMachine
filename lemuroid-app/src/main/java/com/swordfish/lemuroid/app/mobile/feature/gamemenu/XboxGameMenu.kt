@@ -32,6 +32,7 @@ import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.app.shared.support.SupportTransport
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
+import kotlinx.coroutines.launch
 
 /** Hosted in the existing SDL Activity's ComposeView; no engine or Activity launch. */
 @Composable
@@ -75,7 +76,37 @@ internal fun XboxGameMenu(
         )
 
     val safeResume = canResume && capabilities.resume
-    GameMenuTheme(appearance) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val showAppearance = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val liveAppearance =
+        androidx.compose.runtime.remember(appearance) {
+            androidx.compose.runtime.mutableStateOf(
+                appearance ?: com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(context),
+            )
+        }
+    GameMenuTheme(liveAppearance.value) {
+        if (showAppearance.value) {
+            val activeIdentity =
+                androidx.compose.runtime.remember {
+                    com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(context)
+                }
+            com.swordfish.lemuroid.app.mobile.feature.shelf.CustomisationStudioDialog(
+                appearance = liveAppearance.value,
+                onDismiss = { showAppearance.value = false },
+                onSave = { updated ->
+                    liveAppearance.value = updated
+                    scope.launch {
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore(context).update {
+                            it.copy(appearance = updated)
+                        }
+                    }
+                },
+                initialDestination = com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination.CREATOR,
+                initialCreatorDomain = com.swordfish.lemuroid.app.mobile.feature.shelf.CreatorDomain.HARDWARE,
+                playerName = activeIdentity.displayName,
+                playerKind = activeIdentity.kind,
+            )
+        }
         val nav = rememberNavController()
         val route =
             nav.currentBackStackEntryAsState().value?.destination?.route
@@ -114,6 +145,7 @@ internal fun XboxGameMenu(
                             ),
                         extras = {
                             if (safeResume && onRestart != null) RestartGameLink(onRestart)
+                            GameMenuLink("Appearance") { showAppearance.value = true }
                         },
                         onAction = { action ->
                             when (action) {

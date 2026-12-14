@@ -594,6 +594,7 @@ private enum class ProfileSurfaceTab {
 @Composable
 internal fun ProfileManagerDestination(
     onAppearance: (() -> Unit)? = null,
+    onOpenStudio: ((com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination) -> Unit)? = null,
     profileHost: Wave3ProfileHost,
     games: List<Game> = emptyList(),
     managerVerified: Boolean,
@@ -1118,13 +1119,41 @@ internal fun ProfileManagerDestination(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Save name") }
                     } else {
-                        CartyBanner(CartProfileIdentity.forProfile(profile), "Profile identity")
-                        if (mayEditIdentity && onAppearance != null) {
+                        val activeAppearance =
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.PlayerBannerCard(
+                            banner =
+                                com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckBannerCatalogue.byId(
+                                    activeAppearance.bannerId,
+                                ),
+                            playerName = profile?.displayName ?: "Owner",
+                            identity = CartProfileIdentity.forProfile(profile),
+                            subtitle =
+                                com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.displayTitle(
+                                    activeAppearance,
+                                ),
+                            highContrast = activeAppearance.highContrast,
+                        )
+                        if (mayEditIdentity && (onOpenStudio != null || onAppearance != null)) {
                             androidx.compose.material3.OutlinedButton(
-                                onClick = onAppearance,
+                                onClick = {
+                                    onOpenStudio?.invoke(
+                                        com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination.HOME,
+                                    ) ?: onAppearance?.invoke()
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("Appearance")
+                                Text("Customisation Studio")
+                            }
+                            if (onOpenStudio != null) {
+                                val bannersDest =
+                                    com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination.PLAYER_BANNERS
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { onOpenStudio.invoke(bannersDest) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Player banner")
+                                }
                             }
                         }
                         if (mayEditIdentity) {

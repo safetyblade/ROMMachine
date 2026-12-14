@@ -98,7 +98,13 @@ internal fun resolveSafeSavePalette(
         if (appearance.custom.isEmpty()) {
             val curated = CartdeckCuratedDesigns.byId(appearance.curatedDesignId)
             if (curated != null) {
-                appearance.copy(edition = curated.baseEdition, custom = curated.colours)
+                appearance.copy(
+                    edition = curated.baseEdition,
+                    custom = curated.colours,
+                    patternId = curated.patternId,
+                    stampId = curated.stampId,
+                    finishId = curated.finishId,
+                )
             } else {
                 appearance
             }
@@ -106,36 +112,71 @@ internal fun resolveSafeSavePalette(
             appearance
         }
     val resolvedMaterials = if (effectiveAppearance == appearance) materials else shelfMaterials(effectiveAppearance)
-    val isLight = resolvedMaterials.roomBackdrop.luminance() > 0.5f
-    val accent =
-        readableColor(
-            resolvedMaterials.interactionAccent,
-            listOf(resolvedMaterials.roomBackdrop, resolvedMaterials.shelfBackboard),
-            4.5f,
-        )
-    val onAccent = readableColor(resolvedMaterials.roomBackdrop, listOf(accent), 4.5f)
-    val ink =
-        readableColor(
-            resolvedMaterials.sectionText,
-            listOf(resolvedMaterials.roomBackdrop, resolvedMaterials.shelfBackboard, resolvedMaterials.shelfDeck),
-            4.5f,
-        )
-    val muted =
-        readableColor(
-            ink.copy(alpha = 0.82f),
-            listOf(resolvedMaterials.roomBackdrop, resolvedMaterials.shelfBackboard),
-            4.5f,
-        )
+    val highContrast = effectiveAppearance.highContrast
+    val backdrop =
+        if (highContrast) {
+            Color.Black
+        } else {
+            effectiveAppearance.custom["appBackground"]?.let { Color(it.toInt()) } ?: resolvedMaterials.roomBackdrop
+        }
+    val surface =
+        if (highContrast) {
+            Color.Black
+        } else {
+            effectiveAppearance.custom["appSurface"]?.let { Color(it.toInt()) } ?: resolvedMaterials.shelfBackboard
+        }
+    val cardSurface =
+        if (highContrast) {
+            Color(0xFF141414)
+        } else {
+            effectiveAppearance.custom["appSurfaceVariant"]?.let { Color(it.toInt()) } ?: resolvedMaterials.vacantCell
+        }
+    val elevatedSurface =
+        if (highContrast) {
+            Color(0xFF1C1C1C)
+        } else {
+            effectiveAppearance.custom["appSurface"]?.let { Color(it.toInt()) } ?: resolvedMaterials.shelfDeck
+        }
+    val rawAccent =
+        if (highContrast) {
+            Color.White
+        } else {
+            effectiveAppearance.custom["appPrimary"]?.let { Color(it.toInt()) } ?: resolvedMaterials.interactionAccent
+        }
+    val rawOnPrimary =
+        if (highContrast) {
+            Color.Black
+        } else {
+            effectiveAppearance.custom["appOnPrimary"]?.let { Color(it.toInt()) } ?: backdrop
+        }
+    val rawInk =
+        if (highContrast) {
+            Color.White
+        } else {
+            effectiveAppearance.custom["appOnBackground"]?.let { Color(it.toInt()) } ?: resolvedMaterials.sectionText
+        }
+    val rawOutline =
+        if (highContrast) {
+            Color.White
+        } else {
+            effectiveAppearance.custom["appOutline"]?.let { Color(it.toInt()) }
+                ?: resolvedMaterials.edgeHighlight.copy(alpha = 0.52f)
+        }
+    val isLight = backdrop.luminance() > 0.5f
+    val accent = readableColor(rawAccent, listOf(backdrop, surface), 4.5f)
+    val onAccent = readableColor(rawOnPrimary, listOf(accent), 4.5f)
+    val ink = readableColor(rawInk, listOf(backdrop, surface, cardSurface, elevatedSurface), 4.5f)
+    val muted = readableColor(ink.copy(alpha = 0.82f), listOf(backdrop, surface, cardSurface), 4.5f)
     return SafeSavePalette(
-        backdrop = resolvedMaterials.roomBackdrop,
-        surface = resolvedMaterials.shelfBackboard,
-        cardSurface = resolvedMaterials.vacantCell,
-        elevatedSurface = resolvedMaterials.shelfDeck,
+        backdrop = backdrop,
+        surface = surface,
+        cardSurface = cardSurface,
+        elevatedSurface = elevatedSurface,
         goldAccent = accent,
         onGoldAccent = onAccent,
         creamInk = ink,
         mutedInk = muted,
-        border = resolvedMaterials.edgeHighlight.copy(alpha = 0.52f),
+        border = rawOutline,
         successAccent = if (isLight) Color(0xFF1E6B3A) else Color(0xFFA8D88A),
         warningAccent = if (isLight) Color(0xFF8A5A00) else Color(0xFFF3D28A),
         errorAccent = if (isLight) Color(0xFFB3261E) else Color(0xFFF29B9B),
@@ -159,12 +200,21 @@ internal fun CartdeckSafeSaveTheme(content: @Composable () -> Unit) {
             onSecondary = palette.onGoldAccent,
             secondaryContainer = palette.cardSurface,
             onSecondaryContainer = palette.creamInk,
+            tertiary = palette.goldAccent,
+            onTertiary = palette.onGoldAccent,
+            tertiaryContainer = palette.cardSurface,
+            onTertiaryContainer = palette.creamInk,
             background = palette.backdrop,
             onBackground = palette.creamInk,
             surface = palette.surface,
             onSurface = palette.creamInk,
             surfaceVariant = palette.cardSurface,
             onSurfaceVariant = palette.mutedInk,
+            surfaceContainerLowest = palette.backdrop,
+            surfaceContainerLow = palette.surface,
+            surfaceContainer = palette.cardSurface,
+            surfaceContainerHigh = palette.elevatedSurface,
+            surfaceContainerHighest = palette.elevatedSurface,
             outline = palette.border,
             outlineVariant = palette.border.copy(alpha = 0.45f),
             error = palette.errorAccent,

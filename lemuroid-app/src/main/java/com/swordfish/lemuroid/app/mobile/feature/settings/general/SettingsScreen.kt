@@ -68,11 +68,9 @@ fun SettingsScreen(
         if (selected == null) {
             if (onOpenAppearance != null) {
                 val appearance = LocalShelfAppearance.current
-                val current =
-                    CartdeckCuratedDesigns.byId(appearance.curatedDesignId)?.title
-                        ?: appearance.edition.replaceFirstChar { it.uppercase() }
+                val current = CartdeckCuratedDesigns.displayTitle(appearance)
                 CartdeckMenuRow(
-                    title = { Text("Appearance") },
+                    title = { Text("Customisation") },
                     supporting = { Text(current) },
                     onClick = onOpenAppearance,
                 )

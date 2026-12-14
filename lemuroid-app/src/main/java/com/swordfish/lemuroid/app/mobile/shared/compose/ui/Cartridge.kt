@@ -80,54 +80,119 @@ fun CartridgeLibraryTheme(
     appearance: ShelfAppearance = CartdeckCuratedDesigns.defaultAppearance(),
     content: @Composable () -> Unit,
 ) {
-    val materials = shelfMaterials(appearance)
+    val effective =
+        if (appearance.custom.isEmpty() && appearance.curatedDesignId != null) {
+            CartdeckCuratedDesigns.byId(appearance.curatedDesignId)?.let { design ->
+                appearance.copy(
+                    edition = design.baseEdition,
+                    custom = design.colours,
+                    patternId = design.patternId,
+                    stampId = design.stampId,
+                    finishId = design.finishId,
+                )
+            } ?: appearance
+        } else {
+            appearance
+        }
+    val materials = shelfMaterials(effective)
     val geometry = remember { CartridgeGeometry() }
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalShelfAppearance provides appearance,
+        LocalShelfAppearance provides effective,
         LocalCartridgeGeometry provides geometry,
         LocalShelfMaterials provides materials,
     ) {
-        val base = if (materials.roomBackdrop.luminance() > 0.5f) lightColorScheme() else darkColorScheme()
-        val primary =
+        val highContrast = effective.highContrast
+        val appBackground =
+            if (highContrast) {
+                Color.Black
+            } else {
+                effective.appearanceColour("appBackground", materials.roomBackdrop)
+            }
+        val appSurface =
+            if (highContrast) {
+                Color.Black
+            } else {
+                effective.appearanceColour("appSurface", materials.shelfBackboard)
+            }
+        val appSurfaceVariant =
+            if (highContrast) {
+                Color(0xFF141414)
+            } else {
+                effective.appearanceColour("appSurfaceVariant", materials.shelfDeck)
+            }
+        val appOnBackground =
             com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
-                materials.interactionAccent,
-                listOf(materials.shelfBackboard),
+                if (highContrast) Color.White else effective.appearanceColour("appOnBackground", materials.sectionText),
+                listOf(appBackground),
                 4.5f,
             )
+        val appOnSurface =
+            com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
+                if (highContrast) Color.White else effective.appearanceColour("appOnSurface", materials.sectionText),
+                listOf(appSurface),
+                4.5f,
+            )
+        val appOnSurfaceVariant =
+            com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
+                appOnSurface,
+                listOf(appSurfaceVariant),
+                4.5f,
+            )
+        val appPrimary =
+            com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
+                if (highContrast) {
+                    Color.White
+                } else {
+                    effective.appearanceColour(
+                        "appPrimary",
+                        materials.interactionAccent,
+                    )
+                },
+                listOf(appSurface, appBackground),
+                4.5f,
+            )
+        val appOnPrimary =
+            com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
+                if (highContrast) Color.Black else effective.appearanceColour("appOnPrimary", appBackground),
+                listOf(appPrimary),
+                4.5f,
+            )
+        val appOutline =
+            if (highContrast) {
+                Color.White
+            } else {
+                effective.appearanceColour("appOutline", materials.sectionDivider)
+            }
+        val base = if (appBackground.luminance() > 0.5f) lightColorScheme() else darkColorScheme()
         MaterialTheme(
             colorScheme =
                 base.copy(
-                    primary = primary,
-                    onPrimary =
-                        com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
-                            materials.roomBackdrop,
-                            listOf(primary),
-                            4.5f,
-                        ),
-                    background = materials.roomBackdrop,
-                    surface = materials.shelfBackboard,
-                    surfaceVariant = materials.shelfDeck,
-                    onBackground =
-                        com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
-                            materials.sectionText,
-                            listOf(materials.roomBackdrop),
-                            4.5f,
-                        ),
-                    onSurface = materials.sectionText,
-                    onSurfaceVariant =
-                        com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor(
-                            materials.sectionText,
-                            listOf(materials.shelfDeck),
-                            4.5f,
-                        ),
-                    secondary = materials.interactionAccent,
-                    primaryContainer = materials.shelfBackboard,
-                    onPrimaryContainer = materials.sectionText,
-                    secondaryContainer = materials.shelfBackboard,
-                    onSecondaryContainer = materials.interactionAccent,
-                    surfaceTint = materials.interactionAccent,
-                    outline = materials.sectionDivider,
-                    outlineVariant = materials.sectionDivider,
+                    primary = appPrimary,
+                    onPrimary = appOnPrimary,
+                    primaryContainer = appSurfaceVariant,
+                    onPrimaryContainer = appOnSurfaceVariant,
+                    secondary = appPrimary,
+                    onSecondary = appOnPrimary,
+                    secondaryContainer = appSurfaceVariant,
+                    onSecondaryContainer = appOnSurfaceVariant,
+                    tertiary = appPrimary,
+                    onTertiary = appOnPrimary,
+                    tertiaryContainer = appSurfaceVariant,
+                    onTertiaryContainer = appOnSurfaceVariant,
+                    background = appBackground,
+                    onBackground = appOnBackground,
+                    surface = appSurface,
+                    onSurface = appOnSurface,
+                    surfaceVariant = appSurfaceVariant,
+                    onSurfaceVariant = appOnSurfaceVariant,
+                    surfaceContainerLowest = appBackground,
+                    surfaceContainerLow = appSurface,
+                    surfaceContainer = appSurface,
+                    surfaceContainerHigh = appSurfaceVariant,
+                    surfaceContainerHighest = appSurfaceVariant,
+                    surfaceTint = appPrimary,
+                    outline = appOutline,
+                    outlineVariant = appOutline.copy(alpha = 0.65f),
                 ),
             typography = CartdeckTypography,
             content = content,
@@ -202,7 +267,12 @@ fun CartdeckAppearancePreview(
         ) {
             // The miniature shelf is the same original design, not a colour-
             // only placeholder. Patterns stay behind the real cartridge art.
-            if (!appearance.highContrast && appearance.patternId != CartdeckSurfaceDesign.PATTERN_NONE) {
+            if (!appearance.highContrast &&
+                (
+                    appearance.patternId != CartdeckSurfaceDesign.PATTERN_NONE ||
+                        appearance.finishId != CartdeckSurfaceDesign.FINISH_NONE
+                )
+            ) {
                 Canvas(Modifier.fillMaxSize()) {
                     drawCartdeckSurfaceDesign(
                         patternId = appearance.patternId,
@@ -213,6 +283,7 @@ fun CartdeckAppearancePreview(
                         stampColour = materials.edgeHighlight,
                         cellSize = 26.dp.toPx(),
                         clearance = 2.dp.toPx(),
+                        finishId = appearance.finishId,
                     )
                 }
             }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.lifecycleScope
@@ -80,6 +81,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfArrangeMode
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfEditToolsDialog
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfSection
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfViewModel
+import com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination
 import com.swordfish.lemuroid.app.mobile.feature.shortcuts.ShortcutsGenerator
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsScreen
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsViewModel
@@ -326,6 +328,17 @@ class MainActivity :
         }
         val shelfAppearance = shelfState.layout?.appearance ?: CartdeckCuratedDesigns.defaultAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
+            val isLightChrome =
+                androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
+            LaunchedEffect(isLightChrome) {
+                val style =
+                    if (isLightChrome) {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    }
+                enableEdgeToEdge(style, style)
+            }
             val navBackStackEntry = navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry.value?.destination
             val currentRoute =
@@ -342,6 +355,7 @@ class MainActivity :
             val creatingSection = remember { mutableStateOf(false) }
             val shelfEditTools = remember { mutableStateOf(false) }
             val editingAppearance = remember { mutableStateOf(false) }
+            val studioDestination = remember { mutableStateOf(StudioDestination.HOME) }
             val recoveryOpen = remember { mutableStateOf(false) }
             val shelfReady = shelfState.layout != null && shelfState.error == null
 
@@ -722,7 +736,10 @@ class MainActivity :
                                     arrangingShelf = arrangingShelf.value,
                                     shelfAvailable = shelfReady,
                                     onToggleArrangeShelf = { arrangingShelf.value = !arrangingShelf.value },
-                                    onShelfAppearance = { editingAppearance.value = true },
+                                    onShelfAppearance = {
+                                        studioDestination.value = StudioDestination.QUICK
+                                        editingAppearance.value = true
+                                    },
                                     onRefreshLibrary = onRefreshLibrary,
                                     onAddCartridges = { settingsInteractor.changeLocalStorageFolder() },
                                 )
@@ -949,7 +966,15 @@ class MainActivity :
                                 ),
                             navController = navController,
                             onOpenRecovery = { recoveryOpen.value = true },
-                            onOpenAppearance = if (shelfReady) ({ editingAppearance.value = true }) else null,
+                            onOpenAppearance =
+                                if (shelfReady) {
+                                    {
+                                        studioDestination.value = StudioDestination.HOME
+                                        editingAppearance.value = true
+                                    }
+                                } else {
+                                    null
+                                },
                             onOpenHelp = onHelpPressed,
                         )
                     }
@@ -1083,7 +1108,14 @@ class MainActivity :
                     }
                     composable(MainRoute.PROFILES) {
                         ProfileManagerDestination(
-                            onAppearance = { editingAppearance.value = true },
+                            onAppearance = {
+                                studioDestination.value = StudioDestination.HOME
+                                editingAppearance.value = true
+                            },
+                            onOpenStudio = { destination ->
+                                studioDestination.value = destination
+                                editingAppearance.value = true
+                            },
                             profileHost = profileHost,
                             games = gemRoster,
                             managerVerified = juniorSessionGate.isManagerSetupValid(),
@@ -1186,11 +1218,55 @@ class MainActivity :
                 )
             }
             if (editingAppearance.value && shelfState.layout != null) {
+                val activeProfile = profileHost.activeProfile
+                val activeKind = activeProfile?.kind ?: com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
+                val canEditCartIdentity =
+                    activeKind != com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
+                        (
+                            activeKind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.STANDARD ||
+                                juniorSessionGate.isManagerSetupValid() ||
+                                activeProfile == null
+                        )
                 ShelfAppearanceEditor(
                     appearance = shelfState.layout.appearance,
                     onDismiss = { editingAppearance.value = false },
                     onSave = { newAppearance ->
                         shelfViewModel.edit(recordUndo = false) { it.copy(appearance = newAppearance) }
+                    },
+                    initialDestination = studioDestination.value,
+                    playerName = activeProfile?.displayName ?: "Owner",
+                    playerKind = activeKind,
+                    playerIdentity =
+                        com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity.forProfile(
+                            activeProfile,
+                        ),
+                    canEditIdentity = canEditCartIdentity,
+                    onSaveIdentity = { newIdentity ->
+                        refreshScope.launch {
+                            val current = profileHost.state
+                            val baseline =
+                                if (current.active() == null) {
+                                    profileHost.ensureManagerBaseline(current)
+                                } else {
+                                    current
+                                }
+                            val target = baseline.active() ?: return@launch
+                            val lifecycle =
+                                com.swordfish.lemuroid.app.shared.profile.ProfileLifecycleManager(
+                                    Wave3JuniorPolicyConfig,
+                                ) {
+                                    target.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.STANDARD ||
+                                        juniorSessionGate.isManagerSetupValid()
+                                }
+                            val result = lifecycle.setIdentity(baseline, target.profileId, newIdentity)
+                            if (result is com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied) {
+                                profileHost.persistAsync(result.state)
+                            }
+                        }
+                    },
+                    onSwitchPlayer = {
+                        editingAppearance.value = false
+                        navController.navigateToRoute(MainRoute.PROFILES)
                     },
                 )
             }

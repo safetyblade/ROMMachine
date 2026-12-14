@@ -2,10 +2,13 @@ package com.swordfish.lemuroid.app.mobile.feature.shelf
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceVectors.drawTile64
 import kotlin.math.ceil
 import kotlin.math.sqrt
 
@@ -22,6 +25,17 @@ object CartdeckSurfaceDesign {
     const val PATTERN_PIXEL = "pixel"
     const val PATTERN_ARCANA = "arcana-card"
     const val PATTERN_CONTOUR = "forge-contour"
+    const val PATTERN_ENERGY_TRACES = "energy-traces"
+    const val PATTERN_OCEAN_CURRENTS = "ocean-currents"
+    const val PATTERN_HEAT_WEAVE = "heat-weave"
+    const val PATTERN_ICE_FACETS = "ice-facets"
+    const val PATTERN_PIXEL_GRID = "pixel-grid"
+    const val PATTERN_ORBITAL_BEARINGS = "orbital-bearings"
+    const val PATTERN_TEMPLE_MASONRY = "temple-masonry"
+    const val PATTERN_VELOCITY_LANES = "velocity-lanes"
+    const val PATTERN_SENTINEL_PANELS = "sentinel-panels"
+    const val PATTERN_CRYSTAL_FILIGREE = "crystal-filigree"
+    const val PATTERN_GRID_AND_APEX = "grid-and-apex"
 
     const val STAMP_NONE = "none"
     const val STAMP_CHEVRON = "c-chevron"
@@ -29,6 +43,19 @@ object CartdeckSurfaceDesign {
     const val STAMP_SIGNAL = "signal"
     const val STAMP_ARCANA = "arcana-diamond"
     const val STAMP_SUMMIT = "forge-summit"
+    const val STAMP_ENERGY_NODE = "energy-node"
+    const val STAMP_SONAR_SHELL = "sonar-shell"
+    const val STAMP_FORGE_CHANNEL = "forge-channel"
+    const val STAMP_CRYSTAL_SPEED = "crystal-speed"
+    const val STAMP_PIXEL_CARTRIDGE = "pixel-cartridge"
+    const val STAMP_VANGUARD_BEACON = "vanguard-beacon"
+    const val STAMP_RELIC_COMPASS = "relic-compass"
+    const val STAMP_VELOCITY_SWEEP = "velocity-sweep"
+    const val STAMP_FUSION_CORE = "fusion-core"
+    const val STAMP_ETERNITY_PRISM = "eternity-prism"
+    const val STAMP_APEX_TRACK = "apex-track"
+
+    const val FINISH_NONE = "none"
 
     val patterns =
         linkedMapOf(
@@ -39,6 +66,17 @@ object CartdeckSurfaceDesign {
             PATTERN_PIXEL to "Pixel relief",
             PATTERN_ARCANA to "Arcana engraving",
             PATTERN_CONTOUR to "Expedition contours",
+            PATTERN_ENERGY_TRACES to "Energy traces",
+            PATTERN_OCEAN_CURRENTS to "Ocean currents",
+            PATTERN_HEAT_WEAVE to "Heat weave",
+            PATTERN_ICE_FACETS to "Ice facets",
+            PATTERN_PIXEL_GRID to "Pixel grid",
+            PATTERN_ORBITAL_BEARINGS to "Orbital bearings",
+            PATTERN_TEMPLE_MASONRY to "Temple masonry",
+            PATTERN_VELOCITY_LANES to "Velocity lanes",
+            PATTERN_SENTINEL_PANELS to "Sentinel panels",
+            PATTERN_CRYSTAL_FILIGREE to "Crystal filigree",
+            PATTERN_GRID_AND_APEX to "Grid & apex",
         )
 
     val stamps =
@@ -49,11 +87,31 @@ object CartdeckSurfaceDesign {
             STAMP_SIGNAL to "Signal",
             STAMP_ARCANA to "Arcana card",
             STAMP_SUMMIT to "Summit crest",
+            STAMP_ENERGY_NODE to "Energy node",
+            STAMP_SONAR_SHELL to "Sonar shell",
+            STAMP_FORGE_CHANNEL to "Forge channel",
+            STAMP_CRYSTAL_SPEED to "Crystal speed",
+            STAMP_PIXEL_CARTRIDGE to "Pixel cartridge",
+            STAMP_VANGUARD_BEACON to "Vanguard beacon",
+            STAMP_RELIC_COMPASS to "Relic compass",
+            STAMP_VELOCITY_SWEEP to "Velocity sweep",
+            STAMP_FUSION_CORE to "Fusion core",
+            STAMP_ETERNITY_PRISM to "Eternity prism",
+            STAMP_APEX_TRACK to "Apex track",
         )
+
+    val finishes: LinkedHashMap<String, String> =
+        linkedMapOf(FINISH_NONE to "Standard matte").apply {
+            CartdeckApprovedCatalogue.materialFinishes.forEach { (id, finish) ->
+                put(id, finish.title)
+            }
+        }
 
     fun validPattern(value: String): Boolean = value in patterns
 
     fun validStamp(value: String): Boolean = value in stamps
+
+    fun validFinish(value: String): Boolean = value in finishes
 
     /**
      * Geometric safety invariant: every painted tile remains completely inside
@@ -131,6 +189,44 @@ object CartdeckSurfaceDesign {
     ): Boolean = one.left < two.right && one.right > two.left && one.top < two.bottom && one.bottom > two.top
 }
 
+/** Static material gradient finish clipped to [frame]; disabled when high contrast is enabled. */
+internal fun DrawScope.drawCartdeckMaterialFinish(
+    finishId: String,
+    frame: Rect,
+    exclusions: List<Rect> = emptyList(),
+    textureTint: Color = Color.White,
+    highContrast: Boolean = false,
+) {
+    if (highContrast || finishId == CartdeckSurfaceDesign.FINISH_NONE) return
+    val finish = CartdeckApprovedCatalogue.materialFinishes[finishId] ?: return
+    if (frame.width <= 0f || frame.height <= 0f || finish.stops.size < 2) return
+    val colorStops =
+        finish.stops.map { stop ->
+            stop.position to Color(stop.argb).copy(alpha = stop.alpha)
+        }.toTypedArray()
+    clipRect(frame.left, frame.top, frame.right, frame.bottom) {
+        drawRect(
+            brush =
+                Brush.linearGradient(
+                    colorStops = colorStops,
+                    start = Offset(frame.left, frame.top),
+                    end = Offset(frame.right, frame.bottom),
+                ),
+            topLeft = frame.topLeft,
+            size = frame.size,
+        )
+        val texId = finish.texturePatternId
+        if (texId != null && finish.textureOpacity > 0f) {
+            val prims = CartdeckSurfaceVectors.patterns[texId]
+            if (prims != null) {
+                val tiles = CartdeckSurfaceDesign.safeTiles(frame, exclusions, 48f, 2f)
+                val tint = textureTint.copy(alpha = finish.textureOpacity)
+                tiles.forEach { tile -> drawTile64(prims, tile, tint) }
+            }
+        }
+    }
+}
+
 /** Static, GPU-backed cosmetic drawing only; no gesture modifiers or emulator rendering. */
 internal fun DrawScope.drawCartdeckSurfaceDesign(
     patternId: String,
@@ -142,68 +238,83 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
     cellSize: Float,
     clearance: Float,
     stampSeatOverride: Rect? = null,
+    finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
 ) {
+    if (finishId != CartdeckSurfaceDesign.FINISH_NONE) {
+        drawCartdeckMaterialFinish(
+            finishId = finishId,
+            frame = frame,
+            exclusions = exclusions,
+            textureTint = lineColour,
+            highContrast = false,
+        )
+    }
     if (patternId != CartdeckSurfaceDesign.PATTERN_NONE) {
+        val approvedVectorPattern = CartdeckSurfaceVectors.patterns[patternId]
         CartdeckSurfaceDesign.safeTiles(frame, exclusions, cellSize, clearance).forEach { tile ->
-            val cx = tile.center.x
-            val cy = tile.center.y
-            val stroke = maxOf(1f, tile.width * 0.035f)
-            when (patternId) {
-                CartdeckSurfaceDesign.PATTERN_TACTICAL_GRID -> {
-                    val colour = lineColour.copy(alpha = 0.19f)
-                    drawLine(colour, Offset(tile.left, cy), Offset(tile.right, cy), stroke)
-                    drawLine(colour, Offset(cx, tile.top), Offset(cx, tile.bottom), stroke)
-                    drawCircle(colour, radius = stroke * 1.5f, center = tile.center)
-                }
-                CartdeckSurfaceDesign.PATTERN_DIAGONAL -> {
-                    drawLine(
-                        lineColour.copy(alpha = 0.22f),
-                        Offset(tile.left + tile.width * 0.12f, tile.bottom - tile.height * 0.1f),
-                        Offset(tile.right - tile.width * 0.12f, tile.top + tile.height * 0.1f),
-                        strokeWidth = stroke * 1.7f,
-                    )
-                }
-                CartdeckSurfaceDesign.PATTERN_CAMO -> {
-                    val silhouette =
-                        Path().apply {
-                            moveTo(tile.left + tile.width * 0.12f, cy)
-                            lineTo(cx - tile.width * 0.1f, tile.top + tile.height * 0.15f)
-                            lineTo(tile.right - tile.width * 0.1f, tile.top + tile.height * 0.3f)
-                            lineTo(tile.right - tile.width * 0.24f, tile.bottom - tile.height * 0.1f)
-                            lineTo(tile.left + tile.width * 0.25f, tile.bottom - tile.height * 0.19f)
-                            close()
-                        }
-                    drawPath(silhouette, lineColour.copy(alpha = 0.14f))
-                }
-                CartdeckSurfaceDesign.PATTERN_ARCANA -> {
-                    val diamond =
-                        Path().apply {
-                            moveTo(cx, tile.top + tile.height * 0.14f)
-                            lineTo(tile.right - tile.width * 0.22f, cy)
-                            lineTo(cx, tile.bottom - tile.height * 0.14f)
-                            lineTo(tile.left + tile.width * 0.22f, cy)
-                            close()
-                        }
-                    drawPath(diamond, lineColour.copy(alpha = 0.22f), style = Stroke(stroke))
-                    drawCircle(lineColour.copy(alpha = 0.2f), stroke * 1.5f, tile.center)
-                }
-                CartdeckSurfaceDesign.PATTERN_CONTOUR -> {
-                    repeat(3) { index ->
-                        val y = tile.top + tile.height * (0.2f + index * 0.28f)
-                        val contour =
-                            Path().apply {
-                                moveTo(tile.left + tile.width * 0.08f, y)
-                                quadraticBezierTo(cx, y - tile.height * 0.15f, tile.right - tile.width * 0.08f, y)
-                            }
-                        drawPath(contour, lineColour.copy(alpha = 0.18f), style = Stroke(stroke))
+            if (approvedVectorPattern != null) {
+                drawTile64(approvedVectorPattern, tile, lineColour.copy(alpha = 0.16f))
+            } else {
+                val cx = tile.center.x
+                val cy = tile.center.y
+                val stroke = maxOf(1f, tile.width * 0.035f)
+                when (patternId) {
+                    CartdeckSurfaceDesign.PATTERN_TACTICAL_GRID -> {
+                        val colour = lineColour.copy(alpha = 0.19f)
+                        drawLine(colour, Offset(tile.left, cy), Offset(tile.right, cy), stroke)
+                        drawLine(colour, Offset(cx, tile.top), Offset(cx, tile.bottom), stroke)
+                        drawCircle(colour, radius = stroke * 1.5f, center = tile.center)
                     }
-                }
-                CartdeckSurfaceDesign.PATTERN_PIXEL -> {
-                    drawRect(
-                        lineColour.copy(alpha = 0.22f),
-                        topLeft = Offset(tile.left + tile.width * 0.2f, tile.top + tile.height * 0.22f),
-                        size = androidx.compose.ui.geometry.Size(tile.width * 0.33f, tile.height * 0.33f),
-                    )
+                    CartdeckSurfaceDesign.PATTERN_DIAGONAL -> {
+                        drawLine(
+                            lineColour.copy(alpha = 0.22f),
+                            Offset(tile.left + tile.width * 0.12f, tile.bottom - tile.height * 0.1f),
+                            Offset(tile.right - tile.width * 0.12f, tile.top + tile.height * 0.1f),
+                            strokeWidth = stroke * 1.7f,
+                        )
+                    }
+                    CartdeckSurfaceDesign.PATTERN_CAMO -> {
+                        val silhouette =
+                            Path().apply {
+                                moveTo(tile.left + tile.width * 0.12f, cy)
+                                lineTo(cx - tile.width * 0.1f, tile.top + tile.height * 0.15f)
+                                lineTo(tile.right - tile.width * 0.1f, tile.top + tile.height * 0.3f)
+                                lineTo(tile.right - tile.width * 0.24f, tile.bottom - tile.height * 0.1f)
+                                lineTo(tile.left + tile.width * 0.25f, tile.bottom - tile.height * 0.19f)
+                                close()
+                            }
+                        drawPath(silhouette, lineColour.copy(alpha = 0.14f))
+                    }
+                    CartdeckSurfaceDesign.PATTERN_ARCANA -> {
+                        val diamond =
+                            Path().apply {
+                                moveTo(cx, tile.top + tile.height * 0.14f)
+                                lineTo(tile.right - tile.width * 0.22f, cy)
+                                lineTo(cx, tile.bottom - tile.height * 0.14f)
+                                lineTo(tile.left + tile.width * 0.22f, cy)
+                                close()
+                            }
+                        drawPath(diamond, lineColour.copy(alpha = 0.22f), style = Stroke(stroke))
+                        drawCircle(lineColour.copy(alpha = 0.2f), stroke * 1.5f, tile.center)
+                    }
+                    CartdeckSurfaceDesign.PATTERN_CONTOUR -> {
+                        repeat(3) { index ->
+                            val y = tile.top + tile.height * (0.2f + index * 0.28f)
+                            val contour =
+                                Path().apply {
+                                    moveTo(tile.left + tile.width * 0.08f, y)
+                                    quadraticBezierTo(cx, y - tile.height * 0.15f, tile.right - tile.width * 0.08f, y)
+                                }
+                            drawPath(contour, lineColour.copy(alpha = 0.18f), style = Stroke(stroke))
+                        }
+                    }
+                    CartdeckSurfaceDesign.PATTERN_PIXEL -> {
+                        drawRect(
+                            lineColour.copy(alpha = 0.22f),
+                            topLeft = Offset(tile.left + tile.width * 0.2f, tile.top + tile.height * 0.22f),
+                            size = androidx.compose.ui.geometry.Size(tile.width * 0.33f, tile.height * 0.33f),
+                        )
+                    }
                 }
             }
         }
@@ -219,6 +330,11 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
                 clearance = clearance,
             )
             ?: return
+    val approvedVectorStamp = CartdeckSurfaceVectors.engravings[stampId]
+    if (approvedVectorStamp != null) {
+        drawTile64(approvedVectorStamp, stamp, stampColour.copy(alpha = 0.55f))
+        return
+    }
     val center = stamp.center
     val radius = minOf(stamp.width, stamp.height) * 0.38f
     val ink = stampColour.copy(alpha = 0.72f)

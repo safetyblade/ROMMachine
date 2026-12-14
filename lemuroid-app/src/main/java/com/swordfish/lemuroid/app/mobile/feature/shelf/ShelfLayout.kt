@@ -34,6 +34,7 @@ data class NamedAppearance(
     val stampId: String = CartdeckSurfaceDesign.STAMP_NONE,
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
+    val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
 )
 
 /**
@@ -54,19 +55,24 @@ data class ShelfAppearance(
     val stampId: String = CartdeckSurfaceDesign.STAMP_NONE,
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
+    val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    val bannerId: String = "signature",
 ) {
     fun choosePreset(id: String): ShelfAppearance {
-        require(id in listOf("original", "pink", "green"))
-        return copy(
-            edition = id,
-            custom = emptyMap(),
-            activeProfileId = null,
-            curatedDesignId = null,
-            patternId = CartdeckSurfaceDesign.PATTERN_NONE,
-            stampId = CartdeckSurfaceDesign.STAMP_NONE,
-            decal = null,
-            lighting = CartdeckLighting(),
-        )
+        if (id in listOf("original", "pink", "green")) {
+            return copy(
+                edition = id,
+                custom = emptyMap(),
+                activeProfileId = null,
+                curatedDesignId = null,
+                patternId = CartdeckSurfaceDesign.PATTERN_NONE,
+                stampId = CartdeckSurfaceDesign.STAMP_NONE,
+                finishId = CartdeckSurfaceDesign.FINISH_NONE,
+                decal = null,
+                lighting = CartdeckLighting(),
+            )
+        }
+        return CartdeckCuratedDesigns.apply(this, id)
     }
 
     fun selectProfile(id: String): ShelfAppearance {
@@ -78,6 +84,7 @@ data class ShelfAppearance(
             curatedDesignId = null,
             patternId = profile.patternId,
             stampId = profile.stampId,
+            finishId = profile.finishId,
             decal = profile.decal,
             lighting = profile.lighting,
         )
@@ -102,6 +109,7 @@ data class ShelfAppearance(
                 custom = custom,
                 patternId = patternId,
                 stampId = stampId,
+                finishId = finishId,
                 decal = decal,
                 lighting = lighting,
                 createdAt = now,
@@ -139,6 +147,7 @@ data class ShelfAppearance(
             curatedDesignId = null,
             patternId = duplicate.patternId,
             stampId = duplicate.stampId,
+            finishId = duplicate.finishId,
             decal = duplicate.decal,
             lighting = duplicate.lighting,
         )
@@ -163,12 +172,14 @@ data class ShelfLayout(
         require(appearance.edition in listOf("original", "pink", "green"))
         require(CartdeckSurfaceDesign.validPattern(appearance.patternId))
         require(CartdeckSurfaceDesign.validStamp(appearance.stampId))
+        require(CartdeckSurfaceDesign.validFinish(appearance.finishId))
         appearance.decal?.validate()
         appearance.lighting.validate()
         require(
             appearance.profiles.all {
                 CartdeckSurfaceDesign.validPattern(it.patternId) &&
                     CartdeckSurfaceDesign.validStamp(it.stampId) &&
+                    CartdeckSurfaceDesign.validFinish(it.finishId) &&
                     (it.decal == null || runCatching { it.decal.validate() }.isSuccess) &&
                     runCatching { it.lighting.validate() }.isSuccess
             },

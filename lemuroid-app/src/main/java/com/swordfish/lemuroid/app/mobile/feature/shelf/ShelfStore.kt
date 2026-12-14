@@ -120,6 +120,8 @@ internal fun encode(layout: ShelfLayout): String =
                 put("curatedDesignId", layout.appearance.curatedDesignId ?: JSONObject.NULL)
                 put("patternId", layout.appearance.patternId)
                 put("stampId", layout.appearance.stampId)
+                put("finishId", layout.appearance.finishId)
+                put("bannerId", layout.appearance.bannerId)
                 put("decal", layout.appearance.decal?.let(::decalToJson) ?: JSONObject.NULL)
                 put("lighting", lightingToJson(layout.appearance.lighting))
                 put(
@@ -134,6 +136,7 @@ internal fun encode(layout: ShelfLayout): String =
                                     put("custom", JSONObject(profile.custom))
                                     put("patternId", profile.patternId)
                                     put("stampId", profile.stampId)
+                                    put("finishId", profile.finishId)
                                     put("decal", profile.decal?.let(::decalToJson) ?: JSONObject.NULL)
                                     put("lighting", lightingToJson(profile.lighting))
                                     put("createdAt", profile.createdAt)
@@ -204,6 +207,7 @@ internal fun decode(json: String): ShelfLayout {
                             custom = overrides.keys().asSequence().associateWith { overrides.getLong(it) },
                             patternId = record.optString("patternId", CartdeckSurfaceDesign.PATTERN_NONE),
                             stampId = record.optString("stampId", CartdeckSurfaceDesign.STAMP_NONE),
+                            finishId = record.optString("finishId", CartdeckSurfaceDesign.FINISH_NONE),
                             decal = record.optJSONObject("decal")?.let(::decalFromJson),
                             lighting = record.optJSONObject("lighting")?.let(::lightingFromJson) ?: CartdeckLighting(),
                             createdAt = record.optLong("createdAt"),
@@ -227,6 +231,8 @@ internal fun decode(json: String): ShelfLayout {
                     },
                 patternId = appearance.optString("patternId", CartdeckSurfaceDesign.PATTERN_NONE),
                 stampId = appearance.optString("stampId", CartdeckSurfaceDesign.STAMP_NONE),
+                finishId = appearance.optString("finishId", CartdeckSurfaceDesign.FINISH_NONE),
+                bannerId = appearance.optString("bannerId", "signature").ifBlank { "signature" },
                 decal = appearance.optJSONObject("decal")?.let(::decalFromJson),
                 lighting = appearance.optJSONObject("lighting")?.let(::lightingFromJson) ?: CartdeckLighting(),
             ),
