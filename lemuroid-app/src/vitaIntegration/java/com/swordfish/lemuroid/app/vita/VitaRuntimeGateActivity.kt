@@ -234,7 +234,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         SDLActivity.nativeSetenv("SDL_ANDROID_ALLOW_RECREATE_ACTIVITY", "0")
         diagnosticStage = "NATIVE_INITIALISATION"
         check(!NativeLib.isInitialized()) { "Previous Vita process is still initialised. Close and reopen CARTDECK." }
-        check(NativeLib.init(root.absolutePath)) { "Vita3K initialisation rejected the storage or device configuration." }
+        check(NativeLib.init(root.absolutePath)) {
+            "Vita3K initialisation rejected the storage or device configuration."
+        }
         diagnosticStage = "NATIVE_STORAGE_PATH"
         check(File(NativeLib.getCurrentEmulatorPath()).canonicalFile == File(root, "vita").canonicalFile) {
             "Native storage path does not match CARTDECK. Existing storage was not redirected."
@@ -286,15 +288,20 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     currentReady.hasMainFirmware,
                                     currentReady.hasFontPackage,
                                 )
-                                if (currentReady.hasRequiredComponents && !VitaReadiness.firmwareRecoveryRequired(this@VitaRuntimeGateActivity)) {
+                                val recoveryRequired =
+                                    VitaReadiness.firmwareRecoveryRequired(this@VitaRuntimeGateActivity)
+                                if (currentReady.hasRequiredComponents && !recoveryRequired) {
                                     diagnosticStage = "CATALOGUE_REFRESH"
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
                                 } else {
-                                    receipt += if (VitaReadiness.firmwareRecoveryRequired(this@VitaRuntimeGateActivity)) {
-                                        " Previous firmware installation requires recovery. Reinstall official firmware and fonts."
-                                    } else {
-                                        " Required firmware or fonts still missing."
-                                    }
+                                    val suffix =
+                                        if (recoveryRequired) {
+                                            " Previous firmware installation requires recovery. " +
+                                                "Reinstall official firmware and fonts."
+                                        } else {
+                                            " Required firmware or fonts still missing."
+                                        }
+                                    receipt += suffix
                                 }
                             },
                         ) { "Another game or storage operation is active." }
@@ -308,8 +315,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         when (failure) {
                             is VitaInstallRejected -> failure.message.orEmpty()
                             is SecurityException -> "File or storage access denied. Select the document again."
-                            is java.io.IOException -> "Storage read or write failed. Check available space and file access."
-                            is LinkageError -> "Native Vita library or JNI entry point unavailable. Check the installed APK."
+                            is java.io.IOException ->
+                                "Storage read or write failed. Check available space and file access."
+                            is LinkageError ->
+                                "Native Vita library or JNI entry point unavailable. Check the installed APK."
                             else -> "Operation stopped at $diagnosticStage (${failure.javaClass.simpleName})."
                         }
                     "[$diagnosticStage] $reason Existing cartridge records and source files retained."
@@ -346,8 +355,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         diagnosticStage = "PACKAGE_STAGING"
         val staged = File.createTempFile("vita-import-", ".$extension", cacheDir)
         try {
-            val source = contentResolver.openInputStream(uri)
-                ?: throw VitaInstallRejected("Cannot read selected document. Select it again.")
+            val source =
+                contentResolver.openInputStream(uri)
+                    ?: throw VitaInstallRejected("Cannot read selected document. Select it again.")
             source.use { input ->
                 staged.outputStream().use { output ->
                     val buffer = ByteArray(128 * 1024)
@@ -411,7 +421,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         VitaReadiness.recordFirmwareObservation(this, observed.hasMainFirmware, observed.hasFontPackage)
                         val components = "Firmware=${observed.hasMainFirmware}; fonts=${observed.hasFontPackage}."
                         if (version.isBlank()) {
-                            throw VitaInstallRejected("Vita3K returned no firmware version. $components Check the package and native log.")
+                            throw VitaInstallRejected(
+                                "Vita3K returned no firmware version. $components Check the package and native log.",
+                            )
                         }
                         VitaReadiness.finishFirmwareEvidence(this, version, true, nativeMask)
                         "Vita firmware installer returned a version. $components"
@@ -426,7 +438,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     diagnosticStage = "NATIVE_LICENCE_IMPORT"
                     beginNativeOperation()
                     if (!NativeLib.copyLicense(staged.absolutePath)) {
-                        throw VitaInstallRejected("Vita3K rejected the licence. Select the matching legitimate licence.")
+                        throw VitaInstallRejected(
+                            "Vita3K rejected the licence. Select the matching legitimate licence.",
+                        )
                     }
                     "Vita license imported."
                 }
