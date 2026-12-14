@@ -198,7 +198,7 @@ class CartridgeExperienceTest {
 
     @Test fun scanProgressKeepsLibraryVisibleAndPreventsDuplicateImports() {
         home(HomeViewModel.UIState(indexInProgress = true, discoveryGames = listOf(game)))
-        compose.onNodeWithText("Add Cartridges").assertIsNotEnabled()
+        compose.onNodeWithText("Add").assertIsNotEnabled()
         compose.onNodeWithText("Adding cartridges… Your library stays available.").assertExists()
         compose.onNodeWithContentDescription("Atlas, GB, spine facing").assertExists()
     }
@@ -400,7 +400,7 @@ class CartridgeExperienceTest {
             HomeViewModel.UIState(indexInProgress = true, recentGames = listOf(game)),
             onSelect = { selected = it },
         )
-        compose.onNodeWithText("Add Cartridges").assertIsNotEnabled()
+        compose.onNodeWithText("Add").assertIsNotEnabled()
         compose.onNodeWithText("Search collection").assertDoesNotExist()
         compose.onNodeWithText("Continue", substring = true).performClick()
         assertEquals(game, selected)
@@ -412,7 +412,7 @@ class CartridgeExperienceTest {
     fun shortLandscapeFilterSearchRemainsAvailable() {
         home(HomeViewModel.UIState(indexInProgress = false, recentGames = listOf(game)))
         compose.onNodeWithText("Search collection").assertDoesNotExist()
-        compose.onNodeWithText("Filters").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Filter").assertIsDisplayed().performClick()
         compose.onNodeWithText("Search collection").assertExists()
         compose.onNodeWithText("Done").assertIsDisplayed().performClick()
         compose.onNodeWithText("Search collection").assertDoesNotExist()

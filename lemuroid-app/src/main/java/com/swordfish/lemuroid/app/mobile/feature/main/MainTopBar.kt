@@ -232,35 +232,19 @@ internal fun ShelfActions(
     onToggleArrangeShelf: () -> Unit,
     onShelfAppearance: () -> Unit,
     onRefreshLibrary: () -> Unit,
-    onAddCartridges: () -> Unit,
+    onAddCartridges: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var libraryOptionsExpanded by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { libraryOptionsExpanded = true }) {
             Icon(painterResource(R.drawable.cartdeck_action_more), contentDescription = null)
-            Text("Shelf tools")
+            Text("Manage Shelf", maxLines = 1)
         }
         DropdownMenu(
             expanded = libraryOptionsExpanded,
             onDismissRequest = { libraryOptionsExpanded = false },
         ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.cartdeck_add_cartridges)) },
-                enabled = !operationsInProgress,
-                onClick = {
-                    libraryOptionsExpanded = false
-                    onAddCartridges()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
-                enabled = !operationsInProgress,
-                onClick = {
-                    libraryOptionsExpanded = false
-                    onRefreshLibrary()
-                },
-            )
             DropdownMenuItem(
                 text = {
                     val titleRes =
@@ -275,6 +259,14 @@ internal fun ShelfActions(
                 onClick = {
                     libraryOptionsExpanded = false
                     onToggleArrangeShelf()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
+                enabled = !operationsInProgress,
+                onClick = {
+                    libraryOptionsExpanded = false
+                    onRefreshLibrary()
                 },
             )
             DropdownMenuItem(

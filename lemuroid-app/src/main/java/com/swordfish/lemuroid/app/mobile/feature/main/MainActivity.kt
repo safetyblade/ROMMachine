@@ -729,21 +729,15 @@ class MainActivity :
                             hiddenCartridges = hiddenFromShelf,
                             arrange = arrangingShelf.value,
                             onSectionEdit = { editingSection.value = it },
-                            shelfActions = {
-                                ShelfActions(
-                                    saveSyncEnabled = mainUIState.saveSyncEnabled,
-                                    operationsInProgress = mainUIState.operationInProgress,
-                                    arrangingShelf = arrangingShelf.value,
-                                    shelfAvailable = shelfReady,
-                                    onToggleArrangeShelf = { arrangingShelf.value = !arrangingShelf.value },
-                                    onShelfAppearance = {
-                                        studioDestination.value = StudioDestination.QUICK
-                                        editingAppearance.value = true
-                                    },
-                                    onRefreshLibrary = onRefreshLibrary,
-                                    onAddCartridges = { settingsInteractor.changeLocalStorageFolder() },
-                                )
+                            saveSyncEnabled = mainUIState.saveSyncEnabled,
+                            operationsInProgress = mainUIState.operationInProgress,
+                            shelfAvailable = shelfReady,
+                            onToggleArrangeShelf = { arrangingShelf.value = !arrangingShelf.value },
+                            onCustomisationStudio = {
+                                studioDestination.value = StudioDestination.HOME
+                                editingAppearance.value = true
                             },
+                            onRefreshLibrary = onRefreshLibrary,
                         )
                     }
                     composable(MainRoute.GEM) {

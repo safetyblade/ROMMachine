@@ -62,12 +62,12 @@ class CartdeckChromeTest {
         compose.onNodeWithContentDescription("CARTDECK").assertExists()
         compose.onNodeWithText("LIBRARY").assertDoesNotExist()
         compose.onNodeWithText("Home").assertDoesNotExist()
-        compose.onNodeWithText("Arrange shelf").assertDoesNotExist()
-        compose.onNodeWithText("Shelf tools").performClick()
-        compose.onNodeWithText("Arrange shelf").performClick()
+        compose.onNodeWithText("Arrange Shelf").assertDoesNotExist()
+        compose.onNodeWithText("Manage Shelf").performClick()
+        compose.onNodeWithText("Arrange Shelf").performClick()
         assertTrue(arrangeRequested == 1)
-        compose.onNodeWithText("Shelf tools").performClick()
-        compose.onNodeWithText("Shelf appearance").performClick()
+        compose.onNodeWithText("Manage Shelf").performClick()
+        compose.onNodeWithText("Customisation Studio").performClick()
         assertTrue(appearanceRequested == 1)
     }
 
