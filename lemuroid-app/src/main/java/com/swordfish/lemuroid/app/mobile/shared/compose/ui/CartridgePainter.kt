@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
@@ -60,26 +61,35 @@ internal fun cartridgePainter(
                             )
                     }
                 val recolourCanonicalMark =
-                    edition == "green" &&
-                        resource == com.swordfish.lemuroid.R.drawable.cartdeck_original_cslot_master
+                    resource == com.swordfish.lemuroid.R.drawable.cartdeck_original_cslot_master &&
+                        (edition != "original" || edited)
                 val built =
                     if (!edited && !recolourCanonicalMark) {
                         source
                     } else {
-                        val secondary = role("secondary", lerp(chassis, Color.Black, 0.22f))
+                        val bezelColor =
+                            role(
+                                "bezel",
+                                if (appearance.custom.containsKey("chassis")) {
+                                    lerp(chassis, Color.Black, 0.6f)
+                                } else {
+                                    tokens.bezel
+                                },
+                            )
+                        val rawSecondary = role("secondary", lerp(chassis, Color.Black, 0.22f))
+                        val secondary =
+                            if (rawSecondary.luminance() > 0.72f && chassis.luminance() < 0.45f) {
+                                lerp(chassis, bezelColor, 0.32f)
+                            } else {
+                                rawSecondary
+                            }
+                        val buttonColor = role("button", tokens.button)
+                        val safeAccent = readableColor(accent, listOf(chassis), 3.0f)
                         val colors =
                             mapOf(
                                 tokens.chassis to chassis,
                                 tokens.secondary to secondary,
-                                tokens.bezel to
-                                    role(
-                                        "bezel",
-                                        if (appearance.custom.containsKey("chassis")) {
-                                            lerp(chassis, Color.Black, 0.6f)
-                                        } else {
-                                            tokens.bezel
-                                        },
-                                    ),
+                                tokens.bezel to bezelColor,
                                 tokens.glass to
                                     role(
                                         "glass",
@@ -89,20 +99,20 @@ internal fun cartridgePainter(
                                             tokens.glass
                                         },
                                     ),
-                                tokens.button to role("button", tokens.button),
-                                tokens.accent to accent,
+                                tokens.button to buttonColor,
+                                tokens.accent to safeAccent,
                                 tokens.onChassis to
                                     readableColor(role("onChassis", tokens.onChassis), listOf(chassis), 4.5f),
                                 tokens.onButton to
                                     readableColor(
                                         role("onButton", tokens.onButton),
-                                        listOf(role("button", tokens.button)),
+                                        listOf(buttonColor),
                                         4.5f,
                                     ),
                                 tokens.focus to role("focus", tokens.focus),
                                 // The unchanged canonical C-slot master is Original teal;
                                 // remap only its semantic accent rather than duplicating geometry.
-                                Color(0xFF4ED8C4) to accent,
+                                Color(0xFF4ED8C4) to safeAccent,
                             )
 
                         fun tint(brush: androidx.compose.ui.graphics.Brush?) =

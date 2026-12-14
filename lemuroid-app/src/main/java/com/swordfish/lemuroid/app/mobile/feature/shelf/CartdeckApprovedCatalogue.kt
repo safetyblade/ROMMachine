@@ -674,11 +674,11 @@ internal object CartdeckApprovedCatalogue {
                 heritage = true,
                 colours =
                     mapOf(
-                        "chassis" to 0xFF2257B5L,
-                        "secondary" to 0xFFE8EDF6L,
+                        "chassis" to 0xFF1F54B5L,
+                        "secondary" to 0xFF163D85L,
                         "bezel" to 0xFF0A1222L,
                         "glass" to 0xFF060B15L,
-                        "button" to 0xFFC52F3DL,
+                        "button" to 0xFFD13241L,
                         "accent" to 0xFFFFD255L,
                         "onChassis" to 0xFFFFFFFFL,
                         "onButton" to 0xFFFFFFFFL,
