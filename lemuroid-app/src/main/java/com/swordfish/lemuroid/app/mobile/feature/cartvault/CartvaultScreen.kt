@@ -101,17 +101,24 @@ internal fun CartvaultScreen(
                             R.drawable.cartdeck_action_controller,
                             "vita",
                         ),
-                        if (visibility != null) {
+                        VaultDestination(
+                            "PlayStation 3",
+                            "Firmware, licences and PS3 saves (Experimental)",
+                            R.drawable.cartdeck_action_controller,
+                            "ps3",
+                        ),
+                    ) { page = it }
+                    if (visibility != null) {
+                        VaultDestinationRow(
                             VaultDestination(
                                 "Recovery",
                                 "Hidden and deleted",
                                 R.drawable.cartdeck_action_refresh,
                                 "recovery",
-                            )
-                        } else {
-                            null
-                        },
-                    ) { page = it }
+                            ),
+                            null,
+                        ) { page = it }
+                    }
                     onOpenDeviceFit?.let {
                         OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("DeviceFit") }
                     }
@@ -160,6 +167,17 @@ internal fun CartvaultScreen(
                             }
                             onOpenSafeSave?.let { open ->
                                 TextButton(onClick = open) { Text("SafeSave · Vita native saves") }
+                            }
+                            OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
+                                Text("Return to Shelf")
+                            }
+                        }
+                        page == "ps3" -> {
+                            com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management(
+                                authorise = authoriseVita,
+                            )
+                            onOpenSafeSave?.let { open ->
+                                TextButton(onClick = open) { Text("SafeSave · backup library") }
                             }
                             OutlinedButton(onClick = onOpenShelf, modifier = Modifier.fillMaxWidth()) {
                                 Text("Return to Shelf")

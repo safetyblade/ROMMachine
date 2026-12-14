@@ -165,6 +165,9 @@ class GameMenuActivity : RetrogradeComponentActivity() {
             }
             return true
         }
+        val mappingGamepadBack =
+            event.deviceId == mappingDevice?.id && ControllerHardwareProfile.isGamepadBack(event)
+        val normalizedKey = ControllerHardwareProfile.normalizeBindableKey(event)
         if (event.deviceId == mappingDevice?.id &&
             event.device?.let(ControllerHardwareProfile::isGameplayPad) == true
         ) {
@@ -173,32 +176,35 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                 return true
             }
             if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
-                lastPhysicalKey = event.keyCode
-                probe.key(event.keyCode, event.action == KeyEvent.ACTION_DOWN)
+                lastPhysicalKey = normalizedKey
+                probe.key(normalizedKey, event.action == KeyEvent.ACTION_DOWN)
                 probeRevision++
             }
         }
-        if (pressAssignment.active && event.keyCode == KeyEvent.KEYCODE_BACK) {
+        if (pressAssignment.active && event.keyCode == KeyEvent.KEYCODE_BACK && !mappingGamepadBack) {
             if (menuEdge.handle(event)) cancelCapture()
             return true
         }
         if (pressAssignment.capture(event)) return true
         val capture = pendingBinding
         if (capture != null) {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            val captureGamepadBack =
+                event.deviceId == capture.first && ControllerHardwareProfile.isGamepadBack(event)
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && !captureGamepadBack) {
                 if (menuEdge.handle(event)) cancelCapture()
                 return true
             }
             if (event.deviceId == capture.first && captureEdge.handle(event) &&
-                InputDeviceManager.OUTPUT_KEYS.any { it.keyCode == event.keyCode } &&
-                event.keyCode != KeyEvent.KEYCODE_UNKNOWN
+                InputDeviceManager.OUTPUT_KEYS.any { it.keyCode == normalizedKey } &&
+                normalizedKey != KeyEvent.KEYCODE_UNKNOWN
             ) {
                 pendingBinding = null
-                mappingDraft?.assign(event.keyCode, capture.second)
+                mappingDraft?.assign(normalizedKey, capture.second)
                 mappingRevision++
             }
             return true
         }
+        if (mappingGamepadBack) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -310,6 +316,12 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     GameMenuRoute.PIVOTARC -> "PivotArc"
                     else -> stringResource(route.titleId)
                 }
+            val consultActive =
+                androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf(
+                        intent.getBooleanExtra(com.swordfish.lemuroid.app.mobile.feature.main.CONSULT, false),
+                    )
+                }
             GameMenuPanel(
                 gameMenuRequest.game.displayName(),
                 com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(gameMenuRequest.game.systemId),
@@ -318,6 +330,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                 onBack = { if (!navController.popBackStack()) onResult { } },
                 onResume = { onResult { } },
                 statusMessage = null,
+                fullScreen = consultActive.value,
             ) {
                 NavHost(
                     modifier =
@@ -329,7 +342,12 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     exitTransition = { fadeOut() },
                 ) {
                     composable(GameMenuRoute.HOME) {
-                        GameMenuHomeScreen(navController, gameMenuRequest, ::onResult)
+                        GameMenuHomeScreen(
+                            navController,
+                            gameMenuRequest,
+                            ::onResult,
+                            onConsultChanged = { consultActive.value = it },
+                        )
                     }
                     composable(
                         GameMenuRoute.DISPLAY,

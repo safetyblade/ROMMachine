@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -91,10 +90,8 @@ internal fun GameMenuTheme(
                 }
             }
         }.value
-    AppTheme {
-        androidx.compose.runtime.CompositionLocalProvider(LocalCompactCartdeckMenu provides true) {
-            CartridgeLibraryTheme(appearance ?: persisted, content)
-        }
+    androidx.compose.runtime.CompositionLocalProvider(LocalCompactCartdeckMenu provides true) {
+        CartridgeLibraryTheme(appearance ?: persisted, content)
     }
 }
 

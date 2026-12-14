@@ -63,28 +63,30 @@ internal fun ReferenceOverlay(
     val card = state.reference
     var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = maxWidth >= 880.dp && maxHeight >= 420.dp
-        val top = !side && maxHeight >= 820.dp && maxWidth >= 360.dp
+        val side = maxWidth >= 600.dp && maxHeight >= 360.dp
+        val top = !side && maxHeight >= 560.dp && maxWidth >= 320.dp
+        val dockWidth = if (maxWidth >= 880.dp) 280.dp else 232.dp
+        val dockHeight = if (maxHeight >= 820.dp) 220.dp else 184.dp
         val docked = dock && card != null && !state.hidden && (side || top)
         val inset =
             when {
-                docked && side -> PaddingValues(end = 280.dp)
-                docked -> PaddingValues(top = 232.dp)
+                docked && side -> PaddingValues(end = dockWidth)
+                docked -> PaddingValues(top = dockHeight)
                 else -> PaddingValues(0.dp)
             }
         Box(Modifier.fillMaxSize().padding(inset)) { play() }
         if (card == null && !state.quick) return@BoxWithConstraints
         val area =
             when {
-                docked && side -> Modifier.align(Alignment.TopEnd).width(280.dp).height(maxHeight)
-                docked -> Modifier.fillMaxWidth().height(232.dp)
+                docked && side -> Modifier.align(Alignment.TopEnd).width(dockWidth).height(maxHeight)
+                docked -> Modifier.fillMaxWidth().height(dockHeight)
                 else -> Modifier.fillMaxSize()
             }
         BoxWithConstraints(area.safeDrawingPadding().padding(8.dp)) {
             var x by remember(store) { mutableStateOf(store.getFloat("x", 0.5f)) }
             var y by remember(store) { mutableStateOf(store.getFloat("y", 0f)) }
             var size by remember(store) { mutableStateOf(store.getInt("size", 1)) }
-            var opacity by remember(store) { mutableStateOf(store.getFloat("opacity", 0.9f)) }
+            var opacity by remember(store) { mutableStateOf(store.getFloat("opacity", 0.9f).coerceIn(0.35f, 1f)) }
             var bounds by remember { mutableStateOf(IntSize.Zero) }
             val dx = (constraints.maxWidth - bounds.width).coerceAtLeast(0)
             val dy = (constraints.maxHeight - bounds.height).coerceAtLeast(0)
@@ -92,33 +94,42 @@ internal fun ReferenceOverlay(
                 Modifier.offset {
                     if (docked) IntOffset(dx / 2, 0) else IntOffset((dx * x).toInt(), (dy * y).toInt())
                 }.onSizeChanged { bounds = it }
-            if (card == null || state.hidden) {
-                TextButton(modifier = movable, onClick = {
-                    if (card == null)open() else state.hidden = false
-                }) { Text(if (card == null)"Dex" else "Show") }
-            } else {
-                val drag =
-                    if (state.locked || docked) {
-                        Modifier
-                    } else {
-                        Modifier.pointerInput(dx, dy) {
-                            detectDragGestures(
-                                onDragEnd = { store.edit().putFloat("x", x).putFloat("y", y).apply() },
-                            ) { change, delta ->
-                                change.consume()
-                                x = (x + delta.x / dx.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                y = (y + delta.y / dy.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            }
+            val drag =
+                if (state.locked || docked) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(dx, dy) {
+                        detectDragGestures(
+                            onDragEnd = { store.edit().putFloat("x", x).putFloat("y", y).apply() },
+                        ) { change, delta ->
+                            change.consume()
+                            x = (x + delta.x / dx.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            y = (y + delta.y / dy.coerceAtLeast(1)).coerceIn(0f, 1f)
                         }
                     }
+                }
+            if (card == null || state.hidden) {
+                TextButton(
+                    modifier =
+                        movable
+                            .then(drag)
+                            .background(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                MaterialTheme.shapes.small,
+                            ),
+                    onClick = {
+                        if (card == null) open() else state.hidden = false
+                    },
+                ) { Text(if (card == null) "Dex" else "Show") }
+            } else {
                 Column(
                     movable.then(
                         drag,
                     ).width(
-                        (212 + size * 48).dp,
+                        if (docked && top) maxWidth else (204 + size * 44).dp.coerceAtMost(maxWidth),
                     ).alpha(
                         opacity,
-                    ).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium).padding(6.dp),
+                    ).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium).padding(8.dp),
                 ) {
                     Text(
                         card.title,
@@ -134,13 +145,13 @@ internal fun ReferenceOverlay(
                         maxLines = if (docked && top && !state.locked) 2 else 3 + size * 2,
                     )
                     if (!state.locked) {
-                        if (side || top) {
-                            TextButton(onClick = {
-                                dock = !dock
-                                store.edit().putBoolean("dock", dock).apply()
-                            }) { Text(if (docked)"Float" else "Dock") }
-                        }
                         Row {
+                            if (side || top) {
+                                TextButton(onClick = {
+                                    dock = !dock
+                                    store.edit().putBoolean("dock", dock).apply()
+                                }) { Text(if (docked) "Float" else "Dock") }
+                            }
                             TextButton(onClick = open) { Text("Dex") }
                             TextButton(onClick = { state.hidden = true }) { Text("Hide") }
                             TextButton(onClick = { state.reference = null }) { Text("Close") }
@@ -150,12 +161,21 @@ internal fun ReferenceOverlay(
                                 size = (size + 1) % 3
                                 store.edit().putInt("size", size).apply()
                             }) { Text(listOf("S", "M", "L")[size]) }
-                            TextButton(onClick = {
-                                opacity = if (opacity <= 0.6f) 1f else opacity - 0.2f
-                                store.edit().putFloat("opacity", opacity).apply()
-                            }) { Text("${(opacity * 100).toInt()}%") }
                             TextButton(onClick = { state.locked = true }) { Text("Lock") }
+                            Text(
+                                "${(opacity * 100).toInt()}%",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.align(Alignment.CenterVertically).padding(start = 6.dp),
+                            )
                         }
+                        androidx.compose.material3.Slider(
+                            value = opacity,
+                            onValueChange = { value -> opacity = value.coerceIn(0.35f, 1f) },
+                            onValueChangeFinished = { store.edit().putFloat("opacity", opacity).apply() },
+                            valueRange = 0.35f..1f,
+                            modifier = Modifier.fillMaxWidth().height(28.dp),
+                        )
                     }
                 }
             }

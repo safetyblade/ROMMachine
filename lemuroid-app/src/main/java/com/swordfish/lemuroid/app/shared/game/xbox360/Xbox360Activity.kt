@@ -315,186 +315,195 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
-                    Box(Modifier.fillMaxSize()) {
-                        XboxGameControls(
-                            ::onTouchInput,
-                            settings,
-                            TouchControllerID.XBOX360,
-                            pivotGate = pivotGate,
-                            nativeMotionArc = motionArc,
-                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
-                            onTogglePivotHold = { code ->
-                                if (!leaving && !menuOpen && this@Xbox360Activity.foreground) pivotGate.toggleHold(code)
-                            },
-                            physicalControllerConnected = physicalConnected,
-                            presentationAspect =
-                                NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX360),
-                            game =
-                                intent.getSerializableExtra(
-                                    "cartdeck.game",
-                                ) as? Game,
-                            canUseGrip = { this@Xbox360Activity.foreground && booted && !menuOpen && !leaving },
-                            onGripMenu = ::openMenu,
-                        ) { viewport ->
-                            viewportAudit.request(viewport.width(), viewport.height())
-                            if (viewport.width() > 0 && viewport.height() > 0) {
-                                val old = surface.layoutParams as FrameLayout.LayoutParams
-                                if (old.width != viewport.width() || old.height != viewport.height() ||
-                                    old.leftMargin != viewport.left || old.topMargin != viewport.top
-                                ) {
-                                    surface.layoutParams =
-                                        FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                            leftMargin = viewport.left
-                                            topMargin = viewport.top
-                                        }
-                                }
-                            }
-                        }
-                        if (message.isNotEmpty() && !menuOpen && !failed) {
-                            CartdeckLoadingScreen(
-                                message,
-                                title =
-                                    intent.getStringExtra(
-                                        "cartdeck.gameTitle",
-                                    ),
-                                onCancel = {
-                                    leave()
-                                },
-                                cancelling = preparation.cancelling.collectAsState().value,
-                            )
-                        }
-                        if (menuOpen && failed) {
-                            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme {
-                                com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel(
-                                    intent.getStringExtra("cartdeck.gameTitle").orEmpty(),
-                                    "Xbox 360",
-                                    "Recovery",
-                                    true,
-                                    ::leave,
-                                    ::leave,
-                                ) {
-                                    androidx.compose.material3.Text(message)
-                                    if (arcadeProfileOverride) {
-                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
-                                            "Restore default Xbox 360 profile",
-                                            onClick = ::clearArcadeProfile,
+                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                            this@Xbox360Activity,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            XboxGameControls(
+                                ::onTouchInput,
+                                settings,
+                                TouchControllerID.XBOX360,
+                                pivotGate = pivotGate,
+                                nativeMotionArc = motionArc,
+                                nativeMotionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
+                                onTogglePivotHold = { code ->
+                                    if (!leaving && !menuOpen && this@Xbox360Activity.foreground) {
+                                        pivotGate.toggleHold(
+                                            code,
                                         )
                                     }
-                                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
-                                        "Copy Report",
-                                        onClick = ::copyReport,
-                                    )
-                                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
-                                        "Return to Shelf",
-                                        onClick = ::leave,
-                                    )
-                                }
-                            }
-                        }
-                        if (menuOpen && !failed) {
-                            XboxGameMenu(
+                                },
+                                physicalControllerConnected = physicalConnected,
+                                presentationAspect =
+                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX360),
                                 game =
                                     intent.getSerializableExtra(
                                         "cartdeck.game",
                                     ) as? Game,
-                                title = intent.getStringExtra("cartdeck.gameTitle").orEmpty(),
-                                engineInfo = if (::engine.isInitialized) engine.id else "Engine unavailable",
-                                capabilities =
-                                    XboxMenuCapabilities(
-                                        BuildConfig.DEBUG,
-                                        false,
-                                        !failed &&
-                                            runCatching {
-                                                Xbox360Engine.store(filesDir).canRollback()
-                                            }.getOrDefault(false),
-                                    ),
-                                pauseFeedback = menuPauseFeedback,
-                                canResume = !failed && !leaving,
-                                onResume = ::closeMenu,
-                                onRestart = {
-                                    restartRequested = true
-                                    leave()
-                                },
-                                onReturnToShelf = ::leave,
-                                supportDiagnostic = ::supportDiagnosticSnapshot,
-                                supportReportFactory = ::supportSnapshot,
-                                onCopyReport = ::copyReport,
-                                performanceCaptureEnabled = xgfxDiagnosticsEnabled,
-                                onTogglePerformanceCapture =
-                                    if (BuildConfig.DEBUG) ::togglePerformanceCapture else null,
-                                pipelineABActive = if (BuildConfig.DEBUG) pipelineABActive.description else null,
-                                pipelineABQueued = pipelineABQueued.description,
-                                onQueuePipelineAB = if (BuildConfig.DEBUG) ::queuePipelineAB else null,
-                                recovery = {
-                                    arcadeProfileStatus?.let { androidx.compose.material3.Text(it) }
-                                    if (arcadeModeKey != null) {
-                                        androidx.compose.material3.Text(
-                                            "Guest edition observed: $observedArcadeEdition",
-                                        )
-                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
-                                            "Record edition shown by the game",
-                                            onClick = ::recordArcadeEdition,
-                                        )
-                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
-                                            "Change XBLA edition on next open",
-                                            onClick = ::resetArcadeMode,
-                                        )
-                                    }
-                                    if (arcadeProfiles.isNotEmpty()) {
-                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
-                                            "Choose matching existing Xbox 360 profile",
-                                            onClick = ::chooseArcadeProfile,
-                                        )
-                                    }
-                                    if (arcadeProfileOverride) {
-                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
-                                            "Restore default Xbox 360 profile",
-                                            onClick = ::clearArcadeProfile,
-                                        )
-                                    }
-                                },
-                                onProbe = {},
-                                onPreviousEngine = { if (Xbox360Engine.store(filesDir).rollback()) leave() },
-                                appearance = null,
-                                console = "Xbox 360",
-                                audio =
-                                    if (gameplayAudio.available && !failed && !leaving &&
-                                        intent.hasExtra("cartdeck.game") && nativeGameplayAudioSupported()
+                                canUseGrip = { this@Xbox360Activity.foreground && booted && !menuOpen && !leaving },
+                                onGripMenu = ::openMenu,
+                            ) { viewport ->
+                                viewportAudit.request(viewport.width(), viewport.height())
+                                if (viewport.width() > 0 && viewport.height() > 0) {
+                                    val old = surface.layoutParams as FrameLayout.LayoutParams
+                                    if (old.width != viewport.width() || old.height != viewport.height() ||
+                                        old.leftMargin != viewport.left || old.topMargin != viewport.top
                                     ) {
-                                        {
-                                            GameplayAudioPanel(
-                                                gameplayAudio.selection,
-                                                system = SystemID.XBOX360,
-                                                onChange = { gameplayAudio.update(it) },
-                                                onReset = { gameplayAudio.update(null) },
+                                        surface.layoutParams =
+                                            FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                                leftMargin = viewport.left
+                                                topMargin = viewport.top
+                                            }
+                                    }
+                                }
+                            }
+                            if (message.isNotEmpty() && !menuOpen && !failed) {
+                                CartdeckLoadingScreen(
+                                    message,
+                                    title =
+                                        intent.getStringExtra(
+                                            "cartdeck.gameTitle",
+                                        ),
+                                    onCancel = {
+                                        leave()
+                                    },
+                                    cancelling = preparation.cancelling.collectAsState().value,
+                                )
+                            }
+                            if (menuOpen && failed) {
+                                com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme {
+                                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel(
+                                        intent.getStringExtra("cartdeck.gameTitle").orEmpty(),
+                                        "Xbox 360",
+                                        "Recovery",
+                                        true,
+                                        ::leave,
+                                        ::leave,
+                                    ) {
+                                        androidx.compose.material3.Text(message)
+                                        if (arcadeProfileOverride) {
+                                            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                                "Restore default Xbox 360 profile",
+                                                onClick = ::clearArcadeProfile,
                                             )
                                         }
-                                    } else {
-                                        null
-                                    },
-                                storageHelp =
-                                    message.ifEmpty {
-                                        "Xbox 360 saves in-game to persistent console storage. " +
-                                            "Emulator save states are not supported. " +
-                                            "Presentation is not gameplay acceptance."
-                                    },
-                            ) {
-                                XboxMenuControls(
-                                    settings,
-                                    TouchControllerID.XBOX360,
-                                    physicalMapping = { physicalMapping.Panel() },
-                                    motionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Copy Report",
+                                            onClick = ::copyReport,
+                                        )
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Return to Shelf",
+                                            onClick = ::leave,
+                                        )
+                                    }
+                                }
+                            }
+                            if (menuOpen && !failed) {
+                                XboxGameMenu(
                                     game =
                                         intent.getSerializableExtra(
                                             "cartdeck.game",
                                         ) as? Game,
-                                ) { orientation, edited ->
-                                    lifecycleScope.launch {
-                                        settings.storeSettings(
-                                            TouchControllerID.XBOX360,
-                                            orientation,
-                                            edited,
-                                        )
+                                    title = intent.getStringExtra("cartdeck.gameTitle").orEmpty(),
+                                    engineInfo = if (::engine.isInitialized) engine.id else "Engine unavailable",
+                                    capabilities =
+                                        XboxMenuCapabilities(
+                                            BuildConfig.DEBUG,
+                                            false,
+                                            !failed &&
+                                                runCatching {
+                                                    Xbox360Engine.store(filesDir).canRollback()
+                                                }.getOrDefault(false),
+                                        ),
+                                    pauseFeedback = menuPauseFeedback,
+                                    canResume = !failed && !leaving,
+                                    onResume = ::closeMenu,
+                                    onRestart = {
+                                        restartRequested = true
+                                        leave()
+                                    },
+                                    onReturnToShelf = ::leave,
+                                    supportDiagnostic = ::supportDiagnosticSnapshot,
+                                    supportReportFactory = ::supportSnapshot,
+                                    onCopyReport = ::copyReport,
+                                    performanceCaptureEnabled = xgfxDiagnosticsEnabled,
+                                    onTogglePerformanceCapture =
+                                        if (BuildConfig.DEBUG) ::togglePerformanceCapture else null,
+                                    pipelineABActive = if (BuildConfig.DEBUG) pipelineABActive.description else null,
+                                    pipelineABQueued = pipelineABQueued.description,
+                                    onQueuePipelineAB = if (BuildConfig.DEBUG) ::queuePipelineAB else null,
+                                    recovery = {
+                                        arcadeProfileStatus?.let { androidx.compose.material3.Text(it) }
+                                        if (arcadeModeKey != null) {
+                                            androidx.compose.material3.Text(
+                                                "Guest edition observed: $observedArcadeEdition",
+                                            )
+                                            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                                "Record edition shown by the game",
+                                                onClick = ::recordArcadeEdition,
+                                            )
+                                            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                                "Change XBLA edition on next open",
+                                                onClick = ::resetArcadeMode,
+                                            )
+                                        }
+                                        if (arcadeProfiles.isNotEmpty()) {
+                                            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                                "Choose matching existing Xbox 360 profile",
+                                                onClick = ::chooseArcadeProfile,
+                                            )
+                                        }
+                                        if (arcadeProfileOverride) {
+                                            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                                "Restore default Xbox 360 profile",
+                                                onClick = ::clearArcadeProfile,
+                                            )
+                                        }
+                                    },
+                                    onProbe = {},
+                                    onPreviousEngine = { if (Xbox360Engine.store(filesDir).rollback()) leave() },
+                                    appearance = null,
+                                    console = "Xbox 360",
+                                    audio =
+                                        if (gameplayAudio.available && !failed && !leaving &&
+                                            intent.hasExtra("cartdeck.game") && nativeGameplayAudioSupported()
+                                        ) {
+                                            {
+                                                GameplayAudioPanel(
+                                                    gameplayAudio.selection,
+                                                    system = SystemID.XBOX360,
+                                                    onChange = { gameplayAudio.update(it) },
+                                                    onReset = { gameplayAudio.update(null) },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    storageHelp =
+                                        message.ifEmpty {
+                                            "Xbox 360 saves in-game to persistent console storage. " +
+                                                "Emulator save states are not supported."
+                                        },
+                                ) {
+                                    XboxMenuControls(
+                                        settings,
+                                        TouchControllerID.XBOX360,
+                                        physicalMapping = { physicalMapping.Panel() },
+                                        motionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
+                                        game =
+                                            intent.getSerializableExtra(
+                                                "cartdeck.game",
+                                            ) as? Game,
+                                    ) { orientation, edited ->
+                                        lifecycleScope.launch {
+                                            settings.storeSettings(
+                                                TouchControllerID.XBOX360,
+                                                orientation,
+                                                edited,
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -96,7 +96,9 @@ class XboxRelaunchActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(this),
+            ) {
                 com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen(
                     "Preparing Xbox cartridge",
                     ::cancelLaunch,

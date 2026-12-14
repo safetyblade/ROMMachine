@@ -58,6 +58,11 @@ class GameLauncher(
         while (GameProcessLock.isHeldByAnotherProcess(activity) && attempts++ < 100) {
             kotlinx.coroutines.delay(100)
         }
+        // Clear the finished session checkpoint before relaunching so a clean Restart Game
+        // is never misclassified as an interrupted session / crash recovery on the next launch.
+        withContext(Dispatchers.IO) {
+            runCatching { GameSessionCheckpoint(activity.applicationContext).clear() }
+        }
         if (!launchGameAsync(
                 activity,
                 game,

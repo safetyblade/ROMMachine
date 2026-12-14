@@ -12,7 +12,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
 import com.swordfish.lemuroid.app.shared.input.InputBindingUpdater
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.lib.android.RetrogradeActivity
@@ -31,7 +30,9 @@ class GamePadBindingActivity : RetrogradeActivity() {
         inputBindingUpdater = InputBindingUpdater(inputDeviceManager, intent)
 
         setContent {
-            AppTheme {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(this),
+            ) {
                 val focusRequester = remember { FocusRequester() }
 
                 AlertDialog(
@@ -41,13 +42,30 @@ class GamePadBindingActivity : RetrogradeActivity() {
                             .focusable()
                             .onKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
                             .onGloballyPositioned { focusRequester.requestFocus() },
+                    properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false),
                     title = { Text(text = inputBindingUpdater.getTitle(applicationContext)) },
                     text = { Text(text = inputBindingUpdater.getMessage(applicationContext)) },
                     onDismissRequest = { finish() },
                     confirmButton = {},
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { finish() }) {
+                            Text("Cancel")
+                        }
+                    },
                 )
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::inputBindingUpdater.isInitialized && handleKeyEvent(event)) {
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+            finish()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {

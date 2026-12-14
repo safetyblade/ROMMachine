@@ -42,4 +42,10 @@ class RestartContract(unittest.TestCase):
                 self.assertIn("GameProcessLock", text)
         launcher = source("GameLauncher").split("fun reopenNativeGame(", 1)[1]
         self.assertLess(launcher.index("GameProcessLock.isHeldByAnotherProcess"), launcher.index("launchGameAsync("))
+        self.assertLess(launcher.index("GameSessionCheckpoint("), launcher.index("launchGameAsync("))
         self.assertRegex(launcher, r"launchGameAsync\(\s*activity,\s*game,\s*false,")
+        ps3 = source("Ps3RuntimeActivity")
+        self.assertIn("PLAY_GAME_RESULT_LEANBACK", ps3)
+        self.assertIn('"RELAUNCH"', ps3)
+        armsx2 = source("Armsx2RuntimeProbeActivity")
+        self.assertIn('putExtra("cartdeck.reopen", reopen && !failed && !shutdown.isAlive)', armsx2)

@@ -129,6 +129,7 @@ internal fun controllerPortCapacity(
 ): Int =
     when (host) {
         NativeEngineRegistry.Host.ARMSX3_ANDROID, NativeEngineRegistry.Host.RPCS3_LIBRETRO -> 7
+        NativeEngineRegistry.Host.CEMU_VULKAN -> 2
         NativeEngineRegistry.Host.LIBRETRO -> ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 16)
         null -> if (hasGame) ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 16) else 16
         else -> 1 // Current native JNI adapters expose a single attached gameplay pad.

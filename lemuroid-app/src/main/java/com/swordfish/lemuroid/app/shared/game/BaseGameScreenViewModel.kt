@@ -488,16 +488,20 @@ class BaseGameScreenViewModel(
         }
     }
 
-    suspend fun reset() =
+    suspend fun reset(): Boolean {
+        var succeeded = false
         withLoading {
             pivotArcHeldInputGate.clear()
             try {
                 delay(appContext.longAnimationDuration().toLong())
                 retroGameView.retroGameViewFlow().reset()
+                succeeded = true
             } catch (e: Throwable) {
                 Timber.e(e, "Error in reset")
             }
         }
+        return succeeded
+    }
 
     /** Remote/Menu action uses the same existing side-effect path as a controller shortcut. */
     fun releaseForMenu() {

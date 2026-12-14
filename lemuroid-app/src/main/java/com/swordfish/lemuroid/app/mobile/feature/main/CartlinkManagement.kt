@@ -48,6 +48,7 @@ internal fun CartlinkManagement(
         ) {
             Text("Gameplay companions", style = MaterialTheme.typography.headlineMedium)
             var enabled by remember { mutableStateOf(companionEnabled(context)) }
+            var juniorAllowed by remember { mutableStateOf(juniorCompanionAllowed(context)) }
             Button(enabled = !pending, onClick = {
                 scope.launch {
                     if (authorise()) {
@@ -58,6 +59,33 @@ internal fun CartlinkManagement(
                     }
                 }
             }) { Text(if (enabled) "Disable in-game access" else "Enable in-game access") }
+            androidx.compose.material3.OutlinedButton(
+                enabled = !pending && enabled,
+                onClick = {
+                    scope.launch {
+                        if (authorise()) {
+                            juniorAllowed = !juniorAllowed
+                            setJuniorCompanionAllowed(context, juniorAllowed)
+                            message =
+                                if (juniorAllowed) {
+                                    "JUNIOR profiles may open embedded PokeDeck (no external browser links)."
+                                } else {
+                                    "JUNIOR companion access disabled."
+                                }
+                        } else {
+                            message = "Approval required"
+                        }
+                    }
+                },
+            ) {
+                Text(
+                    if (juniorAllowed) {
+                        "JUNIOR access: Allowed (embedded only)"
+                    } else {
+                        "JUNIOR access: Off (Manager controlled)"
+                    },
+                )
+            }
             for (entry in CartlinkExtension.entries) {
                 Text(entry.title, style = MaterialTheme.typography.titleLarge)
                 Text(

@@ -42,6 +42,8 @@ private val origin = Uri.parse(CartlinkExtension.POKEDECK.url)
 
 private fun policy(context: Context) = File(context.filesDir, "cartdeck/cartlink.disabled")
 
+private fun juniorPolicy(context: Context) = File(context.filesDir, "cartdeck/cartlink.junior.enabled")
+
 internal fun companionEnabled(context: Context) = !policy(context).exists()
 
 internal fun setCompanionEnabled(
@@ -51,6 +53,23 @@ internal fun setCompanionEnabled(
     val file = policy(context)
     file.parentFile?.mkdirs()
     if (enabled) file.delete() else file.createNewFile()
+}
+
+internal fun juniorCompanionAllowed(context: Context) = juniorPolicy(context).exists()
+
+internal fun setJuniorCompanionAllowed(
+    context: Context,
+    allowed: Boolean,
+) {
+    val file = juniorPolicy(context)
+    file.parentFile?.mkdirs()
+    if (allowed) file.createNewFile() else file.delete()
+}
+
+internal fun activeProfileMayUseCompanion(context: Context): Boolean {
+    if (!companionEnabled(context)) return false
+    val kind = ProfileRuntimeResolver.activeIdentity(context).kind
+    return kind != ProfileKind.JUNIOR || juniorCompanionAllowed(context)
 }
 
 internal fun settings(
@@ -71,27 +90,44 @@ internal fun generation(
     settings(context, game).readText().toInt().takeIf { it in 1..9 }
 }.getOrNull()
 
+internal fun inferredGeneration(game: Game): Int? {
+    val text = "${game.displayName()} ${game.title} ${game.fileName}".lowercase()
+    return when {
+        Regex("\\b(sun|moon|ultra sun|ultra moon)\\b").containsMatchIn(text) -> 7
+        Regex("\\b(omega ruby|alpha sapphire|pokemon x|pokemon y|pokémon x|pokémon y)\\b").containsMatchIn(text) -> 6
+        Regex("\\b(black 2|white 2|black|white)\\b").containsMatchIn(text) && game.systemId == "nds" -> 5
+        Regex("\\b(diamond|pearl|platinum|heartgold|soulsilver)\\b").containsMatchIn(text) -> 4
+        Regex("\\b(ruby|sapphire|emerald|firered|leafgreen|fire red|leaf green)\\b").containsMatchIn(text) -> 3
+        Regex("\\b(gold|silver|crystal)\\b").containsMatchIn(text) && game.systemId in setOf("gb", "gbc") -> 2
+        Regex("\\b(red|blue|yellow|green)\\b").containsMatchIn(text) && game.systemId in setOf("gb", "gbc") -> 1
+        else -> null
+    }
+}
+
 internal fun eligible(
     context: Context,
     game: Game,
-): Boolean =
-    android.os.Build.VERSION.SDK_INT >= 24 &&
-        companionEnabled(context) &&
-        ProfileRuntimeResolver.activeIdentity(context).kind != ProfileKind.JUNIOR &&
+): Boolean {
+    val pokemonPattern = Regex("pok[eé]mon|pocket monsters", RegexOption.IGNORE_CASE)
+    return android.os.Build.VERSION.SDK_INT >= 24 &&
+        activeProfileMayUseCompanion(context) &&
         (
-            Regex("pok[eé]mon|pocket monsters", RegexOption.IGNORE_CASE).containsMatchIn(game.title) ||
+            pokemonPattern.containsMatchIn(game.displayName()) ||
+                pokemonPattern.containsMatchIn(game.title) ||
+                pokemonPattern.containsMatchIn(game.fileName) ||
                 generation(context, game) != null
         )
+}
 
 @Composable
 internal fun CartridgeCompanion(game: Game) {
     val context = LocalContext.current
-    if (ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR || !companionEnabled(context)) return
+    if (!activeProfileMayUseCompanion(context)) return
     var gen by remember(game.cartridgeId) { mutableStateOf(generation(context, game) ?: 0) }
     var edit by remember { mutableStateOf(false) }
     TextButton(onClick = {
         edit = !edit
-    }) { Text("CARTLINK · " + if (gen == 0) "Choose rules for a Pokémon hack" else "PokeDeck · Gen $gen") }
+    }) { Text("CARTLINK · " + if (gen == 0) "Choose rules for a Pokémon cartridge" else "PokeDeck · Gen $gen") }
     if (edit) {
         Column {
             Text("Choose the generation this cartridge uses. Choose Auto to clear a manual match.")
@@ -102,7 +138,7 @@ internal fun CartridgeCompanion(game: Game) {
                     if (number == 0) file.delete() else file.writeText(number.toString())
                     gen = number
                     edit = false
-                }) { Text(if (number == 0)"Auto" else "$number") }
+                }) { Text(if (number == 0) "Auto" else "$number") }
             }
         }
     }
@@ -141,19 +177,21 @@ internal fun Consult(
     pin: (ReferenceCard) -> Unit,
 ) {
     val context = LocalContext.current
+    val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
     var attempt by remember { mutableStateOf(0) }
     BackHandler { close() }
     key(attempt) {
         val nonce = remember { UUID.randomUUID().toString() }
+        val resolvedGen = remember(game.cartridgeId) { generation(context, game) ?: inferredGeneration(game) }
         val target =
-            remember {
+            remember(resolvedGen) {
                 origin.buildUpon().appendQueryParameter(
                     "cartlink",
                     "1",
                 ).appendQueryParameter(
                     "embed",
                     "1",
-                ).appendQueryParameter("gen", generation(context, game)?.toString() ?: "auto").fragment(nonce).build()
+                ).appendQueryParameter("gen", resolvedGen?.toString() ?: "auto").fragment(nonce).build()
             }
         var failed by remember { mutableStateOf(false) }
         val resources = remember { CompanionResources() }
@@ -173,16 +211,18 @@ internal fun Consult(
         }
         LaunchedEffect(nonce) {
             kotlinx.coroutines.delay(20000)
-            if (!ready)failed = true
+            if (!ready) failed = true
         }
         Column(Modifier.fillMaxSize()) {
             TextButton(onClick = close) { Text("Close and resume") }
             if (failed) {
                 Text("PokeDeck could not connect. Your game is paused. Check your connection or try again.")
                 TextButton(onClick = { attempt++ }) { Text("Retry") }
-                TextButton(onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, origin)) }
-                }) { Text("Open in browser") }
+                if (!isJunior) {
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, origin)) }
+                    }) { Text("Open in browser") }
+                }
             } else {
                 if (!ready) Text("Opening PokeDeck…")
                 AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { ctx ->

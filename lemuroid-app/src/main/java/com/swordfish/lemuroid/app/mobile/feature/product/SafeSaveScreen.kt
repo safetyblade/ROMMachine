@@ -706,6 +706,45 @@ internal fun SafeSaveScreen(
                 confirmButton = {
                     TextButton(onClick = { pickedInspection = null }) { Text("Cancel") }
                 },
+                dismissButton = {
+                    val currentPicked = picked
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            pickedInspection = null
+                            busy = true
+                            scope.launch {
+                                val outcome =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            UnassignedNativeSaves.retain(
+                                                context,
+                                                SafeSaveFileSelection(
+                                                    currentPicked.uri,
+                                                    if (currentPicked.displayName.endsWith(".zip", true)) {
+                                                        SafeSaveFileKind.PLAY
+                                                    } else {
+                                                        SafeSaveFileKind.RAW
+                                                    },
+                                                    currentPicked.displayName,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                message =
+                                    outcome.fold(
+                                        {
+                                            revision++
+                                            "Saved \"${currentPicked.displayName}\" in Unassigned Backups " +
+                                                "for later assignment."
+                                        },
+                                        { "Could not keep unassigned file: ${it.message ?: "storage unavailable"}" },
+                                    )
+                                busy = false
+                            }
+                        },
+                    ) { Text("Keep unassigned") }
+                },
             )
         }
 
@@ -1292,13 +1331,14 @@ internal fun SafeSaveScreen(
                             }
                             items(unassignedNative.size) { index ->
                                 val file = unassignedNative[index]
-                                Text("Unassigned native file · ${file.name.take(12)} · ${file.length()} bytes")
+                                val displayLabel = UnassignedNativeSaves.label(file)
+                                Text("Unassigned · $displayLabel · ${file.length()} bytes")
                                 if (file.extension == "raw") {
                                     TextButton(onClick = {
                                         showUnassigned = false
                                         val uri = Uri.fromFile(file)
                                         activeSelection =
-                                            SafeSaveFileSelection(uri, SafeSaveFileKind.RAW, file.name)
+                                            SafeSaveFileSelection(uri, SafeSaveFileKind.RAW, displayLabel)
                                         inspectFileFirst(uri)
                                     }) { Text("Choose cartridge") }
                                 }
@@ -1308,7 +1348,7 @@ internal fun SafeSaveScreen(
                                         SafeSaveFileSelection(
                                             Uri.fromFile(file),
                                             SafeSaveFileKind.NATIVE_STORAGE,
-                                            file.name,
+                                            displayLabel,
                                         )
                                     nativeStorageOpen = true
                                 }) { Text("Choose native storage") }
@@ -1316,10 +1356,32 @@ internal fun SafeSaveScreen(
                                     TextButton(onClick = {
                                         showUnassigned = false
                                         activeSelection =
-                                            SafeSaveFileSelection(Uri.fromFile(file), SafeSaveFileKind.PLAY, file.name)
+                                            SafeSaveFileSelection(
+                                                Uri.fromFile(file),
+                                                SafeSaveFileKind.PLAY,
+                                                displayLabel,
+                                            )
                                         choosePlaySlot = true
                                     }) { Text("Choose Play! card") }
                                 }
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        busy = true
+                                        scope.launch {
+                                            val deleted =
+                                                withContext(Dispatchers.IO) {
+                                                    runCatching { UnassignedNativeSaves.delete(context, file) }
+                                                        .getOrDefault(false)
+                                                }
+                                            if (deleted) {
+                                                revision++
+                                                message = "Deleted unassigned file \"$displayLabel\"."
+                                            }
+                                            busy = false
+                                        }
+                                    },
+                                ) { Text("Delete") }
                             }
                         }
                     }
@@ -1638,11 +1700,16 @@ internal suspend fun restoreDocument(
                                 throw RestoreRefused("The save does not match the destination's native format.")
                             }
                         }
-                        if (preview.destinationId != null && target.game.systemId == SystemID.GBA.dbname) {
+                        if (preview.destinationId != null &&
+                            target.engineId == "shared" &&
+                            artifact.saveKind == CartSaveArchive.Kind.GAME_SAVE &&
+                            artifact.relativePath == "sram"
+                        ) {
                             binding.requireInstalledCartridge(target.game)
-                            if (binding.newGbaBatteryDestination(target.game) == target.file) {
+                            if (binding.newSharedBatteryDestination(target.game) == target.file) {
                                 check(
-                                    binding.nativeGbaBatteryFile(target.game) == target.file && !target.file.exists(),
+                                    binding.nativeSharedBatteryDestination(target.game) == target.file &&
+                                        !target.file.exists(),
                                 ) {
                                     "Save binding changed. Review the backup again."
                                 }
@@ -1691,11 +1758,14 @@ internal fun existingSaveFingerprints(destinations: List<File>): Map<File, Strin
         if (file.isFile) file to ModFiles.sha256(file) else null
     }.toMap()
 
-internal fun isNewGbaAssignment(group: CartSaveArchive.Group): Boolean =
-    group.platformId == SystemID.GBA.dbname && group.engineId == "shared" && group.nativeUserRef == null &&
+internal fun isNewSharedBatteryAssignment(group: CartSaveArchive.Group): Boolean =
+    group.engineId == "shared" && group.nativeUserRef == null &&
         group.artifacts.singleOrNull()?.let {
             it.saveKind == CartSaveArchive.Kind.GAME_SAVE && it.relativePath == "sram" && it.slot == null
         } == true
+
+internal fun isNewGbaAssignment(group: CartSaveArchive.Group): Boolean =
+    group.platformId == SystemID.GBA.dbname && isNewSharedBatteryAssignment(group)
 
 internal fun supportsManualArchiveAssignment(group: CartSaveArchive.Group): Boolean =
     group.nativeUserRef == null && group.artifacts.isNotEmpty() &&
@@ -1736,10 +1806,10 @@ private fun restoreTargets(
             games.singleOrNull { it.cartridgeId == gameId && it.systemId == group.platformId }
                 ?: throw UnmatchedBackupTarget("A cartridge in this backup has no exact local match.")
         val portableBattery =
-            destinationId != null && group.artifacts.all { it.saveKind == CartSaveArchive.Kind.GAME_SAVE } &&
+            group.artifacts.all { it.saveKind == CartSaveArchive.Kind.GAME_SAVE } &&
                 group.engineVersion.matches(Regex("cartdeck-[0-9]+/state-protocol-null"))
-        if (portableBattery && isNewGbaAssignment(group)) {
-            binding.newGbaBatteryDestination(game)?.let { file ->
+        if (destinationId != null && portableBattery && isNewSharedBatteryAssignment(group)) {
+            binding.newSharedBatteryDestination(game)?.let { file ->
                 return@flatMap listOf(RestoreTarget(game, file, group.artifacts.single(), group.engineId))
             }
         }

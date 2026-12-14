@@ -202,6 +202,15 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         val supportsCompanion = eligible(this, game)
         if (supportsCompanion) {
             companionState.quick = getSharedPreferences("cartlink", 0).getBoolean(settings(this, game).name, false)
+            savedInstanceState?.let { saved ->
+                val savedTitle = saved.getString("cartlink.saved.title")
+                val savedBody = saved.getString("cartlink.saved.body")
+                if (savedTitle != null && savedBody != null) {
+                    companionState.reference = ReferenceCard(savedTitle, savedBody)
+                }
+                companionState.hidden = saved.getBoolean("cartlink.saved.hidden", false)
+                companionState.locked = saved.getBoolean("cartlink.saved.locked", false)
+            }
         }
         setContent {
             com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme {
@@ -580,7 +589,21 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             }
             if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET, false) == true) {
                 GlobalScope.launch {
-                    baseGameScreenViewModel.reset()
+                    val resetOk = baseGameScreenViewModel.reset()
+                    if (!resetOk) {
+                        runOnUiThread {
+                            val resultIntent =
+                                Intent()
+                                    .putExtra(PLAY_GAME_RESULT_GAME, game)
+                                    .putExtra(
+                                        PLAY_GAME_RESULT_LEANBACK,
+                                        intent.getBooleanExtra(EXTRA_LEANBACK, false),
+                                    )
+                                    .putExtra("cartdeck.reopen", true)
+                            setResult(Activity.RESULT_OK, resultIntent)
+                            finish()
+                        }
+                    }
                 }
             }
             if (data?.hasExtra(GameMenuContract.RESULT_SAVE) == true) {
@@ -631,6 +654,16 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 baseGameScreenViewModel.changeTiltConfiguration(tiltConfig!!)
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        companionState.reference?.let { card ->
+            outState.putString("cartlink.saved.title", card.title)
+            outState.putString("cartlink.saved.body", card.body)
+        }
+        outState.putBoolean("cartlink.saved.hidden", companionState.hidden)
+        outState.putBoolean("cartlink.saved.locked", companionState.locked)
+        super.onSaveInstanceState(outState)
     }
 
     companion object {

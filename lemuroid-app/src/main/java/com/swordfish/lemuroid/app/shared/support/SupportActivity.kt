@@ -166,10 +166,11 @@ class SupportActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     runCatching {
                         store.list().filter { report ->
-                            submissions.load(report.id).state in
-                                setOf(
-                                    SupportSubmissionState.PENDING_SUBMISSION,
-                                    SupportSubmissionState.SUBMISSION_FAILED,
+                            val record = submissions.load(report.id)
+                            record.state == SupportSubmissionState.PENDING_SUBMISSION ||
+                                (
+                                    record.state == SupportSubmissionState.SUBMISSION_FAILED &&
+                                        record.lastError?.startsWith("Rejected:") != true
                                 )
                         }
                     }.getOrDefault(emptyList())
@@ -301,7 +302,7 @@ class SupportActivity : ComponentActivity() {
 
         val searchCard = column.card()
         searchCard.label("Search topics", 16, palette.accent, bold = true)
-        val searchBox = field(searchCard, "Search e.g. Final Fire, JUNIOR, SmartVisual, cache…", initialQuery)
+        val searchBox = field(searchCard, "Search e.g. saves, JUNIOR, SmartVisual, cache…", initialQuery)
 
         val categoryBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         searchCard.addView(categoryBar)
@@ -952,20 +953,28 @@ class SupportActivity : ComponentActivity() {
                         }
                     },
                     onFailure = { error ->
+                        val errorText =
+                            when (error) {
+                                is SupportPermanentRejectedException -> "Rejected: ${error.message}"
+                                is java.net.UnknownHostException -> "Could not resolve the support server."
+                                is javax.net.ssl.SSLException ->
+                                    "Could not establish a secure connection to support."
+                                is java.net.SocketTimeoutException -> "The support server did not respond in time."
+                                else -> "Submission could not be confirmed."
+                            }
                         submissions.transition(
                             report.id,
                             SupportSubmissionState.SUBMISSION_FAILED,
-                            lastError =
-                                when (error) {
-                                    is java.net.UnknownHostException -> "Could not resolve the support server."
-                                    is javax.net.ssl.SSLException ->
-                                        "Could not establish a secure connection to support."
-                                    is java.net.SocketTimeoutException -> "The support server did not respond in time."
-                                    else -> "Submission could not be confirmed."
-                                },
+                            lastError = errorText,
                         )
                         if (!silent) {
-                            message("Submission could not be confirmed. Retry, email, copy or export the report.")
+                            val toast =
+                                if (error is SupportPermanentRejectedException) {
+                                    "Submission rejected (${error.statusCode}). Edit the report, or copy/export it."
+                                } else {
+                                    "Submission could not be confirmed. Retry, email, copy or export the report."
+                                }
+                            message(toast)
                         }
                     },
                 )

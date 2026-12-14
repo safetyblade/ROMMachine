@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,16 +70,17 @@ fun JuniorPlayroomScreen(
     val safeIndex = if (allItems.isEmpty()) 0 else currentIndex.coerceIn(0, allItems.lastIndex)
     val focusedItem = allItems.getOrNull(safeIndex)
 
-    // Dedicated velvet-amethyst Playroom palette (distinct from admin/settings surfaces)
-    val playroomBackdropTop = Color(0xFF140D22)
-    val playroomBackdropMid = Color(0xFF231639)
-    val playroomBackdropBottom = Color(0xFF100A1B)
-    val stageCardColor = Color(0xFF2B1C42)
-    val goldAccent = Color(0xFFE7C67F)
-    val onGoldInk = Color(0xFF1B1226)
-    val creamInk = Color(0xFFF6ECDC)
-    val mutedInk = Color(0xFFCBBCD6)
-    val subtleBorder = Color(0x55E7C67F)
+    // Inherit the active player's selected CARTDECK appearance while keeping Playroom clear and approachable.
+    val scheme = MaterialTheme.colorScheme
+    val playroomBackdropTop = scheme.background
+    val playroomBackdropMid = scheme.surface
+    val playroomBackdropBottom = scheme.background
+    val stageCardColor = scheme.surfaceVariant
+    val goldAccent = scheme.primary
+    val onGoldInk = scheme.onPrimary
+    val creamInk = scheme.onBackground
+    val mutedInk = scheme.onSurfaceVariant
+    val subtleBorder = scheme.outline.copy(alpha = 0.65f)
 
     val parentAccessAction = onRequestManagerExit ?: onOpenManagerSettings
     var showIdentity by remember(playerName) { mutableStateOf(false) }
@@ -196,13 +196,13 @@ fun JuniorPlayroomScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF3A1E34),
+                    color = scheme.errorContainer,
                     border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.7f)),
                 ) {
                     Text(
                         text = authNotice,
                         style = MaterialTheme.typography.bodySmall,
-                        color = creamInk,
+                        color = scheme.onErrorContainer,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }

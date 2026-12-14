@@ -54,6 +54,7 @@ internal fun VitaManagement(
     var notice by rememberSaveable { mutableStateOf("") }
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }
     var inspection by rememberSaveable { mutableStateOf<String?>(null) }
+    var authorisedForPending by rememberSaveable { mutableStateOf(false) }
     val unavailable = VitaReadiness.runtimeUnavailable(context)
     val host =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -81,6 +82,7 @@ internal fun VitaManagement(
                 } finally {
                     busy = false
                     operation = null
+                    authorisedForPending = false
                 }
             }
         }
@@ -101,6 +103,7 @@ internal fun VitaManagement(
             notice = "Vita installer unavailable. Check the installed engine in BIOS Management."
             busy = false
             operation = null
+            authorisedForPending = false
         }
     }
 
@@ -109,6 +112,7 @@ internal fun VitaManagement(
             if (uri == null) {
                 busy = false
                 operation = null
+                authorisedForPending = false
             } else {
                 scope.launch {
                     if (authorise()) {
@@ -118,6 +122,7 @@ internal fun VitaManagement(
                             }
                         result.fold(
                             onSuccess = { summary ->
+                                authorisedForPending = true
                                 pendingUri = uri.toString()
                                 inspection = summary
                             },
@@ -125,12 +130,14 @@ internal fun VitaManagement(
                                 notice = it.message ?: "Unable to inspect selected file."
                                 busy = false
                                 operation = null
+                                authorisedForPending = false
                             },
                         )
                     } else {
                         notice = "Manager authorisation required."
                         busy = false
                         operation = null
+                        authorisedForPending = false
                     }
                 }
             }
@@ -140,6 +147,7 @@ internal fun VitaManagement(
         if (busy || unavailable != null) return
         busy = true
         operation = next
+        authorisedForPending = false
         notice = if (next == null) "Checking installed titles…" else "Select a file to inspect"
         if (next != null) {
             picker.launch(arrayOf("*/*"))
@@ -161,6 +169,7 @@ internal fun VitaManagement(
             pendingUri = null
             operation = null
             busy = false
+            authorisedForPending = false
             notice = "Installation cancelled before changes were made."
         }
         AlertDialog(
@@ -170,13 +179,15 @@ internal fun VitaManagement(
             confirmButton = {
                 TextButton(onClick = {
                     val selected = pendingUri
+                    val alreadyAuthorised = authorisedForPending
                     inspection = null
                     pendingUri = null
+                    authorisedForPending = false
                     if (selected == null) {
                         cancelSelection()
                     } else {
                         scope.launch {
-                            if (authorise()) {
+                            if (alreadyAuthorised || authorise()) {
                                 try {
                                     openHost(Uri.parse(selected))
                                 } catch (_: Exception) {
@@ -266,6 +277,7 @@ internal fun VitaManagement(
                                     inspectVitaSelection(context, uri, VitaLaunchContract.GAME)
                                 }
                             operation = VitaLaunchContract.GAME
+                            authorisedForPending = true
                             pendingUri = selected
                             inspection = summary
                         } else {
@@ -300,17 +312,26 @@ internal fun VitaManagement(
     } else {
         LemuroidCardSettingsGroup(title = { Text("PlayStation Vita") }) {
             GuidedSetup(
-                included = unavailable ?: "Vita engine included · Experimental",
-                required = "Use official PlayStation Vita system software and the fonts from your own console.",
+                included = unavailable ?: "Vita engine included · Experimental (off by default)",
+                required =
+                    "Download official PS Vita system software (PSVUPDAT.PUP) and the official font package " +
+                        "(PSP2UPDAT.PUP) from PlayStation Support.",
                 receipt = "Firmware · ${status(state.firmware)}   Fonts · ${status(state.fonts)}",
                 ready = state.ready && unavailable == null,
                 next =
                     if (state.ready && unavailable == null) {
                         "Install a game in CARTVAULT. Add its matching licence if requested, then launch from Shelf."
                     } else {
-                        "Select each required PUP separately, then refresh to verify both components."
+                        "Select each required PUP separately below, then refresh to verify both components."
                     },
             )
+            TextButton(onClick = {
+                val url = "https://www.playstation.com/en-us/support/hardware/psvita/system-software/"
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure {
+                        notice = "Open PlayStation Support in your browser and choose PS Vita system software."
+                    }
+            }) { Text("Get official PS Vita firmware") }
             LemuroidSettingsMenuLink(
                 title = { Text("Install firmware / fonts") },
                 subtitle = { Text("Select your own PUP file; install both required components.") },
@@ -358,7 +379,7 @@ private fun inspectVitaSelection(
         val copies = if (operation == VitaLaunchContract.GAME) 2 else 1
         require(size * copies <= context.cacheDir.usableSpace - reserve) { "Insufficient storage to stage this file." }
     }
-    val header = ByteArray(4)
+    val header = ByteArray(5)
     val count =
         requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
             var read = 0
@@ -369,15 +390,27 @@ private fun inspectVitaSelection(
             }
             read
         }
-    require(count == 4) { "Selected file is incomplete." }
+    require(count >= 4) { "Selected file is incomplete." }
     when (extension) {
         "vpk", "zip" ->
             require(header[0] == 0x50.toByte() && header[1] == 0x4b.toByte()) {
                 "Selected archive does not have a ZIP signature."
             }
         "pkg" ->
-            require(header.contentEquals(byteArrayOf(0x7f, 0x50, 0x4b, 0x47))) {
+            require(
+                header[0] == 0x7f.toByte() &&
+                    header[1] == 0x50.toByte() &&
+                    header[2] == 0x4b.toByte() &&
+                    header[3] == 0x47.toByte(),
+            ) {
                 "Selected file does not have a PlayStation PKG signature."
+            }
+        "pup" ->
+            require(
+                count == 5 &&
+                    header.contentEquals(byteArrayOf(0x53, 0x43, 0x45, 0x55, 0x46)),
+            ) {
+                "Selected file is not a valid PlayStation PUP firmware archive."
             }
     }
     return buildString {

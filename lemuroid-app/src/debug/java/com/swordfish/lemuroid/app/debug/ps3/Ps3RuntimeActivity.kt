@@ -222,132 +222,148 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         root.addView(
             ComposeView(this).apply {
                 setContent {
-                    Box(Modifier.fillMaxSize()) {
-                        XboxGameControls(
-                            ::touch,
-                            settings,
-                            Ps3Engine.CONTROLLER,
-                            connected,
-                            game,
-                            presentationAspect = NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.PS3),
-                            pivotSystem = SystemID.PLAYSTATION_3,
-                            pivotGate = pivotGate,
-                            onTogglePivotHold = { code ->
-                                if (loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving) {
-                                    pivotGate.toggleHold(code)
-                                }
-                            },
-                            canUseGrip = {
-                                loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving
-                            },
-                            onGripMenu = ::openMenu,
-                        ) { viewport ->
-                            if (viewport.width() > 0 && viewport.height() > 0) {
-                                viewportWidth = viewport.width()
-                                viewportHeight = viewport.height()
-                                if (surface.width == viewportWidth && surface.height == viewportHeight) {
-                                    surface.post { boot() }
-                                }
-                                surface.layoutParams =
-                                    FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                        leftMargin = viewport.left
-                                        topMargin = viewport.top
-                                    }
-                            }
-                        }
-                        if (loading && !menu) {
-                            CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
-                                leave()
-                            }, cancelling = preparation.cancelling.collectAsState().value)
-                        }
-                        if (!menu && operational && connected) {
-                            androidx.compose.material3.TextButton(
-                                onClick = ::openMenu,
-                                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd),
-                            ) { androidx.compose.material3.Text("Menu") }
-                        }
-                        if (menu) {
-                            XboxGameMenu(
-                                game = game,
-                                title = game?.displayName() ?: "PlayStation 3 setup", engineInfo = "$engine · $report",
-                                capabilities =
-                                    XboxMenuCapabilities(
-                                        false,
-                                        false,
-                                        Ps3Engine.store(filesDir, engine).canRollback(),
-                                        resume = operational && surfaceAttached && !failure,
+                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                            this@Ps3RuntimeActivity,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            XboxGameControls(
+                                ::touch,
+                                settings,
+                                Ps3Engine.CONTROLLER,
+                                connected,
+                                game,
+                                presentationAspect =
+                                    NativeViewportPolicy.presentationAspect(
+                                        NativeViewportPolicy.Host.PS3,
                                     ),
-                                pauseFeedback = menuPauseFeedback,
-                                canResume = operational && surfaceAttached && !failure && !leaving,
-                                onResume = ::closeMenu,
-                                onRestart = { leave(reopen = true) },
-                                onReturnToShelf = ::leave,
-                                supportDiagnostic = { report },
-                                supportReportFactory = {
-                                    checkpointSession()
-                                    com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.report(
-                                        this@Ps3RuntimeActivity,
-                                        game?.displayName() ?: "PS3 setup",
-                                        "PlayStation 3",
-                                        engine,
-                                        report,
-                                        game,
-                                    )
-                                },
-                                onCopyReport = {
-                                    (
-                                        getSystemService(
-                                            CLIPBOARD_SERVICE,
-                                        ) as ClipboardManager
-                                    ).setPrimaryClip(ClipData.newPlainText("PS3 engine report", report))
-                                }, onProbe = {}, onPreviousEngine = {
-                                    if (Ps3Engine.store(filesDir, engine).rollback()) {
-                                        message = "Previous engine selected. Reopen from Shelf; saves retained."
-                                    }
-                                }, console = "PlayStation 3",
-                                storageHelp =
-                                    "PS3 saves use the selected virtual user's HDD. " +
-                                        "Save states are unavailable. $message",
-                                recovery = {
-                                    if (game != null && (!operational || !surfaceAttached)) {
-                                        val alternate = if (retro) "armsx3" else "rpcs3-libretro"
-                                        GameMenuLink("Retry $engine") {
-                                            retryEngine = engine
-                                            leave(true)
-                                        }
-                                        GameMenuLink("Try $alternate · separate saves") {
-                                            retryEngine = alternate
-                                            leave(true)
-                                        }
-                                    }
-                                    GameMenuLink("PS3 setup, profiles and save management") {
-                                        // The same in-app setup screen used by main settings.
-                                        startActivity(
-                                            Intent(
-                                                this@Ps3RuntimeActivity,
-                                                Ps3ManagementActivity::class.java,
-                                            ).putExtra("engine", engine),
-                                        )
-                                    }
-                                    if (loaded && !booting) {
-                                        GameMenuLink(
-                                            "Import PS3 firmware",
-                                        ) { firmware.launch(arrayOf("*/*")) }
+                                pivotSystem = SystemID.PLAYSTATION_3,
+                                pivotGate = pivotGate,
+                                onTogglePivotHold = { code ->
+                                    if (loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving) {
+                                        pivotGate.toggleHold(code)
                                     }
                                 },
-                            ) {
-                                XboxMenuControls(
-                                    settings,
-                                    Ps3Engine.CONTROLLER,
-                                    physicalMapping = { physicalMapping.Panel() },
+                                canUseGrip = {
+                                    loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving
+                                },
+                                onGripMenu = ::openMenu,
+                            ) { viewport ->
+                                if (viewport.width() > 0 && viewport.height() > 0) {
+                                    viewportWidth = viewport.width()
+                                    viewportHeight = viewport.height()
+                                    if (surface.width == viewportWidth && surface.height == viewportHeight) {
+                                        surface.post { boot() }
+                                    }
+                                    surface.layoutParams =
+                                        FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                            leftMargin = viewport.left
+                                            topMargin = viewport.top
+                                        }
+                                }
+                            }
+                            if (loading && !menu) {
+                                CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
+                                    leave()
+                                }, cancelling = preparation.cancelling.collectAsState().value)
+                            }
+                            if (!menu && operational && connected) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = ::openMenu,
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd),
+                                ) { androidx.compose.material3.Text("Menu") }
+                            }
+                            if (menu) {
+                                val engineSummary =
+                                    when (engine) {
+                                        "armsx3" -> "PS3 · Option 1 (aRMx3)"
+                                        "rpcs3-libretro" -> "PS3 · Option 2 (RPCS3)"
+                                        else -> "PS3 · $engine"
+                                    }
+                                XboxGameMenu(
                                     game = game,
-                                ) { orientation, edit ->
-                                    lifecycleScope.launch {
-                                        settings.storeSettings(
-                                            Ps3Engine.CONTROLLER,
-                                            orientation,
-                                            edit,
+                                    title = game?.displayName() ?: "PlayStation 3 setup",
+                                    engineInfo = engineSummary,
+                                    capabilities =
+                                        XboxMenuCapabilities(
+                                            false,
+                                            false,
+                                            Ps3Engine.store(filesDir, engine).canRollback(),
+                                            resume = operational && surfaceAttached && !failure,
+                                        ),
+                                    pauseFeedback = menuPauseFeedback,
+                                    canResume = operational && surfaceAttached && !failure && !leaving,
+                                    onResume = ::closeMenu,
+                                    onRestart = { leave(reopen = true) },
+                                    onReturnToShelf = ::leave,
+                                    supportDiagnostic = { report },
+                                    supportReportFactory = {
+                                        checkpointSession()
+                                        com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.report(
+                                            this@Ps3RuntimeActivity,
+                                            game?.displayName() ?: "PS3 setup",
+                                            "PlayStation 3",
+                                            engine,
+                                            report,
+                                            game,
                                         )
+                                    },
+                                    onCopyReport = {
+                                        (
+                                            getSystemService(
+                                                CLIPBOARD_SERVICE,
+                                            ) as ClipboardManager
+                                        ).setPrimaryClip(ClipData.newPlainText("PS3 engine report", report))
+                                    }, onProbe = {}, onPreviousEngine = {
+                                        if (Ps3Engine.store(filesDir, engine).rollback()) {
+                                            message = "Previous engine selected. Reopen from Shelf; saves retained."
+                                        }
+                                    }, console = "PlayStation 3",
+                                    storageHelp =
+                                        "PS3 saves use the selected virtual user's HDD. " +
+                                            "Save states are unavailable. $message",
+                                    recovery = {
+                                        if (game != null && (!operational || !surfaceAttached)) {
+                                            val alternate = if (retro) "armsx3" else "rpcs3-libretro"
+                                            GameMenuLink("Retry $engine") {
+                                                retryEngine = engine
+                                                leave(true)
+                                            }
+                                            GameMenuLink("Try $alternate · separate saves") {
+                                                retryEngine = alternate
+                                                leave(true)
+                                            }
+                                        }
+                                        GameMenuLink("PS3 setup, profiles and save management") {
+                                            // The same in-app setup screen used by main settings.
+                                            startActivity(
+                                                Intent(
+                                                    this@Ps3RuntimeActivity,
+                                                    Ps3ManagementActivity::class.java,
+                                                ).putExtra("engine", engine),
+                                            )
+                                        }
+                                        if (loaded && !booting) {
+                                            GameMenuLink(
+                                                "Import PS3 firmware",
+                                            ) { firmware.launch(arrayOf("*/*")) }
+                                        }
+                                    },
+                                ) {
+                                    XboxMenuControls(
+                                        settings,
+                                        Ps3Engine.CONTROLLER,
+                                        physicalMapping = { physicalMapping.Panel() },
+                                        game = game,
+                                    ) { orientation, edit ->
+                                        lifecycleScope.launch {
+                                            settings.storeSettings(
+                                                Ps3Engine.CONTROLLER,
+                                                orientation,
+                                                edit,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1193,7 +1209,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     val snapshot = "shutdown=HOST_STOPPED\n$report".take(16384)
                     com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.shutdown(
                         applicationContext,
-                        "PS3_STOPPED",
+                        if (reopen) "RELAUNCH" else "PS3_STOPPED",
                     )
                     withContext(Dispatchers.IO) {
                         runCatching { File(storage.root, "last-report.txt").writeText(snapshot) }
@@ -1208,14 +1224,22 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 withContext(Dispatchers.IO) { File(storage.root, "last-report.txt").writeText(report) }
             }
             if (retryEngine != null && stopped.get()) failure = false
-            setResult(
-                if (failure) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
+            val resultIntent =
                 Intent().putExtra(
                     BaseGameActivity.PLAY_GAME_RESULT_GAME,
                     game,
                 ).putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, if (failure) message else null)
+                    .putExtra(
+                        BaseGameActivity.PLAY_GAME_RESULT_LEANBACK,
+                        intent.getBooleanExtra("cartdeck.leanback", false),
+                    )
                     .putExtra("cartdeck.reopen", reopen && !failure)
-                    .putExtra("cartdeck.reopen.engine", retryEngine ?: engine),
+            if (retryEngine != null) {
+                resultIntent.putExtra("cartdeck.reopen.engine", retryEngine)
+            }
+            setResult(
+                if (failure) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
+                resultIntent,
             )
             finish()
         }

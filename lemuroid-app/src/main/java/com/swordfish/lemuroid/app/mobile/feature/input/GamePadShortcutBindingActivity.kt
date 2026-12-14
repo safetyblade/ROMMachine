@@ -12,7 +12,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.ShortcutBindingUpdater
 import com.swordfish.lemuroid.lib.android.RetrogradeActivity
@@ -31,7 +30,9 @@ class GamePadShortcutBindingActivity : RetrogradeActivity() {
         shortcutBindingUpdater = ShortcutBindingUpdater(inputDeviceManager, intent)
 
         setContent {
-            AppTheme {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(this),
+            ) {
                 val focusRequester = remember { FocusRequester() }
 
                 AlertDialog(
@@ -41,13 +42,30 @@ class GamePadShortcutBindingActivity : RetrogradeActivity() {
                             .focusable()
                             .onKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
                             .onGloballyPositioned { focusRequester.requestFocus() },
+                    properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false),
                     title = { Text(text = shortcutBindingUpdater.getTitle(applicationContext)) },
                     text = { Text(text = shortcutBindingUpdater.getMessage(applicationContext)) },
                     onDismissRequest = { finish() },
                     confirmButton = {},
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { finish() }) {
+                            Text("Cancel")
+                        }
+                    },
                 )
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::shortcutBindingUpdater.isInitialized && handleKeyEvent(event)) {
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+            finish()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {

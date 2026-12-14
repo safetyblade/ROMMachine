@@ -147,9 +147,9 @@ class SupportReport private constructor(
     ): SupportReport =
         SupportReport(
             JSONObject(json)
-                .put("description", sanitise(description).take(2_000))
-                .put("category", sanitise(category.take(100)))
-                .put("frequency", sanitise(frequency.take(40))),
+                .put("description", sanitise(description).take(2_000).ifBlank { NOT_CAPTURED })
+                .put("category", sanitise(category.take(100)).ifBlank { NOT_CAPTURED })
+                .put("frequency", sanitise(frequency.take(40)).ifBlank { NOT_CAPTURED }),
         )
 
     companion object {
@@ -199,8 +199,14 @@ class SupportReport private constructor(
                     .put("session", firstCaptured(session))
                     .put("discSerial", firstCaptured(serial))
                     .put("cartridgeId", cartridgeId?.takeIf { UUID_PATTERN.matches(it) } ?: NOT_CAPTURED)
-                    .put("mediaFormat", mediaFormat?.let(::sanitise) ?: NOT_CAPTURED)
-                    .put("launchStage", launchStage?.let(::sanitise) ?: NOT_CAPTURED)
+                    .put(
+                        "mediaFormat",
+                        mediaFormat?.let(::sanitise)?.take(512)?.ifBlank { NOT_CAPTURED } ?: NOT_CAPTURED,
+                    )
+                    .put(
+                        "launchStage",
+                        launchStage?.let(::sanitise)?.take(512)?.ifBlank { NOT_CAPTURED } ?: NOT_CAPTURED,
+                    )
                     .put("version", BuildConfig.VERSION_NAME)
                     .put("versionCode", BuildConfig.VERSION_CODE)
                     .put("buildRevision", BuildConfig.SUPPORT_SOURCE_REVISION)

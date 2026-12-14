@@ -5,6 +5,11 @@ import java.io.File
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
+internal class SupportPermanentRejectedException(
+    val statusCode: Int,
+    message: String,
+) : IllegalStateException(message)
+
 /** Submit only to the dedicated CARTDECK intake. Credentials and storage remain server-side. */
 internal object SupportTicketTransport {
     // Configured SUP-06 intake endpoint. Only a validated receipt confirms delivery.
@@ -37,7 +42,14 @@ internal object SupportTicketTransport {
                 connection.outputStream.use { output -> input.copyTo(output) }
             }
             val status = connection.responseCode
-            check(status in setOf(200, 201, 202)) { "Support intake returned HTTP $status." }
+            if (status !in setOf(200, 201, 202)) {
+                val detail = readBoundedError(connection)
+                val summary = formatErrorDetail(status, detail)
+                if (status in 400..499 && status != 429) {
+                    throw SupportPermanentRejectedException(status, summary)
+                }
+                error(summary)
+            }
             val receipt =
                 connection.inputStream.use { input ->
                     val bytes = ByteArray(MAX_RECEIPT_BYTES + 1)
@@ -53,6 +65,40 @@ internal object SupportTicketTransport {
             return validateReceipt(report.id, receipt)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private fun readBoundedError(connection: HttpsURLConnection): String? =
+        runCatching {
+            connection.errorStream?.use { stream ->
+                val bytes = ByteArray(MAX_RECEIPT_BYTES)
+                var size = 0
+                while (size < bytes.size) {
+                    val read = stream.read(bytes, size, bytes.size - size)
+                    if (read <= 0) break
+                    size += read
+                }
+                if (size > 0) bytes.decodeToString(endIndex = size) else null
+            }
+        }.getOrNull()
+
+    internal fun formatErrorDetail(
+        status: Int,
+        rawBody: String?,
+    ): String {
+        val code =
+            rawBody?.let {
+                runCatching {
+                    val obj = JSONObject(it)
+                    val err = obj.optString("error").trim()
+                    val detail = obj.optString("detail").trim()
+                    listOf(err, detail).filter { part -> part.isNotEmpty() }.joinToString(": ")
+                }.getOrNull()
+            }?.take(200)
+        return if (!code.isNullOrBlank()) {
+            "Support intake returned HTTP $status ($code)."
+        } else {
+            "Support intake returned HTTP $status."
         }
     }
 

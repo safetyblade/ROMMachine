@@ -100,21 +100,29 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             intent.hasExtra(VitaLaunchContract.EXTRA_OPERATION)
         ) {
             setContent {
-                CartdeckSafeSaveTheme {
-                    androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
-                        Column(
-                            Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
-                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
-                        ) {
-                            Text("PlayStation Vita", style = MaterialTheme.typography.headlineSmall)
-                            Text(operationStatus)
-                            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-                            if (canCancel) {
-                                androidx.compose.material3.OutlinedButton(onClick = ::requestOperationCancellation) {
-                                    Text("Cancel preparation")
+                com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(
+                    com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                        this@VitaRuntimeGateActivity,
+                    ),
+                ) {
+                    CartdeckSafeSaveTheme {
+                        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                            Column(
+                                Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                            ) {
+                                Text("PlayStation Vita", style = MaterialTheme.typography.headlineSmall)
+                                Text(operationStatus)
+                                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (canCancel) {
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = ::requestOperationCancellation,
+                                    ) {
+                                        Text("Cancel preparation")
+                                    }
+                                } else {
+                                    Text("Keep CARTDECK open until the operation finishes.")
                                 }
-                            } else {
-                                Text("Keep CARTDECK open until the operation finishes.")
                             }
                         }
                     }
@@ -130,9 +138,15 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             return
         }
         setContent {
-            CartdeckSafeSaveTheme {
-                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
-                    Text("Preparing PlayStation Vita…", Modifier.padding(24.dp))
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                    this@VitaRuntimeGateActivity,
+                ),
+            ) {
+                CartdeckSafeSaveTheme {
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                        Text("Preparing PlayStation Vita…", Modifier.padding(24.dp))
+                    }
                 }
             }
         }
@@ -144,20 +158,43 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             val result =
                 runCatching {
                     withContext(Dispatchers.IO) {
-                        check(BuildConfig.VITA_HOST_ENABLED && android.os.Build.VERSION.SDK_INT >= 28)
-                        val selected = requireNotNull(game)
-                        val titleId = requireNotNull(VitaLaunchContract.titleId(selected.systemId, selected.fileUri))
-                        check(intent.getStringExtra(VitaLaunchContract.EXTRA_TITLE_ID) == titleId)
-                        check(ProfileRuntimeResolver.canPlay(this@VitaRuntimeGateActivity, selected))
+                        check(BuildConfig.VITA_HOST_ENABLED && android.os.Build.VERSION.SDK_INT >= 28) {
+                            "PlayStation Vita requires Android 9 or newer with the Vita engine enabled."
+                        }
+                        val selected = requireNotNull(game) { "No Vita cartridge was provided for launch." }
+                        val titleId =
+                            requireNotNull(VitaLaunchContract.titleId(selected.systemId, selected.fileUri)) {
+                                "This cartridge is missing a valid Vita Title ID. Reinstall it in CARTVAULT."
+                            }
+                        check(intent.getStringExtra(VitaLaunchContract.EXTRA_TITLE_ID) == titleId) {
+                            "Launch request did not match the selected Vita cartridge."
+                        }
+                        check(ProfileRuntimeResolver.canPlay(this@VitaRuntimeGateActivity, selected)) {
+                            "This cartridge is not approved for the active player profile."
+                        }
                         GameProcessLock.acquireExclusive(this@VitaRuntimeGateActivity)
                         check(
                             GameSessionCheckpoint(this@VitaRuntimeGateActivity)
                                 .current()?.getProperty("cartridgeId") == selected.cartridgeId,
-                        )
-                        check(initialiseNative())
+                        ) {
+                            "Session checkpoint mismatch. Return to Shelf and reopen the cartridge."
+                        }
+                        val components =
+                            com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness.components(
+                                this@VitaRuntimeGateActivity,
+                            )
+                        check(components.firmware == true && components.fonts == true) {
+                            "PlayStation Vita firmware or font package is missing. " +
+                                "Install both official PUP files in BIOS Management."
+                        }
+                        check(initialiseNative()) {
+                            "Could not initialise the Vita engine. Verify firmware setup in BIOS Management."
+                        }
                         val titles = readNativeTitles()
                         VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
-                        check(titles.any { it.id == titleId })
+                        check(titles.any { it.id == titleId }) {
+                            "Title $titleId is not installed in Vita storage. Reinstall it in CARTVAULT."
+                        }
                         titleId
                     }
                 }
@@ -172,7 +209,13 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         REQUEST_RUNTIME,
                     )
                 },
-                onFailure = { fail("Vita setup or installed-title verification failed. Your files are retained.") },
+                onFailure = { error ->
+                    val detail = error.message?.takeIf { it.isNotBlank() }
+                    fail(
+                        detail
+                            ?: "Vita setup or installed-title verification failed. Your files are retained.",
+                    )
+                },
             )
         }
     }

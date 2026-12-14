@@ -170,10 +170,15 @@ class CartridgeSaveBinding(
         return !unresolvedRetired && matches.size == 1 && matches.single().cartridgeId == game.cartridgeId
     }
 
-    /** Read-only preview for an installed GBA cartridge that has never created a binding. */
-    fun newGbaBatteryDestination(game: Game): File? {
-        require(game.systemId == SystemID.GBA.dbname)
+    /** Read-only preview for an installed libretro SRAM cartridge that has never created a binding. */
+    fun newSharedBatteryDestination(game: Game): File? {
         val legacy = legacySharedSram(game)
+        if (game.systemId == SystemID.NDS.dbname) {
+            val base = legacy.nameWithoutExtension
+            if (File(legacy.parentFile, "$base.dsv").exists() || File(legacy.parentFile, "$base.sav").exists()) {
+                return null
+            }
+        }
         val scope = key("shared")
         val cartridge = id(game)
         val marker = File(directories.getSaveBindingsDirectory(), "$cartridge/sram/$scope.active")
@@ -189,14 +194,28 @@ class CartridgeSaveBinding(
     }
 
     /** Caller must hold the save storage lease and verify the active owner. */
+    suspend fun nativeSharedBatteryDestination(game: Game): File {
+        requireInstalledCartridge(game)
+        if (game.systemId == SystemID.NDS.dbname) {
+            val legacy = legacySharedSram(game)
+            val base = legacy.nameWithoutExtension
+            require(!File(legacy.parentFile, "$base.dsv").exists() && !File(legacy.parentFile, "$base.sav").exists()) {
+                "Legacy Nintendo DS save conversion could override the import; resolve legacy saves first"
+            }
+        }
+        return sramFile(game, legacySharedSram(game), "shared").canonicalFile
+    }
+
+    /** Read-only preview for an installed GBA cartridge that has never created a binding. */
+    fun newGbaBatteryDestination(game: Game): File? {
+        require(game.systemId == SystemID.GBA.dbname)
+        return newSharedBatteryDestination(game)
+    }
+
+    /** Caller must hold the save storage lease and verify the active owner. */
     suspend fun nativeGbaBatteryFile(game: Game): File {
         require(game.systemId == SystemID.GBA.dbname)
-        require(
-            installedGames().any {
-                it.cartridgeId == game.cartridgeId && it.fileUri == game.fileUri && it.systemId == game.systemId
-            },
-        ) { "Cartridge changed" }
-        return sramFile(game, legacySharedSram(game), "shared").canonicalFile
+        return nativeSharedBatteryDestination(game)
     }
 
     /** Read an already-authoritative SRAM slot; never activate legacy migration during an import preview. */

@@ -38,6 +38,7 @@ fun GameMenuHomeScreen(
     navController: NavController,
     gameMenuRequest: GameMenuActivity.GameMenuRequest,
     onResult: KFunction1<Intent.() -> Unit, Unit>,
+    onConsultChanged: (Boolean) -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -61,6 +62,9 @@ fun GameMenuHomeScreen(
         androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf(available && intent?.getBooleanExtra(CONSULT, false) == true)
         }
+    androidx.compose.runtime.LaunchedEffect(consult.value) {
+        onConsultChanged(consult.value)
+    }
     val confirm = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val showAppearance = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (showAppearance.value) {

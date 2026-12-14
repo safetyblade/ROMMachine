@@ -162,11 +162,21 @@ object GameMenuHelper {
                 true
             }
             "pref_game_reset" -> {
-                val resultIntent =
-                    Intent().apply {
-                        putExtra(GameMenuContract.RESULT_RESET, true)
+                val host = activity ?: return false
+                androidx.appcompat.app.AlertDialog.Builder(host)
+                    .setTitle(R.string.game_menu_restart)
+                    .setMessage(
+                        "Restart this cartridge from boot? Unsaved progress since your last in-game save will be lost.",
+                    )
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.game_menu_restart) { _, _ ->
+                        val resultIntent =
+                            Intent().apply {
+                                putExtra(GameMenuContract.RESULT_RESET, true)
+                            }
+                        setResultAndFinish(host, resultIntent)
                     }
-                setResultAndFinish(activity, resultIntent)
+                    .show()
                 true
             }
             "pref_game_quit" -> {

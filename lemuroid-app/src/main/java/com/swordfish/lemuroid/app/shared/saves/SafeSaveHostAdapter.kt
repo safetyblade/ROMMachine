@@ -421,14 +421,18 @@ class SafeSaveRestoreExecutor(
         // Step 1 (mandatory whenever a live save exists): snapshot the current live save
         // through the store, recorded as this restore's PRE_RESTORE safety backup.
         val liveGroupDir =
-            runCatching {
-                File(
-                    com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter.savedataRoot(modernSaveRoot),
-                    snapshot.groupName,
-                )
-            }.getOrNull()
+            if (snapshot.engineId == com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter.ENGINE_ID) {
+                runCatching {
+                    File(
+                        com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter.savedataRoot(modernSaveRoot),
+                        snapshot.groupName,
+                    )
+                }.getOrNull()
+            } else {
+                File(modernSaveRoot, snapshot.groupName)
+            }
         val safetySnapshotId: String =
-            if (liveGroupDir == null || liveGroupDir.exists()) {
+            if (liveGroupDir != null && liveGroupDir.exists()) {
                 val safety =
                     try {
                         store.capture(

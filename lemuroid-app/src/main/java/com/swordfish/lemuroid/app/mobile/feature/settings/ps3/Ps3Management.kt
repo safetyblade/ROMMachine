@@ -36,7 +36,10 @@ import kotlinx.coroutines.withContext
 
 /** Used by Settings, cartridge details and the common game menu. All mutations use real engine storage. */
 @Composable
-fun Ps3Management(initialEngine: String = "armsx3") {
+fun Ps3Management(
+    initialEngine: String = "armsx3",
+    authorise: (suspend () -> Boolean)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var engine by remember { mutableStateOf(initialEngine) }
@@ -48,6 +51,7 @@ fun Ps3Management(initialEngine: String = "armsx3") {
     var advanced by remember { mutableStateOf(false) }
     var receipt by remember { mutableStateOf("") }
     var firmware by remember { mutableStateOf("Checking") }
+    var allEnginesInstalled by remember { mutableStateOf(false) }
     var usage by remember { mutableStateOf(0L) }
     var readiness by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
@@ -139,26 +143,31 @@ fun Ps3Management(initialEngine: String = "armsx3") {
             saves = profiles.firstOrNull { it.selected }?.let { storage.saves(it.id) }.orEmpty()
             backups = profiles.firstOrNull { it.selected }?.let { storage.savedBackups(it.id) }.orEmpty()
             firmware = storage.firmwareStatus()
-            receipt =
+            val statuses =
                 listOf("armsx3", "rpcs3-libretro").mapIndexed { index, id ->
                     val status = Ps3Storage(context.filesDir, id).firmwareStatus()
-                    "Option ${index + 1} · $status"
-                }.joinToString("\n")
+                    status to "Option ${index + 1} · $status"
+                }
+            allEnginesInstalled = statuses.all { it.first == "Installed" }
+            receipt = statuses.joinToString("\n") { it.second }
             usage = storage.usage()
             readiness = Ps3Engine.readiness(context, engine)
         }
     }
     LemuroidCardSettingsGroup(title = { Text("PlayStation 3 setup") }) {
-        val installed = firmware == "Installed" && readiness == null
+        val selectedInstalled = firmware == "Installed" && readiness == null
+        val ready = allEnginesInstalled && readiness == null
         com.swordfish.lemuroid.app.mobile.feature.settings.bios.GuidedSetup(
-            included = "Two PS3 engines · Experimental",
-            required = "Download PS3UPDAT.PUP from PlayStation Support. One file serves both options.",
+            included = "Two PS3 engines included · Experimental (off by default)",
+            required = "Download official PS3UPDAT.PUP from PlayStation Support. One file serves both engines.",
             receipt = receipt,
-            ready = installed,
+            ready = ready,
             next =
                 when {
                     readiness != null -> "Check engine availability under Advanced."
-                    installed -> "Try a cartridge from Shelf. Compatibility varies by game."
+                    ready -> "Try a cartridge from Shelf. Compatibility varies by game."
+                    selectedInstalled ->
+                        "Selected engine is ready. Switch engines or launch a game to finish the second option."
                     firmware.startsWith("Selected") || firmware.startsWith("Update") ->
                         "Launch a cartridge to finish installation. Keep CARTDECK open."
                     else -> "Select the official update file below. Your game saves stay in place."
@@ -176,12 +185,19 @@ fun Ps3Management(initialEngine: String = "armsx3") {
                 "Select one PUP. Each engine with missing firmware installs it separately on launch.",
             )
         }, enabled = readiness == null && !busy, onClick = {
-            context.startActivity(
-                Intent().setClassName(
-                    context,
-                    Ps3Engine.ACTIVITY,
-                ).putExtra("cartdeck.engine", engine).putExtra("cartdeck.setup", true),
-            )
+            scope.launch {
+                val allowed = authorise?.invoke() ?: true
+                if (!allowed) {
+                    message = "Manager authorisation required."
+                } else {
+                    context.startActivity(
+                        Intent().setClassName(
+                            context,
+                            Ps3Engine.ACTIVITY,
+                        ).putExtra("cartdeck.engine", engine).putExtra("cartdeck.setup", true),
+                    )
+                }
+            }
         })
         TextButton(onClick = { advanced = !advanced }) {
             Text(if (advanced) "Hide advanced settings" else "Advanced · engine, licences and saved games")
@@ -191,7 +207,10 @@ fun Ps3Management(initialEngine: String = "armsx3") {
                 "$engine · Firmware $firmware · ${usage / 1048576} MiB",
                 Modifier.padding(16.dp),
             )
-            Text(readiness ?: "Native engine verified. Device gameplay remains unverified.", Modifier.padding(16.dp))
+            Text(
+                readiness ?: "PS3 engine is installed (Experimental). Compatibility varies by game.",
+                Modifier.padding(16.dp),
+            )
             LemuroidSettingsMenuLink(title = {
                 Text("Storage: $engine")
             }, subtitle = {
