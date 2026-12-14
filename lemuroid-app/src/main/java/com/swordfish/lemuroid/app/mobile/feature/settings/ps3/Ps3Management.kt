@@ -144,9 +144,11 @@ fun Ps3Management(
             backups = profiles.firstOrNull { it.selected }?.let { storage.savedBackups(it.id) }.orEmpty()
             firmware = storage.firmwareStatus()
             val statuses =
-                listOf("armsx3", "rpcs3-libretro").mapIndexed { index, id ->
+                listOf("armsx3", "rpcs3-libretro").map { id ->
                     val status = Ps3Storage(context.filesDir, id).firmwareStatus()
-                    status to "Option ${index + 1} · $status"
+                    val unavailable = Ps3Engine.readiness(context, id)
+                    (if (unavailable == null) status else "Engine unavailable") to
+                        "$id · ${unavailable ?: status}"
                 }
             allEnginesInstalled = statuses.all { it.first == "Installed" }
             receipt = statuses.joinToString("\n") { it.second }
@@ -167,9 +169,9 @@ fun Ps3Management(
                     readiness != null -> "Check engine availability under Advanced."
                     ready -> "Try a cartridge from Shelf. Compatibility varies by game."
                     selectedInstalled ->
-                        "Selected engine is ready. Switch engines or launch a game to finish the second option."
-                    firmware.startsWith("Selected") || firmware.startsWith("Update") ->
-                        "Launch a cartridge to finish installation. Keep CARTDECK open."
+                        "Selected engine has installed firmware. Switch engines in Advanced to complete the other option."
+                    firmware.startsWith("Selected") || firmware.startsWith("Update") || firmware.startsWith("Pending") ->
+                        "Open firmware setup to finish installation without launching a game."
                     else -> "Select the official update file below. Your game saves stay in place."
                 },
         )
@@ -182,7 +184,7 @@ fun Ps3Management(
             Text("Import / replace PS3 firmware")
         }, subtitle = {
             Text(
-                "Select one PUP. Each engine with missing firmware installs it separately on launch.",
+                "Install the selected engine independently. A missing second engine can reuse the selected PUP from its own setup.",
             )
         }, enabled = readiness == null && !busy, onClick = {
             scope.launch {

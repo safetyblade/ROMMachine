@@ -62,6 +62,24 @@ class Ps3StorageTest {
         assertFalse(retro.hasPendingFirmwareReplacement())
     }
 
+    @Test fun pendingFirmwareReplacementCannotReportReadyEvenWithExtractedMarker() {
+        val root = java.nio.file.Files.createTempDirectory("ps3-pending").toFile()
+        try {
+            val storage = Ps3Storage(root, "rpcs3-libretro")
+            storage.beginFirmwareReplacement()
+            val marker = File(storage.guest, "dev_flash/sys/external/liblv2.sprx")
+            marker.parentFile!!.mkdirs()
+            marker.writeText("partial installation")
+            assertTrue(storage.firmwareInstalled())
+            assertFalse(storage.firmwareReady())
+            assertEquals("Pending native installation or recovery", storage.firmwareStatus())
+            storage.finishFirmwareReplacement(false)
+            assertFalse(storage.firmwareReady())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun realVirtualUsersAndEnginesNeverShareSavedata() {
         val a = Ps3Storage(temporary.root, "armsx3")
         val b = Ps3Storage(temporary.root, "rpcs3-libretro")

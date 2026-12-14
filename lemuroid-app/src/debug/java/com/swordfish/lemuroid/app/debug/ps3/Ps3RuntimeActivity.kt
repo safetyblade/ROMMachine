@@ -75,6 +75,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var game: Game? = null
 
     @Volatile private var runActive = false
+    @Volatile private var firmwareInstalling = false
     private var loaded = false
     private var ready = false
     private val lifecycleCommands = Mutex()
@@ -139,8 +140,9 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
     private val firmware =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null && loaded && !booting) {
+            if (uri != null && loaded && !booting && !firmwareInstalling && game == null) {
                 lifecycleScope.launch {
+                    firmwareInstalling = true
                     loading = true
                     menu = false
                     message = "Validating and installing PS3 firmware"
@@ -158,46 +160,71 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                         "$other kept its existing firmware."
                                     } else {
                                         storage.queuedFirmware.inputStream().use(sibling::queueFirmware)
-                                        "$other will install independently on launch."
+                                        "$other has a selected PUP. Open its BIOS setup to install."
                                     }
                                 }.getOrElse { "$other could not stage firmware. Retry from BIOS." }
-                            prepareQueuedFirmware()
+                            installSelectedFirmware()
                         }
-                    }.onSuccess {
-                        ready = storage.firmwareInstalled() || storage.stagedFirmware() != null
-                        val result = if (retro) "Staged for validation on game launch." else "Firmware installed."
-                        message = "$engine · $result $companionStatus"
-                        report = message
+                    }.onSuccess { receipt ->
+                        ready = storage.firmwareReady()
+                        message = "$engine · Firmware installed. $companionStatus"
+                        report = receipt + "\n" + message
                     }
                         .onFailure { fail(it) }
+                    firmwareInstalling = false
                     loading = false
                     menu = true
                 }
             }
         }
 
-    private fun prepareQueuedFirmware() {
-        val pup = storage.queuedFirmware
-        if (!pup.isFile) return
+    /** Run only in setup, with the exclusive native process lease held. */
+    private fun installSelectedFirmware(): String {
+        val queued = storage.queuedFirmware
+        val selected = if (queued.isFile) queued else storage.stagedFirmware()
+        val pup = requireNotNull(selected) { "Select the official PS3UPDAT.PUP first." }
         if (!storage.hasPendingFirmwareReplacement()) storage.beginFirmwareReplacement()
         var accepted = false
+        var outcome = "PS3_FIRMWARE_NATIVE_NOT_RUN"
+        var nativeInput = pup
         try {
-            if (retro) {
-                check(pup.renameTo(File(storage.guest, "PS3UPDAT.PUP")))
-                // RPCS3 completes the recovery journal after its native boot report.
-            } else {
-                storage.markFirmwareInstallStarted()
-                check(Ps3Native.install(pup.inputStream().fdCompat(), true) && storage.firmwareInstalled()) {
-                    "PS3 firmware validation or installation failed"
+            if (retro && pup == queued) {
+                nativeInput = File(storage.guest, "PS3UPDAT.PUP")
+                check(!nativeInput.exists() || nativeInput.renameTo(File(storage.backups, "staged-PUP-${java.util.UUID.randomUUID()}.pup"))) {
+                    "Could not preserve the previous staged PUP."
                 }
+                check(pup.renameTo(nativeInput)) { "Could not stage PS3UPDAT.PUP." }
             }
+            storage.markFirmwareInstallStarted()
+            if (retro) {
+                runActive = true
+                outcome = Ps3Libretro.nativeInstallFirmware(
+                    storage.root.path,
+                    nativeInput.path,
+                    requireNotNull(coreLibrary).path,
+                )
+                check(outcome == "PS3_FIRMWARE_NATIVE_ACCEPTED") { outcome }
+            } else {
+                val result = Ps3Native.install(nativeInput.inputStream().fdCompat(), true)
+                outcome = if (result) "PS3_FIRMWARE_NATIVE_ACCEPTED" else "PS3_FIRMWARE_NATIVE_REJECTED"
+                check(result) { outcome }
+            }
+            check(storage.firmwareInstalled()) { "Native installer returned success but required liblv2.sprx is missing." }
             accepted = true
         } finally {
-            if (!retro || !accepted) {
+            try {
                 storage.finishFirmwareReplacement(accepted)
-                pup.delete()
+                if (nativeInput != queued && nativeInput.isFile) {
+                    val archive = File(storage.backups, "firmware-PUP-${java.util.UUID.randomUUID()}.pup")
+                    check(nativeInput.renameTo(archive)) { "Could not archive staged firmware; source retained." }
+                } else if (accepted) {
+                    queued.delete()
+                }
+            } finally {
+                runActive = false
             }
         }
+        return "engine=$engine\nrevision=$activeRevision\ncore.sha256=$activeSha\n$outcome\nfirmware=${storage.firmwareStatus()}\ngameplay=UNVERIFIED"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -344,7 +371,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                                 ).putExtra("engine", engine),
                                             )
                                         }
-                                        if (loaded && !booting) {
+                                        if (loaded && !booting && game == null && !firmwareInstalling) {
                                             GameMenuLink(
                                                 "Import PS3 firmware",
                                             ) { firmware.launch(arrayOf("*/*")) }
@@ -432,9 +459,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         Thread({ Ps3Native.process(true) }, "cartdeck-ps3-compiler").start()
                     }
                     loaded = true
-                    if (!intent.getBooleanExtra("cartdeck.setup", false)) prepareQueuedFirmware()
                 }
-                ready = storage.firmwareInstalled() || storage.stagedFirmware() != null
+                ready = storage.firmwareReady()
                 if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
                     report = "Interrupted title installation recovered. Retained files were verified."
                     message = report
@@ -478,9 +504,21 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     return@launch
                 }
                 if (intent.getBooleanExtra("cartdeck.setup", false) && game == null) {
+                    if (storage.queuedFirmware.isFile || (!ready && storage.stagedFirmware() != null)) {
+                        firmwareInstalling = true
+                        message = "Installing previously selected PS3 firmware"
+                        try {
+                            report = withContext(Dispatchers.IO) { installSelectedFirmware() }
+                            ready = storage.firmwareReady()
+                            message = "$engine · Firmware installed. Return to BIOS Management."
+                        } finally {
+                            firmwareInstalling = false
+                        }
+                    } else {
+                        firmware.launch(arrayOf("*/*"))
+                    }
                     loading = false
                     menu = true
-                    firmware.launch(arrayOf("*/*"))
                     return@launch
                 }
                 if (!ready) {
@@ -1182,7 +1220,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun leave(reopen: Boolean = false) {
-        if (leaving) return
+        if (leaving || firmwareInstalling) return
         leaving = true
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()

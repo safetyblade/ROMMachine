@@ -344,6 +344,10 @@ class Ps3Storage(files: File, engine: String) {
     fun firmwareInstalled(): Boolean =
         File(guest, "dev_flash/sys/external/liblv2.sprx").let { it.isFile && it.canRead() && it.length() > 0 }
 
+    /** An extracted marker is not a readiness receipt while a replacement is pending. */
+    fun firmwareReady(): Boolean =
+        firmwareInstalled() && !queuedFirmware.isFile && !hasPendingFirmwareReplacement()
+
     // Match find_firmware_pup in the pinned libretro core. A staged update is not installed firmware.
     fun stagedFirmware(): File? {
         if (guest.name != "rpcs3") return null
@@ -385,7 +389,8 @@ class Ps3Storage(files: File, engine: String) {
     fun firmwareStatus(): String =
         when {
             queuedFirmware.isFile -> "Selected for native installation"
-            firmwareInstalled() -> "Installed"
+            hasPendingFirmwareReplacement() -> "Pending native installation or recovery"
+            firmwareReady() -> "Installed"
             stagedFirmware() != null -> "Update staged for native validation"
             File(guest, "dev_flash").exists() -> "Incomplete or unreadable firmware"
             else -> "Missing firmware"

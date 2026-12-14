@@ -335,7 +335,8 @@ std::string jstringValue(JNIEnv* env, jstring str) {
 }
 std::string run(ANativeWindow* window, const std::string& root,
                 const std::string& disc, unsigned frames,
-                const std::string& coreLibrary, const std::string& mediaDirectory) {
+                const std::string& coreLibrary, const std::string& mediaDirectory,
+                bool firmwareOnly = false) {
     // CARTDECK exits this isolated process after one title. Never reuse RPCS3
     // process globals or destroy callback-owned mutexes under late native work.
     static std::atomic<bool> entered{false};
@@ -358,7 +359,7 @@ std::string run(ANativeWindow* window, const std::string& root,
     for (auto& buttons : pressed_buttons) buttons.store(0);
     for (auto& player : axes) for (auto& axis : player) axis.store(0);
     pointer_down.store(false);
-    if (!window) return "PS3_BLOCKED_NO_SURFACE";
+    if (!firmwareOnly && !window) return "PS3_BLOCKED_NO_SURFACE";
     // The user must independently supply a lawful test image, keys and any
     // missing resources. Strict app-private staging; never arbitrary SAF access.
     try {
@@ -384,6 +385,22 @@ std::string run(ANativeWindow* window, const std::string& root,
     session.core.init();
     session.initialized = true;
     host_stage.store(1);
+    if (firmwareOnly) {
+        // retro_init invokes the pinned PUP installer and emits the CARTDECK
+        // firmware callback. Never load a title or create a graphics context.
+        stage("firmware-only: native installation returned");
+        const int status = firmware_install_status.load();
+        session.core.deinit();
+        session.core.close();
+        active = nullptr;
+        host_stage.store(4);
+        clearPendingSurface();
+        stage("firmware-only: shutdown complete");
+        if (stop_requested.load() && status != -1) return "PS3_FIRMWARE_CANCELLED";
+        if (status == 1) return "PS3_FIRMWARE_NATIVE_ACCEPTED";
+        if (status == -1) return "PS3_FIRMWARE_NATIVE_REJECTED";
+        return "PS3_FIRMWARE_NO_NATIVE_RECEIPT";
+    }
     const auto initial_controller = requested_controller.load();
     for (unsigned port = 0; port < 7; ++port) session.core.set_controller(port, initial_controller);
     applied_controller.store(initial_controller);
@@ -530,6 +547,14 @@ Java_com_swordfish_lemuroid_app_debug_ps3_Ps3Libretro_nativeRun(
                               static_cast<unsigned>(maxFrames),
                               jstringValue(env, coreLibrary), jstringValue(env, mediaDirectory));
     if (window) ANativeWindow_release(window);
+    return env->NewStringUTF(outcome.c_str());
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_swordfish_lemuroid_app_debug_ps3_Ps3Libretro_nativeInstallFirmware(
+    JNIEnv* env, jobject, jstring root, jstring pup, jstring coreLibrary) {
+    const auto storage = jstringValue(env, root);
+    const auto outcome = run(nullptr, storage, jstringValue(env, pup), 0,
+                             jstringValue(env, coreLibrary), storage, true);
     return env->NewStringUTF(outcome.c_str());
 }
 extern "C" JNIEXPORT void JNICALL
