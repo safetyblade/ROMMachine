@@ -1,0 +1,814 @@
+{
+  "schema": "cartdeck.carty.expansion.v1",
+  "baseline": "c688ed5cac58a58260711a3bfeef63d8072ffb65",
+  "coordinateSystem": "100x100 character canvas; face centered x30..70 y30..59; symbols 24x24; all token IDs additive",
+  "layerOrder": [
+    "background",
+    "rear-accessory",
+    "body",
+    "expression",
+    "decal",
+    "front-accessory"
+  ],
+  "colourRoles": {
+    "shell": "#B7A2DC",
+    "accent": "#6D568E",
+    "ink": "#252138",
+    "light": "#E7FFE9"
+  },
+  "components": {
+    "body": [
+      {
+        "id": "RANGER",
+        "label": "Ranger",
+        "symbol": "body-ranger",
+        "family": "Adventure / Wildbound",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "TITAN",
+        "label": "Titan",
+        "symbol": "body-titan",
+        "family": "Mecha / Sentinel",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "SCOUT",
+        "label": "Scout",
+        "symbol": "body-scout",
+        "family": "Sci-fi / Orbital",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "NOVA",
+        "label": "Nova",
+        "symbol": "body-nova",
+        "family": "Space opera / Eternity",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "RELIC",
+        "label": "Relic",
+        "symbol": "body-relic",
+        "family": "Fantasy / Kingdom",
+        "viewBox": "0 0 100 100"
+      }
+    ],
+    "expression": [
+      {
+        "id": "FOCUSED",
+        "label": "Focused",
+        "symbol": "expression-focused",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "PROUD",
+        "label": "Proud",
+        "symbol": "expression-proud",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "DETERMINED",
+        "label": "Determined",
+        "symbol": "expression-determined",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "MISCHIEVOUS",
+        "label": "Mischievous",
+        "symbol": "expression-mischievous",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "WONDER",
+        "label": "Wonder",
+        "symbol": "expression-wonder",
+        "viewBox": "0 0 100 100"
+      }
+    ],
+    "colourway": [
+      {
+        "id": "THUNDER",
+        "label": "Thunder",
+        "shell": "#FFDA24",
+        "accent": "#34302A"
+      },
+      {
+        "id": "CIRCUIT",
+        "label": "Circuit",
+        "shell": "#39434B",
+        "accent": "#FFDA24"
+      },
+      {
+        "id": "PEARL",
+        "label": "Pearl",
+        "shell": "#EAF4E9",
+        "accent": "#549B9F"
+      },
+      {
+        "id": "CARBON",
+        "label": "Carbon",
+        "shell": "#4B515D",
+        "accent": "#B7C5D6"
+      },
+      {
+        "id": "GLACIER",
+        "label": "Glacier",
+        "shell": "#A6EDF5",
+        "accent": "#5683A3"
+      },
+      {
+        "id": "CHROME",
+        "label": "Chrome",
+        "shell": "#CCD7E2",
+        "accent": "#6C7E90"
+      },
+      {
+        "id": "ORBITAL",
+        "label": "Orbital",
+        "shell": "#233F74",
+        "accent": "#E1AD64"
+      },
+      {
+        "id": "VANGUARD",
+        "label": "Vanguard",
+        "shell": "#68834D",
+        "accent": "#CFBA75"
+      },
+      {
+        "id": "KINGDOM",
+        "label": "Kingdom",
+        "shell": "#9A5266",
+        "accent": "#E8C881"
+      },
+      {
+        "id": "COBALT",
+        "label": "Cobalt",
+        "shell": "#397BDC",
+        "accent": "#D7E8FC"
+      },
+      {
+        "id": "SENTINEL",
+        "label": "Sentinel",
+        "shell": "#C97435",
+        "accent": "#E7CC65"
+      },
+      {
+        "id": "ETERNITY",
+        "label": "Eternity",
+        "shell": "#9D87DB",
+        "accent": "#75E3E9"
+      }
+    ],
+    "accessory": [
+      {
+        "id": "VISOR",
+        "label": "Visor",
+        "symbol": "accessory-visor",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "CROWN",
+        "label": "Crown",
+        "symbol": "accessory-crown",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "KNIGHT_CREST",
+        "label": "Knight Crest",
+        "symbol": "accessory-knight-crest",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "ORBIT_RING",
+        "label": "Orbit Ring",
+        "symbol": "accessory-orbit-ring",
+        "plane": "rear",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "RACER_SPOILER",
+        "label": "Racer Spoiler",
+        "symbol": "accessory-racer-spoiler",
+        "plane": "rear",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "HEADBAND",
+        "label": "Headband",
+        "symbol": "accessory-headband",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "TOOL_BELT",
+        "label": "Tool Belt",
+        "symbol": "accessory-tool-belt",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "CRYSTAL_HALO",
+        "label": "Crystal Halo",
+        "symbol": "accessory-crystal-halo",
+        "plane": "rear",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "PILOT_GOGGLES",
+        "label": "Pilot Goggles",
+        "symbol": "accessory-pilot-goggles",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "ARCADE_JOYSTICK_PACK",
+        "label": "Arcade Joystick Pack",
+        "symbol": "accessory-arcade-joystick-pack",
+        "plane": "rear",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "TREASURE_KEY",
+        "label": "Treasure Key",
+        "symbol": "accessory-treasure-key",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "LAUREL",
+        "label": "Laurel",
+        "symbol": "accessory-laurel",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "ENERGY_BAND",
+        "label": "Energy Band",
+        "symbol": "accessory-energy-band",
+        "plane": "front",
+        "viewBox": "0 0 100 100"
+      }
+    ],
+    "decal": [
+      {
+        "id": "CROWN",
+        "label": "Crown",
+        "symbol": "decal-crown",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "SWORD",
+        "label": "Sword",
+        "symbol": "decal-sword",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "SHIELD_CREST",
+        "label": "Shield Crest",
+        "symbol": "decal-shield-crest",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "FLAME",
+        "label": "Flame",
+        "symbol": "decal-flame",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "SNOWFLAKE",
+        "label": "Snowflake",
+        "symbol": "decal-snowflake",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "ORBITAL_RING",
+        "label": "Orbital Ring",
+        "symbol": "decal-orbital-ring",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "PIXEL_SPARK",
+        "label": "Pixel Spark",
+        "symbol": "decal-pixel-spark",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "RACING_STRIPE",
+        "label": "Racing Stripe",
+        "symbol": "decal-racing-stripe",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "CRYSTAL",
+        "label": "Crystal",
+        "symbol": "decal-crystal",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "RELIC_SEAL",
+        "label": "Relic Seal",
+        "symbol": "decal-relic-seal",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "GEAR",
+        "label": "Gear",
+        "symbol": "decal-gear",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "MUSIC_NOTE",
+        "label": "Music Note",
+        "symbol": "decal-music-note",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "LEAF",
+        "label": "Leaf",
+        "symbol": "decal-leaf",
+        "viewBox": "0 0 24 24"
+      }
+    ],
+    "icon": [
+      {
+        "id": "KNIGHT",
+        "label": "Knight",
+        "symbol": "icon-knight",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "CRYSTAL",
+        "label": "Crystal",
+        "symbol": "icon-crystal",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "GEAR",
+        "label": "Gear",
+        "symbol": "icon-gear",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "LIGHTNING_CREST",
+        "label": "Lightning Crest",
+        "symbol": "icon-lightning-crest",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "FLAG",
+        "label": "Flag",
+        "symbol": "icon-flag",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "CONTROLLER",
+        "label": "Controller",
+        "symbol": "icon-controller",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "TREASURE_KEY",
+        "label": "Treasure Key",
+        "symbol": "icon-treasure-key",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "PLANET",
+        "label": "Planet",
+        "symbol": "icon-planet",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "RACEWAY",
+        "label": "Raceway",
+        "symbol": "icon-raceway",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "MUSIC_NOTE",
+        "label": "Music Note",
+        "symbol": "icon-music-note",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "FLAME",
+        "label": "Flame",
+        "symbol": "icon-flame",
+        "viewBox": "0 0 24 24"
+      },
+      {
+        "id": "SNOWFLAKE",
+        "label": "Snowflake",
+        "symbol": "icon-snowflake",
+        "viewBox": "0 0 24 24"
+      }
+    ],
+    "background": [
+      {
+        "id": "FOREST",
+        "label": "Forest",
+        "symbol": "background-forest",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "CIRCUIT_GRID",
+        "label": "Circuit Grid",
+        "symbol": "background-circuit-grid",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "ARENA_LIGHTS",
+        "label": "Arena Lights",
+        "symbol": "background-arena-lights",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "KINGDOM_HALL",
+        "label": "Kingdom Hall",
+        "symbol": "background-kingdom-hall",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "FROST",
+        "label": "Frost",
+        "symbol": "background-frost",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "STARLANE",
+        "label": "Starlane",
+        "symbol": "background-starlane",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "RELIC_SAND",
+        "label": "Relic Sand",
+        "symbol": "background-relic-sand",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "NEON_TRACK",
+        "label": "Neon Track",
+        "symbol": "background-neon-track",
+        "viewBox": "0 0 100 100"
+      }
+    ]
+  },
+  "presets": {
+    "junior": [
+      {
+        "id": "THUNDER",
+        "label": "Thunder CARTY",
+        "body": "BUDDY",
+        "expression": "EXCITED",
+        "colourway": "THUNDER",
+        "accessory": "ENERGY_BAND",
+        "decal": "LIGHTNING",
+        "background": "CIRCUIT_GRID",
+        "icon": "LIGHTNING_CREST",
+        "family": "Electric adventure"
+      },
+      {
+        "id": "KNIGHT",
+        "label": "Knight CARTY",
+        "body": "RELIC",
+        "expression": "BRAVE",
+        "colourway": "KINGDOM",
+        "accessory": "KNIGHT_CREST",
+        "decal": "SHIELD_CREST",
+        "background": "KINGDOM_HALL",
+        "icon": "KNIGHT",
+        "family": "Fantasy quests"
+      },
+      {
+        "id": "RACER",
+        "label": "Racer CARTY",
+        "body": "SPEED",
+        "expression": "FOCUSED",
+        "colourway": "COBALT",
+        "accessory": "RACER_SPOILER",
+        "decal": "RACING_STRIPE",
+        "background": "NEON_TRACK",
+        "icon": "FLAG",
+        "family": "Arcade racing"
+      },
+      {
+        "id": "SPACE",
+        "label": "Space CARTY",
+        "body": "NOVA",
+        "expression": "WONDER",
+        "colourway": "ORBITAL",
+        "accessory": "ORBIT_RING",
+        "decal": "ORBITAL_RING",
+        "background": "STARLANE",
+        "icon": "PLANET",
+        "family": "Space opera"
+      },
+      {
+        "id": "CRYSTAL",
+        "label": "Crystal CARTY",
+        "body": "BUDDY",
+        "expression": "HAPPY",
+        "colourway": "ETERNITY",
+        "accessory": "CRYSTAL_HALO",
+        "decal": "CRYSTAL",
+        "background": "FROST",
+        "icon": "CRYSTAL",
+        "family": "Crystal fantasy"
+      },
+      {
+        "id": "MUSIC",
+        "label": "Music CARTY",
+        "body": "ARCADE",
+        "expression": "PROUD",
+        "colourway": "BERRY",
+        "accessory": "HEADPHONES",
+        "decal": "MUSIC_NOTE",
+        "background": "ARENA_LIGHTS",
+        "icon": "MUSIC_NOTE",
+        "family": "Rhythm games"
+      },
+      {
+        "id": "RELIC_EXPLORER",
+        "label": "Relic Explorer CARTY",
+        "body": "RANGER",
+        "expression": "CURIOUS",
+        "colourway": "GILDED",
+        "accessory": "TREASURE_KEY",
+        "decal": "RELIC_SEAL",
+        "background": "RELIC_SAND",
+        "icon": "TREASURE_KEY",
+        "family": "Treasure adventures"
+      },
+      {
+        "id": "FOREST",
+        "label": "Forest CARTY",
+        "body": "SCOUT",
+        "expression": "CHEEKY",
+        "colourway": "VANGUARD",
+        "accessory": "EXPLORER_PACK",
+        "decal": "LEAF",
+        "background": "FOREST",
+        "icon": "PAW",
+        "family": "Forest adventures"
+      }
+    ],
+    "standard": [
+      {
+        "id": "THUNDER_RUNNER",
+        "label": "Thunder Runner",
+        "body": "SPEED",
+        "expression": "DETERMINED",
+        "colourway": "THUNDER",
+        "accessory": "ENERGY_BAND",
+        "decal": "LIGHTNING",
+        "background": "NEON_TRACK",
+        "icon": "LIGHTNING_CREST",
+        "family": "Thunder / Circuit"
+      },
+      {
+        "id": "CIRCUIT_PILOT",
+        "label": "Circuit Pilot",
+        "body": "SCOUT",
+        "expression": "FOCUSED",
+        "colourway": "CIRCUIT",
+        "accessory": "PILOT_GOGGLES",
+        "decal": "GEAR",
+        "background": "CIRCUIT_GRID",
+        "icon": "GEAR",
+        "family": "Thunder / Circuit"
+      },
+      {
+        "id": "ORBITAL_SCOUT",
+        "label": "Orbital Scout",
+        "body": "NOVA",
+        "expression": "CURIOUS",
+        "colourway": "ORBITAL",
+        "accessory": "ORBIT_RING",
+        "decal": "ORBITAL_RING",
+        "background": "STARLANE",
+        "icon": "PLANET",
+        "family": "Orbital / Vanguard"
+      },
+      {
+        "id": "KINGDOM_GUARD",
+        "label": "Kingdom Guard",
+        "body": "RELIC",
+        "expression": "BRAVE",
+        "colourway": "KINGDOM",
+        "accessory": "KNIGHT_CREST",
+        "decal": "SHIELD_CREST",
+        "background": "KINGDOM_HALL",
+        "icon": "KNIGHT",
+        "family": "Relic / Kingdom"
+      },
+      {
+        "id": "RELIC_HUNTER",
+        "label": "Relic Hunter",
+        "body": "RANGER",
+        "expression": "DETERMINED",
+        "colourway": "GILDED",
+        "accessory": "TREASURE_KEY",
+        "decal": "RELIC_SEAL",
+        "background": "RELIC_SAND",
+        "icon": "TREASURE_KEY",
+        "family": "Relic / Kingdom"
+      },
+      {
+        "id": "CRYSTAL_SAGE",
+        "label": "Crystal Sage",
+        "body": "RELIC",
+        "expression": "CALM",
+        "colourway": "ETERNITY",
+        "accessory": "CRYSTAL_HALO",
+        "decal": "CRYSTAL",
+        "background": "FROST",
+        "icon": "CRYSTAL",
+        "family": "Crystal / Eternity"
+      },
+      {
+        "id": "VELOCITY_ACE",
+        "label": "Velocity Ace",
+        "body": "SPEED",
+        "expression": "PROUD",
+        "colourway": "COBALT",
+        "accessory": "RACER_SPOILER",
+        "decal": "RACING_STRIPE",
+        "background": "NEON_TRACK",
+        "icon": "RACEWAY",
+        "family": "Velocity / Cobalt"
+      },
+      {
+        "id": "SENTINEL_UNIT",
+        "label": "Sentinel Unit",
+        "body": "TITAN",
+        "expression": "FOCUSED",
+        "colourway": "SENTINEL",
+        "accessory": "VISOR",
+        "decal": "GEAR",
+        "background": "CIRCUIT_GRID",
+        "icon": "GEAR",
+        "family": "Fusion / Sentinel"
+      },
+      {
+        "id": "PEARL_VOYAGER",
+        "label": "Pearl Voyager",
+        "body": "RANGER",
+        "expression": "WONDER",
+        "colourway": "PEARL",
+        "accessory": "PILOT_GOGGLES",
+        "decal": "WAVE",
+        "background": "OCEAN",
+        "icon": "WHALE",
+        "family": "Tidal / Pearl"
+      },
+      {
+        "id": "CARBON_ROGUE",
+        "label": "Carbon Rogue",
+        "body": "SCOUT",
+        "expression": "MISCHIEVOUS",
+        "colourway": "CARBON",
+        "accessory": "HEADBAND",
+        "decal": "PIXEL_SPARK",
+        "background": "ARENA_LIGHTS",
+        "icon": "CONTROLLER",
+        "family": "Ember / Carbon"
+      },
+      {
+        "id": "GLACIER_KEEPER",
+        "label": "Glacier Keeper",
+        "body": "TITAN",
+        "expression": "CALM",
+        "colourway": "GLACIER",
+        "accessory": "LAUREL",
+        "decal": "SNOWFLAKE",
+        "background": "FROST",
+        "icon": "SNOWFLAKE",
+        "family": "Glacier / Chrome"
+      },
+      {
+        "id": "EMBER_CHAMPION",
+        "label": "Ember Champion",
+        "body": "SHIELD",
+        "expression": "DETERMINED",
+        "colourway": "EMBER",
+        "accessory": "TOOL_BELT",
+        "decal": "FLAME",
+        "background": "ARENA_LIGHTS",
+        "icon": "FLAME",
+        "family": "Ember / Carbon"
+      },
+      {
+        "id": "ETERNITY_DREAMER",
+        "label": "Eternity Dreamer",
+        "body": "NOVA",
+        "expression": "SLEEPY",
+        "colourway": "ETERNITY",
+        "accessory": "CRYSTAL_HALO",
+        "decal": "MOON",
+        "background": "STARLANE",
+        "icon": "MOON",
+        "family": "Crystal / Eternity"
+      }
+    ]
+  },
+  "legacy": {
+    "body": [
+      "POCKET",
+      "ARCADE",
+      "SHIELD",
+      "SPEED",
+      "BUDDY"
+    ],
+    "expression": [
+      "HAPPY",
+      "CALM",
+      "EXCITED",
+      "SLEEPY",
+      "BRAVE",
+      "CHEEKY",
+      "CURIOUS"
+    ],
+    "colourway": [
+      "GILDED",
+      "AMETHYST",
+      "OCEAN",
+      "BERRY",
+      "SKY",
+      "EMBER",
+      "DINO",
+      "MOON"
+    ],
+    "accessory": [
+      "NONE",
+      "HEADPHONES",
+      "ANTENNA",
+      "CAPE",
+      "EXPLORER_PACK",
+      "RIBBON",
+      "WHEELS"
+    ],
+    "decal": [
+      "NONE",
+      "STAR",
+      "ROCKET",
+      "DINO",
+      "WAVE",
+      "MOON",
+      "HEART",
+      "LIGHTNING",
+      "TREASURE",
+      "PAW",
+      "RAINBOW"
+    ],
+    "background": [
+      "MIDNIGHT",
+      "AMETHYST",
+      "OCEAN",
+      "SUNSET"
+    ],
+    "icon": [
+      "DINO",
+      "ROCKET",
+      "STAR",
+      "WHALE",
+      "TURTLE",
+      "CAT",
+      "PAW",
+      "RAINBOW",
+      "MOON",
+      "TREASURE",
+      "CLOUD",
+      "PUZZLE"
+    ],
+    "junior": [
+      "DINO",
+      "ROCKET",
+      "OCEAN",
+      "STAR",
+      "TREASURE",
+      "JUNGLE",
+      "MOON",
+      "RAINBOW"
+    ],
+    "standard": [
+      "GILDED",
+      "RETRO_ARCADE"
+    ]
+  },
+  "totals": {
+    "body": 10,
+    "expression": 12,
+    "colourway": 20,
+    "accessory": 20,
+    "decal": 24,
+    "background": 12,
+    "icon": 24,
+    "junior": 16,
+    "standard": 15
+  }
+}
