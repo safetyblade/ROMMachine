@@ -854,7 +854,7 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                         com.swordfish.lemuroid.app.mobile.feature.gamemenu.RestartGameLink {
                             setResult(
                                 Activity.RESULT_OK,
-                                Intent().putExtra("cartdeck.exit",true).putExtra("cartdeck.reopen",true),
+                                Intent().putExtra("cartdeck.exit", true).putExtra("cartdeck.reopen", true),
                             )
                             finish()
                         }
