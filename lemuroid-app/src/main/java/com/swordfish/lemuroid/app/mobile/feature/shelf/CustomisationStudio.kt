@@ -797,649 +797,659 @@ internal fun CustomisationStudioScreen(
             StudioDestination.ACCESSIBILITY -> "Save preferences"
         }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-    ) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .imePadding(),
+    CartridgeLibraryTheme(appearance = draft) {
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            val isExpanded = maxWidth >= 840.dp
-            val isMedium = maxWidth >= 600.dp && maxWidth < 840.dp
-            val isShortLandscape = maxWidth > maxHeight && maxHeight < 480.dp
-            val twoPane = isMedium || isExpanded || isShortLandscape
-            val tileColumns =
-                when {
-                    maxWidth >= 960.dp -> 4
-                    maxWidth >= 640.dp -> 3
-                    maxWidth >= 340.dp -> 2
-                    else -> 1
-                }
-
-            val workspaceContent: @Composable () -> Unit = {
-                when (destination) {
-                    StudioDestination.HOME ->
-                        StudioHomeContent(
-                            playerName = playerName,
-                            playerKind = playerKind,
-                            playerIdentity = cartyDraft,
-                            appliedAppearance = appearance,
-                            draftAppearance = draft,
-                            banner = CartdeckBannerCatalogue.byId(bannerId),
-                            tileColumns = tileColumns,
-                            showInlinePreview = !twoPane,
-                            previewMode = previewMode,
-                            onPreviewMode = { previewMode = it },
-                            onFullPreview = {
-                                previousBeforeFullPreview = destination
-                                destination = StudioDestination.FULL_PREVIEW
-                            },
-                            onOpen = { destination = it },
-                            onSwitchPlayer =
-                                onSwitchPlayer?.let {
-                                    {
-                                        if (isDirty) confirmDirtyAction = "switch" else it()
-                                    }
-                                },
-                        )
-
-                    StudioDestination.QUICK ->
-                        StudioQuickEditionsContent(
-                            appliedAppearance = appearance,
-                            draftAppearance = draft,
-                            tileColumns = tileColumns,
-                            showInlinePreview = !twoPane,
-                            previewMode = previewMode,
-                            onPreviewMode = { previewMode = it },
-                            onFullPreview = {
-                                previousBeforeFullPreview = destination
-                                destination = StudioDestination.FULL_PREVIEW
-                            },
-                            onSelectQuick = ::selectFactoryQuick,
-                        )
-
-                    StudioDestination.DESIGNER ->
-                        StudioDesignerCollectionsContent(
-                            appliedAppearance = appearance,
-                            draftAppearance = draft,
-                            search = designerSearch,
-                            onSearch = { designerSearch = it },
-                            filter = designerFilter,
-                            onFilter = { designerFilter = it },
-                            tileColumns = tileColumns,
-                            onInspect = { design ->
-                                inspectedDesignId = design.id
-                                selectCuratedDesign(design)
-                                destination = StudioDestination.DESIGN_DETAILS
-                            },
-                            onQuickApply = ::selectCuratedDesign,
-                        )
-
-                    StudioDestination.DESIGN_DETAILS -> {
-                        val design =
-                            CartdeckCuratedDesigns.byId(inspectedDesignId)
-                                ?: CartdeckCuratedDesigns.designerCollections.first()
-                        StudioDesignDetailsContent(
-                            design = design,
-                            applied = appearance.curatedDesignId == design.id && appearance.activeProfileId == null,
-                            showInlinePreview = !twoPane,
-                            previewMode = previewMode,
-                            onPreviewMode = { previewMode = it },
-                            onFullPreview = {
-                                previousBeforeFullPreview = destination
-                                destination = StudioDestination.FULL_PREVIEW
-                            },
-                            onPersonaliseInCreator = {
-                                selectCuratedDesign(design)
-                                modified = true
-                                creatorDomain = CreatorDomain.HARDWARE
-                                destination = StudioDestination.CREATOR
-                            },
-                            onApplyNow = {
-                                selectCuratedDesign(design)
-                                commitDraft(closeAfter = true)
-                            },
-                        )
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                val isExpanded = maxWidth >= 840.dp
+                val isMedium = maxWidth >= 600.dp && maxWidth < 840.dp
+                val isShortLandscape = maxWidth > maxHeight && maxHeight < 480.dp
+                val twoPane = isMedium || isExpanded || isShortLandscape
+                val tileColumns =
+                    when {
+                        maxWidth >= 960.dp -> 4
+                        maxWidth >= 640.dp -> 3
+                        maxWidth >= 340.dp -> 2
+                        else -> 1
                     }
 
-                    StudioDestination.CREATOR ->
-                        StudioCreatorWorkshopContent(
-                            draft = draft,
-                            edition = edition,
-                            baseRoles = baseRoles,
-                            overrides = overrides,
-                            domain = creatorDomain,
-                            onDomain = { creatorDomain = it },
-                            showInlinePreview = !twoPane,
-                            previewMode = previewMode,
-                            onPreviewMode = { previewMode = it },
-                            onFullPreview = {
-                                previousBeforeFullPreview = destination
-                                destination = StudioDestination.FULL_PREVIEW
-                            },
-                            onSelectBaseEdition = { baseEd ->
-                                edition = baseEd
-                                modified = true
-                            },
-                            onPickColour = { pickerRole = it },
-                            onResetRole = { role ->
-                                overrides.remove(role)
-                                modified = true
-                            },
-                            onResetWorkspace = {
-                                overrides.clear()
-                                patternId = CartdeckSurfaceDesign.PATTERN_NONE
-                                stampId = CartdeckSurfaceDesign.STAMP_NONE
-                                finishId = CartdeckSurfaceDesign.FINISH_NONE
-                                decal = null
-                                lighting = CartdeckLighting()
-                                selectedProfileId = null
-                                selectedDesignId = null
-                                modified = true
-                            },
-                            onSelectFinish = { id ->
-                                finishId = id
-                                modified = true
-                            },
-                            onSelectPattern = { id ->
-                                patternId = id
-                                modified = true
-                            },
-                            onSelectStamp = { id ->
-                                stampId = id
-                                modified = true
-                            },
-                            onUpdateLighting = { updated ->
-                                lighting = updated
-                                modified = true
-                            },
-                            onPickLightingColour = { lightingPicker = true },
-                            canImportDecal = selectedProfileId != null,
-                            onImportDecal = {
-                                imagePicker.launch(arrayOf("image/png", "image/webp", "image/jpeg"))
-                            },
-                            onUpdateDecal = { updated ->
-                                decal = updated
-                                modified = true
-                            },
-                            onSaveAsNew = {
-                                typedName = ""
-                                nameAction = "create"
-                            },
-                        )
-
-                    StudioDestination.FULL_PREVIEW ->
-                        StudioFullPreviewContent(
-                            draft = draft,
-                            mode = previewMode,
-                            onMode = { previewMode = it },
-                            landscape = fullPreviewLandscape,
-                            onToggleOrientation = { fullPreviewLandscape = !fullPreviewLandscape },
-                        )
-
-                    StudioDestination.MY_DESIGNS ->
-                        StudioMyDesignsContent(
-                            appliedAppearance = appearance,
-                            draftAppearance = draft,
-                            designs = named,
-                            selectedProfileId = selectedProfileId,
-                            modified = modified,
-                            onSelect = ::selectPersonalDesign,
-                            onCreate = {
-                                typedName = ""
-                                nameAction = "create"
-                            },
-                            onEditInCreator = { item ->
-                                selectPersonalDesign(item)
-                                destination = StudioDestination.CREATOR
-                            },
-                            onDuplicate = { item ->
-                                val copy =
-                                    item.copy(
-                                        id = UUID.randomUUID().toString(),
-                                        name = item.name.take(50) + " Copy",
-                                        createdAt = System.currentTimeMillis(),
-                                        updatedAt = System.currentTimeMillis(),
-                                    )
-                                named.add(copy)
-                                selectPersonalDesign(copy)
-                            },
-                            onRename = { item ->
-                                renameTargetId = item.id
-                                typedName = item.name
-                                nameAction = "rename"
-                            },
-                            onDeleteRequest = { deleteConfirmTarget = it },
-                            onUpdateSelected = {
-                                val index = named.indexOfFirst { it.id == selectedProfileId }
-                                if (index >= 0) {
-                                    named[index] =
-                                        named[index].copy(
-                                            baseEdition = edition,
-                                            custom = overrides.toMap(),
-                                            patternId = patternId,
-                                            stampId = stampId,
-                                            finishId = finishId,
-                                            decal = decal,
-                                            lighting = lighting,
-                                            updatedAt = System.currentTimeMillis(),
-                                        )
-                                    modified = false
-                                }
-                            },
-                            onResetDefault = {
-                                selectFactoryQuick(CartdeckCuratedDesigns.SIGNATURE_ID)
-                            },
-                        )
-
-                    StudioDestination.MY_CARTY ->
-                        StudioMyCartyContent(
-                            playerName = playerName,
-                            playerKind = playerKind,
-                            identity = cartyDraft,
-                            canEdit = canEditIdentity,
-                            selectedTab = cartyTab,
-                            onTab = { cartyTab = it },
-                            selectedCategory = cartyCategory,
-                            onCategory = { cartyCategory = it },
-                            notice = cartySavedNotice,
-                            onUpdate = {
-                                cartyDraft = it
-                                cartySavedNotice = null
-                            },
-                            onReset = {
-                                cartyDraft = playerIdentity
-                                cartySavedNotice = null
-                            },
-                        )
-
-                    StudioDestination.PLAYER_BANNERS ->
-                        StudioPlayerBannersContent(
-                            playerName = playerName,
-                            playerIdentity = cartyDraft,
-                            selectedBannerId = bannerId,
-                            appliedBannerId = appearance.bannerId,
-                            highContrast = highContrast,
-                            tileColumns = tileColumns,
-                            onSelectBanner = { bannerId = it },
-                        )
-
-                    StudioDestination.ACCESSIBILITY ->
-                        StudioAccessibilityContent(
-                            draft = draft,
-                            highContrast = highContrast,
-                            reducedMotion = reducedMotion,
-                            onHighContrast = { highContrast = it },
-                            onReducedMotion = { reducedMotion = it },
-                        )
-                }
-            }
-
-            Column(Modifier.fillMaxSize()) {
-                // Header bar
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (destination != StudioDestination.HOME) {
-                        TextButton(
-                            onClick = {
-                                destination =
-                                    when (destination) {
-                                        StudioDestination.FULL_PREVIEW -> previousBeforeFullPreview
-                                        StudioDestination.DESIGN_DETAILS -> StudioDestination.DESIGNER
-                                        else -> StudioDestination.HOME
-                                    }
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("‹ Back") }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            destination.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "$playerName · ${CartdeckCuratedDesigns.displayTitle(draft)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    TextButton(onClick = { requestExit() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Close")
-                    }
-                }
-                HorizontalDivider()
-
-                // Body area: Expanded (3-col rail + editor + preview), Medium/ShortLandscape (2-col), Compact (1-col)
-                Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
-                    if (isExpanded && destination != StudioDestination.FULL_PREVIEW) {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .width(204.dp)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            listOf(
-                                StudioDestination.HOME,
-                                StudioDestination.QUICK,
-                                StudioDestination.DESIGNER,
-                                StudioDestination.CREATOR,
-                                StudioDestination.MY_CARTY,
-                                StudioDestination.PLAYER_BANNERS,
-                                StudioDestination.MY_DESIGNS,
-                                StudioDestination.ACCESSIBILITY,
-                            ).forEach { nav ->
-                                val active =
-                                    destination == nav ||
-                                        (
-                                            nav == StudioDestination.DESIGNER &&
-                                                destination == StudioDestination.DESIGN_DETAILS
-                                        )
-                                FilterChip(
-                                    selected = active,
-                                    onClick = { destination = nav },
-                                    label = { Text(nav.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                )
-                            }
-                        }
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                    }
-
-                    Column(
-                        modifier =
-                            Modifier
-                                .weight(1.25f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                                .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        workspaceContent()
-                        warning?.let {
-                            Text(
-                                it,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-
-                    if (twoPane && destination != StudioDestination.FULL_PREVIEW &&
-                        destination != StudioDestination.MY_CARTY &&
-                        destination != StudioDestination.PLAYER_BANNERS
-                    ) {
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                        Column(
-                            modifier =
-                                Modifier
-                                    .weight(0.85f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                "Live preview",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            CoordinatedLivePreview(
-                                appearance = draft,
-                                mode = previewMode,
-                                onModeChange = { previewMode = it },
+                val workspaceContent: @Composable () -> Unit = {
+                    when (destination) {
+                        StudioDestination.HOME ->
+                            StudioHomeContent(
+                                playerName = playerName,
+                                playerKind = playerKind,
+                                playerIdentity = cartyDraft,
+                                appliedAppearance = appearance,
+                                draftAppearance = draft,
+                                banner = CartdeckBannerCatalogue.byId(bannerId),
+                                tileColumns = tileColumns,
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
                                 onFullPreview = {
                                     previousBeforeFullPreview = destination
                                     destination = StudioDestination.FULL_PREVIEW
                                 },
-                                compactHeight = if (isShortLandscape) 128.dp else 172.dp,
+                                onOpen = { destination = it },
+                                onSwitchPlayer =
+                                    onSwitchPlayer?.let {
+                                        {
+                                            if (isDirty) confirmDirtyAction = "switch" else it()
+                                        }
+                                    },
                             )
-                            Text(
-                                "Draft preview stays local until Apply. Library layout and saves are untouched.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                        StudioDestination.QUICK ->
+                            StudioQuickEditionsContent(
+                                appliedAppearance = appearance,
+                                draftAppearance = draft,
+                                tileColumns = tileColumns,
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
+                                onFullPreview = {
+                                    previousBeforeFullPreview = destination
+                                    destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onSelectQuick = ::selectFactoryQuick,
+                            )
+
+                        StudioDestination.DESIGNER ->
+                            StudioDesignerCollectionsContent(
+                                appliedAppearance = appearance,
+                                draftAppearance = draft,
+                                search = designerSearch,
+                                onSearch = { designerSearch = it },
+                                filter = designerFilter,
+                                onFilter = { designerFilter = it },
+                                tileColumns = tileColumns,
+                                onInspect = { design ->
+                                    inspectedDesignId = design.id
+                                    selectCuratedDesign(design)
+                                    destination = StudioDestination.DESIGN_DETAILS
+                                },
+                                onQuickApply = ::selectCuratedDesign,
+                            )
+
+                        StudioDestination.DESIGN_DETAILS -> {
+                            val design =
+                                CartdeckCuratedDesigns.byId(inspectedDesignId)
+                                    ?: CartdeckCuratedDesigns.designerCollections.first()
+                            StudioDesignDetailsContent(
+                                design = design,
+                                applied = appearance.curatedDesignId == design.id && appearance.activeProfileId == null,
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
+                                onFullPreview = {
+                                    previousBeforeFullPreview = destination
+                                    destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onPersonaliseInCreator = {
+                                    selectCuratedDesign(design)
+                                    modified = true
+                                    creatorDomain = CreatorDomain.HARDWARE
+                                    destination = StudioDestination.CREATOR
+                                },
+                                onApplyNow = {
+                                    selectCuratedDesign(design)
+                                    commitDraft(closeAfter = true)
+                                },
                             )
                         }
+
+                        StudioDestination.CREATOR ->
+                            StudioCreatorWorkshopContent(
+                                draft = draft,
+                                edition = edition,
+                                baseRoles = baseRoles,
+                                overrides = overrides,
+                                domain = creatorDomain,
+                                onDomain = { creatorDomain = it },
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
+                                onFullPreview = {
+                                    previousBeforeFullPreview = destination
+                                    destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onSelectBaseEdition = { baseEd ->
+                                    edition = baseEd
+                                    modified = true
+                                },
+                                onPickColour = { pickerRole = it },
+                                onResetRole = { role ->
+                                    overrides.remove(role)
+                                    modified = true
+                                },
+                                onResetWorkspace = {
+                                    overrides.clear()
+                                    patternId = CartdeckSurfaceDesign.PATTERN_NONE
+                                    stampId = CartdeckSurfaceDesign.STAMP_NONE
+                                    finishId = CartdeckSurfaceDesign.FINISH_NONE
+                                    decal = null
+                                    lighting = CartdeckLighting()
+                                    selectedProfileId = null
+                                    selectedDesignId = null
+                                    modified = true
+                                },
+                                onSelectFinish = { id ->
+                                    finishId = id
+                                    modified = true
+                                },
+                                onSelectPattern = { id ->
+                                    patternId = id
+                                    modified = true
+                                },
+                                onSelectStamp = { id ->
+                                    stampId = id
+                                    modified = true
+                                },
+                                onUpdateLighting = { updated ->
+                                    lighting = updated
+                                    modified = true
+                                },
+                                onPickLightingColour = { lightingPicker = true },
+                                canImportDecal = selectedProfileId != null,
+                                onImportDecal = {
+                                    imagePicker.launch(arrayOf("image/png", "image/webp", "image/jpeg"))
+                                },
+                                onUpdateDecal = { updated ->
+                                    decal = updated
+                                    modified = true
+                                },
+                                onSaveAsNew = {
+                                    typedName = ""
+                                    nameAction = "create"
+                                },
+                            )
+
+                        StudioDestination.FULL_PREVIEW ->
+                            StudioFullPreviewContent(
+                                draft = draft,
+                                mode = previewMode,
+                                onMode = { previewMode = it },
+                                landscape = fullPreviewLandscape,
+                                onToggleOrientation = { fullPreviewLandscape = !fullPreviewLandscape },
+                            )
+
+                        StudioDestination.MY_DESIGNS ->
+                            StudioMyDesignsContent(
+                                appliedAppearance = appearance,
+                                draftAppearance = draft,
+                                designs = named,
+                                selectedProfileId = selectedProfileId,
+                                modified = modified,
+                                onSelect = ::selectPersonalDesign,
+                                onCreate = {
+                                    typedName = ""
+                                    nameAction = "create"
+                                },
+                                onEditInCreator = { item ->
+                                    selectPersonalDesign(item)
+                                    destination = StudioDestination.CREATOR
+                                },
+                                onDuplicate = { item ->
+                                    val copy =
+                                        item.copy(
+                                            id = UUID.randomUUID().toString(),
+                                            name = item.name.take(50) + " Copy",
+                                            createdAt = System.currentTimeMillis(),
+                                            updatedAt = System.currentTimeMillis(),
+                                        )
+                                    named.add(copy)
+                                    selectPersonalDesign(copy)
+                                },
+                                onRename = { item ->
+                                    renameTargetId = item.id
+                                    typedName = item.name
+                                    nameAction = "rename"
+                                },
+                                onDeleteRequest = { deleteConfirmTarget = it },
+                                onUpdateSelected = {
+                                    val index = named.indexOfFirst { it.id == selectedProfileId }
+                                    if (index >= 0) {
+                                        named[index] =
+                                            named[index].copy(
+                                                baseEdition = edition,
+                                                custom = overrides.toMap(),
+                                                patternId = patternId,
+                                                stampId = stampId,
+                                                finishId = finishId,
+                                                decal = decal,
+                                                lighting = lighting,
+                                                updatedAt = System.currentTimeMillis(),
+                                            )
+                                        modified = false
+                                    }
+                                },
+                                onResetDefault = {
+                                    selectFactoryQuick(CartdeckCuratedDesigns.SIGNATURE_ID)
+                                },
+                            )
+
+                        StudioDestination.MY_CARTY ->
+                            StudioMyCartyContent(
+                                playerName = playerName,
+                                playerKind = playerKind,
+                                identity = cartyDraft,
+                                canEdit = canEditIdentity,
+                                selectedTab = cartyTab,
+                                onTab = { cartyTab = it },
+                                selectedCategory = cartyCategory,
+                                onCategory = { cartyCategory = it },
+                                notice = cartySavedNotice,
+                                onUpdate = {
+                                    cartyDraft = it
+                                    cartySavedNotice = null
+                                },
+                                onReset = {
+                                    cartyDraft = playerIdentity
+                                    cartySavedNotice = null
+                                },
+                            )
+
+                        StudioDestination.PLAYER_BANNERS ->
+                            StudioPlayerBannersContent(
+                                playerName = playerName,
+                                playerIdentity = cartyDraft,
+                                selectedBannerId = bannerId,
+                                appliedBannerId = appearance.bannerId,
+                                highContrast = highContrast,
+                                tileColumns = tileColumns,
+                                onSelectBanner = { bannerId = it },
+                            )
+
+                        StudioDestination.ACCESSIBILITY ->
+                            StudioAccessibilityContent(
+                                draft = draft,
+                                highContrast = highContrast,
+                                reducedMotion = reducedMotion,
+                                onHighContrast = { highContrast = it },
+                                onReducedMotion = { reducedMotion = it },
+                            )
                     }
                 }
 
-                HorizontalDivider()
-                // Sticky bottom action bar above system & IME insets
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 60.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            if (destination == StudioDestination.FULL_PREVIEW) {
-                                destination = previousBeforeFullPreview
-                            } else if (isDirty) {
-                                confirmDirtyAction = "exit"
-                            } else {
-                                onDismiss()
-                            }
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text("Cancel") }
-                    Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = {
-                            when (destination) {
-                                StudioDestination.FULL_PREVIEW -> destination = previousBeforeFullPreview
-                                StudioDestination.MY_CARTY -> {
-                                    if (canEditIdentity) {
-                                        onSaveIdentity?.invoke(cartyDraft)
-                                        cartySavedNotice = "CARTY identity saved for $playerName."
-                                        if (draft != appearance) commitDraft(closeAfter = false)
-                                    }
+                Column(Modifier.fillMaxSize()) {
+                    // Header bar
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (destination != StudioDestination.HOME) {
+                            TextButton(
+                                onClick = {
+                                    destination =
+                                        when (destination) {
+                                            StudioDestination.FULL_PREVIEW -> previousBeforeFullPreview
+                                            StudioDestination.DESIGN_DETAILS -> StudioDestination.DESIGNER
+                                            else -> StudioDestination.HOME
+                                        }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("‹ Back") }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                destination.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "$playerName · ${CartdeckCuratedDesigns.displayTitle(draft)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { requestExit() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("Close")
+                        }
+                    }
+                    HorizontalDivider()
+
+                    // Body area: Expanded (3-col rail + editor + preview), Medium/ShortLandscape (2-col), Compact (1-col)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    ) {
+                        if (isExpanded && destination != StudioDestination.FULL_PREVIEW) {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .width(204.dp)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(
+                                    StudioDestination.HOME,
+                                    StudioDestination.QUICK,
+                                    StudioDestination.DESIGNER,
+                                    StudioDestination.CREATOR,
+                                    StudioDestination.MY_CARTY,
+                                    StudioDestination.PLAYER_BANNERS,
+                                    StudioDestination.MY_DESIGNS,
+                                    StudioDestination.ACCESSIBILITY,
+                                ).forEach { nav ->
+                                    val active =
+                                        destination == nav ||
+                                            (
+                                                nav == StudioDestination.DESIGNER &&
+                                                    destination == StudioDestination.DESIGN_DETAILS
+                                            )
+                                    FilterChip(
+                                        selected = active,
+                                        onClick = { destination = nav },
+                                        label = { Text(nav.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    )
                                 }
-                                else -> commitDraft(closeAfter = true)
                             }
-                        },
-                        enabled = destination != StudioDestination.MY_CARTY || canEditIdentity,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(primaryActionLabel) }
+                            Box(
+                                Modifier.width(
+                                    1.dp,
+                                ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
+                            )
+                        }
+
+                        Column(
+                            modifier =
+                                Modifier
+                                    .weight(1.25f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            workspaceContent()
+                            warning?.let {
+                                Text(
+                                    it,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+
+                        if (twoPane && destination != StudioDestination.FULL_PREVIEW &&
+                            destination != StudioDestination.MY_CARTY &&
+                            destination != StudioDestination.PLAYER_BANNERS
+                        ) {
+                            Box(
+                                Modifier.width(
+                                    1.dp,
+                                ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
+                            )
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .weight(0.85f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    "Live preview",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                CoordinatedLivePreview(
+                                    appearance = draft,
+                                    mode = previewMode,
+                                    onModeChange = { previewMode = it },
+                                    onFullPreview = {
+                                        previousBeforeFullPreview = destination
+                                        destination = StudioDestination.FULL_PREVIEW
+                                    },
+                                    compactHeight = if (isShortLandscape) 128.dp else 172.dp,
+                                )
+                                Text(
+                                    "Draft preview stays local until Apply. Library layout and saves are untouched.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+                    // Sticky bottom action bar above system & IME insets
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (destination == StudioDestination.FULL_PREVIEW) {
+                                    destination = previousBeforeFullPreview
+                                } else if (isDirty) {
+                                    confirmDirtyAction = "exit"
+                                } else {
+                                    onDismiss()
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Cancel") }
+                        Spacer(Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                when (destination) {
+                                    StudioDestination.FULL_PREVIEW -> destination = previousBeforeFullPreview
+                                    StudioDestination.MY_CARTY -> {
+                                        if (canEditIdentity) {
+                                            onSaveIdentity?.invoke(cartyDraft)
+                                            cartySavedNotice = "CARTY identity saved for $playerName."
+                                            if (draft != appearance) commitDraft(closeAfter = false)
+                                        }
+                                    }
+                                    else -> commitDraft(closeAfter = true)
+                                }
+                            },
+                            enabled = destination != StudioDestination.MY_CARTY || canEditIdentity,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(primaryActionLabel) }
+                    }
                 }
             }
         }
-    }
 
-    // Colour picker modal (Creator roles)
-    pickerRole?.let { role ->
-        val curatedColours =
-            CartdeckCuratedDesigns.designs.mapNotNull { design ->
-                design.colours[role]?.let { StudioNamedColour(design.title, Color(it.toInt())) }
-            }
-        val editionColours =
-            listOfNotNull(
-                originalRoles[role]?.let { StudioNamedColour("Original", it) },
-                pinkRoles[role]?.let { StudioNamedColour("Pink", it) },
-                greenRoles[role]?.let { StudioNamedColour("Green", it) },
-            )
-        val current =
-            overrides[role]?.let { Color(it.toInt()) }
-                ?: baseRoles[role]
-                ?: MaterialTheme.colorScheme.surface
-        StudioColourPickerDialog(
-            role = role,
-            current = current,
-            defaults = editionColours + curatedColours,
-            onChoose = { changeRoleColour(role, it) },
-            onDismiss = { pickerRole = null },
-            warning = warning,
-        )
-    }
-
-    if (lightingPicker) {
-        StudioColourPickerDialog(
-            role = "light colour",
-            current = lighting.colour?.let { Color(it.toInt()) } ?: baseRoles.getValue("accent"),
-            defaults =
-                listOf(
-                    StudioNamedColour("Edition accent", baseRoles.getValue("accent")),
-                    StudioNamedColour("Thunder yellow", Color(0xFFFFDA24)),
-                    StudioNamedColour("Electric cyan", Color(0xFF19F5DA)),
-                    StudioNamedColour("Acid green", Color(0xFF9BC74A)),
-                    StudioNamedColour("Amber", Color(0xFFFFC06A)),
-                    StudioNamedColour("Rose", Color(0xFFF2A9C9)),
-                ),
-            onChoose = { chosen ->
-                lighting = lighting.copy(colour = studioLongColour(chosen))
-                modified = true
-                lightingPicker = false
-            },
-            onDismiss = { lightingPicker = false },
-        )
-    }
-
-    if (nameAction != null) {
-        val collision =
-            named.any {
-                it.name.equals(typedName.trim(), ignoreCase = true) &&
-                    (nameAction != "rename" || it.id != renameTargetId)
-            }
-        AlertDialog(
-            onDismissRequest = { nameAction = null },
-            title = { Text(if (nameAction == "rename") "Rename design" else "Save as personal design") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = typedName,
-                        onValueChange = { typedName = it.take(60) },
-                        label = { Text("Design name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (collision) {
-                        Text("Name already used", color = MaterialTheme.colorScheme.error)
-                    }
+        // Colour picker modal (Creator roles)
+        pickerRole?.let { role ->
+            val curatedColours =
+                CartdeckCuratedDesigns.designs.mapNotNull { design ->
+                    design.colours[role]?.let { StudioNamedColour(design.title, Color(it.toInt())) }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = typedName.trim().isNotEmpty() && !collision,
-                    onClick = {
-                        if (nameAction == "rename") {
-                            val index = named.indexOfFirst { it.id == renameTargetId }
-                            if (index >= 0) {
-                                named[index] =
-                                    named[index].copy(
-                                        name = typedName.trim(),
-                                        updatedAt = System.currentTimeMillis(),
-                                    )
-                            }
-                        } else {
-                            val item =
-                                NamedAppearance(
-                                    name = typedName.trim(),
-                                    baseEdition = edition,
-                                    custom = overrides.toMap(),
-                                    patternId = patternId,
-                                    stampId = stampId,
-                                    finishId = finishId,
-                                    decal = decal,
-                                    lighting = lighting,
-                                )
-                            named.add(item)
-                            selectedProfileId = item.id
-                            selectedDesignId = null
-                            modified = false
+            val editionColours =
+                listOfNotNull(
+                    originalRoles[role]?.let { StudioNamedColour("Original", it) },
+                    pinkRoles[role]?.let { StudioNamedColour("Pink", it) },
+                    greenRoles[role]?.let { StudioNamedColour("Green", it) },
+                )
+            val current =
+                overrides[role]?.let { Color(it.toInt()) }
+                    ?: baseRoles[role]
+                    ?: MaterialTheme.colorScheme.surface
+            StudioColourPickerDialog(
+                role = role,
+                current = current,
+                defaults = editionColours + curatedColours,
+                onChoose = { changeRoleColour(role, it) },
+                onDismiss = { pickerRole = null },
+                warning = warning,
+            )
+        }
+
+        if (lightingPicker) {
+            StudioColourPickerDialog(
+                role = "light colour",
+                current = lighting.colour?.let { Color(it.toInt()) } ?: baseRoles.getValue("accent"),
+                defaults =
+                    listOf(
+                        StudioNamedColour("Edition accent", baseRoles.getValue("accent")),
+                        StudioNamedColour("Thunder yellow", Color(0xFFFFDA24)),
+                        StudioNamedColour("Electric cyan", Color(0xFF19F5DA)),
+                        StudioNamedColour("Acid green", Color(0xFF9BC74A)),
+                        StudioNamedColour("Amber", Color(0xFFFFC06A)),
+                        StudioNamedColour("Rose", Color(0xFFF2A9C9)),
+                    ),
+                onChoose = { chosen ->
+                    lighting = lighting.copy(colour = studioLongColour(chosen))
+                    modified = true
+                    lightingPicker = false
+                },
+                onDismiss = { lightingPicker = false },
+            )
+        }
+
+        if (nameAction != null) {
+            val collision =
+                named.any {
+                    it.name.equals(typedName.trim(), ignoreCase = true) &&
+                        (nameAction != "rename" || it.id != renameTargetId)
+                }
+            AlertDialog(
+                onDismissRequest = { nameAction = null },
+                title = { Text(if (nameAction == "rename") "Rename design" else "Save as personal design") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = typedName,
+                            onValueChange = { typedName = it.take(60) },
+                            label = { Text("Design name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (collision) {
+                            Text("Name already used", color = MaterialTheme.colorScheme.error)
                         }
-                        nameAction = null
-                    },
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { nameAction = null }) { Text("Cancel") } },
-        )
-    }
-
-    deleteConfirmTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteConfirmTarget = null },
-            title = { Text("Delete \"${target.name}\"?") },
-            text = {
-                Text(
-                    "This removes the saved personal design from $playerName's list. " +
-                        "If it is currently applied, your active look remains as a custom snapshot.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    named.remove(target)
-                    if (selectedProfileId == target.id) {
-                        selectedProfileId = null
-                        modified = true
                     }
-                    deleteConfirmTarget = null
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { deleteConfirmTarget = null }) { Text("Cancel") } },
-        )
-    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = typedName.trim().isNotEmpty() && !collision,
+                        onClick = {
+                            if (nameAction == "rename") {
+                                val index = named.indexOfFirst { it.id == renameTargetId }
+                                if (index >= 0) {
+                                    named[index] =
+                                        named[index].copy(
+                                            name = typedName.trim(),
+                                            updatedAt = System.currentTimeMillis(),
+                                        )
+                                }
+                            } else {
+                                val item =
+                                    NamedAppearance(
+                                        name = typedName.trim(),
+                                        baseEdition = edition,
+                                        custom = overrides.toMap(),
+                                        patternId = patternId,
+                                        stampId = stampId,
+                                        finishId = finishId,
+                                        decal = decal,
+                                        lighting = lighting,
+                                    )
+                                named.add(item)
+                                selectedProfileId = item.id
+                                selectedDesignId = null
+                                modified = false
+                            }
+                            nameAction = null
+                        },
+                    ) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { nameAction = null }) { Text("Cancel") } },
+            )
+        }
 
-    confirmDirtyAction?.let { action ->
-        AlertDialog(
-            onDismissRequest = { confirmDirtyAction = null },
-            title = { Text("Unsaved customisation changes") },
-            text = {
-                Text(
-                    if (action == "switch") {
-                        "Apply or discard your draft for $playerName before switching players. " +
-                            "Drafts never carry across profiles."
-                    } else {
-                        "Apply your draft to $playerName, or discard changes and restore the saved look?"
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDirtyAction = null
-                    if (commitDraft(closeAfter = action != "switch") && action == "switch") {
-                        onSwitchPlayer?.invoke()
-                    }
-                }) { Text("Apply") }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { confirmDirtyAction = null }) { Text("Keep editing") }
+        deleteConfirmTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { deleteConfirmTarget = null },
+                title = { Text("Delete \"${target.name}\"?") },
+                text = {
+                    Text(
+                        "This removes the saved personal design from $playerName's list. " +
+                            "If it is currently applied, your active look remains as a custom snapshot.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        named.remove(target)
+                        if (selectedProfileId == target.id) {
+                            selectedProfileId = null
+                            modified = true
+                        }
+                        deleteConfirmTarget = null
+                    }) { Text("Delete") }
+                },
+                dismissButton = { TextButton(onClick = { deleteConfirmTarget = null }) { Text("Cancel") } },
+            )
+        }
+
+        confirmDirtyAction?.let { action ->
+            AlertDialog(
+                onDismissRequest = { confirmDirtyAction = null },
+                title = { Text("Unsaved customisation changes") },
+                text = {
+                    Text(
+                        if (action == "switch") {
+                            "Apply or discard your draft for $playerName before switching players. " +
+                                "Drafts never carry across profiles."
+                        } else {
+                            "Apply your draft to $playerName, or discard changes and restore the saved look?"
+                        },
+                    )
+                },
+                confirmButton = {
                     TextButton(onClick = {
                         confirmDirtyAction = null
-                        if (action == "switch") {
-                            onDismiss()
+                        if (commitDraft(closeAfter = action != "switch") && action == "switch") {
                             onSwitchPlayer?.invoke()
-                        } else {
-                            onDismiss()
                         }
-                    }) { Text("Discard") }
-                }
-            },
-        )
+                    }) { Text("Apply") }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { confirmDirtyAction = null }) { Text("Keep editing") }
+                        TextButton(onClick = {
+                            confirmDirtyAction = null
+                            if (action == "switch") {
+                                onDismiss()
+                                onSwitchPlayer?.invoke()
+                            } else {
+                                onDismiss()
+                            }
+                        }) { Text("Discard") }
+                    }
+                },
+            )
+        }
     }
 }
 
