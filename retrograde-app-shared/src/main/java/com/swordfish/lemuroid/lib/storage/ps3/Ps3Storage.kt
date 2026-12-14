@@ -348,13 +348,20 @@ class Ps3Storage(files: File, engine: String) {
     private val installReceipt get() = File(root, "firmware-install.properties")
     private val verifiedReceipt get() = File(root, "firmware-verified.properties")
 
-    fun beginFirmwareEvidence(pup: File, revision: String, coreSha: String) {
+    fun beginFirmwareEvidence(
+        pup: File,
+        revision: String,
+        coreSha: String,
+    ) {
         val evidence = FirmwareEvidence.packageReceipt(pup, "PS3", revision, coreSha)
         FirmwareEvidence.write(installReceipt, evidence)
         archiveFirmwareEvidence(evidence)
     }
 
-    fun finishFirmwareEvidence(outcome: String, accepted: Boolean) {
+    fun finishFirmwareEvidence(
+        outcome: String,
+        accepted: Boolean,
+    ) {
         val evidence = FirmwareEvidence.read(installReceipt) ?: return
         evidence.setProperty("outcome", outcome)
         evidence.setProperty("state", if (accepted) "ACCEPTED" else "FAILED")
@@ -362,7 +369,13 @@ class Ps3Storage(files: File, engine: String) {
         val flash = File(guest, "dev_flash")
         for (name in listOf("liblv2.sprx", "libsysmodule.sprx", "libgcm_sys.sprx")) {
             val module = File(flash, "sys/external/$name")
-            evidence.setProperty("module.$name", if (module.isFile && module.length() > 0) FirmwareEvidence.sha256(module) else "MISSING")
+            val digest =
+                if (module.isFile && module.length() > 0) {
+                    FirmwareEvidence.sha256(module)
+                } else {
+                    "MISSING"
+                }
+            evidence.setProperty("module.$name", digest)
         }
         val version = File(flash, "vsh/etc/version.txt")
         if (version.isFile && version.length() in 1L..4096L) {
@@ -402,7 +415,8 @@ class Ps3Storage(files: File, engine: String) {
             listOf("liblv2.sprx", "libsysmodule.sprx", "libgcm_sys.sprx").all { name ->
                 val expected = evidence.getProperty("module.$name") ?: return@all false
                 // Optional markers absent at installation are recorded, not made mandatory.
-                expected == "MISSING" || expected == FirmwareEvidence.sha256(File(guest, "dev_flash/sys/external/$name"))
+                val moduleFile = File(guest, "dev_flash/sys/external/$name")
+                expected == "MISSING" || expected == FirmwareEvidence.sha256(moduleFile)
             }
         }.getOrDefault(false)
     }

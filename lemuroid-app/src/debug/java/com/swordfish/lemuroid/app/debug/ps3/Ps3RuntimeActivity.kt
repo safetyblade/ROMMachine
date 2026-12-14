@@ -75,6 +75,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var game: Game? = null
 
     @Volatile private var runActive = false
+
     @Volatile private var firmwareInstalling = false
     private var loaded = false
     private var ready = false
@@ -191,7 +192,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         try {
             if (retro && pup == queued) {
                 nativeInput = File(storage.guest, "PS3UPDAT.PUP")
-                check(!nativeInput.exists() || nativeInput.renameTo(File(storage.backups, "staged-PUP-${java.util.UUID.randomUUID()}.pup"))) {
+                val backupPup = File(storage.backups, "staged-PUP-${java.util.UUID.randomUUID()}.pup")
+                check(!nativeInput.exists() || nativeInput.renameTo(backupPup)) {
                     "Could not preserve the previous staged PUP."
                 }
                 check(pup.renameTo(nativeInput)) { "Could not stage PS3UPDAT.PUP." }
@@ -199,18 +201,21 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             storage.markFirmwareInstallStarted()
             if (retro) {
                 runActive = true
-                outcome = Ps3Libretro.nativeInstallFirmware(
-                    storage.root.path,
-                    nativeInput.path,
-                    requireNotNull(coreLibrary).path,
-                )
+                outcome =
+                    Ps3Libretro.nativeInstallFirmware(
+                        storage.root.path,
+                        nativeInput.path,
+                        requireNotNull(coreLibrary).path,
+                    )
                 check(outcome == "PS3_FIRMWARE_NATIVE_ACCEPTED") { outcome }
             } else {
                 val result = Ps3Native.install(nativeInput.inputStream().fdCompat(), true)
                 outcome = if (result) "PS3_FIRMWARE_NATIVE_ACCEPTED" else "PS3_FIRMWARE_NATIVE_REJECTED"
                 check(result) { outcome }
             }
-            check(storage.firmwareInstalled()) { "Native installer returned success but required liblv2.sprx is missing." }
+            check(storage.firmwareInstalled()) {
+                "Native installer returned success but required liblv2.sprx is missing."
+            }
             accepted = true
         } finally {
             try {
@@ -226,7 +231,14 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 runActive = false
             }
         }
-        return "engine=$engine\nrevision=$activeRevision\ncore.sha256=$activeSha\n$outcome\nfirmware=${storage.firmwareStatus()}\ngameplay=UNVERIFIED"
+        return buildString {
+            append("engine=$engine\n")
+            append("revision=$activeRevision\n")
+            append("core.sha256=$activeSha\n")
+            append("$outcome\n")
+            append("firmware=${storage.firmwareStatus()}\n")
+            append("gameplay=UNVERIFIED")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -445,7 +457,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         storage.finishFirmwareEvidence("PS3_FIRMWARE_INTERRUPTED_ROLLED_BACK", false)
                         val pup = File(storage.guest, "PS3UPDAT.PUP")
                         if (pup.exists()) {
-                            check(pup.renameTo(File(storage.backups, "interrupted-PUP-${java.util.UUID.randomUUID()}.pup")))
+                            val backup = File(storage.backups, "interrupted-PUP-${java.util.UUID.randomUUID()}.pup")
+                            check(pup.renameTo(backup))
                         }
                     }
                     val config = File(storage.guest, "config").apply { mkdirs() }

@@ -47,10 +47,14 @@ object VitaReadiness {
         }
     }
 
-    private fun attempt(context: Context): File =
-        File(context.filesDir, "cartdeck/vita-firmware-install.properties")
+    private fun attempt(context: Context): File = File(context.filesDir, "cartdeck/vita-firmware-install.properties")
 
-    fun beginFirmwareEvidence(context: Context, pup: File, name: String, nativeVersion: String) {
+    fun beginFirmwareEvidence(
+        context: Context,
+        pup: File,
+        name: String,
+        nativeVersion: String,
+    ) {
         val binary = File(context.applicationInfo.nativeLibraryDir, "libVita3K.so")
         val evidence = FirmwareEvidence.packageReceipt(pup, "VITA", nativeVersion, FirmwareEvidence.sha256(binary))
         evidence.setProperty("package.name", name.take(255))
@@ -59,7 +63,12 @@ object VitaReadiness {
         archiveFirmwareEvidence(context, evidence)
     }
 
-    fun finishFirmwareEvidence(context: Context, outcome: String, accepted: Boolean, mask: Int?) {
+    fun finishFirmwareEvidence(
+        context: Context,
+        outcome: String,
+        accepted: Boolean,
+        mask: Int?,
+    ) {
         val evidence = FirmwareEvidence.read(attempt(context)) ?: error("Vita firmware attempt receipt missing")
         evidence.setProperty("state", if (accepted) "ACCEPTED" else "FAILED")
         evidence.setProperty("outcome", outcome.take(256))
@@ -69,7 +78,10 @@ object VitaReadiness {
         archiveFirmwareEvidence(context, evidence)
     }
 
-    private fun archiveFirmwareEvidence(context: Context, evidence: java.util.Properties) {
+    private fun archiveFirmwareEvidence(
+        context: Context,
+        evidence: java.util.Properties,
+    ) {
         val history = File(context.filesDir, "cartdeck/vita-firmware-history")
         val id = evidence.getProperty("attempt.id")
         if (id != null && Regex("[0-9a-f-]{36}").matches(id)) {

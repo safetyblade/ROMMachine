@@ -20,7 +20,12 @@ object FirmwareEvidence {
         return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
     }
 
-    fun packageReceipt(pup: File, console: String, revision: String, coreSha: String): Properties =
+    fun packageReceipt(
+        pup: File,
+        console: String,
+        revision: String,
+        coreSha: String,
+    ): Properties =
         Properties().apply {
             setProperty("schema", "1")
             setProperty("attempt.id", UUID.randomUUID().toString())
@@ -36,7 +41,10 @@ object FirmwareEvidence {
         }
 
     /** Same-directory replacement prevents readers observing a half-written receipt. */
-    fun write(file: File, evidence: Properties) {
+    fun write(
+        file: File,
+        evidence: Properties,
+    ) {
         val directory = requireNotNull(file.parentFile)
         check(directory.isDirectory || directory.mkdirs())
         val pending = File.createTempFile("firmware-evidence-", ".tmp", directory)

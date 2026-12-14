@@ -169,8 +169,11 @@ fun Ps3Management(
                     readiness != null -> "Check engine availability under Advanced."
                     ready -> "Try a cartridge from Shelf. Compatibility varies by game."
                     selectedInstalled ->
-                        "Selected engine has installed firmware. Switch engines in Advanced to complete the other option."
-                    firmware.startsWith("Selected") || firmware.startsWith("Update") || firmware.startsWith("Pending") ->
+                        "Selected engine has installed firmware. " +
+                            "Switch engines in Advanced to complete the other option."
+                    firmware.startsWith("Selected") ||
+                        firmware.startsWith("Update") ||
+                        firmware.startsWith("Pending") ->
                         "Open firmware setup to finish installation without launching a game."
                     else -> "Select the official update file below. Your game saves stay in place."
                 },
@@ -184,7 +187,8 @@ fun Ps3Management(
             Text("Import / replace PS3 firmware")
         }, subtitle = {
             Text(
-                "Install the selected engine independently. A missing second engine can reuse the selected PUP from its own setup.",
+                "Install the selected engine independently. " +
+                    "A missing second engine can reuse the selected PUP from its own setup.",
             )
         }, enabled = readiness == null && !busy, onClick = {
             scope.launch {

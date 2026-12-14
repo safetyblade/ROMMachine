@@ -316,8 +316,9 @@ internal fun VitaManagement(
                 required =
                     "Download official PS Vita system software (PSVUPDAT.PUP) and the official font package " +
                         "(PSP2UPDAT.PUP) from PlayStation Support.",
-                receipt = "Firmware · ${status(state.firmware)}   Fonts · ${status(state.fonts)}\n" +
-                    VitaReadiness.firmwareEvidenceSummary(context),
+                receipt =
+                    "Firmware · ${status(state.firmware)}   Fonts · ${status(state.fonts)}\n" +
+                        VitaReadiness.firmwareEvidenceSummary(context),
                 ready = state.ready && unavailable == null,
                 next =
                     if (state.ready && unavailable == null) {
