@@ -56,6 +56,7 @@ object VitaReadiness {
         evidence.setProperty("package.name", name.take(255))
         evidence.setProperty("build.identity", buildIdentity(context))
         FirmwareEvidence.write(attempt(context), evidence)
+        archiveFirmwareEvidence(context, evidence)
     }
 
     fun finishFirmwareEvidence(context: Context, outcome: String, accepted: Boolean, mask: Int?) {
@@ -65,6 +66,10 @@ object VitaReadiness {
         evidence.setProperty("native.mask", mask?.toString() ?: "UNKNOWN")
         evidence.setProperty("finished.epoch.ms", System.currentTimeMillis().toString())
         FirmwareEvidence.write(attempt(context), evidence)
+        archiveFirmwareEvidence(context, evidence)
+    }
+
+    private fun archiveFirmwareEvidence(context: Context, evidence: java.util.Properties) {
         val history = File(context.filesDir, "cartdeck/vita-firmware-history")
         val id = evidence.getProperty("attempt.id")
         if (id != null && Regex("[0-9a-f-]{36}").matches(id)) {
@@ -75,6 +80,14 @@ object VitaReadiness {
     fun firmwareRecoveryRequired(context: Context): Boolean {
         val file = attempt(context)
         return file.exists() && FirmwareEvidence.read(file)?.getProperty("state") != "ACCEPTED"
+    }
+
+    fun firmwareEvidenceSummary(context: Context): String {
+        val evidence = FirmwareEvidence.read(attempt(context)) ?: return "No native installation receipt."
+        val state = evidence.getProperty("state", "UNKNOWN")
+        val packageName = evidence.getProperty("package.name", "PUP")
+        val fingerprint = evidence.getProperty("package.sha256", "").take(12)
+        return "Last attempt: $state · $packageName · PUP SHA-256 $fingerprint"
     }
 
     data class Components(val firmware: Boolean?, val fonts: Boolean?) {

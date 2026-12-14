@@ -349,10 +349,9 @@ class Ps3Storage(files: File, engine: String) {
     private val verifiedReceipt get() = File(root, "firmware-verified.properties")
 
     fun beginFirmwareEvidence(pup: File, revision: String, coreSha: String) {
-        FirmwareEvidence.write(
-            installReceipt,
-            FirmwareEvidence.packageReceipt(pup, "PS3", revision, coreSha),
-        )
+        val evidence = FirmwareEvidence.packageReceipt(pup, "PS3", revision, coreSha)
+        FirmwareEvidence.write(installReceipt, evidence)
+        archiveFirmwareEvidence(evidence)
     }
 
     fun finishFirmwareEvidence(outcome: String, accepted: Boolean) {
@@ -371,17 +370,40 @@ class Ps3Storage(files: File, engine: String) {
         }
         if (accepted) FirmwareEvidence.write(verifiedReceipt, evidence)
         FirmwareEvidence.write(installReceipt, evidence)
+        archiveFirmwareEvidence(evidence)
+    }
+
+    private fun archiveFirmwareEvidence(evidence: Properties) {
+        val id = evidence.getProperty("attempt.id") ?: return
+        if (Regex("[0-9a-f-]{36}").matches(id)) {
+            FirmwareEvidence.write(File(root, "firmware-history/$id.properties"), evidence)
+        }
     }
 
     fun firmwareEvidence(): Properties? = FirmwareEvidence.read(installReceipt)
+
+    fun firmwareEvidenceSummary(): String {
+        val evidence = firmwareEvidence()
+        if (evidence == null) return "No installer receipt; legacy firmware uses a file-presence check."
+        val state = evidence.getProperty("state", "UNKNOWN")
+        val outcome = evidence.getProperty("outcome", "Native outcome not recorded")
+        val fingerprint = evidence.getProperty("package.sha256", "").take(12)
+        return "Last attempt: $state · $outcome · PUP SHA-256 $fingerprint"
+    }
 
     /** A replacement journal and any changed previously verified marker exclude readiness. */
     fun firmwareReady(): Boolean {
         if (!firmwareInstalled() || queuedFirmware.isFile || hasPendingFirmwareReplacement()) return false
         if (!verifiedReceipt.exists()) return true // Legacy install: marker only, not a verified receipt.
-        val expected = FirmwareEvidence.read(verifiedReceipt)?.getProperty("module.liblv2.sprx") ?: return false
+        val evidence = FirmwareEvidence.read(verifiedReceipt) ?: return false
+        val required = evidence.getProperty("module.liblv2.sprx") ?: return false
+        if (required == "MISSING") return false
         return runCatching {
-            expected == FirmwareEvidence.sha256(File(guest, "dev_flash/sys/external/liblv2.sprx"))
+            listOf("liblv2.sprx", "libsysmodule.sprx", "libgcm_sys.sprx").all { name ->
+                val expected = evidence.getProperty("module.$name") ?: return@all false
+                // Optional markers absent at installation are recorded, not made mandatory.
+                expected == "MISSING" || expected == FirmwareEvidence.sha256(File(guest, "dev_flash/sys/external/$name"))
+            }
         }.getOrDefault(false)
     }
 

@@ -210,6 +210,10 @@ fun Ps3Management(
                 Modifier.padding(16.dp),
             )
             Text(
+                storage.firmwareEvidenceSummary(),
+                Modifier.padding(16.dp),
+            )
+            Text(
                 readiness ?: "PS3 engine is installed (Experimental). Compatibility varies by game.",
                 Modifier.padding(16.dp),
             )
