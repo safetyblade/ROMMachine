@@ -18,7 +18,10 @@ object Ps3Content {
         if (uri.scheme == "file") {
             val f = File(requireNotNull(uri.path))
             require(f.isFile) { "Game path is missing. Repair the cartridge path." }
-            return if (f.name.equals("PARAM.SFO", true)) f.parentFile!! else f
+            if (!f.name.equals("PARAM.SFO", true)) return f
+            val parent = requireNotNull(f.parentFile)
+            // Match SAF staging: disc metadata lives one directory below the disc root.
+            return if (parent.name.equals("PS3_GAME", true)) requireNotNull(parent.parentFile) else parent
         }
         val root = File(engineRoot, "content/${game.cartridgeId}")
         require(root.canonicalPath.startsWith(File(engineRoot, "content").canonicalPath + File.separator))

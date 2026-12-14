@@ -29,6 +29,18 @@ class Ps3StorageTest {
         assertTrue(engine.hasFrameTiming(true, 3, 16666667))
     }
 
+    @Test fun armsx3PinnedNativeCodesRemainDistinct() {
+        val engine = com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
+        assertEquals("RUNNING", engine.armsx3StateName(3))
+        assertEquals("FROZEN", engine.armsx3StateName(5))
+        assertEquals("STARTING", engine.armsx3StateName(7))
+        assertEquals("FIRMWARE_MISSING", engine.armsx3BootResultName(9))
+        assertEquals("FIRMWARE_VERSION", engine.armsx3BootResultName(10))
+        assertEquals("STILL_RUNNING", engine.armsx3BootResultName(14))
+        assertEquals("DATABASE_CONFIG_MISSING", engine.armsx3BootResultName(17))
+        assertEquals("UNKNOWN_BOOT_RESULT", engine.armsx3BootResultName(-1))
+    }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun firmwareDiscoveryIsEngineSpecificAndPendingIsNotInstalled() {

@@ -86,6 +86,30 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var probingSurface = false
     private var frameEvidence = "NOT_OBSERVED"
     private var lastState = "NOT_SAMPLED"
+
+    @Volatile private var hostPhase = "NOT_STARTED"
+    @Volatile private var rawBootResult = "NOT_RETURNED"
+    @Volatile private var mediaKind = "UNKNOWN"
+
+    private fun recordHostPhase(phase: String) {
+        hostPhase = phase
+        if (!::storage.isInitialized) return
+        // A durable breadcrumb before each risky JNI call, including calls that never return.
+        runCatching {
+            val evidence =
+                java.util.Properties().apply {
+                    setProperty("engine", engine)
+                    setProperty("revision", activeRevision)
+                    setProperty("core.sha256", activeSha)
+                    setProperty("host.phase", phase)
+                    setProperty("boot.result", rawBootResult)
+                    setProperty("media.kind", mediaKind)
+                    setProperty("timestamp", System.currentTimeMillis().toString())
+                    setProperty("gameplay", "UNVERIFIED")
+                }
+            com.swordfish.lemuroid.lib.storage.FirmwareEvidence.write(File(storage.root, "host-stage.properties"), evidence)
+        }
+    }
     private var operational by mutableStateOf(false)
     private var viewportWidth = 0
     private var viewportHeight = 0
@@ -444,7 +468,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     check(!Ps3PackageInstall.pending(storage)) {
                         "Recover the interrupted PS3 package installation from CARTVAULT first."
                     }
+                    NativeSessionJournal.begin(this@Ps3RuntimeActivity, "PS3", storage.root)
+                    recordHostPhase("ENGINE_READINESS")
                     Ps3Engine.readiness(this@Ps3RuntimeActivity, engine)?.let { error(it) }
+                    recordHostPhase("ENGINE_INSTALL_AND_HASH")
                     val selected = Ps3Engine.install(this@Ps3RuntimeActivity, engine)
                     coreLibrary = selected.core
                     activeSha = selected.properties.getProperty("core.sha256")
@@ -464,21 +491,25 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     val config = File(storage.guest, "config").apply { mkdirs() }
                     val path = storage.guest.canonicalPath.replace("'", "''") + "/"
                     File(config, "vfs.yml").writeText("\"$(EmulatorDir)\": '$path'\n")
-                    NativeSessionJournal.begin(this@Ps3RuntimeActivity, "PS3", storage.root)
+                    recordHostPhase("NATIVE_LIBRARY_LOAD")
                     if (retro) {
                         File(storage.guest, "cartdeck-user.txt").writeText(profile.id)
                         Ps3Libretro.load()
+                        recordHostPhase("LIBRETRO_HOST_PREPARE")
                         Ps3Libretro.nativePrepare()
                     } else {
                         Ps3Native.loadBridge()
                         check(Ps3Native.load(requireNotNull(coreLibrary).path))
+                        recordHostPhase("ARMSX3_NATIVE_INITIALIZE")
                         check(Ps3Native.initialize(storage.guest.path, profile.id)) { "PS3 initialization failed" }
+                        recordHostPhase("ARMSX3_PROCESSOR_THREADS_START")
                         Thread({ Ps3Native.process(false) }, "cartdeck-ps3-main-processor").start()
                         Thread({ Ps3Native.process(true) }, "cartdeck-ps3-compiler").start()
                     }
                     loaded = true
                 }
                 ready = storage.firmwareReady()
+                if (loaded) recordHostPhase(if (ready) "WAITING_FOR_GAME_SURFACE" else "FIRMWARE_NOT_READY")
                 if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
                     report = "Interrupted title installation recovered. Retained files were verified."
                     message = report
@@ -568,7 +599,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         if (retro) {
                             if (runActive) "RUN_ACTIVE" else "RUN_INACTIVE"
                         } else {
-                            state.toString()
+                            "${Ps3Engine.armsx3StateName(state)} ($state)"
                         }
                     val thermal =
                         withContext(Dispatchers.IO) {
@@ -583,6 +614,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             appendLine("surface_attached=$surfaceAttached")
                             appendLine("frame_period_ns=$framePeriod")
                             appendLine("native_state=$lastState")
+                            appendLine("host_phase=$hostPhase")
+                            appendLine("boot_result=$rawBootResult")
+                            appendLine("media_kind=$mediaKind")
+                            appendLine("device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                            appendLine("android_api=${android.os.Build.VERSION.SDK_INT}")
                             appendLine("first_frame=$frameEvidence")
                             appendLine("firmware=${storage.firmwareInstalled()}")
                             appendLine("profile=${storage.profiles().firstOrNull { it.selected }?.id}")
@@ -616,7 +652,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             probeFirstBuffer()
                         }
                         operational = frameEvidence == "NATIVE_PRESENT" || frameEvidence == "SURFACE_BUFFER"
-                        if (operational) awaitingNewSurface = false
+                        if (operational) {
+                            awaitingNewSurface = false
+                            recordHostPhase("FIRST_PRESENTATION_EVIDENCE")
+                        }
                     }
                     if (!operational && booting && message == "Compiling PS3 modules") {
                         message =
@@ -711,6 +750,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             runCatching {
                 withContext(Dispatchers.IO) {
                     if (!retro) {
+                        recordHostPhase("ARMSX3_SURFACE_ATTACH")
                         check(Ps3Native.surface(surface.holder.surface, 0, surface.width, surface.height)) {
                             "PS3 renderer could not attach to the gameplay display. Retry or switch engines."
                         }
@@ -718,7 +758,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                     checkpointSession()
                     val current = game ?: error("Open a PS3 cartridge from Shelf")
+                    recordHostPhase("MEDIA_STAGING")
                     var media = Ps3Content.stage(this@Ps3RuntimeActivity, current, storage.root)
+                    mediaKind = if (media.isDirectory) "FOLDER" else media.extension.uppercase(java.util.Locale.ROOT)
+                    recordHostPhase("MEDIA_STAGED")
                     var packageTitle: String? = null
                     var packageReceipt: File? = null
                     if (media.extension.equals("pkg", true)) {
@@ -752,6 +795,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         if (storage.hasPendingFirmwareReplacement()) storage.markFirmwareInstallStarted()
                         surfaceAttached = surface.holder.surface.isValid
                         runActive = true
+                        recordHostPhase("LIBRETRO_NATIVE_RUN")
                         val result =
                             try {
                                 Ps3Libretro.nativeRun(
@@ -769,6 +813,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     runActive = false
                                 }
                             }
+                        rawBootResult = result
+                        recordHostPhase("LIBRETRO_NATIVE_RETURN")
                         if (!leaving && packageTitle != null &&
                             Regex("(?m)^package_installed=1$").containsMatchIn(Ps3Libretro.nativeReport())
                         ) {
@@ -803,10 +849,13 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             ) ?: error("Invalid PS3 package")
                         media = File(storage.guest, "dev_hdd0/game/$id/USRDIR/EBOOT.BIN")
                     }
+                    recordHostPhase("ARMSX3_NATIVE_BOOT")
                     val result = Ps3Native.boot(media.path)
+                    rawBootResult = "${Ps3Engine.armsx3BootResultName(result)} ($result)"
                     bootAccepted = result == 0
+                    recordHostPhase(if (bootAccepted) "ARMSX3_BOOT_ACCEPTED" else "ARMSX3_BOOT_REJECTED")
                     check(result == 0) {
-                        "PS3 boot failed (native result $result). " +
+                        "PS3 boot failed ($rawBootResult). " +
                             "Check firmware, media decryption and required user licences."
                     }
                 }
@@ -885,7 +934,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         failure = true
         loading = false
         message = error.message?.take(1024) ?: "PS3 engine failed; saves were retained."
-        report = "$message\n$report"
+        report = "$message\nhost_phase=$hostPhase\nboot_result=$rawBootResult\n$report"
+        if (::storage.isInitialized) {
+            runCatching { File(storage.root, "last-report.txt").writeText(report.take(16384)) }
+        }
         operational = false
         if (::storage.isInitialized) checkpointSession()
         menu = true
