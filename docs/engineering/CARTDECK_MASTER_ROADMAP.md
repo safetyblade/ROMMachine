@@ -1,5 +1,13 @@
 # CARTDECK — Master product and delivery roadmap
 
+## 14 December 2026 — Customisation Studio checkpoint
+
+Recovery point [2dccc6ef4](https://github.com/safetyblade/ROMMachine/commit/2dccc6ef432861702564552e1943bf4dfa27fe16) includes CARTLINK, appearance persistence, setup and restart. [Verified ARM64 APK](https://github.com/safetyblade/ROMMachine/actions/runs/49211916377/artifacts/16717984788) is 305,460,573 bytes. [Product screens](https://github.com/safetyblade/ROMMachine/actions/runs/49211916423). PokeDeck main d3634ca. Physical acceptance remains open.
+
+1. Preserve CUSTOM-02, CUSTOM-03, CUSTOM-03B and CUSTOM-04 designs and the existing player-specific appearance store.
+2. CUSTOM-04B asset production uses the approved [CARTY masters](../../design/custom-04b/README.md). Extract stable named components and catalogues before Android integration.
+3. CUSTOM-05 and CUSTOM-05B share one integration branch and one upgrade APK. Follow the [Studio handoff](../../design/custom-04/README.md), including Quick, Designer and Creator, and extend the native CARTY picker without changing saved cart-v1 names, profile IDs or permissions. Verify every layer, mixed recipes, presets, profile switching, compact and large surfaces, and JUNIOR approval.
+
 ## 14 December 2026 — CARTLINK & POLISH-FINAL-01 (controlling owner decision)
 
 This entry supersedes earlier product directions. PC, Wine, DOSBox Pure, CARTMOD, ROM modification, Showcase and independent game promotion are retired. Ring Trials and other Vowmarked Studios games stay independent. Retain console engines and cartridge progress. The baseline is [e1827e17c](https://github.com/safetyblade/ROMMachine/actions/runs/49179900895), 305,387,145 APK bytes.
