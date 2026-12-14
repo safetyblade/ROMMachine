@@ -338,20 +338,35 @@ internal fun CartIdentityJourney(
                         JourneyAction("Profile colour", busy) { navigate(IdentityPage.COLOUR) }
                     }
                     IdentityPage.QUICK -> {
+                        val quickColumns =
+                            if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
                         if (kind != ProfileKind.JUNIOR) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StandardCartPreset.values().forEach { preset ->
-                                    StandardQuickPickPresetCard(
-                                        preset,
-                                        identity.icon == null && identity.cart == preset.identity,
-                                        { if (!busy) encoded = CartProfileIdentity(preset.identity).encode() },
-                                        Modifier.weight(1f),
-                                    )
+                            Text(
+                                "Standard presets (${StandardCartPreset.values().size})",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            StandardCartPreset.values().toList().chunked(quickColumns).forEach { presets ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    presets.forEach { preset ->
+                                        StandardQuickPickPresetCard(
+                                            preset,
+                                            identity.icon == null && identity.cart == preset.identity,
+                                            { if (!busy) encoded = CartProfileIdentity(preset.identity).encode() },
+                                            Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(quickColumns - presets.size) {
+                                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
+                            Text(
+                                "JUNIOR favourites (${JuniorCartPreset.values().size})",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
                         }
-                        JuniorCartPreset.values().toList().chunked(2).forEach { presets ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        JuniorCartPreset.values().toList().chunked(quickColumns).forEach { presets ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 presets.forEach { preset ->
                                     QuickPickPresetCard(
                                         preset,
@@ -359,6 +374,9 @@ internal fun CartIdentityJourney(
                                         { if (!busy) encoded = CartProfileIdentity(preset.identity).encode() },
                                         Modifier.weight(1f),
                                     )
+                                }
+                                repeat(quickColumns - presets.size) {
+                                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -370,7 +388,11 @@ internal fun CartIdentityJourney(
                         JourneyAction("Save CARTY", busy, saveCart)
                     }
                     IdentityPage.ICON -> {
-                        CartIconPicker(identity.icon, { if (!busy) encoded = identity.copy(icon = it).encode() })
+                        CartIconPicker(
+                            selected = identity.icon,
+                            onSelect = { if (!busy) encoded = identity.copy(icon = it).encode() },
+                            colourway = identity.cart.colours,
+                        )
                         Button(
                             enabled = !busy && identity.icon != null,
                             onClick = { commit() },

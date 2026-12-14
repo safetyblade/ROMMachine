@@ -88,10 +88,32 @@ class MiniatureCartComponentsTest {
                 assertEquals(initial, restored)
             }
         }
-        assertEquals(8, JuniorCartPreset.values().map { it.identity }.distinct().size)
-        assertEquals(2, StandardCartPreset.values().size)
-        assertEquals(12, CartIllustratedIcon.values().size)
-        assertEquals(listOf(5, 7, 8, 7, 11, 4), CartBuilderCategory.values().map { cartOptions(it, initial).size })
+        assertEquals(16, JuniorCartPreset.values().map { it.identity }.distinct().size)
+        assertEquals(15, StandardCartPreset.values().size)
+        assertEquals(24, CartIllustratedIcon.values().size)
+        assertEquals(listOf(10, 12, 20, 20, 24, 12), CartBuilderCategory.values().map { cartOptions(it, initial).size })
+        assertEquals(
+            56,
+            CartyExpansionVectors.bodies.size +
+                CartyExpansionVectors.expressions.size +
+                CartyExpansionVectors.accessories.size +
+                CartyExpansionVectors.decals.size +
+                CartyExpansionVectors.backgrounds.size +
+                CartyExpansionVectors.icons.size,
+        )
+        assertEquals(0xFFFFDA24L, CartColourway.THUNDER.shell)
+        val mixed =
+            CartProfileIdentity(
+                MiniatureCartIdentity(
+                    body = CartBody.RANGER,
+                    expression = CartExpression.HAPPY,
+                    colours = CartColourway.THUNDER,
+                    accessory = CartAccessory.ORBIT_RING,
+                    decal = CartDecal.LIGHTNING,
+                    background = CartBackground.CIRCUIT_GRID,
+                ),
+            )
+        assertEquals(mixed, CartProfileIdentity.decode(mixed.encode()))
         assertEquals(MiniatureCartIdentity.randomise(Random(4)), MiniatureCartIdentity.randomise(Random(4)))
     }
 

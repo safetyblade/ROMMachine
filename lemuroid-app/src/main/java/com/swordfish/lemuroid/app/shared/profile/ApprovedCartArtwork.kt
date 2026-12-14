@@ -57,15 +57,66 @@ internal fun DrawScope.drawApprovedCartArtwork(
     return true
 }
 
+internal fun isFullyLegacyApproved(identity: MiniatureCartIdentity): Boolean =
+    identity.body.legacyApproved &&
+        identity.expression.legacyApproved &&
+        identity.accessory.legacyApproved &&
+        identity.accessory != CartAccessory.WHEELS &&
+        identity.decal.legacyApproved &&
+        identity.background.legacyApproved
+
+internal fun approvedBackgroundLayer(background: CartBackground): List<CartArtLayer> =
+    when (background) {
+        CartBackground.MIDNIGHT -> listOf(CartArtLayer(R.drawable.cart_identity_bg_midnight))
+        CartBackground.AMETHYST -> listOf(CartArtLayer(R.drawable.cart_identity_bg_amethyst))
+        CartBackground.OCEAN -> listOf(CartArtLayer(R.drawable.cart_identity_bg_ocean))
+        CartBackground.SUNSET -> listOf(CartArtLayer(R.drawable.cart_identity_bg_sunset))
+        else -> emptyList()
+    }
+
+internal fun approvedLegacyBodyLayers(
+    body: CartBody,
+    shell: Color,
+    accent: Color,
+): List<CartArtLayer> {
+    val layers = approvedBody(body) ?: return emptyList()
+    return listOf(
+        CartArtLayer(R.drawable.cart_arms_outline_shared),
+        CartArtLayer(R.drawable.cart_arms_tint_shared, accent),
+        CartArtLayer(R.drawable.cart_arms_highlight_shared),
+        CartArtLayer(R.drawable.cart_arms_hand_tint_shared, accent),
+        CartArtLayer(R.drawable.cart_feet_shared),
+        CartArtLayer(layers.accent, accent),
+        CartArtLayer(layers.outline),
+        CartArtLayer(layers.shell, shell),
+        CartArtLayer(layers.finish),
+        CartArtLayer(layers.detail),
+        CartArtLayer(R.drawable.cart_faceplate_shared),
+        CartArtLayer(R.drawable.cart_cross_shared),
+        CartArtLayer(R.drawable.cart_lens_shared),
+    )
+}
+
+internal fun approvedExpressionLayers(expression: CartExpression): List<CartArtLayer> {
+    val eyes = approvedEyes(expression) ?: return emptyList()
+    val mouth = approvedMouth(expression) ?: return emptyList()
+    return listOf(CartArtLayer(eyes), CartArtLayer(mouth))
+}
+
+internal fun approvedDecalLayer(decal: CartDecal): List<CartArtLayer> =
+    approvedDecal(decal)?.let { listOf(CartArtLayer(it)) } ?: emptyList()
+
 internal fun approvedCartLayers(identity: MiniatureCartIdentity): List<CartArtLayer> {
-    // ASSET-11 Wheels/feet geometry remains under Architecture review.
-    if (identity.accessory == CartAccessory.WHEELS) return emptyList()
+    if (!isFullyLegacyApproved(identity)) return emptyList()
     val shell = Color(identity.colours.shell)
     val accent = Color(identity.colours.accent)
     val accessory = approvedAccessoryLayers(identity.accessory, accent)
+    val body = approvedBody(identity.body) ?: return emptyList()
+    val eyes = approvedEyes(identity.expression) ?: return emptyList()
+    val mouth = approvedMouth(identity.expression) ?: return emptyList()
     return buildList {
-        add(CartArtLayer(approvedBackground(identity.background)))
-        if (identity.accessory == CartAccessory.CAPE || identity.accessory == CartAccessory.EXPLORER_PACK) {
+        addAll(approvedBackgroundLayer(identity.background))
+        if (identity.accessory.rearPlane) {
             addAll(accessory)
         }
         add(CartArtLayer(R.drawable.cart_arms_outline_shared))
@@ -73,19 +124,18 @@ internal fun approvedCartLayers(identity: MiniatureCartIdentity): List<CartArtLa
         add(CartArtLayer(R.drawable.cart_arms_highlight_shared))
         add(CartArtLayer(R.drawable.cart_arms_hand_tint_shared, accent))
         add(CartArtLayer(R.drawable.cart_feet_shared))
-        val body = approvedBody(identity.body)
         add(CartArtLayer(body.accent, accent))
         add(CartArtLayer(body.outline))
         add(CartArtLayer(body.shell, shell))
         add(CartArtLayer(body.finish))
         add(CartArtLayer(body.detail))
         add(CartArtLayer(R.drawable.cart_faceplate_shared))
-        add(CartArtLayer(approvedEyes(identity.expression)))
-        add(CartArtLayer(approvedMouth(identity.expression)))
+        add(CartArtLayer(eyes))
+        add(CartArtLayer(mouth))
         add(CartArtLayer(R.drawable.cart_cross_shared))
         add(CartArtLayer(R.drawable.cart_lens_shared))
         approvedDecal(identity.decal)?.let { add(CartArtLayer(it)) }
-        if (identity.accessory != CartAccessory.CAPE && identity.accessory != CartAccessory.EXPLORER_PACK) {
+        if (!identity.accessory.rearPlane) {
             addAll(accessory)
         }
     }
@@ -99,15 +149,7 @@ private data class CartBodyLayers(
     val detail: Int,
 )
 
-private fun approvedBackground(background: CartBackground): Int =
-    when (background) {
-        CartBackground.MIDNIGHT -> R.drawable.cart_identity_bg_midnight
-        CartBackground.AMETHYST -> R.drawable.cart_identity_bg_amethyst
-        CartBackground.OCEAN -> R.drawable.cart_identity_bg_ocean
-        CartBackground.SUNSET -> R.drawable.cart_identity_bg_sunset
-    }
-
-private fun approvedBody(body: CartBody): CartBodyLayers =
+private fun approvedBody(body: CartBody): CartBodyLayers? =
     when (body) {
         CartBody.POCKET ->
             CartBodyLayers(
@@ -149,9 +191,15 @@ private fun approvedBody(body: CartBody): CartBodyLayers =
                 R.drawable.cart_shell_finish_buddy,
                 R.drawable.cart_shell_detail_buddy,
             )
+        CartBody.RANGER,
+        CartBody.TITAN,
+        CartBody.SCOUT,
+        CartBody.NOVA,
+        CartBody.RELIC,
+        -> null
     }
 
-private fun approvedEyes(expression: CartExpression): Int =
+private fun approvedEyes(expression: CartExpression): Int? =
     when (expression) {
         CartExpression.HAPPY -> R.drawable.cart_eyes_happy
         CartExpression.CALM -> R.drawable.cart_eyes_calm
@@ -160,9 +208,15 @@ private fun approvedEyes(expression: CartExpression): Int =
         CartExpression.BRAVE -> R.drawable.cart_eyes_brave
         CartExpression.CHEEKY -> R.drawable.cart_eyes_cheeky
         CartExpression.CURIOUS -> R.drawable.cart_eyes_curious
+        CartExpression.FOCUSED,
+        CartExpression.PROUD,
+        CartExpression.DETERMINED,
+        CartExpression.MISCHIEVOUS,
+        CartExpression.WONDER,
+        -> null
     }
 
-private fun approvedMouth(expression: CartExpression): Int =
+private fun approvedMouth(expression: CartExpression): Int? =
     when (expression) {
         CartExpression.HAPPY -> R.drawable.cart_mouth_smile
         CartExpression.CALM -> R.drawable.cart_mouth_neutral
@@ -171,6 +225,12 @@ private fun approvedMouth(expression: CartExpression): Int =
         CartExpression.BRAVE -> R.drawable.cart_mouth_neutral
         CartExpression.CHEEKY -> R.drawable.cart_mouth_smile
         CartExpression.CURIOUS -> R.drawable.cart_mouth_dot
+        CartExpression.FOCUSED,
+        CartExpression.PROUD,
+        CartExpression.DETERMINED,
+        CartExpression.MISCHIEVOUS,
+        CartExpression.WONDER,
+        -> null
     }
 
 private fun approvedDecal(decal: CartDecal): Int? =
@@ -186,9 +246,23 @@ private fun approvedDecal(decal: CartDecal): Int? =
         CartDecal.TREASURE -> R.drawable.cart_decal_treasure
         CartDecal.PAW -> R.drawable.cart_decal_paw
         CartDecal.RAINBOW -> R.drawable.cart_decal_rainbow
+        CartDecal.CROWN,
+        CartDecal.SWORD,
+        CartDecal.SHIELD_CREST,
+        CartDecal.FLAME,
+        CartDecal.SNOWFLAKE,
+        CartDecal.ORBITAL_RING,
+        CartDecal.PIXEL_SPARK,
+        CartDecal.RACING_STRIPE,
+        CartDecal.CRYSTAL,
+        CartDecal.RELIC_SEAL,
+        CartDecal.GEAR,
+        CartDecal.MUSIC_NOTE,
+        CartDecal.LEAF,
+        -> null
     }
 
-private fun approvedAccessoryLayers(
+internal fun approvedAccessoryLayers(
     accessory: CartAccessory,
     accent: Color,
 ): List<CartArtLayer> =
@@ -218,10 +292,21 @@ private fun approvedAccessoryLayers(
             listOf(
                 CartArtLayer(R.drawable.cart_accessory_ribbon_base),
             )
-        CartAccessory.WHEELS ->
-            listOf(
-                CartArtLayer(R.drawable.cart_accessory_wheels_base),
-            )
+        CartAccessory.WHEELS -> emptyList()
+        CartAccessory.VISOR,
+        CartAccessory.CROWN,
+        CartAccessory.KNIGHT_CREST,
+        CartAccessory.ORBIT_RING,
+        CartAccessory.RACER_SPOILER,
+        CartAccessory.HEADBAND,
+        CartAccessory.TOOL_BELT,
+        CartAccessory.CRYSTAL_HALO,
+        CartAccessory.PILOT_GOGGLES,
+        CartAccessory.ARCADE_JOYSTICK_PACK,
+        CartAccessory.TREASURE_KEY,
+        CartAccessory.LAUREL,
+        CartAccessory.ENERGY_BAND,
+        -> emptyList()
     }
 
 internal fun approvedIconLayers(
@@ -301,6 +386,19 @@ internal fun approvedIconLayers(
                     CartArtLayer(R.drawable.cart_icon_puzzle_shell_mask, shell),
                     CartArtLayer(R.drawable.cart_icon_puzzle_detail),
                 )
+            CartIllustratedIcon.KNIGHT,
+            CartIllustratedIcon.CRYSTAL,
+            CartIllustratedIcon.GEAR,
+            CartIllustratedIcon.LIGHTNING_CREST,
+            CartIllustratedIcon.FLAG,
+            CartIllustratedIcon.CONTROLLER,
+            CartIllustratedIcon.TREASURE_KEY,
+            CartIllustratedIcon.PLANET,
+            CartIllustratedIcon.RACEWAY,
+            CartIllustratedIcon.MUSIC_NOTE,
+            CartIllustratedIcon.FLAME,
+            CartIllustratedIcon.SNOWFLAKE,
+            -> return emptyList()
         }
     return listOf(CartArtLayer(R.drawable.cart_icon_badge_shared)) + glyph
 }

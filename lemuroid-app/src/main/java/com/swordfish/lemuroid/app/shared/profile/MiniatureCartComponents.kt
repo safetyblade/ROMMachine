@@ -3,8 +3,10 @@ package com.swordfish.lemuroid.app.shared.profile
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -30,7 +32,7 @@ import androidx.compose.ui.unit.dp
 
 /** All actions are supplied by the existing authorised host; no session or storage mutation here. */
 @Composable
-private fun CartIdentityTile(
+internal fun CartIdentityTile(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -171,25 +173,20 @@ internal data class CartIdentityOption(val label: String, val identity: Miniatur
 internal fun cartOptions(
     category: CartBuilderCategory,
     current: MiniatureCartIdentity,
-): List<CartIdentityOption> {
-    fun label(value: Enum<*>): String =
-        value.name.lowercase().split("_").joinToString(" ") { word ->
-            word.replaceFirstChar { it.uppercase() }
-        }
-
-    return when (category) {
-        CartBuilderCategory.BODY -> CartBody.values().map { CartIdentityOption(label(it), current.copy(body = it)) }
+): List<CartIdentityOption> =
+    when (category) {
+        CartBuilderCategory.BODY -> CartBody.values().map { CartIdentityOption(it.label, current.copy(body = it)) }
         CartBuilderCategory.EXPRESSION ->
-            CartExpression.values().map { CartIdentityOption(label(it), current.copy(expression = it)) }
+            CartExpression.values().map { CartIdentityOption(it.label, current.copy(expression = it)) }
         CartBuilderCategory.COLOURS ->
-            CartColourway.values().map { CartIdentityOption(label(it), current.copy(colours = it)) }
+            CartColourway.values().map { CartIdentityOption(it.label, current.copy(colours = it)) }
         CartBuilderCategory.ACCESSORIES ->
-            CartAccessory.values().map { CartIdentityOption(label(it), current.copy(accessory = it)) }
-        CartBuilderCategory.DECALS -> CartDecal.values().map { CartIdentityOption(label(it), current.copy(decal = it)) }
+            CartAccessory.values().map { CartIdentityOption(it.label, current.copy(accessory = it)) }
+        CartBuilderCategory.DECALS ->
+            CartDecal.values().map { CartIdentityOption(it.label, current.copy(decal = it)) }
         CartBuilderCategory.BACKGROUND ->
-            CartBackground.values().map { CartIdentityOption(label(it), current.copy(background = it)) }
+            CartBackground.values().map { CartIdentityOption(it.label, current.copy(background = it)) }
     }
-}
 
 @Composable
 internal fun CartOptionPicker(
@@ -198,25 +195,41 @@ internal fun CartOptionPicker(
     onSelect: (MiniatureCartIdentity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(category.title, style = MaterialTheme.typography.titleMedium)
-        cartOptions(category, current).chunked(2).forEach { options ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEach { option ->
-                    CartIdentityTile(
-                        option.identity == current,
-                        true,
-                        { onSelect(option.identity) },
-                        Modifier.weight(1f),
-                    ) {
-                        Column(
-                            Modifier.padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+    val options = remember(category, current) { cartOptions(category, current) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns =
+            when {
+                maxWidth >= 680.dp -> 4
+                maxWidth >= 460.dp -> 3
+                else -> 2
+            }
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${category.title} (${options.size})", style = MaterialTheme.typography.titleMedium)
+            options.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { option ->
+                        CartIdentityTile(
+                            option.identity == current,
+                            true,
+                            { onSelect(option.identity) },
+                            Modifier.weight(1f),
                         ) {
-                            MiniatureCartAvatar(option.identity, option.label + " preview", Modifier.size(64.dp))
-                            Text(option.label)
+                            Column(
+                                Modifier.padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                MiniatureCartAvatar(option.identity, option.label + " preview", Modifier.size(64.dp))
+                                Text(
+                                    option.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -254,7 +267,12 @@ internal fun QuickPickPresetCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             JuniorIllustratedIcon(preset, Modifier.size(80.dp))
-            Text(preset.title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                preset.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -280,20 +298,36 @@ internal fun CartIconPicker(
     selected: CartIllustratedIcon?,
     onSelect: (CartIllustratedIcon) -> Unit,
     modifier: Modifier = Modifier,
+    colourway: CartColourway = CartColourway.GILDED,
 ) {
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CartIllustratedIcon.values().toList().chunked(3).forEach { icons ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                icons.forEach { icon ->
-                    CartIdentityTile(icon == selected, true, { onSelect(icon) }, Modifier.weight(1f)) {
-                        Column(
-                            Modifier.padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            StandaloneCartIcon(icon, Modifier.size(56.dp))
-                            Text(icon.name.lowercase().replaceFirstChar { it.uppercase() })
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns =
+            when {
+                maxWidth >= 680.dp -> 5
+                maxWidth >= 460.dp -> 4
+                else -> 3
+            }
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CartIllustratedIcon.values().toList().chunked(columns).forEach { icons ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    icons.forEach { icon ->
+                        CartIdentityTile(icon == selected, true, { onSelect(icon) }, Modifier.weight(1f)) {
+                            Column(
+                                Modifier.padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                StandaloneCartIcon(icon, Modifier.size(56.dp), colourway = colourway)
+                                Text(
+                                    icon.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
+                    repeat(columns - icons.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -311,9 +345,21 @@ internal fun StandardQuickPickPresetCard(
         Column(
             Modifier.padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MiniatureCartAvatar(preset.identity, preset.title, Modifier.size(80.dp))
-            Text(preset.title)
+            Text(
+                preset.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                preset.family,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
