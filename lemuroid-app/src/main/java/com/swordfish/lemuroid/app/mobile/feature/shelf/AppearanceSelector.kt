@@ -34,11 +34,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -262,6 +264,7 @@ internal fun CartdeckConsoleHardwarePreview(
     appearance: ShelfAppearance,
     height: Dp,
     modifier: Modifier = Modifier,
+    landscape: Boolean = false,
 ) {
     val context = LocalContext.current
     val resolved =
@@ -274,108 +277,300 @@ internal fun CartdeckConsoleHardwarePreview(
     val chassis = resolved.tokens.chassis
     val secondary = resolved.tokens.secondary
     val bezel = resolved.tokens.bezel
+    val glass = resolved.tokens.glass
     val button = resolved.tokens.button
     val accent = resolved.tokens.accent
     val ink = resolved.tokens.onChassis
+    val materials = shelfMaterials(appearance)
     BoxWithConstraints(
         modifier =
             modifier
                 .fillMaxWidth()
                 .height(height)
-                .background(chassis, RoundedCornerShape(10.dp))
-                .border(2.dp, bezel, RoundedCornerShape(10.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(materials.roomBackdrop)
+                .border(1.dp, materials.sectionDivider.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .padding(10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize().padding(9.dp)) {
-            val w = size.width
-            val h = size.height
-            drawCartdeckSurfaceDesign(
-                patternId = resolved.patternId,
-                stampId = resolved.stampId,
-                frame = Rect(0f, 0f, w, h),
-                exclusions =
-                    listOf(
-                        Rect(w * 0.12f, h * 0.07f, w * 0.88f, h * 0.49f),
-                        Rect(w * 0.15f, h * 0.57f, w * 0.47f, h),
-                        Rect(w * 0.51f, h * 0.52f, w * 0.93f, h),
-                    ),
-                lineColour = accent,
-                stampColour = ink,
-                cellSize = maxOf(11.dp.toPx(), minOf(w, h) / 5f),
-                clearance = 2.dp.toPx(),
-                finishId = resolved.finishId,
-            )
-            drawRoundRect(
-                secondary,
-                topLeft = Offset(w * 0.12f, h * 0.07f),
-                size = Size(w * 0.76f, h * 0.40f),
-                cornerRadius = CornerRadius(7.dp.toPx()),
-            )
-            drawRoundRect(
-                bezel,
-                topLeft = Offset(w * 0.17f, h * 0.11f),
-                size = Size(w * 0.66f, h * 0.31f),
-                cornerRadius = CornerRadius(5.dp.toPx()),
-                style = Stroke(width = 2.dp.toPx()),
-            )
-            val d = h * 0.13f
-            val dx = w * 0.31f
-            val dy = h * 0.73f
-            drawRoundRect(
-                accent,
-                topLeft = Offset(dx - d * 1.25f, dy - d * 0.35f),
-                size = Size(d * 2.5f, d * 0.7f),
-                cornerRadius = CornerRadius(2.dp.toPx()),
-            )
-            drawRoundRect(
-                accent,
-                topLeft = Offset(dx - d * 0.35f, dy - d * 1.25f),
-                size = Size(d * 0.7f, d * 2.5f),
-                cornerRadius = CornerRadius(2.dp.toPx()),
-            )
-            for ((cx, cy) in listOf(
-                0.67f to 0.62f,
-                0.78f to 0.75f,
-                0.56f to 0.75f,
-                0.67f to 0.88f,
-            )) {
-                drawCircle(bezel, radius = d * 0.68f, center = Offset(w * cx, h * cy))
-                drawCircle(button, radius = d * 0.52f, center = Offset(w * cx, h * cy))
+        val targetAspect = if (landscape) 1.92f else 0.58f
+        val availW = maxWidth
+        val availH = maxHeight
+        val frameW =
+            if (availW / availH > targetAspect) {
+                availH * targetAspect
+            } else {
+                availW
+            }
+        val frameH = frameW / targetAspect
+        val frameCorner = if (landscape) 20.dp else 16.dp
+        val borderColor =
+            if (appearance.highContrast) {
+                Color.White
+            } else {
+                readableColor(bezel, listOf(materials.roomBackdrop), 1.8f)
+            }
+        Box(
+            modifier =
+                Modifier
+                    .size(frameW, frameH)
+                    .clip(RoundedCornerShape(frameCorner))
+                    .background(chassis)
+                    .border(2.dp, borderColor, RoundedCornerShape(frameCorner)),
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val screenOuter =
+                    if (landscape) {
+                        Rect(w * 0.24f, h * 0.11f, w * 0.76f, h * 0.89f)
+                    } else {
+                        Rect(w * 0.08f, h * 0.06f, w * 0.92f, h * 0.47f)
+                    }
+                val screenInner =
+                    Rect(
+                        screenOuter.left + w * (if (landscape) 0.025f else 0.045f),
+                        screenOuter.top + h * (if (landscape) 0.06f else 0.032f),
+                        screenOuter.right - w * (if (landscape) 0.025f else 0.045f),
+                        screenOuter.bottom - h * (if (landscape) 0.06f else 0.032f),
+                    )
+                val leftControls =
+                    if (landscape) {
+                        Rect(w * 0.03f, h * 0.16f, w * 0.22f, h * 0.86f)
+                    } else {
+                        Rect(w * 0.08f, h * 0.54f, w * 0.46f, h * 0.86f)
+                    }
+                val rightControls =
+                    if (landscape) {
+                        Rect(w * 0.78f, h * 0.16f, w * 0.97f, h * 0.86f)
+                    } else {
+                        Rect(w * 0.54f, h * 0.54f, w * 0.92f, h * 0.86f)
+                    }
+                val exclusions = listOf(screenOuter, leftControls, rightControls)
+
+                drawCartdeckSurfaceDesign(
+                    patternId = resolved.patternId,
+                    stampId = resolved.stampId,
+                    frame = Rect(0f, 0f, w, h),
+                    exclusions = exclusions,
+                    lineColour = accent,
+                    stampColour = ink,
+                    cellSize = maxOf(10.dp.toPx(), minOf(w, h) / 6f),
+                    clearance = 2.dp.toPx(),
+                    finishId = resolved.finishId,
+                )
+
+                // L / R machined shoulder bumpers
+                val shoulderW = if (landscape) w * 0.15f else w * 0.24f
+                val shoulderH = maxOf(3.dp.toPx(), h * 0.024f)
+                drawRoundRect(
+                    color = secondary,
+                    topLeft = Offset(w * 0.06f, 1.5.dp.toPx()),
+                    size = Size(shoulderW, shoulderH),
+                    cornerRadius = CornerRadius(shoulderH),
+                )
+                drawRoundRect(
+                    color = secondary,
+                    topLeft = Offset(w * 0.94f - shoulderW, 1.5.dp.toPx()),
+                    size = Size(shoulderW, shoulderH),
+                    cornerRadius = CornerRadius(shoulderH),
+                )
+
+                // Production recessed gameplay bezel + glass viewport
+                drawRoundRect(
+                    color = bezel,
+                    topLeft = screenOuter.topLeft,
+                    size = screenOuter.size,
+                    cornerRadius = CornerRadius(8.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = glass,
+                    topLeft = screenInner.topLeft,
+                    size = screenInner.size,
+                    cornerRadius = CornerRadius(5.dp.toPx()),
+                )
+                // Representative in-game viewport framing (subtle horizon & active scanlines, never garish)
+                val accentOnGlass = readableColor(accent, listOf(glass), 3.0f)
+                val sw = screenInner.width
+                val sh = screenInner.height
+                drawRoundRect(
+                    color = accentOnGlass.copy(alpha = 0.14f),
+                    topLeft = Offset(screenInner.left + sw * 0.06f, screenInner.top + sh * 0.56f),
+                    size = Size(sw * 0.88f, sh * 0.34f),
+                    cornerRadius = CornerRadius(3.dp.toPx()),
+                )
                 drawCircle(
-                    ink.copy(alpha = 0.20f),
-                    radius = d * 0.48f,
-                    center = Offset(w * cx, h * cy),
-                    style = Stroke(width = 1.dp.toPx()),
+                    color = accentOnGlass.copy(alpha = 0.65f),
+                    radius = minOf(sw, sh) * 0.11f,
+                    center = Offset(screenInner.left + sw * 0.24f, screenInner.top + sh * 0.34f),
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.14f),
+                    topLeft = Offset(screenInner.left + sw * 0.44f, screenInner.top + sh * 0.28f),
+                    size = Size(sw * 0.44f, sh * 0.10f),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.10f),
+                    topLeft = Offset(screenInner.left + sw * 0.44f, screenInner.top + sh * 0.43f),
+                    size = Size(sw * 0.30f, sh * 0.08f),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+                // Power indicator LED on bezel
+                drawCircle(
+                    color = accent,
+                    radius = maxOf(1.8.dp.toPx(), minOf(w, h) * 0.012f),
+                    center =
+                        Offset(
+                            screenOuter.left + (screenInner.left - screenOuter.left) * 0.5f,
+                            screenOuter.top + screenOuter.height * 0.22f,
+                        ),
+                )
+
+                // Directional D-pad
+                val dpadCenter =
+                    if (landscape) {
+                        Offset(w * 0.125f, h * 0.43f)
+                    } else {
+                        Offset(w * 0.26f, h * 0.68f)
+                    }
+                val dUnit = if (landscape) minOf(w * 0.048f, h * 0.125f) else minOf(w * 0.095f, h * 0.062f)
+                val dpadFill = if (appearance.highContrast) Color.White else bezel
+                val dpadAccent = readableColor(accent, listOf(dpadFill), 2.5f)
+                drawRoundRect(
+                    color = dpadFill,
+                    topLeft = Offset(dpadCenter.x - dUnit * 1.45f, dpadCenter.y - dUnit * 0.46f),
+                    size = Size(dUnit * 2.9f, dUnit * 0.92f),
+                    cornerRadius = CornerRadius(dUnit * 0.28f),
+                )
+                drawRoundRect(
+                    color = dpadFill,
+                    topLeft = Offset(dpadCenter.x - dUnit * 0.46f, dpadCenter.y - dUnit * 1.45f),
+                    size = Size(dUnit * 0.92f, dUnit * 2.9f),
+                    cornerRadius = CornerRadius(dUnit * 0.28f),
+                )
+                drawCircle(
+                    color = dpadAccent.copy(alpha = 0.65f),
+                    radius = dUnit * 0.26f,
+                    center = dpadCenter,
+                )
+
+                // ABXY diamond face buttons
+                val faceCenter =
+                    if (landscape) {
+                        Offset(w * 0.875f, h * 0.43f)
+                    } else {
+                        Offset(w * 0.74f, h * 0.68f)
+                    }
+                val faceSpread = dUnit * 1.12f
+                val btnR = dUnit * 0.54f
+                for ((ox, oy) in listOf(0f to -1f, 1f to 0f, -1f to 0f, 0f to 1f)) {
+                    val c = Offset(faceCenter.x + ox * faceSpread, faceCenter.y + oy * faceSpread)
+                    drawCircle(bezel, radius = btnR * 1.18f, center = c)
+                    drawCircle(button, radius = btnR, center = c)
+                    drawCircle(
+                        ink.copy(alpha = 0.28f),
+                        radius = btnR * 0.92f,
+                        center = c,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                }
+
+                // Landscape dual thumbsticks OR Portrait center Select/Start/Menu system pills
+                if (landscape) {
+                    val stickR = dUnit * 0.82f
+                    listOf(Offset(w * 0.145f, h * 0.72f), Offset(w * 0.855f, h * 0.72f)).forEach { c ->
+                        drawCircle(bezel, radius = stickR * 1.18f, center = c)
+                        drawCircle(secondary, radius = stickR, center = c)
+                        drawCircle(
+                            accent.copy(alpha = 0.65f),
+                            radius = stickR * 0.74f,
+                            center = c,
+                            style = Stroke(width = 1.2.dp.toPx()),
+                        )
+                    }
+                    // System pills (Menu left, CARTLINK right)
+                    drawRoundRect(
+                        color = bezel,
+                        topLeft = Offset(w * 0.055f, h * 0.84f),
+                        size = Size(w * 0.09f, h * 0.05f),
+                        cornerRadius = CornerRadius(h * 0.025f),
+                    )
+                    drawRoundRect(
+                        color = accent,
+                        topLeft = Offset(w * 0.855f, h * 0.84f),
+                        size = Size(w * 0.09f, h * 0.05f),
+                        cornerRadius = CornerRadius(h * 0.025f),
+                    )
+                } else {
+                    // Select / Menu / Start center pill row + speaker dots
+                    val pillW = w * 0.16f
+                    val pillH = maxOf(4.dp.toPx(), h * 0.024f)
+                    val pillY = h * 0.885f
+                    drawRoundRect(
+                        color = bezel,
+                        topLeft = Offset(w * 0.27f, pillY),
+                        size = Size(pillW, pillH),
+                        cornerRadius = CornerRadius(pillH),
+                    )
+                    drawRoundRect(
+                        color = accent,
+                        topLeft = Offset(w * 0.455f, pillY - pillH * 0.12f),
+                        size = Size(w * 0.09f, pillH * 1.24f),
+                        cornerRadius = CornerRadius(pillH),
+                    )
+                    drawRoundRect(
+                        color = bezel,
+                        topLeft = Offset(w * 0.57f, pillY),
+                        size = Size(pillW, pillH),
+                        cornerRadius = CornerRadius(pillH),
+                    )
+                    // Subtle speaker grille pips at bottom-right
+                    val grilleColor = readableColor(ink, listOf(chassis), 3.0f).copy(alpha = 0.35f)
+                    repeat(3) { idx ->
+                        drawLine(
+                            color = grilleColor,
+                            start = Offset(w * (0.76f + idx * 0.045f), h * 0.945f),
+                            end = Offset(w * (0.80f + idx * 0.045f), h * 0.925f),
+                            strokeWidth = 1.6.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+
+                drawCartdeckLighting(
+                    lighting = appearance.lighting,
+                    accent = accent,
+                    video = screenOuter,
+                    controls = listOf(leftControls, rightControls),
+                    brand = emptyList(),
+                    highContrast = appearance.highContrast,
+                    thickness = 1.5.dp.toPx(),
+                    clearance = 2.dp.toPx(),
                 )
             }
-            drawCartdeckLighting(
-                lighting = appearance.lighting,
-                accent = accent,
-                video = Rect(w * 0.12f, h * 0.07f, w * 0.88f, h * 0.49f),
-                controls =
-                    listOf(
-                        Rect(w * 0.17f, h * 0.58f, w * 0.48f, h * 0.96f),
-                        Rect(w * 0.54f, h * 0.51f, w * 0.92f, h * 0.99f),
-                    ),
-                brand = emptyList(),
-                highContrast = appearance.highContrast,
-                thickness = 1.5.dp.toPx(),
-                clearance = 2.5.dp.toPx(),
-            )
-        }
-        if (appearance.decal != null && !appearance.highContrast) {
-            val density = LocalDensity.current
-            val w = with(density) { maxWidth.toPx() }
-            val h = with(density) { maxHeight.toPx() }
-            CartdeckDecalLayer(
-                decal = appearance.decal,
-                exclusions =
-                    listOf(
-                        Rect(w * 0.12f, h * 0.07f, w * 0.88f, h * 0.49f),
-                        Rect(w * 0.15f, h * 0.57f, w * 0.47f, h),
-                        Rect(w * 0.51f, h * 0.52f, w * 0.93f, h),
-                    ),
-            )
+            if (appearance.decal != null && !appearance.highContrast) {
+                val density = LocalDensity.current
+                val w = with(density) { frameW.toPx() }
+                val h = with(density) { frameH.toPx() }
+                CartdeckDecalLayer(
+                    decal = appearance.decal,
+                    exclusions =
+                        if (landscape) {
+                            listOf(
+                                Rect(w * 0.24f, h * 0.11f, w * 0.76f, h * 0.89f),
+                                Rect(w * 0.03f, h * 0.16f, w * 0.22f, h * 0.86f),
+                                Rect(w * 0.78f, h * 0.16f, w * 0.97f, h * 0.86f),
+                            )
+                        } else {
+                            listOf(
+                                Rect(w * 0.08f, h * 0.06f, w * 0.92f, h * 0.47f),
+                                Rect(w * 0.08f, h * 0.54f, w * 0.46f, h * 0.86f),
+                                Rect(w * 0.54f, h * 0.54f, w * 0.92f, h * 0.86f),
+                            )
+                        },
+                )
+            }
         }
     }
 }

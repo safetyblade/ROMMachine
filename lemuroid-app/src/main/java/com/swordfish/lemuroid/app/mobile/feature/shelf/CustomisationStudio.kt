@@ -359,6 +359,7 @@ internal fun CartdeckApplicationUiPreview(
     appearance: ShelfAppearance,
     modifier: Modifier = Modifier,
     height: Dp = 152.dp,
+    landscape: Boolean = false,
 ) {
     CartridgeLibraryTheme(appearance = appearance) {
         val scheme = MaterialTheme.colorScheme
@@ -366,84 +367,195 @@ internal fun CartdeckApplicationUiPreview(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .heightIn(min = height)
+                    .height(height)
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, scheme.outline, RoundedCornerShape(12.dp)),
             color = scheme.background,
             contentColor = scheme.onBackground,
         ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            if (landscape) {
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        "CARTDECK Menu",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onBackground,
-                    )
+                    // Production landscape side navigation rail
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = scheme.primary,
-                        contentColor = scheme.onPrimary,
+                        modifier = Modifier.width(84.dp).fillMaxHeight(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = scheme.surface,
+                        border = BorderStroke(1.dp, scheme.outlineVariant),
                     ) {
-                        Text(
-                            "Apply",
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
+                        Column(
+                            Modifier.padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(7.dp),
+                                color = scheme.primary,
+                                contentColor = scheme.onPrimary,
+                            ) {
+                                Text(
+                                    "Shelf",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            }
+                            listOf("GEM", "Vault", "CARTLINK").forEach { nav ->
+                                Text(
+                                    nav,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    // Landscape content pane
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "CARTDECK · Landscape",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onBackground,
+                                maxLines = 1,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = scheme.primary,
+                                contentColor = scheme.onPrimary,
+                            ) {
+                                Text(
+                                    "Continue",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = scheme.surface,
+                            contentColor = scheme.onSurface,
+                            border = BorderStroke(1.dp, scheme.outline),
+                        ) {
+                            Column(
+                                Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    "Settings, Profiles & Shelf",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    "Coordinated dark or light UI surfaces stay crisp across all destinations.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = scheme.surface,
-                    contentColor = scheme.onSurface,
-                    border = BorderStroke(1.dp, scheme.outline),
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            "Settings & Profiles",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = scheme.onSurface,
-                        )
-                        Text(
-                            "Coordinated app palette stays readable independently of hardware colour.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = scheme.surfaceVariant,
-                        border = BorderStroke(1.5.dp, scheme.primary),
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Focused",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            "CARTDECK",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onBackground,
+                            maxLines = 1,
                         )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        ) {
+                            Text(
+                                "Continue",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = scheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        border = BorderStroke(1.dp, scheme.outline),
                     ) {
-                        Text(
-                            "Disabled",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurface.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
+                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Settings & Profiles",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Text(
+                                "Coordinated app palette stays readable independently of hardware colour.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.surfaceVariant,
+                            border = BorderStroke(1.5.dp, scheme.primary),
+                        ) {
+                            Text(
+                                "Focused",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.surfaceVariant.copy(alpha = 0.55f),
+                        ) {
+                            Text(
+                                "Disabled",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurface.copy(alpha = 0.5f),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -466,16 +578,23 @@ internal fun CoordinatedLivePreview(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StudioPreviewMode.values().forEach { tab ->
-                FilterChip(
-                    selected = mode == tab,
-                    onClick = { onModeChange(tab) },
-                    label = { Text(tab.title, maxLines = 1) },
-                )
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StudioPreviewMode.values().forEach { tab ->
+                    FilterChip(
+                        selected = mode == tab,
+                        onClick = { onModeChange(tab) },
+                        label = { Text(tab.title, maxLines = 1, softWrap = false) },
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
             if (onFullPreview != null) {
-                TextButton(onClick = onFullPreview) { Text("Full preview") }
+                TextButton(onClick = onFullPreview) {
+                    Text("Full preview", maxLines = 1, softWrap = false)
+                }
             }
         }
         when (mode) {
@@ -541,21 +660,26 @@ internal fun CustomisationStudioScreen(
     var previewMode by remember { mutableStateOf(StudioPreviewMode.SHELF) }
     var fullPreviewLandscape by remember { mutableStateOf(false) }
 
+    // Saved baseline tracked inside Studio so Apply keeps Studio open with an accurate baseline.
+    var appliedBaseline by remember { mutableStateOf(appearance) }
+    var appliedIdentityBaseline by remember { mutableStateOf(playerIdentity) }
+
     // Draft appearance state (strictly local until Apply).
-    var edition by remember(appearance) { mutableStateOf(appearance.edition) }
-    var highContrast by remember(appearance) { mutableStateOf(appearance.highContrast) }
-    var reducedMotion by remember(appearance) { mutableStateOf(appearance.reducedMotion) }
-    val overrides = remember(appearance) { mutableStateMapOf<String, Long>().apply { putAll(appearance.custom) } }
-    val named = remember(appearance) { mutableStateListOf<NamedAppearance>().apply { addAll(appearance.profiles) } }
-    var selectedProfileId by remember(appearance) { mutableStateOf(appearance.activeProfileId) }
-    var selectedDesignId by remember(appearance) { mutableStateOf(appearance.curatedDesignId) }
-    var patternId by remember(appearance) { mutableStateOf(appearance.patternId) }
-    var stampId by remember(appearance) { mutableStateOf(appearance.stampId) }
-    var finishId by remember(appearance) { mutableStateOf(appearance.finishId) }
-    var bannerId by remember(appearance) { mutableStateOf(appearance.bannerId) }
-    var decal by remember(appearance) { mutableStateOf(appearance.decal) }
-    var lighting by remember(appearance) { mutableStateOf(appearance.lighting) }
-    var modified by remember(appearance) { mutableStateOf(false) }
+    var edition by remember { mutableStateOf(appearance.edition) }
+    var highContrast by remember { mutableStateOf(appearance.highContrast) }
+    var reducedMotion by remember { mutableStateOf(appearance.reducedMotion) }
+    val overrides = remember { mutableStateMapOf<String, Long>().apply { putAll(appearance.custom) } }
+    val named = remember { mutableStateListOf<NamedAppearance>().apply { addAll(appearance.profiles) } }
+    var selectedProfileId by remember { mutableStateOf(appearance.activeProfileId) }
+    var selectedDesignId by remember { mutableStateOf(appearance.curatedDesignId) }
+    var patternId by remember { mutableStateOf(appearance.patternId) }
+    var stampId by remember { mutableStateOf(appearance.stampId) }
+    var finishId by remember { mutableStateOf(appearance.finishId) }
+    var bannerId by remember { mutableStateOf(appearance.bannerId) }
+    var decal by remember { mutableStateOf(appearance.decal) }
+    var lighting by remember { mutableStateOf(appearance.lighting) }
+    var modified by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
 
     // Designer collection inspection + filtering
     var designerSearch by remember { mutableStateOf("") }
@@ -576,7 +700,7 @@ internal fun CustomisationStudioScreen(
     var warning by remember { mutableStateOf<String?>(null) }
 
     // My CARTY local draft (CS-08)
-    var cartyDraft by remember(playerIdentity) { mutableStateOf(playerIdentity) }
+    var cartyDraft by remember { mutableStateOf(playerIdentity) }
     var cartyTab by remember { mutableStateOf(if (playerKind == ProfileKind.JUNIOR) "Presets" else "Build") }
     var cartyCategory by remember { mutableStateOf(CartBuilderCategory.BODY) }
     var cartySavedNotice by remember { mutableStateOf<String?>(null) }
@@ -602,6 +726,7 @@ internal fun CustomisationStudioScreen(
                             decal = CartdeckPersonalDecal(assetId = id)
                             modified = true
                             warning = null
+                            statusMessage = null
                         }.onFailure { warning = it.message ?: "Could not import artwork" }
                 }
             }
@@ -628,7 +753,30 @@ internal fun CustomisationStudioScreen(
             finishId = finishId,
             bannerId = bannerId,
         )
-    val isDirty = draft != appearance || cartyDraft != playerIdentity
+    val isDirty = draft != appliedBaseline || cartyDraft != appliedIdentityBaseline
+
+    fun discardUnapplied() {
+        edition = appliedBaseline.edition
+        highContrast = appliedBaseline.highContrast
+        reducedMotion = appliedBaseline.reducedMotion
+        overrides.clear()
+        overrides.putAll(appliedBaseline.custom)
+        named.clear()
+        named.addAll(appliedBaseline.profiles)
+        selectedProfileId = appliedBaseline.activeProfileId
+        selectedDesignId = appliedBaseline.curatedDesignId
+        patternId = appliedBaseline.patternId
+        stampId = appliedBaseline.stampId
+        finishId = appliedBaseline.finishId
+        bannerId = appliedBaseline.bannerId
+        decal = appliedBaseline.decal
+        lighting = appliedBaseline.lighting
+        modified = false
+        cartyDraft = appliedIdentityBaseline
+        warning = null
+        cartySavedNotice = null
+        statusMessage = "Unapplied changes discarded."
+    }
 
     fun selectFactoryQuick(id: String) {
         if (id in listOf("original", "pink", "green")) {
@@ -656,6 +804,7 @@ internal fun CustomisationStudioScreen(
         }
         modified = false
         warning = null
+        statusMessage = null
     }
 
     fun selectCuratedDesign(design: CartdeckCuratedDesign) {
@@ -675,6 +824,7 @@ internal fun CustomisationStudioScreen(
         lighting = item.lighting
         modified = false
         warning = null
+        statusMessage = null
     }
 
     fun changeRoleColour(
@@ -714,10 +864,11 @@ internal fun CustomisationStudioScreen(
         overrides[role] = studioLongColour(value)
         modified = true
         warning = null
+        statusMessage = null
         pickerRole = null
     }
 
-    fun commitDraft(closeAfter: Boolean = true): Boolean {
+    fun commitDraft(closeAfter: Boolean = false): Boolean {
         val saved =
             if (selectedProfileId != null && modified) {
                 val selected = selectedProfileId
@@ -738,6 +889,8 @@ internal fun CustomisationStudioScreen(
                             item
                         }
                     }
+                named.clear()
+                named.addAll(updated)
                 draft.copy(profiles = updated, activeProfileId = selected)
             } else {
                 draft
@@ -753,15 +906,28 @@ internal fun CustomisationStudioScreen(
             return false
         }
         onSave(saved)
-        if (cartyDraft != playerIdentity && canEditIdentity) {
+        appliedBaseline = saved
+        if (cartyDraft != appliedIdentityBaseline && canEditIdentity) {
             onSaveIdentity?.invoke(cartyDraft)
+            appliedIdentityBaseline = cartyDraft
         }
+        modified = false
         appliedAssets = toKeep
+        warning = null
+        statusMessage = "Applied ${CartdeckCuratedDesigns.displayTitle(saved)} for $playerName."
         if (closeAfter) onDismiss()
         return true
     }
 
-    fun requestExit() {
+    fun requestClose() {
+        if (isDirty) {
+            confirmDirtyAction = "exit"
+        } else {
+            onDismiss()
+        }
+    }
+
+    fun requestBack() {
         if (destination == StudioDestination.FULL_PREVIEW) {
             destination = previousBeforeFullPreview
             return
@@ -774,14 +940,10 @@ internal fun CustomisationStudioScreen(
             destination = StudioDestination.HOME
             return
         }
-        if (isDirty) {
-            confirmDirtyAction = "exit"
-        } else {
-            onDismiss()
-        }
+        requestClose()
     }
 
-    BackHandler { requestExit() }
+    BackHandler { requestBack() }
 
     val primaryActionLabel =
         when (destination) {
@@ -828,7 +990,7 @@ internal fun CustomisationStudioScreen(
                                 playerName = playerName,
                                 playerKind = playerKind,
                                 playerIdentity = cartyDraft,
-                                appliedAppearance = appearance,
+                                appliedAppearance = appliedBaseline,
                                 draftAppearance = draft,
                                 banner = CartdeckBannerCatalogue.byId(bannerId),
                                 tileColumns = tileColumns,
@@ -850,7 +1012,7 @@ internal fun CustomisationStudioScreen(
 
                         StudioDestination.QUICK ->
                             StudioQuickEditionsContent(
-                                appliedAppearance = appearance,
+                                appliedAppearance = appliedBaseline,
                                 draftAppearance = draft,
                                 tileColumns = tileColumns,
                                 showInlinePreview = !twoPane,
@@ -865,7 +1027,7 @@ internal fun CustomisationStudioScreen(
 
                         StudioDestination.DESIGNER ->
                             StudioDesignerCollectionsContent(
-                                appliedAppearance = appearance,
+                                appliedAppearance = appliedBaseline,
                                 draftAppearance = draft,
                                 search = designerSearch,
                                 onSearch = { designerSearch = it },
@@ -886,7 +1048,9 @@ internal fun CustomisationStudioScreen(
                                     ?: CartdeckCuratedDesigns.designerCollections.first()
                             StudioDesignDetailsContent(
                                 design = design,
-                                applied = appearance.curatedDesignId == design.id && appearance.activeProfileId == null,
+                                applied =
+                                    appliedBaseline.curatedDesignId == design.id &&
+                                        appliedBaseline.activeProfileId == null,
                                 showInlinePreview = !twoPane,
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
@@ -902,7 +1066,7 @@ internal fun CustomisationStudioScreen(
                                 },
                                 onApplyNow = {
                                     selectCuratedDesign(design)
-                                    commitDraft(closeAfter = true)
+                                    commitDraft(closeAfter = false)
                                 },
                             )
                         }
@@ -925,11 +1089,13 @@ internal fun CustomisationStudioScreen(
                                 onSelectBaseEdition = { baseEd ->
                                     edition = baseEd
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onPickColour = { pickerRole = it },
                                 onResetRole = { role ->
                                     overrides.remove(role)
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onResetWorkspace = {
                                     overrides.clear()
@@ -941,22 +1107,27 @@ internal fun CustomisationStudioScreen(
                                     selectedProfileId = null
                                     selectedDesignId = null
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onSelectFinish = { id ->
                                     finishId = id
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onSelectPattern = { id ->
                                     patternId = id
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onSelectStamp = { id ->
                                     stampId = id
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onUpdateLighting = { updated ->
                                     lighting = updated
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onPickLightingColour = { lightingPicker = true },
                                 canImportDecal = selectedProfileId != null,
@@ -966,6 +1137,7 @@ internal fun CustomisationStudioScreen(
                                 onUpdateDecal = { updated ->
                                     decal = updated
                                     modified = true
+                                    statusMessage = null
                                 },
                                 onSaveAsNew = {
                                     typedName = ""
@@ -979,12 +1151,12 @@ internal fun CustomisationStudioScreen(
                                 mode = previewMode,
                                 onMode = { previewMode = it },
                                 landscape = fullPreviewLandscape,
-                                onToggleOrientation = { fullPreviewLandscape = !fullPreviewLandscape },
+                                onSelectLandscape = { fullPreviewLandscape = it },
                             )
 
                         StudioDestination.MY_DESIGNS ->
                             StudioMyDesignsContent(
-                                appliedAppearance = appearance,
+                                appliedAppearance = appliedBaseline,
                                 draftAppearance = draft,
                                 designs = named,
                                 selectedProfileId = selectedProfileId,
@@ -1051,9 +1223,10 @@ internal fun CustomisationStudioScreen(
                                 onUpdate = {
                                     cartyDraft = it
                                     cartySavedNotice = null
+                                    statusMessage = null
                                 },
                                 onReset = {
-                                    cartyDraft = playerIdentity
+                                    cartyDraft = appliedIdentityBaseline
                                     cartySavedNotice = null
                                 },
                             )
@@ -1063,10 +1236,13 @@ internal fun CustomisationStudioScreen(
                                 playerName = playerName,
                                 playerIdentity = cartyDraft,
                                 selectedBannerId = bannerId,
-                                appliedBannerId = appearance.bannerId,
+                                appliedBannerId = appliedBaseline.bannerId,
                                 highContrast = highContrast,
                                 tileColumns = tileColumns,
-                                onSelectBanner = { bannerId = it },
+                                onSelectBanner = {
+                                    bannerId = it
+                                    statusMessage = null
+                                },
                             )
 
                         StudioDestination.ACCESSIBILITY ->
@@ -1074,8 +1250,14 @@ internal fun CustomisationStudioScreen(
                                 draft = draft,
                                 highContrast = highContrast,
                                 reducedMotion = reducedMotion,
-                                onHighContrast = { highContrast = it },
-                                onReducedMotion = { reducedMotion = it },
+                                onHighContrast = {
+                                    highContrast = it
+                                    statusMessage = null
+                                },
+                                onReducedMotion = {
+                                    reducedMotion = it
+                                    statusMessage = null
+                                },
                             )
                     }
                 }
@@ -1093,16 +1275,9 @@ internal fun CustomisationStudioScreen(
                     ) {
                         if (destination != StudioDestination.HOME) {
                             TextButton(
-                                onClick = {
-                                    destination =
-                                        when (destination) {
-                                            StudioDestination.FULL_PREVIEW -> previousBeforeFullPreview
-                                            StudioDestination.DESIGN_DETAILS -> StudioDestination.DESIGNER
-                                            else -> StudioDestination.HOME
-                                        }
-                                },
+                                onClick = { requestBack() },
                                 modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text("‹ Back") }
+                            ) { Text("‹ Back", maxLines = 1, softWrap = false) }
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -1112,16 +1287,27 @@ internal fun CustomisationStudioScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val stateSuffix =
+                                when {
+                                    modified && isDirty -> "Modified"
+                                    isDirty -> "Unapplied"
+                                    else -> "Applied"
+                                }
                             Text(
-                                "$playerName · ${CartdeckCuratedDesigns.displayTitle(draft)}",
+                                "$playerName · ${CartdeckCuratedDesigns.displayTitle(draft)} · $stateSuffix",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color =
+                                    if (isDirty) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        TextButton(onClick = { requestExit() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Close")
+                        TextButton(onClick = { requestClose() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("Close", maxLines = 1, softWrap = false)
                         }
                     }
                     HorizontalDivider()
@@ -1181,6 +1367,21 @@ internal fun CustomisationStudioScreen(
                                     .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            statusMessage?.let { msg ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                                ) {
+                                    Text(
+                                        msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
                             workspaceContent()
                             warning?.let {
                                 Text(
@@ -1246,16 +1447,15 @@ internal fun CustomisationStudioScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                if (destination == StudioDestination.FULL_PREVIEW) {
-                                    destination = previousBeforeFullPreview
-                                } else if (isDirty) {
-                                    confirmDirtyAction = "exit"
-                                } else {
-                                    onDismiss()
+                                when {
+                                    destination == StudioDestination.FULL_PREVIEW ->
+                                        destination = previousBeforeFullPreview
+                                    isDirty -> discardUnapplied()
+                                    else -> onDismiss()
                                 }
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Cancel") }
+                        ) { Text("Cancel", maxLines = 1, softWrap = false) }
                         Spacer(Modifier.weight(1f))
                         Button(
                             onClick = {
@@ -1264,16 +1464,18 @@ internal fun CustomisationStudioScreen(
                                     StudioDestination.MY_CARTY -> {
                                         if (canEditIdentity) {
                                             onSaveIdentity?.invoke(cartyDraft)
+                                            appliedIdentityBaseline = cartyDraft
                                             cartySavedNotice = "CARTY identity saved for $playerName."
-                                            if (draft != appearance) commitDraft(closeAfter = false)
+                                            statusMessage = "Saved CARTY identity for $playerName."
+                                            if (draft != appliedBaseline) commitDraft(closeAfter = false)
                                         }
                                     }
-                                    else -> commitDraft(closeAfter = true)
+                                    else -> commitDraft(closeAfter = false)
                                 }
                             },
                             enabled = destination != StudioDestination.MY_CARTY || canEditIdentity,
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(primaryActionLabel) }
+                        ) { Text(primaryActionLabel, maxLines = 1, softWrap = false) }
                     }
                 }
             }
@@ -1634,12 +1836,19 @@ private fun StudioQuickEditionsContent(
                                 )
                             }
                         }
-                        if (isApplied) {
-                            Text(
-                                "Applied",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                        when {
+                            isApplied ->
+                                Text(
+                                    "Applied",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            isSelected ->
+                                Text(
+                                    "Selected",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                         }
                     }
                 }
@@ -2174,38 +2383,73 @@ private fun StudioFullPreviewContent(
     mode: StudioPreviewMode,
     onMode: (StudioPreviewMode) -> Unit,
     landscape: Boolean,
-    onToggleOrientation: () -> Unit,
+    onSelectLandscape: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        StudioPreviewMode.values().forEach { tab ->
+        // Surface selector row (separated cleanly from orientation to prevent wrapping)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioPreviewMode.values().forEach { tab ->
+                FilterChip(
+                    selected = mode == tab,
+                    onClick = { onMode(tab) },
+                    label = { Text(tab.title, maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        // Dedicated orientation selector row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Orientation",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
             FilterChip(
-                selected = mode == tab,
-                onClick = { onMode(tab) },
-                label = { Text(tab.title) },
+                selected = !landscape,
+                onClick = { onSelectLandscape(false) },
+                label = { Text("Portrait", maxLines = 1, softWrap = false) },
+            )
+            FilterChip(
+                selected = landscape,
+                onClick = { onSelectLandscape(true) },
+                label = { Text("Landscape", maxLines = 1, softWrap = false) },
             )
         }
-        Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onToggleOrientation) {
-            Text(if (landscape) "Landscape frame" else "Portrait frame")
+        val previewHeight =
+            when (mode) {
+                StudioPreviewMode.HANDHELD -> if (landscape) 216.dp else 360.dp
+                StudioPreviewMode.SHELF -> if (landscape) 220.dp else 284.dp
+                StudioPreviewMode.APPLICATION -> if (landscape) 210.dp else 280.dp
+            }
+        when (mode) {
+            StudioPreviewMode.SHELF ->
+                CartdeckAppearancePreview(draft, height = previewHeight, landscape = landscape)
+            StudioPreviewMode.HANDHELD ->
+                CartdeckConsoleHardwarePreview(draft, height = previewHeight, landscape = landscape)
+            StudioPreviewMode.APPLICATION ->
+                CartdeckApplicationUiPreview(draft, height = previewHeight, landscape = landscape)
         }
+        Text(
+            "Production ${if (landscape) "landscape" else "portrait"} preview · " +
+                "${CartdeckCuratedDesigns.displayTitle(draft)} · " +
+                "High contrast: ${if (draft.highContrast) "On" else "Off"} · " +
+                "Reduced motion: ${if (draft.reducedMotion) "On" else "Off"}.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    val previewHeight = if (landscape) 220.dp else 320.dp
-    when (mode) {
-        StudioPreviewMode.SHELF -> CartdeckAppearancePreview(draft, height = previewHeight)
-        StudioPreviewMode.HANDHELD -> CartdeckConsoleHardwarePreview(draft, height = previewHeight)
-        StudioPreviewMode.APPLICATION -> CartdeckApplicationUiPreview(draft, height = previewHeight)
-    }
-    Text(
-        "Representative production rendering for ${CartdeckCuratedDesigns.displayTitle(draft)}. " +
-            "High contrast: ${if (draft.highContrast) "On" else "Off"} · " +
-            "Reduced motion: ${if (draft.reducedMotion) "On" else "Off"}.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable

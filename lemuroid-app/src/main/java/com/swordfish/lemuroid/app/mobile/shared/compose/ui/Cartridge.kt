@@ -481,10 +481,11 @@ fun CartdeckAppearancePreview(
     appearance: ShelfAppearance,
     modifier: Modifier = Modifier,
     height: Dp = 152.dp,
+    landscape: Boolean = false,
 ) {
     val materials = shelfMaterials(appearance)
     val palette = rememberCartridgePalette(appearance, appearance.edition)
-    val scale = height.value / 152f
+    val scale = (height.value / 152f).coerceIn(0.45f, 1.55f)
     androidx.compose.runtime.CompositionLocalProvider(LocalShelfAppearance provides appearance) {
         Box(
             modifier =
@@ -521,17 +522,48 @@ fun CartdeckAppearancePreview(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            val showFrontShowcase = height >= 180.dp
+            val spineSystems =
+                when {
+                    showFrontShowcase && landscape -> listOf("GB", "GBA", "SNES")
+                    showFrontShowcase -> listOf("GB", "GBA")
+                    landscape -> listOf("GB", "GBA", "SNES", "MD", "PS1")
+                    else -> listOf("GB", "GBA", "SNES")
+                }
+            val spineWidth =
+                (
+                    if (showFrontShowcase) {
+                        28.dp
+                    } else if (landscape) {
+                        30.dp
+                    } else {
+                        35.dp
+                    }
+                ) * scale
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 13.dp * scale),
-                horizontalArrangement = Arrangement.spacedBy(12.dp * scale),
+                horizontalArrangement = Arrangement.spacedBy((if (landscape) 10.dp else 12.dp) * scale),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                listOf("GB", "GBA", "SNES").forEach { sys ->
+                if (showFrontShowcase) {
+                    val frontH = (CartridgeSpineSpec.HEIGHT * (spineWidth.value / CartridgeSpineSpec.WIDTH)).dp
+                    val frontW = frontH * (CartridgeFrontSpec.WIDTH / CartridgeFrontSpec.HEIGHT)
+                    CartridgeFrontArtwork(
+                        title = "Atlas Edition",
+                        systemId = "md",
+                        artwork = null,
+                        modifier = Modifier.size(frontW, frontH),
+                        pink = appearance.edition == "pink",
+                        cataloguePreview = false,
+                        showWordmark = true,
+                    )
+                }
+                spineSystems.forEach { sys ->
                     CartridgeSpineVisual(
                         palette = palette,
-                        title = null,
+                        title = if (showFrontShowcase) "$sys Classic" else null,
                         systemLabel = sys,
-                        width = 35.dp * scale,
+                        width = spineWidth,
                     )
                 }
             }
