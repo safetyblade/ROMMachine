@@ -316,11 +316,9 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     GameMenuRoute.PIVOTARC -> "PivotArc"
                     else -> stringResource(route.titleId)
                 }
-            val consultActive =
+            val consultFullScreen =
                 androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf(
-                        intent.getBooleanExtra(com.swordfish.lemuroid.app.mobile.feature.main.CONSULT, false),
-                    )
+                    androidx.compose.runtime.mutableStateOf(false)
                 }
             GameMenuPanel(
                 gameMenuRequest.game.displayName(),
@@ -330,7 +328,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                 onBack = { if (!navController.popBackStack()) onResult { } },
                 onResume = { onResult { } },
                 statusMessage = null,
-                fullScreen = consultActive.value,
+                fullScreen = consultFullScreen.value,
             ) {
                 NavHost(
                     modifier =
@@ -343,10 +341,12 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                 ) {
                     composable(GameMenuRoute.HOME) {
                         GameMenuHomeScreen(
-                            navController,
-                            gameMenuRequest,
-                            ::onResult,
-                            onConsultChanged = { consultActive.value = it },
+                            navController = navController,
+                            gameMenuRequest = gameMenuRequest,
+                            onResult = ::onResult,
+                            onConsultChanged = { active -> if (!active) consultFullScreen.value = false },
+                            companionFullScreen = consultFullScreen.value,
+                            onCompanionFullScreenChanged = { consultFullScreen.value = it },
                         )
                     }
                     composable(

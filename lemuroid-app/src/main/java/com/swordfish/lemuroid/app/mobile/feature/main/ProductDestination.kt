@@ -14,7 +14,7 @@ internal enum class ProductDestination(
     SHELF("Shelf", MainRoute.HOME, R.drawable.cartdeck_brand_shelf),
     GEM("GEM", MainRoute.GEM, R.drawable.cartdeck_brand_gem),
     CARTVAULT("Vault", MainRoute.CARTVAULT, R.drawable.cartdeck_brand_cartvault),
-    CARTLINK("CARTLINK", MainRoute.CARTLINK, R.drawable.cartdeck_action_controller),
+    CARTLINK("CARTLINK", MainRoute.CARTLINK, R.drawable.cartdeck_brand_cartlink),
     SAFESAVE("SafeSave", MainRoute.SAFESAVE, R.drawable.cartdeck_brand_safesave_mark),
     SETTINGS("Settings", MainRoute.SETTINGS, R.drawable.cartdeck_brand_settings),
     ;

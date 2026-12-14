@@ -78,6 +78,12 @@ internal fun XboxGameMenu(
     val safeResume = canResume && capabilities.resume
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val showAppearance = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val showCartlink = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val cartlinkFullScreen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val cartlinkAvailable =
+        androidx.compose.runtime.remember(game) {
+            game != null && com.swordfish.lemuroid.app.mobile.feature.main.eligible(context, game)
+        }
     val liveAppearance =
         androidx.compose.runtime.remember(appearance) {
             androidx.compose.runtime.mutableStateOf(
@@ -112,154 +118,195 @@ internal fun XboxGameMenu(
             nav.currentBackStackEntryAsState().value?.destination?.route
                 ?.let { GameMenuRoute.findByRoute(it) } ?: GameMenuRoute.HOME
         val page =
-            when (route) {
-                GameMenuRoute.HOME -> "Game menu"
-                GameMenuRoute.CONTROLS -> "Controls"
-                GameMenuRoute.DISPLAY -> "Display"
-                GameMenuRoute.AUDIO -> "Audio"
-                GameMenuRoute.STATES -> "Save & Load"
-                GameMenuRoute.DIAGNOSTICS -> "Diagnostics"
-                GameMenuRoute.TROUBLESHOOTING -> "Troubleshooting"
+            when {
+                showCartlink.value -> "CARTLINK"
+                route == GameMenuRoute.HOME -> "Game menu"
+                route == GameMenuRoute.CONTROLS -> "Controls"
+                route == GameMenuRoute.DISPLAY -> "Display"
+                route == GameMenuRoute.AUDIO -> "Audio"
+                route == GameMenuRoute.STATES -> "Save & Load"
+                route == GameMenuRoute.DIAGNOSTICS -> "Diagnostics"
+                route == GameMenuRoute.TROUBLESHOOTING -> "Troubleshooting"
                 else -> "Advanced"
             }
         GameMenuPanel(
             title,
             console,
             page,
-            route.canGoBack(),
+            showCartlink.value || route.canGoBack(),
             onBack = {
-                if (!nav.popBackStack()) {
+                if (showCartlink.value) {
+                    cartlinkFullScreen.value = false
+                    showCartlink.value = false
+                } else if (!nav.popBackStack()) {
                     if (safeResume) onResume() else onReturnToShelf()
                 }
             },
-            onResume = { if (safeResume) onResume() },
+            onResume = {
+                cartlinkFullScreen.value = false
+                showCartlink.value = false
+                if (safeResume) onResume()
+            },
             statusMessage = null,
+            fullScreen = showCartlink.value && cartlinkFullScreen.value,
         ) {
-            NavHost(nav, startDestination = GameMenuRoute.HOME.route, modifier = Modifier.fillMaxSize()) {
-                composable(GameMenuRoute.HOME) {
-                    SharedGameMenuHome(
-                        capabilities =
-                            capabilities.home.copy(
-                                reporting = supportDiagnostic != null,
-                                audio = audio != null,
-                            ),
-                        extras = {
-                            if (safeResume && onRestart != null) RestartGameLink(onRestart)
-                            GameMenuLink("Appearance") { showAppearance.value = true }
-                        },
-                        onAction = { action ->
-                            when (action) {
-                                GameMenuAction.RESUME -> if (safeResume) onResume()
-                                GameMenuAction.CONTROLS -> nav.navigateToRoute(GameMenuRoute.CONTROLS)
-                                GameMenuAction.DISPLAY -> nav.navigateToRoute(GameMenuRoute.DISPLAY)
-                                GameMenuAction.AUDIO -> nav.navigateToRoute(GameMenuRoute.AUDIO)
-                                GameMenuAction.STATES -> nav.navigateToRoute(GameMenuRoute.STATES)
-                                GameMenuAction.REPORT_PROBLEM ->
-                                    context.startActivity(SupportActivity.intent(context, supportReport(), game))
-                                GameMenuAction.ADVANCED -> nav.navigateToRoute(GameMenuRoute.ADVANCED)
-                                GameMenuAction.RETURN_TO_SHELF -> onReturnToShelf()
-                                else -> Unit // Not advertised by this backend.
-                            }
-                        },
-                        canResume = safeResume,
-                    )
-                }
-                composable(GameMenuRoute.CONTROLS) { controls() }
-                composable(GameMenuRoute.DISPLAY) { DisplaySettingsScreen(game, libretroHost = false) }
-                if (audio != null) composable(GameMenuRoute.AUDIO) { audio() }
-                composable(GameMenuRoute.STATES) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(storageHelp, Modifier.padding(16.dp))
-                        Text(
-                            "Emulator save states are not available for this engine. Use the game's own save system.",
-                            Modifier.padding(horizontal = 16.dp),
+            if (showCartlink.value && game != null) {
+                com.swordfish.lemuroid.app.mobile.feature.main.Consult(
+                    game = game,
+                    close = {
+                        cartlinkFullScreen.value = false
+                        showCartlink.value = false
+                        if (safeResume) onResume()
+                    },
+                    pin = {
+                        cartlinkFullScreen.value = false
+                        showCartlink.value = false
+                    },
+                    fullScreen = cartlinkFullScreen.value,
+                    onToggleFullScreen = { cartlinkFullScreen.value = it },
+                )
+            } else {
+                NavHost(nav, startDestination = GameMenuRoute.HOME.route, modifier = Modifier.fillMaxSize()) {
+                    composable(GameMenuRoute.HOME) {
+                        SharedGameMenuHome(
+                            capabilities =
+                                capabilities.home.copy(
+                                    reporting = supportDiagnostic != null,
+                                    audio = audio != null,
+                                ),
+                            extras = {
+                                if (safeResume && onRestart != null) RestartGameLink(onRestart)
+                                GameMenuLink("Appearance") { showAppearance.value = true }
+                                if (cartlinkAvailable && game != null) {
+                                    val activeCompanion =
+                                        androidx.compose.runtime.remember(game.cartridgeId) {
+                                            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore
+                                                .resolvedCompanion(context, game)
+                                        }
+                                    GameMenuLink(
+                                        label = "CARTLINK · ${activeCompanion.displayName}",
+                                        icon = com.swordfish.lemuroid.R.drawable.cartdeck_brand_cartlink,
+                                    ) {
+                                        showCartlink.value = true
+                                    }
+                                }
+                            },
+                            onAction = { action ->
+                                when (action) {
+                                    GameMenuAction.RESUME -> if (safeResume) onResume()
+                                    GameMenuAction.CONTROLS -> nav.navigateToRoute(GameMenuRoute.CONTROLS)
+                                    GameMenuAction.DISPLAY -> nav.navigateToRoute(GameMenuRoute.DISPLAY)
+                                    GameMenuAction.AUDIO -> nav.navigateToRoute(GameMenuRoute.AUDIO)
+                                    GameMenuAction.STATES -> nav.navigateToRoute(GameMenuRoute.STATES)
+                                    GameMenuAction.REPORT_PROBLEM ->
+                                        context.startActivity(SupportActivity.intent(context, supportReport(), game))
+                                    GameMenuAction.ADVANCED -> nav.navigateToRoute(GameMenuRoute.ADVANCED)
+                                    GameMenuAction.RETURN_TO_SHELF -> onReturnToShelf()
+                                    else -> Unit // Not advertised by this backend.
+                                }
+                            },
+                            canResume = safeResume,
                         )
                     }
-                }
-                composable(GameMenuRoute.ADVANCED) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(
-                            "Additional options",
-                            Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (!safeResume) recovery()
-                        GameMenuLink("Diagnostics") { nav.navigateToRoute(GameMenuRoute.DIAGNOSTICS) }
-                        if (capabilities.rollback) GameMenuLink("Previous Engine", onClick = onPreviousEngine)
-                        GameMenuLink("Troubleshooting") { nav.navigateToRoute(GameMenuRoute.TROUBLESHOOTING) }
+                    composable(GameMenuRoute.CONTROLS) { controls() }
+                    composable(GameMenuRoute.DISPLAY) { DisplaySettingsScreen(game, libretroHost = false) }
+                    if (audio != null) composable(GameMenuRoute.AUDIO) { audio() }
+                    composable(GameMenuRoute.STATES) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(storageHelp, Modifier.padding(16.dp))
+                            Text(
+                                "Emulator save states are not available for this engine. " +
+                                    "Use the game's own save system.",
+                                Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
                     }
-                }
-                composable(GameMenuRoute.DIAGNOSTICS) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-                        Text("Engine information", style = MaterialTheme.typography.titleMedium)
-                        Text(engineInfo, style = MaterialTheme.typography.bodySmall)
-                        Text(pauseFeedback, style = MaterialTheme.typography.bodySmall)
-                        val copyLabel =
-                            if (supportDiagnostic == null) "Copy engine/GPU report" else "Copy diagnostic report"
-                        GameMenuLink(copyLabel) {
-                            if (supportDiagnostic == null) {
-                                onCopyReport()
-                            } else {
-                                SupportTransport.copy(context, supportReport())
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "Diagnostic report copied.",
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                            }
+                    composable(GameMenuRoute.ADVANCED) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(
+                                "Additional options",
+                                Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            if (!safeResume) recovery()
+                            GameMenuLink("Diagnostics") { nav.navigateToRoute(GameMenuRoute.DIAGNOSTICS) }
+                            if (capabilities.rollback) GameMenuLink("Previous Engine", onClick = onPreviousEngine)
+                            GameMenuLink("Troubleshooting") { nav.navigateToRoute(GameMenuRoute.TROUBLESHOOTING) }
                         }
-                        if (pipelineABActive != null && onQueuePipelineAB != null) {
-                            Text(
-                                "Global Xbox 360 renderer/memory A/B (debug only). Active: $pipelineABActive. " +
-                                    "Next launch: $pipelineABQueued. One launch only; settings automatically reset. " +
-                                    "No game files, saves or shader caches are cleared.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            GameMenuLink("Next launch: test draw skipping OFF") {
-                                onQueuePipelineAB(Xbox360PipelineAB.Mode.SKIP_OFF)
-                            }
-                            GameMenuLink("Next launch: test draw skipping ON") {
-                                onQueuePipelineAB(Xbox360PipelineAB.Mode.SKIP_ON)
-                            }
-                            Text(
-                                "XGFX-05 guest-memory ordering: disables early Vulkan upload hoisting " +
-                                    "for one launch only. This may affect speed; " +
-                                    "it does not stall pipeline compilation.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            GameMenuLink("Next launch: test ordered memory uploads") {
-                                onQueuePipelineAB(Xbox360PipelineAB.Mode.ORDERED_UPLOADS)
-                            }
-                            GameMenuLink("Next launch: restore engine default") {
-                                onQueuePipelineAB(Xbox360PipelineAB.Mode.NORMAL)
-                            }
-                        }
-                        if (onTogglePerformanceCapture != null) {
-                            Text(
-                                "Frame diagnostics are off by default and never appear over gameplay. " +
-                                    "Start capture here for a test, then return here to stop and copy the report.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            GameMenuLink(
-                                if (performanceCaptureEnabled) {
-                                    "Stop Xbox 360 frame capture"
+                    }
+                    composable(GameMenuRoute.DIAGNOSTICS) {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+                            Text("Engine information", style = MaterialTheme.typography.titleMedium)
+                            Text(engineInfo, style = MaterialTheme.typography.bodySmall)
+                            Text(pauseFeedback, style = MaterialTheme.typography.bodySmall)
+                            val copyLabel =
+                                if (supportDiagnostic == null) "Copy engine/GPU report" else "Copy diagnostic report"
+                            GameMenuLink(copyLabel) {
+                                if (supportDiagnostic == null) {
+                                    onCopyReport()
                                 } else {
-                                    "Start Xbox 360 frame capture"
-                                },
-                                onClick = onTogglePerformanceCapture,
-                            )
+                                    SupportTransport.copy(context, supportReport())
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Diagnostic report copied.",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                            if (pipelineABActive != null && onQueuePipelineAB != null) {
+                                Text(
+                                    "Global Xbox 360 renderer/memory A/B (debug only). " +
+                                        "Active: $pipelineABActive. Next launch: $pipelineABQueued. " +
+                                        "One launch only; settings automatically reset. " +
+                                        "No game files, saves or shader caches are cleared.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                GameMenuLink("Next launch: test draw skipping OFF") {
+                                    onQueuePipelineAB(Xbox360PipelineAB.Mode.SKIP_OFF)
+                                }
+                                GameMenuLink("Next launch: test draw skipping ON") {
+                                    onQueuePipelineAB(Xbox360PipelineAB.Mode.SKIP_ON)
+                                }
+                                Text(
+                                    "XGFX-05 guest-memory ordering: disables early Vulkan upload hoisting " +
+                                        "for one launch only. This may affect speed; " +
+                                        "it does not stall pipeline compilation.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                GameMenuLink("Next launch: test ordered memory uploads") {
+                                    onQueuePipelineAB(Xbox360PipelineAB.Mode.ORDERED_UPLOADS)
+                                }
+                                GameMenuLink("Next launch: restore engine default") {
+                                    onQueuePipelineAB(Xbox360PipelineAB.Mode.NORMAL)
+                                }
+                            }
+                            if (onTogglePerformanceCapture != null) {
+                                Text(
+                                    "Frame diagnostics are off by default and never appear over gameplay. " +
+                                        "Start capture here for a test, then return here to stop and copy the report.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                GameMenuLink(
+                                    if (performanceCaptureEnabled) {
+                                        "Stop Xbox 360 frame capture"
+                                    } else {
+                                        "Start Xbox 360 frame capture"
+                                    },
+                                    onClick = onTogglePerformanceCapture,
+                                )
+                            }
                         }
                     }
-                }
-                composable(GameMenuRoute.TROUBLESHOOTING) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(
-                            "Copy the engine/GPU report from Advanced when requesting help. " +
-                                storageHelp,
-                            Modifier.padding(16.dp),
-                        )
-                        if (safeResume) recovery()
-                        if (capabilities.showProbe) GameMenuLink("Probe blank viewport (debug)", onClick = onProbe)
+                    composable(GameMenuRoute.TROUBLESHOOTING) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(
+                                "Copy the engine/GPU report from Advanced when requesting help. " +
+                                    storageHelp,
+                                Modifier.padding(16.dp),
+                            )
+                            if (safeResume) recovery()
+                            if (capabilities.showProbe) GameMenuLink("Probe blank viewport (debug)", onClick = onProbe)
+                        }
                     }
                 }
             }

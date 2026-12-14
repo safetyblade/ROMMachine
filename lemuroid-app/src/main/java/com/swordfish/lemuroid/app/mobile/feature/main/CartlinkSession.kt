@@ -3,7 +3,9 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.webkit.WebMessage
 import android.webkit.WebMessagePort
 import android.webkit.WebResourceRequest
@@ -11,10 +13,27 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,20 +44,26 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
 internal const val PIN_TITLE = "cartlink.title"
 internal const val PIN_BODY = "cartlink.body"
+internal const val PIN_REF_JSON = "cartlink.ref.json"
 internal const val CONSULT = "cartlink.consult"
-private val origin = Uri.parse(CartlinkExtension.POKEDECK.url)
+internal const val CONSULT_SELECT = "cartlink.consult.select"
 
 private fun policy(context: Context) = File(context.filesDir, "cartdeck/cartlink.disabled")
 
@@ -83,12 +108,23 @@ internal fun settings(
         ),
 )
 
+internal fun legacyGeneration(
+    context: Context,
+    game: Game,
+): Int? =
+    runCatching {
+        settings(context, game).readText().trim().toInt().takeIf { it in 1..9 }
+    }.getOrNull()
+
 internal fun generation(
     context: Context,
     game: Game,
-) = runCatching {
-    settings(context, game).readText().toInt().takeIf { it in 1..9 }
-}.getOrNull()
+): Int? =
+    CartlinkPreferencesStore.load(context, game)
+        .setting(CartlinkRegistry.POKEDECK_ID, "generation")
+        ?.toIntOrNull()
+        ?.takeIf { it in 1..9 }
+        ?: legacyGeneration(context, game)
 
 internal fun inferredGeneration(game: Game): Int? {
     val text = "${game.displayName()} ${game.title} ${game.fileName}".lowercase()
@@ -104,217 +140,562 @@ internal fun inferredGeneration(game: Game): Int? {
     }
 }
 
+/**
+ * Universal CARTLINK availability: governed strictly by Android API level and profile permissions,
+ * never gated on game title matching. Title matching recommends companions instead.
+ */
 internal fun eligible(
     context: Context,
-    game: Game,
-): Boolean {
-    val pokemonPattern = Regex("pok[eé]mon|pocket monsters", RegexOption.IGNORE_CASE)
-    return android.os.Build.VERSION.SDK_INT >= 24 &&
-        activeProfileMayUseCompanion(context) &&
-        (
-            pokemonPattern.containsMatchIn(game.displayName()) ||
-                pokemonPattern.containsMatchIn(game.title) ||
-                pokemonPattern.containsMatchIn(game.fileName) ||
-                generation(context, game) != null
-        )
-}
+    @Suppress("UNUSED_PARAMETER") game: Game,
+): Boolean = Build.VERSION.SDK_INT >= 24 && activeProfileMayUseCompanion(context)
 
+internal typealias ReferenceCard = CartlinkReference
+
+internal fun parseCard(
+    raw: String,
+    nonce: String,
+): CartlinkReference? = CartlinkProtocol.parseMessage(raw, nonce, CartlinkRegistry.defaultCompanion())
+
+internal fun isNetworkLikelyAvailable(context: Context): Boolean =
+    runCatching {
+        val cm =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching true
+        val active = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(active) ?: return@runCatching false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+
+/**
+ * Cartridge management & detail CARTLINK configuration entry point.
+ * Works for every cartridge regardless of title or metadata completeness.
+ */
 @Composable
 internal fun CartridgeCompanion(game: Game) {
     val context = LocalContext.current
-    if (!activeProfileMayUseCompanion(context)) return
-    var gen by remember(game.cartridgeId) { mutableStateOf(generation(context, game) ?: 0) }
-    var edit by remember { mutableStateOf(false) }
-    TextButton(onClick = {
-        edit = !edit
-    }) { Text("CARTLINK · " + if (gen == 0) "Choose rules for a Pokémon cartridge" else "PokeDeck · Gen $gen") }
-    if (edit) {
-        Column {
-            Text("Choose the generation this cartridge uses. Choose Auto to clear a manual match.")
-            for (group in (0..9).chunked(5)) Row {
-                for (number in group) TextButton(onClick = {
-                    val file = settings(context, game)
-                    file.parentFile?.mkdirs()
-                    if (number == 0) file.delete() else file.writeText(number.toString())
-                    gen = number
-                    edit = false
-                }) { Text(if (number == 0) "Auto" else "$number") }
+    if (!eligible(context, game)) return
+    var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
+    var expanded by remember { mutableStateOf(false) }
+    val assignedSpec = CartlinkRegistry.byId(prefs.assignedCompanionId)
+    val recommended = CartlinkRegistry.recommendationsFor(game).firstOrNull()
+    val gen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
+    val ruleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
+    val rulesetLabel = ruleset.replaceFirstChar { it.uppercase() }
+    val summary =
+        when {
+            assignedSpec != null && gen > 0 ->
+                "${assignedSpec.displayName} · Gen $gen · $rulesetLabel"
+            assignedSpec != null -> "${assignedSpec.displayName} · Assigned"
+            recommended?.second?.kind == CartlinkMatchKind.RECOMMENDED ->
+                "${recommended.first.displayName} · ${recommended.second.reason}"
+            else -> "Assign companion & settings"
+        }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                "CARTLINK · $summary",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (expanded) {
+            CartlinkCompanionSelector(
+                game = game,
+                prefs = prefs,
+                onPrefsChanged = { updated ->
+                    prefs = updated
+                    CartlinkPreferencesStore.save(context, game, updated)
+                },
+                onOpenCompanion = null,
+            )
+        }
+    }
+}
+
+/**
+ * Shared companion selector and per-cartridge assignment/settings UI.
+ * Used in both Game Menu and Cartridge Management.
+ */
+@Composable
+internal fun CartlinkCompanionSelector(
+    game: Game,
+    prefs: CartlinkCartridgePrefs,
+    onPrefsChanged: (CartlinkCartridgePrefs) -> Unit,
+    onOpenCompanion: ((CartlinkCompanionSpec) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val recommendations =
+        remember(game.cartridgeId, game.title, game.customName) { CartlinkRegistry.recommendationsFor(game) }
+    val assignedId = prefs.assignedCompanionId
+    val selectedGen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
+    val selectedRuleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "CARTLINK companions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Assign any approved companion to ${game.displayName()}. " +
+                            "Renamed cartridges and custom builds are always supported.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            recommendations.forEach { (spec, rec) ->
+                val isAssigned = assignedId == spec.id
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border =
+                        BorderStroke(
+                            if (isAssigned) 2.dp else 1.dp,
+                            if (isAssigned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        ),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(spec.iconRes),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    spec.displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    if (isAssigned) "Assigned to this cartridge" else rec.reason,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color =
+                                        if (isAssigned || rec.kind == CartlinkMatchKind.RECOMMENDED) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                )
+                            }
+                            if (onOpenCompanion != null) {
+                                Button(
+                                    onClick = {
+                                        if (!isAssigned) {
+                                            onPrefsChanged(prefs.copy(assignedCompanionId = spec.id))
+                                        }
+                                        onOpenCompanion(spec)
+                                    },
+                                    modifier = Modifier.heightIn(min = 40.dp),
+                                ) { Text("Open", maxLines = 1, softWrap = false) }
+                            }
+                        }
+                        Text(
+                            spec.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!isAssigned) {
+                                OutlinedButton(
+                                    onClick = { onPrefsChanged(prefs.copy(assignedCompanionId = spec.id)) },
+                                    modifier = Modifier.heightIn(min = 40.dp),
+                                ) { Text("Assign to cartridge", maxLines = 1, softWrap = false) }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { onPrefsChanged(prefs.copy(assignedCompanionId = null)) },
+                                    modifier = Modifier.heightIn(min = 40.dp),
+                                ) { Text("Remove assignment", maxLines = 1, softWrap = false) }
+                            }
+                        }
+
+                        if (CartlinkCapability.GENERATION_RULESET in spec.capabilities) {
+                            HorizontalDivider()
+                            Text(
+                                "Generation & ruleset (manual override)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                (0..9).forEach { number ->
+                                    FilterChip(
+                                        selected = selectedGen == number,
+                                        onClick = {
+                                            val next =
+                                                prefs
+                                                    .copy(assignedCompanionId = spec.id)
+                                                    .withSetting(
+                                                        spec.id,
+                                                        "generation",
+                                                        if (number == 0) null else number.toString(),
+                                                    )
+                                            onPrefsChanged(next)
+                                        },
+                                        label = { Text(if (number == 0) "Auto" else "Gen $number", maxLines = 1) },
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf("standard" to "Standard", "modern" to "Modern", "classic" to "Classic").forEach {
+                                        (id, label) ->
+                                    FilterChip(
+                                        selected = selectedRuleset == id,
+                                        onClick = {
+                                            val next =
+                                                prefs
+                                                    .copy(assignedCompanionId = spec.id)
+                                                    .withSetting(spec.id, "ruleset", id)
+                                            onPrefsChanged(next)
+                                        },
+                                        label = { Text(label, maxLines = 1) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-internal data class ReferenceCard(val title: String, val body: String)
-
-internal fun parseCard(
-    raw: String,
-    nonce: String,
-): ReferenceCard? {
-    if (raw.length > 2048 || raw.toByteArray().size > 2048) return null
-    return runCatching {
-        val obj = JSONObject(raw)
-        require(obj.length() == 5 && obj.get("v") == 1 && obj.get("type") == "pin" && obj.get("nonce") == nonce)
-
-        fun field(
-            name: String,
-            max: Int,
-        ): String {
-            val text = obj.get(name) as String
-            require(
-                text.isNotBlank() && text.length <= max && text.none { it.isISOControl() || it in '\u202a'..'\u202e' },
-            )
-            return text
-        }
-        ReferenceCard(field("title", 64), field("body", 320))
-    }.getOrNull()
-}
-
+/**
+ * Shared interactive companion workspace supporting Panel mode and Full-Screen expansion
+ * without destroying the WebView or losing companion navigation/search state.
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun Consult(
     game: Game,
     close: () -> Unit,
-    pin: (ReferenceCard) -> Unit,
+    pin: (CartlinkReference) -> Unit,
+    fullScreen: Boolean = false,
+    onToggleFullScreen: ((Boolean) -> Unit)? = null,
+    initialShowSelector: Boolean = false,
 ) {
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
+    var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
+    val initialSpec = remember(game.cartridgeId) { CartlinkPreferencesStore.resolvedCompanion(context, game) }
+    var activeSpec by remember(game.cartridgeId) { mutableStateOf(initialSpec) }
+    var showSelector by remember(game.cartridgeId, initialShowSelector) { mutableStateOf(initialShowSelector) }
     var attempt by remember { mutableStateOf(0) }
-    BackHandler { close() }
-    key(attempt) {
-        val nonce = remember { UUID.randomUUID().toString() }
-        val resolvedGen = remember(game.cartridgeId) { generation(context, game) ?: inferredGeneration(game) }
-        val target =
-            remember(resolvedGen) {
-                origin.buildUpon().appendQueryParameter(
-                    "cartlink",
-                    "1",
-                ).appendQueryParameter(
-                    "embed",
-                    "1",
-                ).appendQueryParameter("gen", resolvedGen?.toString() ?: "auto").fragment(nonce).build()
-            }
-        var failed by remember { mutableStateOf(false) }
-        val resources = remember { CompanionResources() }
-        var ready by remember { mutableStateOf(false) }
-        var browser by remember { mutableStateOf<WebView?>(null) }
-        var port by remember { mutableStateOf<WebMessagePort?>(null) }
-        DisposableEffect(failed) {
-            onDispose {
-                port?.close()
-                port = null
-                browser?.apply {
-                    stopLoading()
-                    destroy()
-                }
-                browser = null
-            }
-        }
-        LaunchedEffect(nonce) {
-            kotlinx.coroutines.delay(20000)
-            if (!ready) failed = true
-        }
-        Column(Modifier.fillMaxSize()) {
-            TextButton(onClick = close) { Text("Close and resume") }
-            if (failed) {
-                Text("PokeDeck could not connect. Your game is paused. Check your connection or try again.")
-                TextButton(onClick = { attempt++ }) { Text("Retry") }
-                if (!isJunior) {
-                    TextButton(onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, origin)) }
-                    }) { Text("Open in browser") }
-                }
-            } else {
-                if (!ready) Text("Opening PokeDeck…")
-                AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { ctx ->
-                    WebView(ctx).apply {
-                        browser = this
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-                        webViewClient =
-                            object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: WebResourceRequest,
-                                ) = true
 
-                                @Deprecated("Legacy WebView")
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    url: String,
-                                ) = true
-
-                                override fun shouldInterceptRequest(
-                                    view: WebView,
-                                    request: WebResourceRequest,
-                                ): WebResourceResponse? {
-                                    val uri = request.url
-                                    val allowed = permittedResource(uri, request)
-                                    if (allowed) return resources.fetch(uri)
-                                    return WebResourceResponse("text/plain", "UTF-8", "".byteInputStream())
-                                }
-
-                                override fun onReceivedError(
-                                    view: WebView,
-                                    request: WebResourceRequest,
-                                    error: android.webkit.WebResourceError,
-                                ) {
-                                    if (request.isForMainFrame && browser === view)failed = true
-                                }
-
-                                override fun onPageFinished(
-                                    view: WebView,
-                                    url: String,
-                                ) {
-                                    if (browser !== view || failed || port != null || url != target.toString())return
-                                    val channels = view.createWebMessageChannel()
-                                    port = channels[0]
-                                    var remaining = 8
-                                    channels[0].setWebMessageCallback(
-                                        object : WebMessagePort.WebMessageCallback() {
-                                            override fun onMessage(
-                                                sender: WebMessagePort,
-                                                message: WebMessage,
-                                            ) {
-                                                if (sender !== port || --remaining < 0) {
-                                                    sender.close()
-                                                    return
-                                                }
-                                                if (!ready) {
-                                                    ready = message.data == "ready/1/$nonce"
-                                                    return
-                                                }
-                                                val card = parseCard(message.data ?: return, nonce) ?: return
-                                                sender.close()
-                                                port = null
-                                                if (eligible(ctx, game))pin(card)
-                                            }
-                                        },
-                                    )
-                                    view.postWebMessage(WebMessage("cartlink/1/$nonce", arrayOf(channels[1])), origin)
-                                }
-                            }
-                        loadUrl(target.toString())
-                    }
-                })
-            }
+    BackHandler {
+        when {
+            showSelector && !initialShowSelector -> showSelector = false
+            fullScreen && onToggleFullScreen != null -> onToggleFullScreen(false)
+            else -> close()
         }
     }
-}
 
-private fun permittedResource(
-    uri: Uri,
-    request: WebResourceRequest,
-): Boolean {
-    if (uri.scheme != "https" || request.method != "GET") return false
-    if (request.isForMainFrame) return uri.encodedAuthority == origin.host && uri.path == "/"
-    return when (uri.encodedAuthority) {
-        origin.host -> true
-        "pokeapi.co" -> uri.path?.startsWith("/api/v2/") == true
-        "raw.githubusercontent.com" -> uri.path?.startsWith("/PokeAPI/sprites/") == true
-        else -> false
+    val manualGen = prefs.setting(activeSpec.id, "generation")?.toIntOrNull()?.takeIf { it in 1..9 }
+    val resolvedGen = manualGen ?: inferredGeneration(game)
+    val ruleset = prefs.setting(activeSpec.id, "ruleset")
+
+    Column(Modifier.fillMaxSize()) {
+        // Unified CARTLINK companion bar (Panel / Full-Screen / Companion Switcher / Close & Resume)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    painter = painterResource(activeSpec.iconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = activeSpec.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = { showSelector = !showSelector },
+                    modifier = Modifier.heightIn(min = 40.dp),
+                ) { Text(if (showSelector) "Back" else "Companions", maxLines = 1, softWrap = false) }
+                if (onToggleFullScreen != null && !showSelector) {
+                    TextButton(
+                        onClick = { onToggleFullScreen(!fullScreen) },
+                        modifier = Modifier.heightIn(min = 40.dp),
+                    ) { Text(if (fullScreen) "Panel view" else "Full screen", maxLines = 1, softWrap = false) }
+                }
+                TextButton(
+                    onClick = close,
+                    modifier = Modifier.heightIn(min = 40.dp),
+                ) { Text("Close and resume", maxLines = 1, softWrap = false) }
+            }
+        }
+        HorizontalDivider()
+
+        if (showSelector) {
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CartlinkCompanionSelector(
+                    game = game,
+                    prefs = prefs,
+                    onPrefsChanged = { updated ->
+                        prefs = updated
+                        CartlinkPreferencesStore.save(context, game, updated)
+                        CartlinkRegistry.byId(updated.assignedCompanionId)?.let { activeSpec = it }
+                    },
+                    onOpenCompanion = { chosen ->
+                        activeSpec = chosen
+                        showSelector = false
+                    },
+                )
+            }
+        } else {
+            // Key ONLY on (activeSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
+            // That guarantees expanding Panel <-> Full Screen preserves WebView navigation and search state.
+            key(activeSpec.id, resolvedGen, ruleset, attempt) {
+                val nonce = remember { UUID.randomUUID().toString() }
+                val origin = remember(activeSpec) { activeSpec.originUri }
+                val target =
+                    remember(origin, resolvedGen, ruleset, nonce) {
+                        origin.buildUpon()
+                            .appendQueryParameter("cartlink", "1")
+                            .appendQueryParameter("embed", "1")
+                            .appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
+                            .apply { if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset) }
+                            .fragment(nonce)
+                            .build()
+                    }
+                val offline = remember(attempt) { !isNetworkLikelyAvailable(context) }
+                var failed by remember { mutableStateOf(offline) }
+                var errorDetail by remember {
+                    mutableStateOf(
+                        if (offline) {
+                            "You appear to be offline. " +
+                                "Your gameplay session stays paused until you reconnect or resume."
+                        } else {
+                            "${activeSpec.displayName} could not connect. " +
+                                "Your game is paused. Check your connection or try again."
+                        },
+                    )
+                }
+                val resources =
+                    remember(activeSpec) {
+                        CompanionResources(
+                            primaryHost = origin.host.orEmpty(),
+                            corsOrigin = activeSpec.trustedOrigin.trimEnd('/'),
+                        )
+                    }
+                var ready by remember { mutableStateOf(false) }
+                var browser by remember { mutableStateOf<WebView?>(null) }
+                var port by remember { mutableStateOf<WebMessagePort?>(null) }
+                DisposableEffect(failed) {
+                    onDispose {
+                        port?.close()
+                        port = null
+                        browser?.apply {
+                            stopLoading()
+                            destroy()
+                        }
+                        browser = null
+                    }
+                }
+                LaunchedEffect(nonce, failed) {
+                    if (failed) return@LaunchedEffect
+                    kotlinx.coroutines.delay(20_000)
+                    if (!ready) {
+                        errorDetail =
+                            "${activeSpec.displayName} took too long to respond. Your game stays paused safely."
+                        failed = true
+                    }
+                }
+                if (failed) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            "${activeSpec.displayName} unavailable",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            errorDetail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { attempt++ }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text("Retry")
+                            }
+                            if (!isJunior) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, origin)) }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("Open in browser") }
+                            }
+                        }
+                    }
+                } else {
+                    if (!ready) {
+                        Text(
+                            "Opening ${activeSpec.displayName}…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                browser = this
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                                webViewClient =
+                                    object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                        ) = true
+
+                                        @Deprecated("Legacy WebView")
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView,
+                                            url: String,
+                                        ) = true
+
+                                        override fun shouldInterceptRequest(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                        ): WebResourceResponse? {
+                                            val uri = request.url
+                                            val allowed =
+                                                CartlinkRegistry.isPermittedResource(
+                                                    spec = activeSpec,
+                                                    uri = uri,
+                                                    method = request.method ?: "GET",
+                                                    isMainFrame = request.isForMainFrame,
+                                                )
+                                            if (allowed) return resources.fetch(uri)
+                                            return WebResourceResponse("text/plain", "UTF-8", "".byteInputStream())
+                                        }
+
+                                        override fun onReceivedError(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                            error: android.webkit.WebResourceError,
+                                        ) {
+                                            if (request.isForMainFrame && browser === view) {
+                                                errorDetail =
+                                                    "${activeSpec.displayName} could not load. " +
+                                                    "Check your connection or try again."
+                                                failed = true
+                                            }
+                                        }
+
+                                        override fun onPageFinished(
+                                            view: WebView,
+                                            url: String,
+                                        ) {
+                                            val invalid =
+                                                browser !== view || failed || port != null || url != target.toString()
+                                            if (invalid) return
+                                            val channels = view.createWebMessageChannel()
+                                            port = channels[0]
+                                            var remaining = 12
+                                            channels[0].setWebMessageCallback(
+                                                object : WebMessagePort.WebMessageCallback() {
+                                                    override fun onMessage(
+                                                        sender: WebMessagePort,
+                                                        message: WebMessage,
+                                                    ) {
+                                                        if (sender !== port || --remaining < 0) {
+                                                            sender.close()
+                                                            return
+                                                        }
+                                                        val payload = message.data ?: return
+                                                        if (!ready) {
+                                                            ready =
+                                                                payload == "ready/1/$nonce" ||
+                                                                payload == "ready/2/$nonce"
+                                                            return
+                                                        }
+                                                        val reference =
+                                                            CartlinkProtocol.parseMessage(
+                                                                raw = payload,
+                                                                nonce = nonce,
+                                                                spec = activeSpec,
+                                                                profileAllowed = activeProfileMayUseCompanion(ctx),
+                                                            ) ?: return
+                                                        sender.close()
+                                                        port = null
+                                                        if (eligible(ctx, game)) pin(reference)
+                                                    }
+                                                },
+                                            )
+                                            view.postWebMessage(
+                                                WebMessage("cartlink/1/$nonce", arrayOf(channels[1])),
+                                                origin,
+                                            )
+                                        }
+                                    }
+                                loadUrl(target.toString())
+                            }
+                        },
+                    )
+                }
+            }
+        }
     }
 }

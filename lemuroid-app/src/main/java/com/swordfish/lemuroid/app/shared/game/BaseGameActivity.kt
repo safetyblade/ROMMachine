@@ -18,10 +18,8 @@ import com.swordfish.lemuroid.app.mobile.feature.main.CONSULT
 import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
 import com.swordfish.lemuroid.app.mobile.feature.main.PIN_BODY
 import com.swordfish.lemuroid.app.mobile.feature.main.PIN_TITLE
-import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceCard
 import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
 import com.swordfish.lemuroid.app.mobile.feature.main.eligible
-import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.ImmersiveActivity
@@ -201,12 +199,25 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
         val supportsCompanion = eligible(this, game)
         if (supportsCompanion) {
-            companionState.quick = getSharedPreferences("cartlink", 0).getBoolean(settings(this, game).name, false)
+            val prefs =
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
+            companionState.quick = prefs.shortcutVisible
             savedInstanceState?.let { saved ->
-                val savedTitle = saved.getString("cartlink.saved.title")
-                val savedBody = saved.getString("cartlink.saved.body")
-                if (savedTitle != null && savedBody != null) {
-                    companionState.reference = ReferenceCard(savedTitle, savedBody)
+                val savedJson = saved.getString("cartlink.saved.ref.json")
+                val restored =
+                    com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference.fromJson(savedJson)
+                if (restored != null) {
+                    companionState.reference = restored
+                } else {
+                    val savedTitle = saved.getString("cartlink.saved.title")
+                    val savedBody = saved.getString("cartlink.saved.body")
+                    if (savedTitle != null && savedBody != null) {
+                        companionState.reference =
+                            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference(
+                                title = savedTitle,
+                                body = savedBody,
+                            )
+                    }
                 }
                 companionState.hidden = saved.getBoolean("cartlink.saved.hidden", false)
                 companionState.locked = saved.getBoolean("cartlink.saved.locked", false)
@@ -573,17 +584,30 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DIALOG_REQUEST) {
             if (data?.hasExtra("cartlink.quick") == true) {
-                companionState.quick = data.getBooleanExtra("cartlink.quick", false)
-                getSharedPreferences(
-                    "cartlink",
-                    0,
-                ).edit().putBoolean(settings(this, game).name, companionState.quick).apply()
+                companionState.quick = data.getBooleanExtra("cartlink.quick", true)
+                val currentPrefs =
+                    com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(
+                    this,
+                    game,
+                    currentPrefs.copy(shortcutVisible = companionState.quick),
+                )
             }
-            if (data?.hasExtra("cartlink.clear") == true)companionState.reference = null
+            if (data?.hasExtra("cartlink.clear") == true) companionState.reference = null
+            val refJson = data?.getStringExtra(com.swordfish.lemuroid.app.mobile.feature.main.PIN_REF_JSON)
+            val parsedRef = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference.fromJson(refJson)
             val title = data?.getStringExtra(PIN_TITLE)
             val body = data?.getStringExtra(PIN_BODY)
-            if (title != null && body != null)companionState.reference = ReferenceCard(title, body)
-            if (title != null || data?.hasExtra("cartlink.unlock") == true) {
+            if (parsedRef != null) {
+                companionState.reference = parsedRef
+            } else if (title != null && body != null) {
+                companionState.reference =
+                    com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference(
+                        title = title,
+                        body = body,
+                    )
+            }
+            if (parsedRef != null || title != null || data?.hasExtra("cartlink.unlock") == true) {
                 companionState.locked = false
                 companionState.hidden = false
             }
@@ -658,6 +682,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         companionState.reference?.let { card ->
+            outState.putString("cartlink.saved.ref.json", card.toJson())
             outState.putString("cartlink.saved.title", card.title)
             outState.putString("cartlink.saved.body", card.body)
         }

@@ -18,11 +18,13 @@ import com.alorma.compose.settings.storage.memory.rememberMemoryIntSettingState
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.tilt.TiltConfigurationMenuEntry
 import com.swordfish.lemuroid.app.mobile.feature.main.CONSULT
+import com.swordfish.lemuroid.app.mobile.feature.main.CONSULT_SELECT
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore
 import com.swordfish.lemuroid.app.mobile.feature.main.Consult
 import com.swordfish.lemuroid.app.mobile.feature.main.PIN_BODY
+import com.swordfish.lemuroid.app.mobile.feature.main.PIN_REF_JSON
 import com.swordfish.lemuroid.app.mobile.feature.main.PIN_TITLE
 import com.swordfish.lemuroid.app.mobile.feature.main.eligible
-import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsList
@@ -39,6 +41,8 @@ fun GameMenuHomeScreen(
     gameMenuRequest: GameMenuActivity.GameMenuRequest,
     onResult: KFunction1<Intent.() -> Unit, Unit>,
     onConsultChanged: (Boolean) -> Unit = {},
+    companionFullScreen: Boolean = false,
+    onCompanionFullScreenChanged: (Boolean) -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -61,6 +65,10 @@ fun GameMenuHomeScreen(
     val consult =
         androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf(available && intent?.getBooleanExtra(CONSULT, false) == true)
+        }
+    val consultSelect =
+        androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(intent?.getBooleanExtra(CONSULT_SELECT, false) == true)
         }
     androidx.compose.runtime.LaunchedEffect(consult.value) {
         onConsultChanged(consult.value)
@@ -93,13 +101,24 @@ fun GameMenuHomeScreen(
         )
     }
     if (consult.value) {
-        Consult(game, close = { onResult {} }, pin = {
-                card ->
-            onResult {
-                putExtra(PIN_TITLE, card.title)
-                putExtra(PIN_BODY, card.body)
-            }
-        })
+        Consult(
+            game = game,
+            close = {
+                onCompanionFullScreenChanged(false)
+                onResult {}
+            },
+            pin = { ref ->
+                onCompanionFullScreenChanged(false)
+                onResult {
+                    putExtra(PIN_REF_JSON, ref.toJson())
+                    putExtra(PIN_TITLE, ref.title)
+                    putExtra(PIN_BODY, ref.body)
+                }
+            },
+            fullScreen = companionFullScreen,
+            onToggleFullScreen = onCompanionFullScreenChanged,
+            initialShowSelector = consultSelect.value,
+        )
         return
     }
     if (confirm.value) {
@@ -123,10 +142,28 @@ fun GameMenuHomeScreen(
         GameMenuLink("Restart game") { confirm.value = true }
         GameMenuLink("Appearance") { showAppearance.value = true }
         if (available) {
-            GameMenuLink("CARTLINK · PokeDeck") { consult.value = true }
-            val quick = intent?.getBooleanExtra("cartlink.quick", false) == true
+            val activeCompanion =
+                androidx.compose.runtime.remember(game.cartridgeId) {
+                    CartlinkPreferencesStore.resolvedCompanion(context, game)
+                }
             GameMenuLink(
-                if (quick)"Hide Dex shortcut" else "Show Dex shortcut",
+                label = "CARTLINK · ${activeCompanion.displayName}",
+                icon = R.drawable.cartdeck_brand_cartlink,
+            ) {
+                consultSelect.value = false
+                consult.value = true
+            }
+            GameMenuLink(
+                label = "CARTLINK companions & settings",
+                icon = R.drawable.cartdeck_brand_cartlink,
+            ) {
+                consultSelect.value = true
+                consult.value = true
+            }
+            val quick = intent?.getBooleanExtra("cartlink.quick", true) ?: true
+            GameMenuLink(
+                label = if (quick) "Hide CARTLINK shortcut" else "Show CARTLINK shortcut",
+                icon = R.drawable.cartdeck_brand_cartlink,
             ) { onResult { putExtra("cartlink.quick", !quick) } }
             if (intent?.getBooleanExtra("cartlink.pinned", false) == true) {
                 GameMenuLink("Unlock and show reference") { onResult { putExtra("cartlink.unlock", true) } }

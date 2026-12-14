@@ -538,7 +538,7 @@ class SupportActivity : ComponentActivity() {
                 "Controller or input" to R.drawable.ic_menu_controls,
                 "Save or loading" to R.drawable.ic_menu_save,
                 "Library or shelf" to R.drawable.ic_menu_load,
-                "CARTLINK" to R.drawable.ic_menu_settings,
+                "CARTLINK" to R.drawable.cartdeck_brand_cartlink,
                 "General application problem" to R.drawable.ic_menu,
                 "Other" to R.drawable.ic_menu,
             )

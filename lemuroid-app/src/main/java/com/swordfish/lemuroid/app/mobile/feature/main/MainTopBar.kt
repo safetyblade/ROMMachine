@@ -128,7 +128,7 @@ fun LemuroidTopAppBar(
                         inkOverride = topBarInk,
                     )
                 MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
-                MainRoute.CARTLINK -> BrandHeader("CARTLINK", R.drawable.cartdeck_action_controller)
+                MainRoute.CARTLINK -> BrandHeader("CARTLINK", R.drawable.cartdeck_brand_cartlink)
                 MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
                 else -> Text(text = stringResource(route.titleId))
             }
