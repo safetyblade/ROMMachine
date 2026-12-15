@@ -15,14 +15,13 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.util.Enumeration
 import java.util.zip.ZipFile
 
 /**
  * Bounded ZIP/7z reader. ZIP uses libarchive when available and retains a ZipFile fallback;
  * 7z requires the pinned libarchive Android binding.
  */
-internal object ArchiveReader {
+object ArchiveReader {
     data class Member(
         val name: String,
         val size: Long,
@@ -112,7 +111,7 @@ internal object ArchiveReader {
                 supportedExtensions = supportedExtensions,
                 parseMember = parseMember,
             )
-        } catch (error: UnsatisfiedLinkError) {
+        } catch (error: LinkageError) {
             if (extension != ZIP) throw IOException("The 7z reader is unavailable", error)
             scanZipFallback(
                 archiveFile = archiveFile,
