@@ -51,6 +51,8 @@ object ArchiveReader {
     private const val MAX_MEMBER_BYTES = 16L * 1024L * 1024L * 1024L
     private const val MAX_TOTAL_UNCOMPRESSED_BYTES = 64L * 1024L * 1024L * 1024L
     private const val MAX_ENTRIES = 2048
+    private const val ARCHIVE_SOURCE_CACHE_MAX_AGE_MS = 14L * 24L * 60L * 60L * 1000L
+    private val sourceCacheLock = Any()
     private const val BUFFER_SIZE = 64 * 1024
     private val memberSizeCache = ConcurrentHashMap<String, Long>()
 
@@ -420,15 +422,45 @@ object ArchiveReader {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(source.toString().toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        val destination = File(File(context.cacheDir, "cartdeck-archive-sources"), "$digest.$extension")
-        return CachedRomStager.stage(
-            destination = destination,
-            expectedBytes = metadata.size,
-            expectedModifiedAt = metadata.modifiedAt,
-            sourceBytes = metadata.size,
-        ) {
-            context.contentResolver.openInputStream(source)
-                ?: throw FileNotFoundException("Could not read archive source")
+        val cacheRoot = File(context.cacheDir, "cartdeck-archive-sources")
+        val sourceDirectory = File(cacheRoot, digest)
+        synchronized(sourceCacheLock) {
+            if (!sourceDirectory.exists() && !sourceDirectory.mkdirs()) {
+                throw IOException("Could not create archive source cache")
+            }
+            File(sourceDirectory, "last-used").writeText(System.currentTimeMillis().toString())
+            pruneSourceCache(cacheRoot, sourceDirectory, System.currentTimeMillis())
+            val destination = File(sourceDirectory, "source.$extension")
+            return CachedRomStager.stage(
+                destination = destination,
+                expectedBytes = metadata.size,
+                expectedModifiedAt = metadata.modifiedAt,
+                sourceBytes = metadata.size,
+            ) {
+                context.contentResolver.openInputStream(source)
+                    ?: throw FileNotFoundException("Could not read archive source")
+            }
+        }
+    }
+
+    fun pruneSourceCache(
+        context: Context,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        pruneSourceCache(File(context.cacheDir, "cartdeck-archive-sources"), null, now)
+    }
+
+    private fun pruneSourceCache(
+        cacheRoot: File,
+        keepDirectory: File?,
+        now: Long,
+    ) {
+        val cutoff = now - ARCHIVE_SOURCE_CACHE_MAX_AGE_MS
+        cacheRoot.listFiles()?.filter { it.isDirectory && it != keepDirectory }?.forEach { directory ->
+            val lastUsed = directory.resolve("last-used")
+            val lastUsedAt = runCatching { lastUsed.readText().toLong() }.getOrNull()
+                ?: directory.lastModified()
+            if (lastUsedAt < cutoff) directory.deleteRecursively()
         }
     }
 
