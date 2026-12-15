@@ -469,12 +469,17 @@ class MainActivity :
                     HelpActionTarget.OPEN_BIOS -> navController.navigateToRoute(MainRoute.SETTINGS_BIOS)
                     HelpActionTarget.OPEN_DEVICE_FIT -> navController.navigateToRoute(MainRoute.DEVICE_FIT)
                     HelpActionTarget.OPEN_DEVICE_SETUP -> navController.navigateToRoute(MainRoute.DEVICE_SETUP)
-                    HelpActionTarget.OPEN_SYSTEM_MANAGEMENT -> navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT)
+                    HelpActionTarget.OPEN_SYSTEM_MANAGEMENT ->
+                        navController.navigateToRoute(
+                            MainRoute.SYSTEM_MANAGEMENT,
+                        )
                     HelpActionTarget.OPEN_CONSOLE_MANAGER -> navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES)
                     HelpActionTarget.OPEN_STORAGE_BROWSER ->
                         navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                     HelpActionTarget.OPEN_CONTROLLERS ->
-                        startActivity(android.content.Intent(applicationContext, ControllerSettingsActivity::class.java))
+                        startActivity(
+                            android.content.Intent(applicationContext, ControllerSettingsActivity::class.java),
+                        )
                     HelpActionTarget.OPEN_SMARTVISUAL -> navController.navigateToRoute(MainRoute.SETTINGS_SMARTVISUAL)
                     HelpActionTarget.OPEN_DISPLAY -> navController.navigateToRoute(MainRoute.SETTINGS_DISPLAY)
                     HelpActionTarget.OPEN_SAFESAVE -> navController.navigateToRoute(MainRoute.SAFESAVE)

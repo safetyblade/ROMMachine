@@ -318,8 +318,8 @@ internal fun XboxGameMenu(
                     composable(GameMenuRoute.TROUBLESHOOTING) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             Text(
-                                "Use Report a Problem to submit diagnostics directly, or copy the report for manual inspection. " +
-                                    storageHelp,
+                                "Use Report a Problem to submit diagnostics directly, " +
+                                    "or copy the report for manual inspection. " + storageHelp,
                                 Modifier.padding(16.dp),
                             )
                             GameMenuLink("Report a Problem") {

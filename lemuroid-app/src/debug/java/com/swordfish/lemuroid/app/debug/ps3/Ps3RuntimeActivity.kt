@@ -100,9 +100,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.LAUNCH_REQUESTED,
     )
 
-    private fun advanceLaunchStage(
-        stage: com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage,
-    ) {
+    private fun advanceLaunchStage(stage: com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage) {
         launchMachine.advanceTo(stage)
         val current = launchMachine.stage
         runOnUiThread { launchStage = current }
@@ -994,7 +992,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             ) ?: error("Invalid PS3 package")
                         media = File(storage.guest, "dev_hdd0/game/$id/USRDIR/EBOOT.BIN")
                     }
-                    media = com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStateMachine.validateArmsx3BootTarget(media)
+                    media =
+                        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStateMachine.validateArmsx3BootTarget(media)
                     advanceLaunchStage(
                         com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.NATIVE_BOOT_REQUESTED,
                     )

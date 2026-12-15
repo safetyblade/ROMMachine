@@ -21,10 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -77,8 +76,6 @@ import com.swordfish.lemuroid.app.utils.android.CartdeckProcessRole
 import com.swordfish.lemuroid.app.utils.android.processRoleForName
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import org.robolectric.Shadows.shadowOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -92,6 +89,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -144,8 +142,7 @@ class FinishQa03VerificationTest {
         cartridgeId = "qa03-$systemId-$id",
     )
 
-    private fun appearanceFor(id: String): ShelfAppearance =
-        CartdeckCuratedDesigns.apply(ShelfAppearance(), id)
+    private fun appearanceFor(id: String): ShelfAppearance = CartdeckCuratedDesigns.apply(ShelfAppearance(), id)
 
     private fun enrichedPikachuReference(): CartlinkReference {
         val nonce = "qa03-live-nonce"
@@ -233,10 +230,11 @@ class FinishQa03VerificationTest {
         assertEquals(CartdeckProcessRole.GAMEPLAY, processRoleForName("$pkg:dolphin", pkg))
 
         val ctx = compose.activity
-        val existingContent = File(ctx.filesDir, "cartdeck/vita-owner/preserved.txt").apply {
-            parentFile?.mkdirs()
-            writeText("existing-installed-content")
-        }
+        val existingContent =
+            File(ctx.filesDir, "cartdeck/vita-owner/preserved.txt").apply {
+                parentFile?.mkdirs()
+                writeText("existing-installed-content")
+            }
 
         // 1. Cold-start firmware install -> separate font install -> readiness -> catalogue refresh consecutively
         runBlocking {
@@ -254,7 +252,11 @@ class FinishQa03VerificationTest {
                         assertEquals(op, GameProcessLock.activeOperation())
                         steps.add(op)
                     }
-                assertEquals("Consecutive maintenance op $op must succeed cleanly", MaintenanceLeaseOutcome.ACQUIRED, outcome)
+                assertEquals(
+                    "Consecutive maintenance op $op must succeed cleanly",
+                    MaintenanceLeaseOutcome.ACQUIRED,
+                    outcome,
+                )
                 assertNull("Lease must be released after $op", GameProcessLock.activeOperation())
             }
             assertEquals(4, steps.size)
@@ -344,7 +346,10 @@ class FinishQa03VerificationTest {
 
         // Tick 1 after boot acceptance: native state == 0 (STOPPED) during async thread handoff -> MUST NOT FAIL
         val tick1 = armsx3.evaluateArmsx3Sample(state = 0, framePeriodNs = 0L, progressMessage = "", nowMs = 1_500L)
-        assertTrue("Initial STOPPED after boot acceptance must wait during handoff", tick1 is Armsx3SampleDecision.Continue)
+        assertTrue(
+            "Initial STOPPED after boot acceptance must wait during handoff",
+            tick1 is Armsx3SampleDecision.Continue,
+        )
 
         // Progress message activity extends startup grace
         val tick2 =
@@ -362,7 +367,13 @@ class FinishQa03VerificationTest {
         assertEquals(Ps3LaunchStage.GUEST_INITIALIZATION, armsx3.stage)
         assertTrue(armsx3.hasObservedActiveGuest)
 
-        val running = armsx3.evaluateArmsx3Sample(state = 3, framePeriodNs = 16_666_666L, progressMessage = "", nowMs = 20_000L)
+        val running =
+            armsx3.evaluateArmsx3Sample(
+                state = 3,
+                framePeriodNs = 16_666_666L,
+                progressMessage = "",
+                nowMs = 20_000L,
+            )
         assertTrue(running is Armsx3SampleDecision.Continue && running.hasFrameTiming)
         assertEquals(Ps3LaunchStage.GUEST_RUNNING, armsx3.stage)
 
@@ -371,22 +382,46 @@ class FinishQa03VerificationTest {
 
         // Transient single STOPPED sample after active guest (e.g. PS3 self-exec transition) does not prematurely fail;
         // 2 consecutive STOPPED samples confirm terminal failure.
-        val transientStop = armsx3.evaluateArmsx3Sample(state = 0, framePeriodNs = 0L, progressMessage = "", nowMs = 21_000L)
+        val transientStop =
+            armsx3.evaluateArmsx3Sample(
+                state = 0,
+                framePeriodNs = 0L,
+                progressMessage = "",
+                nowMs = 21_000L,
+            )
         assertTrue(transientStop is Armsx3SampleDecision.Continue)
-        val confirmedStop = armsx3.evaluateArmsx3Sample(state = 0, framePeriodNs = 0L, progressMessage = "", nowMs = 21_500L)
+        val confirmedStop =
+            armsx3.evaluateArmsx3Sample(
+                state = 0,
+                framePeriodNs = 0L,
+                progressMessage = "",
+                nowMs = 21_500L,
+            )
         assertTrue(confirmedStop is Armsx3SampleDecision.ConfirmedFailure)
         assertEquals(Ps3LaunchStage.CONFIRMED_FAILURE, armsx3.stage)
 
         // FROZEN (5) immediately confirms failure
         val frozenMachine = Ps3LaunchStateMachine("armsx3")
         frozenMachine.onBootAccepted(1_000L)
-        val frozen = frozenMachine.evaluateArmsx3Sample(state = 5, framePeriodNs = 0L, progressMessage = "", nowMs = 2_000L)
+        val frozen =
+            frozenMachine.evaluateArmsx3Sample(
+                state = 5,
+                framePeriodNs = 0L,
+                progressMessage = "",
+                nowMs = 2_000L,
+            )
         assertTrue(frozen is Armsx3SampleDecision.ConfirmedFailure)
 
         // Exceeding handoff grace with zero activity confirms failure
         val stuckMachine = Ps3LaunchStateMachine("armsx3", startupHandoffGraceMs = 5_000L)
         stuckMachine.onBootAccepted(1_000L)
-        val stuck = stuckMachine.evaluateArmsx3Sample(state = 0, framePeriodNs = 0L, progressMessage = "", nowMs = 7_000L)
+        val stuck =
+            stuckMachine.evaluateArmsx3Sample(
+                state = 0,
+                framePeriodNs = 0L,
+                progressMessage = "",
+                nowMs = 7_000L,
+            )
         assertTrue(stuck is Armsx3SampleDecision.ConfirmedFailure)
 
         // RPCS3 Libretro return classification
@@ -407,17 +442,24 @@ class FinishQa03VerificationTest {
         )
 
         // Media validation catches incomplete PS3 disc folders cleanly before native boot
-        val tempDir = File(compose.activity.cacheDir, "qa03-ps3-disc").apply {
-            deleteRecursively()
-            mkdirs()
-        }
-        val missingEbootError = runCatching { Ps3LaunchStateMachine.validateArmsx3BootTarget(tempDir) }.exceptionOrNull()
+        val tempDir =
+            File(compose.activity.cacheDir, "qa03-ps3-disc").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+        val missingEbootError =
+            runCatching {
+                Ps3LaunchStateMachine.validateArmsx3BootTarget(
+                    tempDir,
+                )
+            }.exceptionOrNull()
         assertNotNull(missingEbootError)
         assertTrue(missingEbootError!!.message.orEmpty().contains("EBOOT.BIN"))
-        val eboot = File(tempDir, "PS3_GAME/USRDIR/EBOOT.BIN").apply {
-            parentFile?.mkdirs()
-            writeBytes(byteArrayOf(0x53, 0x43, 0x45, 0x00))
-        }
+        val eboot =
+            File(tempDir, "PS3_GAME/USRDIR/EBOOT.BIN").apply {
+                parentFile?.mkdirs()
+                writeBytes(byteArrayOf(0x53, 0x43, 0x45, 0x00))
+            }
         assertEquals(tempDir, Ps3LaunchStateMachine.validateArmsx3BootTarget(tempDir))
         assertTrue(eboot.isFile)
         tempDir.deleteRecursively()
@@ -432,10 +474,28 @@ class FinishQa03VerificationTest {
         val spec = CartlinkRegistry.pokedeck
 
         // Trusted PokeDeck resource allowlist covers fonts, PokeAPI, sprites, SPA subpaths; blocks untrusted origins
-        assertTrue(CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://pokecartdex.vercel.app/dex/25"), "GET", true))
-        assertTrue(CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://fonts.googleapis.com/css2?family=Inter"), "GET", false))
-        assertTrue(CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://fonts.gstatic.com/s/inter/v1.woff2"), "GET", false))
-        assertTrue(CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://pokeapi.co/api/v2/pokemon/25"), "GET", false))
+        assertTrue(
+            CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://pokecartdex.vercel.app/dex/25"), "GET", true),
+        )
+        assertTrue(
+            CartlinkRegistry.isPermittedResource(
+                spec,
+                Uri.parse("https://fonts.googleapis.com/css2?family=Inter"),
+                "GET",
+                false,
+            ),
+        )
+        assertTrue(
+            CartlinkRegistry.isPermittedResource(
+                spec,
+                Uri.parse("https://fonts.gstatic.com/s/inter/v1.woff2"),
+                "GET",
+                false,
+            ),
+        )
+        assertTrue(
+            CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://pokeapi.co/api/v2/pokemon/25"), "GET", false),
+        )
         assertTrue(
             CartlinkRegistry.isPermittedResource(
                 spec,
@@ -444,7 +504,9 @@ class FinishQa03VerificationTest {
                 false,
             ),
         )
-        assertFalse(CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://evil.example/payload.js"), "GET", false))
+        assertFalse(
+            CartlinkRegistry.isPermittedResource(spec, Uri.parse("https://evil.example/payload.js"), "GET", false),
+        )
 
         // Live PokeDeck v1 pin + cached PokeAPI JSON enriches into full native structured reference
         val enriched = enrichedPikachuReference()
@@ -464,7 +526,8 @@ class FinishQa03VerificationTest {
         // Untrusted imageUrl in v2 payload is rejected strictly by protocol validator
         val nonce = "sec-nonce"
         val unsafeImgV2 =
-            """{"v":2,"type":"reference","nonce":"$nonce","title":"Test","body":"Safe","imageUrl":"https://evil.example/a.png"}"""
+            """{"v":2,"type":"reference","nonce":"$nonce","title":"Test","body":"Safe",
+            "imageUrl":"https://evil.example/a.png"}""".trimIndent()
         assertNull(
             "Untrusted imageUrl must be rejected by protocol validator",
             CartlinkProtocol.parseMessage(unsafeImgV2, nonce, spec, profileAllowed = true),
@@ -486,7 +549,10 @@ class FinishQa03VerificationTest {
         // Pokémon cartridge gets a recommendation WITHOUT activating PokeDeck or enabling shortcut
         val pokemonPrefs = CartlinkPreferencesStore.load(ctx, pokemon)
         assertNotNull(CartlinkRegistry.recommendedFor(pokemon))
-        assertNull("Recommendation must NOT auto-activate PokeDeck", CartlinkPreferencesStore.activeCompanion(ctx, pokemon))
+        assertNull(
+            "Recommendation must NOT auto-activate PokeDeck",
+            CartlinkPreferencesStore.activeCompanion(ctx, pokemon),
+        )
         assertNull(CartlinkPreferencesStore.resolvedCompanion(ctx, pokemon))
         assertFalse(pokemonPrefs.effectiveShortcutVisible)
 
@@ -510,7 +576,10 @@ class FinishQa03VerificationTest {
         }
         val migratedUnassigned = CartlinkPreferencesStore.load(ctx, migratedUnassignedGame)
         assertNull(migratedUnassigned.assignedCompanionId)
-        assertFalse("Historical default-on shortcut without assignment must migrate to inactive", migratedUnassigned.effectiveShortcutVisible)
+        assertFalse(
+            "Historical default-on shortcut without assignment must migrate to inactive",
+            migratedUnassigned.effectiveShortcutVisible,
+        )
 
         // Historical v1 record WITH explicit assignment preserves opt-in & settings
         val migratedAssignedGame = sampleGame(304, "Historical Assigned", "hist-assigned.gba", "gba")
@@ -770,7 +839,8 @@ class FinishQa03VerificationTest {
     fun qa03J1_universalSupportReportingFromXbox360RecoveryAndAllEnginePaths() {
         val ctx = compose.activity
         val x360Game = sampleGame(701, "Halo 3", "halo3.iso", "xbox360")
-        val failureMessage = "Xbox 360 could not start this game. Use Report a Problem to send diagnostics or Return to Shelf."
+        val failureMessage =
+            "Xbox 360 could not start this game. Use Report a Problem to send diagnostics or Return to Shelf."
 
         // 1. Persisted failure report works even when native engine never initialized (no frame rendered)
         val persistedXbox360 =
@@ -789,7 +859,7 @@ class FinishQa03VerificationTest {
             )
         val storedReports = SupportReportStore(ctx).list()
         assertTrue(
-            "Failure report must be persisted in SupportReportStore to survive Return to Shelf / process exit",
+            "Failure report must survive Return to Shelf / process exit",
             storedReports.any { it.id == persistedXbox360.id },
         )
         assertEquals("Xbox 360", persistedXbox360["console"])
@@ -900,9 +970,15 @@ class FinishQa03VerificationTest {
     @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xxhdpi")
     fun qa03J2_responsiveShelfUsesFloatingControlsInLandscapeAndShowsFullCartridgeRow() {
         // Viewport-driven heuristic (not orientation alone)
-        assertFalse("Portrait phone viewport keeps inline CompactShelfActionBar", useFloatingShelfActions(393.dp, 700.dp))
+        assertFalse(
+            "Portrait phone viewport keeps inline CompactShelfActionBar",
+            useFloatingShelfActions(393.dp, 700.dp),
+        )
         assertTrue("Landscape phone viewport switches to floating controls", useFloatingShelfActions(891.dp, 310.dp))
-        assertTrue("Height-constrained split-screen portrait switches to floating controls", useFloatingShelfActions(412.dp, 460.dp))
+        assertTrue(
+            "Height-constrained split-screen portrait switches to floating controls",
+            useFloatingShelfActions(412.dp, 460.dp),
+        )
 
         val thunder = appearanceFor(CartdeckCuratedDesigns.THUNDER_ID)
         val shelfGames =
@@ -961,7 +1037,11 @@ class FinishQa03VerificationTest {
             compose.onAllNodesWithText("Add").fetchSemanticsNodes().isEmpty(),
         )
         // Complete first cartridge row fits cleanly within the 411dp landscape viewport
-        val cardBounds = compose.onNodeWithText("Super Mario World", substring = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val cardBounds =
+            compose.onNodeWithText(
+                "Super Mario World",
+                substring = true,
+            ).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(
             "Complete first cartridge row must remain visible in landscape (bottom=${cardBounds.bottom})",
             cardBounds.bottom.value <= 411f,

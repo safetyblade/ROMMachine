@@ -266,7 +266,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         if (!failed) {
                             // Persist the failing native sample before fail() suppresses routine polling.
                             captureNativeEvidence(native)
-                            fail("Xbox 360 could not start this game. Use Report a Problem to send diagnostics or Return to Shelf.")
+                            fail(
+                                "Xbox 360 could not start this game. " +
+                                    "Use Report a Problem to send diagnostics or Return to Shelf.",
+                            )
                         }
                         if (!leaving) main.postDelayed(this, 1000)
                         return
@@ -1090,7 +1093,16 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun supportSnapshot(failureReason: String? = if (failed) message.takeIf { it.isNotBlank() } else null): SupportReport {
+    private fun supportSnapshot(
+        failureReason: String? =
+            if (failed) {
+                message.takeIf {
+                    it.isNotBlank()
+                }
+            } else {
+                null
+            },
+    ): SupportReport {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
         val diagnostic = supportDiagnosticSnapshot()
         val checkpoint = GameSessionCheckpoint(this)

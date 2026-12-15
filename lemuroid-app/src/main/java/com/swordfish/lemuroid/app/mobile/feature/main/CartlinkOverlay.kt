@@ -68,6 +68,7 @@ internal class CompanionState {
     var reference by mutableStateOf<CartlinkReference?>(null)
     var hidden by mutableStateOf(false)
     var locked by mutableStateOf(false)
+
     // Explicit opt-in: shortcut starts hidden until the player activates a companion on the cartridge.
     var quick by mutableStateOf(false)
     var consult = false
@@ -285,7 +286,10 @@ internal fun CartlinkDockedHousing(
                 patternId = resolved.patternId,
                 stampId = resolved.stampId,
                 frame = Rect(0f, 0f, size.width, size.height),
-                exclusions = listOf(Rect(size.width * 0.05f, size.height * 0.06f, size.width * 0.95f, size.height * 0.94f)),
+                exclusions =
+                    listOf(
+                        Rect(size.width * 0.05f, size.height * 0.06f, size.width * 0.95f, size.height * 0.94f),
+                    ),
                 lineColour = accent,
                 stampColour = onChassis,
                 cellSize = maxOf(14.dp.toPx(), minOf(size.width, size.height) / 5f),
@@ -295,7 +299,12 @@ internal fun CartlinkDockedHousing(
             // Subtle machined divider seam between docked display and game viewport
             val seamColor = bezel.copy(alpha = 0.85f)
             if (dockedTop) {
-                drawLine(seamColor, Offset(0f, size.height - 1.5.dp.toPx()), Offset(size.width, size.height - 1.5.dp.toPx()), 3.dp.toPx())
+                drawLine(
+                    seamColor,
+                    Offset(0f, size.height - 1.5.dp.toPx()),
+                    Offset(size.width, size.height - 1.5.dp.toPx()),
+                    3.dp.toPx(),
+                )
             } else {
                 drawLine(seamColor, Offset(1.5.dp.toPx(), 0f), Offset(1.5.dp.toPx(), size.height), 3.dp.toPx())
             }
@@ -346,7 +355,12 @@ internal fun CartlinkDockedHousing(
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             modifier = Modifier.heightIn(min = 28.dp),
                         ) {
-                            Text("Unlock", style = MaterialTheme.typography.labelSmall, color = accentOnBezel, maxLines = 1)
+                            Text(
+                                "Unlock",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentOnBezel,
+                                maxLines = 1,
+                            )
                         }
                     } else {
                         TextButton(

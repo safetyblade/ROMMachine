@@ -1344,7 +1344,14 @@ internal object HelpCentreCatalog {
                         "Safe recovery: close any running game cleanly via Return to Shelf, wait for SafeSave " +
                             "backups to finish, then retry. If it repeats, tap Report a Problem to attach diagnostics.",
                     ),
-                keywords = listOf("storage_lock", "storage lock", "storage unavailable", "illegalstateexception", "vita storage"),
+                keywords =
+                    listOf(
+                        "storage_lock",
+                        "storage lock",
+                        "storage unavailable",
+                        "illegalstateexception",
+                        "vita storage",
+                    ),
                 relatedIds = listOf("failed_catalogue_refresh", "unverified_installation", "reporting_a_problem"),
                 actions = listOf(HelpActionTarget.OPEN_VITA_MANAGEMENT, HelpActionTarget.OPEN_SUPPORT),
             ),
