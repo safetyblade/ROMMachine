@@ -147,7 +147,8 @@ jobs:
           done
           for name in cartlink-floating-compact cartlink-floating-tools-expanded cartlink-docked-portrait-thunder cartlink-docked-landscape-velocity studio-full-preview-portrait-velocity-largefont studio-full-preview-landscape-thunder vita-simplified-setup-portrait xbox360-failed-launch-recovery shelf-responsive-landscape-thunder shelf-responsive-landscape-manage-expanded; do
             test -s "lemuroid-app/build/reports/finish-qa-03/$name.png"
-          done          git rev-parse HEAD > lemuroid-app/build/reports/product-screens/source-sha.txt
+          done
+          git rev-parse HEAD > lemuroid-app/build/reports/product-screens/source-sha.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
