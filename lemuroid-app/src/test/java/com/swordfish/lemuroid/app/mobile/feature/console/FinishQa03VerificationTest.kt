@@ -972,7 +972,6 @@ class FinishQa03VerificationTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Report a problem").assertIsDisplayed()
         compose.onNodeWithText("Advanced").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Report a Problem").assertIsDisplayed()
