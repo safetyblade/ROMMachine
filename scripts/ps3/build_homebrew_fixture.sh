@@ -17,7 +17,10 @@ sample="$work/source/samples/graphics/rsxtest_flip"
 # Upstream sample APPID has eight characters. Use a distinct valid nine-character test identity.
 make -C "$sample" pkg APPID=CDHB00001 CONTENTID=UP0001-CDHB00001_00-0000000000000000 TITLE="CARTDECK RSX Flip Fixture"
 test -s "$sample/rsxtest_flip.pkg"
-cp "$sample/rsxtest_flip.pkg" "$out/"
+test -s "$sample/rsxtest_flip.elf"
+test -s "$sample/build/pkg/PARAM.SFO"
+cp "$sample/rsxtest_flip.pkg" "$sample/rsxtest_flip.elf" "$out/"
+cp "$sample/build/pkg/PARAM.SFO" "$out/PARAM.SFO"
 cp "$work/source/LICENSE" "$out/PSL1GHT-LICENSE.txt"
 {
     printf 'source=https://github.com/ps3dev/PSL1GHT\nrevision=%s\nfixture=rsxtest_flip\ntitle_id=CDHB00001\n' "$revision"
@@ -25,5 +28,5 @@ cp "$work/source/LICENSE" "$out/PSL1GHT-LICENSE.txt"
     "$PS3DEV/ppu/bin/ppu-gcc" --version 2>/dev/null || true
     sha256sum "$PSL1GHT/ppu_rules"
 } > "$out/build-provenance.txt"
-(cd "$out" && sha256sum rsxtest_flip.pkg PSL1GHT-LICENSE.txt > SHA256SUMS)
+(cd "$out" && sha256sum rsxtest_flip.pkg rsxtest_flip.elf PARAM.SFO PSL1GHT-LICENSE.txt build-provenance.txt > SHA256SUMS)
 echo "Fixture staged in $out; actual guest execution remains UNVERIFIED."
