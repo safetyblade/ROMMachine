@@ -1,0 +1,430 @@
+package com.swordfish.lemuroid.lib.storage.local
+
+import android.content.Context
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import androidx.documentfile.provider.DocumentFile
+import com.swordfish.lemuroid.lib.storage.BaseStorageFile
+import com.swordfish.lemuroid.lib.storage.StorageFile
+import me.zhanghai.android.libarchive.Archive
+import me.zhanghai.android.libarchive.ArchiveEntry
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.Enumeration
+import java.util.zip.ZipFile
+
+/**
+ * Bounded ZIP/7z reader. ZIP uses libarchive when available and retains a ZipFile fallback;
+ * 7z requires the pinned libarchive Android binding.
+ */
+internal object ArchiveReader {
+    data class Member(
+        val name: String,
+        val size: Long,
+        val parsedStorageFile: StorageFile?,
+    )
+
+    data class SourceMetadata(
+        val size: Long,
+        val modifiedAt: Long,
+    )
+
+    private data class Session(
+        val archive: Long,
+        val descriptor: ParcelFileDescriptor,
+    ) {
+        fun close() {
+            runCatching { Archive.readClose(archive) }
+            runCatching { Archive.free(archive) }
+            runCatching { descriptor.close() }
+        }
+    }
+
+    private const val ZIP = "zip"
+    private const val SEVEN_ZIP = "7z"
+    private const val MAX_ARCHIVE_BYTES = 32L * 1024L * 1024L * 1024L
+    private const val MAX_MEMBER_BYTES = 16L * 1024L * 1024L * 1024L
+    private const val MAX_TOTAL_UNCOMPRESSED_BYTES = 64L * 1024L * 1024L * 1024L
+    private const val MAX_ENTRIES = 2048
+    private const val BUFFER_SIZE = 64 * 1024
+
+    fun isArchiveName(name: String): Boolean =
+        name.substringAfterLast('.', "").lowercase() in setOf(ZIP, SEVEN_ZIP)
+
+    fun isArchiveUri(uri: Uri): Boolean {
+        val source = ArchiveEntryUri.source(uri)
+        return isArchiveName(Uri.decode(source.lastPathSegment.orEmpty()))
+    }
+
+    fun entryName(uri: Uri, fallbackName: String): String? {
+        ArchiveEntryUri.entry(uri)?.let { return it }
+        if (!isArchiveUri(uri)) return null
+        val sourceName = Uri.decode(ArchiveEntryUri.source(uri).lastPathSegment.orEmpty())
+        return fallbackName.takeIf { it != sourceName }
+    }
+
+    fun memberUri(uri: Uri, memberName: String, keepSourceIdentity: Boolean): Uri =
+        if (keepSourceIdentity) {
+            ArchiveEntryUri.source(uri)
+        } else {
+            ArchiveEntryUri.withEntry(uri, memberName)
+        }
+
+    fun sourceMetadata(context: Context, uri: Uri): SourceMetadata {
+        val source = ArchiveEntryUri.source(uri)
+        if (source.scheme == "file") {
+            val file = File(source.path ?: throw IOException("Archive path is missing"))
+            if (!file.isFile) throw FileNotFoundException(file.path)
+            return SourceMetadata(file.length(), file.lastModified())
+        }
+        val document = DocumentFile.fromSingleUri(context, source)
+        return SourceMetadata(
+            size = document?.length()?.coerceAtLeast(0L) ?: 0L,
+            modifiedAt = document?.lastModified()?.coerceAtLeast(0L) ?: 0L,
+        )
+    }
+
+    fun scanArchive(
+        context: Context,
+        baseStorageFile: BaseStorageFile,
+        supportedExtensions: Set<String>,
+        parseMember: (BaseStorageFile, InputStream) -> StorageFile?,
+    ): List<Member> {
+        val extension = baseStorageFile.name.substringAfterLast('.', "").lowercase()
+        if (extension !in setOf(ZIP, SEVEN_ZIP)) return emptyList()
+
+        val source = ArchiveEntryUri.source(baseStorageFile.uri)
+        val archiveFile = sourceFile(context, source, extension)
+        if (archiveFile.length() > MAX_ARCHIVE_BYTES) {
+            throw IOException("Archive exceeds the supported size limit")
+        }
+
+        return try {
+            scanWithLibarchive(
+                archiveFile = archiveFile,
+                extension = extension,
+                baseStorageFile = baseStorageFile,
+                supportedExtensions = supportedExtensions,
+                parseMember = parseMember,
+            )
+        } catch (error: UnsatisfiedLinkError) {
+            if (extension != ZIP) throw IOException("The 7z reader is unavailable", error)
+            scanZipFallback(
+                archiveFile = archiveFile,
+                baseStorageFile = baseStorageFile,
+                supportedExtensions = supportedExtensions,
+                parseMember = parseMember,
+            )
+        }
+    }
+
+    fun openEntry(context: Context, uri: Uri, entryName: String): InputStream {
+        require(ArchiveEntryUri.isSafeMemberName(entryName)) { "Unsafe archive member name" }
+        val source = ArchiveEntryUri.source(uri)
+        val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
+        if (extension !in setOf(ZIP, SEVEN_ZIP)) throw IOException("Unsupported archive format")
+        val archiveFile = sourceFile(context, source, extension)
+
+        return try {
+            openLibarchiveEntry(archiveFile, extension, entryName)
+        } catch (error: UnsatisfiedLinkError) {
+            if (extension != ZIP) throw IOException("The 7z reader is unavailable", error)
+            openZipFallback(archiveFile, entryName)
+        }
+    }
+
+    fun stageEntry(context: Context, uri: Uri, entryName: String, destination: File): File {
+        val source = ArchiveEntryUri.source(uri)
+        val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
+        val archiveFile = sourceFile(context, source, extension)
+        val modifiedAt = sourceMetadata(context, source).modifiedAt
+        return CachedRomStager.stage(
+            destination = destination,
+            expectedBytes = 0L,
+            expectedModifiedAt = modifiedAt,
+            sourceBytes = archiveFile.length(),
+        ) {
+            openEntry(context, source, entryName)
+        }
+    }
+
+    private fun scanWithLibarchive(
+        archiveFile: File,
+        extension: String,
+        baseStorageFile: BaseStorageFile,
+        supportedExtensions: Set<String>,
+        parseMember: (BaseStorageFile, InputStream) -> StorageFile?,
+    ): List<Member> {
+        val session = openSession(archiveFile, extension)
+        try {
+            val members = mutableListOf<Member>()
+            var entryCount = 0
+            var totalBytes = 0L
+            while (true) {
+                val entry = Archive.readNextHeader(session.archive)
+                if (entry == 0L) break
+
+                val name = ArchiveEntry.pathnameUtf8(entry)
+                    ?: throw IOException("Archive contains an entry without a name")
+                validateArchivePath(name)
+
+                val fileType = ArchiveEntry.filetype(entry)
+                if (fileType == ArchiveEntry.AE_IFDIR) {
+                    Archive.readDataSkip(session.archive)
+                    continue
+                }
+                if (fileType != ArchiveEntry.AE_IFREG || ArchiveEntry.hardlinkIsSet(entry)) {
+                    throw IOException("Archive contains a link or unsupported file type")
+                }
+                if (ArchiveEntry.isEncrypted(entry)) {
+                    throw IOException("Encrypted archive entries are not supported")
+                }
+                if (!ArchiveEntry.sizeIsSet(entry)) {
+                    throw IOException("Archive entry size is unavailable")
+                }
+
+                val size = ArchiveEntry.size(entry)
+                if (size <= 0L || size > MAX_MEMBER_BYTES) {
+                    throw IOException("Archive entry exceeds the supported size limit")
+                }
+                entryCount += 1
+                if (entryCount > MAX_ENTRIES) throw IOException("Archive contains too many entries")
+                totalBytes = Math.addExact(totalBytes, size)
+                if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                    throw IOException("Archive expands beyond the supported size limit")
+                }
+
+                val extensionForEntry = name.substringAfterLast('.', "").lowercase()
+                val topLevel = !name.contains('/') && !name.contains('\\')
+                if (topLevel && extensionForEntry in supportedExtensions) {
+                    val memberBase = BaseStorageFile(
+                        name = name,
+                        size = size,
+                        uri = baseStorageFile.uri,
+                        path = baseStorageFile.path,
+                    )
+                    val input = ArchiveEntryInputStream(session, closeSessionOnClose = false)
+                    val parsed = parseMember(memberBase, input)
+                    members += Member(name, size, parsed)
+                }
+
+                Archive.readDataSkip(session.archive)
+            }
+
+            if (Archive.readHasEncryptedEntries(session.archive) > 0) {
+                throw IOException("Encrypted archive entries are not supported")
+            }
+            return members
+        } catch (error: ArithmeticException) {
+            throw IOException("Archive expands beyond the supported size limit", error)
+        } finally {
+            session.close()
+        }
+    }
+
+    private fun scanZipFallback(
+        archiveFile: File,
+        baseStorageFile: BaseStorageFile,
+        supportedExtensions: Set<String>,
+        parseMember: (BaseStorageFile, InputStream) -> StorageFile?,
+    ): List<Member> {
+        ZipFile(archiveFile).use { zip ->
+            val members = mutableListOf<Member>()
+            val entries = zip.entries()
+            var entryCount = 0
+            var totalBytes = 0L
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                validateArchivePath(entry.name)
+                if (entry.isDirectory) continue
+                val size = entry.size
+                if (size <= 0L || size > MAX_MEMBER_BYTES) {
+                    throw IOException("Archive entry exceeds the supported size limit")
+                }
+                entryCount += 1
+                if (entryCount > MAX_ENTRIES) throw IOException("Archive contains too many entries")
+                totalBytes = Math.addExact(totalBytes, size)
+                if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                    throw IOException("Archive expands beyond the supported size limit")
+                }
+
+                val extensionForEntry = entry.name.substringAfterLast('.', "").lowercase()
+                val topLevel = !entry.name.contains('/') && !entry.name.contains('\\')
+                if (topLevel && extensionForEntry in supportedExtensions) {
+                    val memberBase = BaseStorageFile(
+                        name = entry.name,
+                        size = size,
+                        uri = baseStorageFile.uri,
+                        path = baseStorageFile.path,
+                    )
+                    zip.getInputStream(entry).use { input ->
+                        val parsed = parseMember(memberBase, input)
+                        members += Member(entry.name, size, parsed)
+                    }
+                }
+            }
+            return members
+        }
+    }
+
+    private fun openLibarchiveEntry(archiveFile: File, extension: String, entryName: String): InputStream {
+        val session = openSession(archiveFile, extension)
+        try {
+            while (true) {
+                val entry = Archive.readNextHeader(session.archive)
+                if (entry == 0L) throw FileNotFoundException("Archive member not found: $entryName")
+                val name = ArchiveEntry.pathnameUtf8(entry)
+                    ?: throw IOException("Archive contains an entry without a name")
+                validateArchivePath(name)
+
+                if (name == entryName) {
+                    if (ArchiveEntry.filetype(entry) != ArchiveEntry.AE_IFREG ||
+                        ArchiveEntry.hardlinkIsSet(entry) ||
+                        ArchiveEntry.isEncrypted(entry)
+                    ) {
+                        throw IOException("Archive member is not a safe regular file")
+                    }
+                    return ArchiveEntryInputStream(session, closeSessionOnClose = true)
+                }
+                Archive.readDataSkip(session.archive)
+            }
+        } catch (error: Throwable) {
+            session.close()
+            throw error
+        }
+    }
+
+    private fun openZipFallback(archiveFile: File, entryName: String): InputStream {
+        val zip = ZipFile(archiveFile)
+        val entry = zip.getEntry(entryName)
+        if (entry == null || entry.isDirectory) {
+            zip.close()
+            throw FileNotFoundException("Archive member not found: $entryName")
+        }
+        validateArchivePath(entry.name)
+        val stream = try {
+            zip.getInputStream(entry)
+        } catch (error: Throwable) {
+            zip.close()
+            throw error
+        }
+        return object : FilterInputStream(stream) {
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    zip.close()
+                }
+            }
+        }
+    }
+
+    private fun openSession(archiveFile: File, extension: String): Session {
+        val descriptor = ParcelFileDescriptor.open(archiveFile, ParcelFileDescriptor.MODE_READ_ONLY)
+        val archive = try {
+            Archive.readNew()
+        } catch (error: Throwable) {
+            descriptor.close()
+            throw error
+        }
+        if (archive == 0L) {
+            descriptor.close()
+            throw IOException("Could not allocate archive reader")
+        }
+
+        try {
+            Archive.readSupportFilterAll(archive)
+            when (extension) {
+                ZIP -> Archive.readSupportFormatZipSeekable(archive)
+                SEVEN_ZIP -> Archive.readSupportFormat7zip(archive)
+                else -> throw IOException("Unsupported archive format")
+            }
+            if (Archive.readOpenFd(archive, descriptor.fd, BUFFER_SIZE) != 0) {
+                throw IOException("Could not open archive")
+            }
+            return Session(archive, descriptor)
+        } catch (error: Throwable) {
+            runCatching { Archive.readClose(archive) }
+            runCatching { Archive.free(archive) }
+            runCatching { descriptor.close() }
+            throw error
+        }
+    }
+
+    private fun sourceFile(context: Context, sourceUri: Uri, extension: String): File {
+        val source = ArchiveEntryUri.source(sourceUri)
+        if (source.scheme == "file") {
+            val file = File(source.path ?: throw IOException("Archive path is missing"))
+            if (!file.isFile) throw FileNotFoundException(file.path)
+            return file
+        }
+        if (source.scheme != "content") throw IOException("Unsupported archive source")
+
+        val metadata = sourceMetadata(context, source)
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(source.toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val destination = File(File(context.cacheDir, "cartdeck-archive-sources"), "$digest.$extension")
+        return CachedRomStager.stage(
+            destination = destination,
+            expectedBytes = metadata.size,
+            expectedModifiedAt = metadata.modifiedAt,
+            sourceBytes = metadata.size,
+        ) {
+            context.contentResolver.openInputStream(source)
+                ?: throw FileNotFoundException("Could not read archive source")
+        }
+    }
+
+    private fun validateArchivePath(name: String) {
+        if (name.isBlank() || name.contains('\u0000')) throw IOException("Archive contains an invalid path")
+        val normalized = name.replace('\\', '/')
+        if (normalized.startsWith('/') || Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
+            throw IOException("Archive contains an absolute path")
+        }
+        val segments = normalized.removeSuffix("/").split('/')
+        if (segments.any { it.isBlank() || it == "." || it == ".." }) {
+            throw IOException("Archive contains a path traversal entry")
+        }
+    }
+
+    private class ArchiveEntryInputStream(
+        private val session: Session,
+        private val closeSessionOnClose: Boolean,
+    ) : InputStream() {
+        private var closed = false
+        private var eof = false
+
+        override fun read(): Int {
+            val single = ByteArray(1)
+            val count = read(single, 0, 1)
+            return if (count < 0) -1 else single[0].toInt() and 0xff
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (closed) throw IOException("Archive stream is closed")
+            if (length == 0) return 0
+            if (eof) return -1
+            val byteBuffer = ByteBuffer.wrap(buffer, offset, length)
+            val before = byteBuffer.position()
+            Archive.readData(session.archive, byteBuffer)
+            val count = byteBuffer.position() - before
+            if (count == 0) {
+                eof = true
+                return -1
+            }
+            return count
+        }
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            if (closeSessionOnClose) session.close()
+        }
+    }
+}
