@@ -87,8 +87,10 @@ class LemuroidLibrary(
         onPhase("permission_enumeration")
         for (provider in storageProviderRegistry.get().enabledProviders) {
             provider.listBaseStorageFiles().collect { files ->
+                onPhase("archive_expansion")
+                val expanded = files.flatMap(provider::expandArchiveEntries)
                 onPhase("disc_identification")
-                val grouped = StorageFilesMerger.mergeDataFiles(provider, files)
+                val grouped = StorageFilesMerger.mergeDataFiles(provider, expanded)
                 for (file in grouped) {
                     currentCoroutineContext().ensureActive()
                     // Bound metadata memory; overflow fails before touching Room.
