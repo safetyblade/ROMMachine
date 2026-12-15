@@ -16,6 +16,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Bounded ZIP/7z reader. ZIP uses libarchive when available and retains a ZipFile fallback;
@@ -51,6 +52,7 @@ object ArchiveReader {
     private const val MAX_TOTAL_UNCOMPRESSED_BYTES = 64L * 1024L * 1024L * 1024L
     private const val MAX_ENTRIES = 2048
     private const val BUFFER_SIZE = 64 * 1024
+    private val memberSizeCache = ConcurrentHashMap<String, Long>()
 
     fun isArchiveName(name: String): Boolean =
         name.substringAfterLast('.', "").lowercase() in setOf(ZIP, SEVEN_ZIP)
@@ -103,23 +105,26 @@ object ArchiveReader {
             throw IOException("Archive exceeds the supported size limit")
         }
 
-        return try {
-            scanWithLibarchive(
-                archiveFile = archiveFile,
-                extension = extension,
-                baseStorageFile = baseStorageFile,
-                supportedExtensions = supportedExtensions,
-                parseMember = parseMember,
-            )
-        } catch (error: LinkageError) {
-            if (extension != ZIP) throw IOException("The 7z reader is unavailable", error)
-            scanZipFallback(
-                archiveFile = archiveFile,
-                baseStorageFile = baseStorageFile,
-                supportedExtensions = supportedExtensions,
-                parseMember = parseMember,
-            )
-        }
+        val members =
+            try {
+                scanWithLibarchive(
+                    archiveFile = archiveFile,
+                    extension = extension,
+                    baseStorageFile = baseStorageFile,
+                    supportedExtensions = supportedExtensions,
+                    parseMember = parseMember,
+                )
+            } catch (error: LinkageError) {
+                if (extension != ZIP) throw IOException("The 7z reader is unavailable", error)
+                scanZipFallback(
+                    archiveFile = archiveFile,
+                    baseStorageFile = baseStorageFile,
+                    supportedExtensions = supportedExtensions,
+                    parseMember = parseMember,
+                )
+            }
+        cacheMemberSizes(context, source, members)
+        return members
     }
 
     fun openEntry(context: Context, uri: Uri, entryName: String): InputStream {
@@ -141,16 +146,58 @@ object ArchiveReader {
         val source = ArchiveEntryUri.source(uri)
         val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
         val archiveFile = sourceFile(context, source, extension)
-        val modifiedAt = sourceMetadata(context, source).modifiedAt
+        val metadata = sourceMetadata(context, source)
+        val expectedBytes = memberSizes(context, source, setOf(entryName))[entryName]
+            ?: throw FileNotFoundException("Archive member not found: $entryName")
         return CachedRomStager.stage(
             destination = destination,
-            expectedBytes = 0L,
-            expectedModifiedAt = modifiedAt,
+            expectedBytes = expectedBytes,
+            expectedModifiedAt = metadata.modifiedAt,
             sourceBytes = archiveFile.length(),
         ) {
             openEntry(context, source, entryName)
         }
     }
+
+    fun memberSizes(
+        context: Context,
+        uri: Uri,
+        memberNames: Set<String>,
+    ): Map<String, Long> {
+        if (memberNames.isEmpty()) return emptyMap()
+        val source = ArchiveEntryUri.source(uri)
+        val metadata = sourceMetadata(context, source)
+        val missing = memberNames.filter { memberSizeCache[memberCacheKey(source, metadata, it)] == null }
+        if (missing.isNotEmpty()) {
+            val sourceName = Uri.decode(source.lastPathSegment.orEmpty())
+            val base = BaseStorageFile(sourceName, metadata.size, source, source.path)
+            val extensions = missing.map { it.substringAfterLast('.', "").lowercase() }.toSet()
+            scanArchive(context, base, extensions) { _, _ -> null }
+        }
+        return memberNames.mapNotNull { name ->
+            memberSizeCache[memberCacheKey(source, metadata, name)]?.let { name to it }
+        }.toMap()
+    }
+
+    private fun cacheMemberSizes(
+        context: Context,
+        sourceUri: Uri,
+        members: List<Member>,
+    ) {
+        if (members.isEmpty()) return
+        val source = ArchiveEntryUri.source(sourceUri)
+        val metadata = sourceMetadata(context, source)
+        if (memberSizeCache.size > 4096) memberSizeCache.clear()
+        members.forEach { member ->
+            memberSizeCache[memberCacheKey(source, metadata, member.name)] = member.size
+        }
+    }
+
+    private fun memberCacheKey(
+        sourceUri: Uri,
+        metadata: SourceMetadata,
+        memberName: String,
+    ): String = "${sourceUri}|${metadata.size}|${metadata.modifiedAt}|${memberName}"
 
     private fun scanWithLibarchive(
         archiveFile: File,
