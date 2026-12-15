@@ -1080,16 +1080,36 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun supportDiagnosticSnapshot(): String {
-        val native = runCatching { emulator?.cartdeck_report() }.getOrNull()
-        return if (native != null) {
-            captureNativeEvidence(native)
-            val evidence =
+        val native = runCatching { emulator?.cartdeck_report() }.getOrNull()?.takeIf { it.isNotBlank() }
+        return buildString {
+            appendLine(if (native != null) "snapshot=LIVE_REQUEST" else "snapshot=NATIVE_UNAVAILABLE")
+            appendLine("requestedEngine=xenia")
+            appendLine("host=Xenia Android")
+            appendLine("processName=${android.app.Application.getProcessName()}")
+            appendLine("pid=${Process.myPid()}")
+            if (::engine.isInitialized) {
+                SessionDiagnostics.selectionFields(
+                    "Xenia Android",
+                    engine.id,
+                    engine.properties.getProperty("core.sha256"),
+                    engine.properties.getProperty("native.build_id"),
+                ).forEach { (key, value) -> appendLine("$key=$value") }
+            }
+            if (native != null) {
+                // A live native receipt establishes the engine, not successful guest execution.
+                val sample = NativeRuntimeEvidence.xenia(native)
+                appendLine("actualEngine=Xenia")
+                sample.stage?.let { appendLine("lastVerifiedStage=$it") }
+                appendLine("lastNativeSampleAt=${System.currentTimeMillis()}")
+                sample.fields.forEach { (key, value) -> appendLine("$key=$value") }
+                runCatching { captureNativeEvidence(native) }
+                appendLine(saveReport(native))
                 arcadeEvidence?.let {
-                    "\n${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition"
-                }.orEmpty()
-            "snapshot=LIVE_REQUEST\n" + saveReport(native) + evidence
-        } else {
-            "snapshot=NATIVE_UNAVAILABLE; prior uncorrelated report excluded"
+                    appendLine("${it.summary()}; guest_edition_owner_observed=$observedArcadeEdition")
+                }
+            } else {
+                appendLine("nativeDiagnostics=NOT_CAPTURED; prior uncorrelated report excluded")
+            }
         }
     }
 
@@ -1108,31 +1128,33 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         val checkpoint = GameSessionCheckpoint(this)
         val record = checkpoint.current()?.takeIf { game != null && it.getProperty("cartridgeId") == game.cartridgeId }
         val resolvedStage =
-            if (diagnostic.startsWith("snapshot=LIVE_REQUEST")) {
-                Regex("last_verified_stage=([A-Z_]+)").find(diagnostic)?.groupValues?.get(1)
-            } else {
-                record?.getProperty("stage") ?: if (failureReason != null) "NATIVE_UNAVAILABLE" else null
+            Regex("(?m)^lastVerifiedStage=([A-Z_]+)$").find(diagnostic)?.groupValues?.get(1)
+                ?: record?.getProperty("stage")
+                ?: if (failureReason != null) "NATIVE_UNAVAILABLE" else null
+        val actualEngine =
+            record?.getProperty("actualEngine")?.takeIf {
+                it.isNotBlank() && it != SupportReport.UNKNOWN && it != SupportReport.NOT_CAPTURED
             }
-        val engineId =
-            record?.getProperty("actualEngine")
-                ?: if (::engine.isInitialized) engine.id else SupportReport.UNKNOWN
         return SupportReport.create(
             source = if (failureReason != null) "recovery" else "gameplay",
             category = if (failureReason != null) "Game launch failure" else "Game problem",
             diagnostic =
                 buildString {
+                    // Current verified host and native evidence precedes checkpoint fallbacks.
+                    appendLine(diagnostic)
                     if (record != null) append(checkpoint.describe(record))
                     if (!failureReason.isNullOrBlank()) appendLine("failureReason=$failureReason")
-                    append(diagnostic)
                 },
             gameTitle = game?.displayName() ?: intent.getStringExtra("cartdeck.gameTitle"),
             system = "Xbox 360",
-            engine = engineId,
+            engine = actualEngine ?: "Xenia",
             session = record?.getProperty("session"),
-            processName = record?.getProperty("process"),
-            selectedEngineSHA256 = record?.getProperty("selectedEngineSHA256"),
-            host = record?.getProperty("host"),
-            hostBuild = record?.getProperty("hostBuild"),
+            processName = android.app.Application.getProcessName(),
+            selectedEngineSHA256 =
+                if (::engine.isInitialized) engine.properties.getProperty("core.sha256") else null,
+            host = "Xenia Android",
+            hostBuild = if (::engine.isInitialized) engine.properties.getProperty("native.build_id") else null,
+            captureUnavailableReason = if (record == null) "SESSION_CHECKPOINT_UNAVAILABLE" else null,
             saveScope = record?.getProperty("saveScope"),
             saveWriteAt = record?.getProperty("saveWriteAt"),
             cartridgeId = game?.cartridgeId,

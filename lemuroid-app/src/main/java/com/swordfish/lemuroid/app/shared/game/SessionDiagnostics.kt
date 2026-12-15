@@ -162,6 +162,14 @@ object SessionDiagnostics {
             "hostBuild" to (hostBuild?.takeIf { it.isNotBlank() } ?: SupportReport.NOT_CAPTURED),
         )
 
+    /** The requested engine is reportable even before native initialization; never invent an observation. */
+    private fun capturedEngine(value: String?): String? =
+        value?.trim()?.takeIf {
+            it.isNotBlank() &&
+                it !in setOf(SupportReport.UNKNOWN, SupportReport.NOT_CAPTURED, SupportReport.NOT_APPLICABLE) &&
+                !it.equals("Engine unavailable", ignoreCase = true)
+        }
+
     fun report(
         context: Context,
         title: String,
@@ -175,18 +183,20 @@ object SessionDiagnostics {
             checkpoint.current()?.takeIf {
                 game == null || it.getProperty("cartridgeId") == game.cartridgeId
             }
+        val requested = capturedEngine(record?.getProperty("requestedEngine")) ?: capturedEngine(requestedEngine)
+        val observed = capturedEngine(record?.getProperty("actualEngine"))
         return SupportReport.create(
             source = "gameplay",
             category = "Game problem",
             diagnostic =
                 buildString {
+                    appendLine("requestedEngine=${requested ?: SupportReport.NOT_CAPTURED}")
                     if (record != null) append(checkpoint.describe(record))
-                    appendLine("requestedEngine=${record?.getProperty("requestedEngine") ?: requestedEngine}")
                     diagnostic?.let { appendLine(it) }
                 },
             gameTitle = title,
             system = system,
-            engine = record?.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+            engine = observed ?: requested ?: SupportReport.UNKNOWN,
             session = record?.getProperty("session"),
             cartridgeId = game?.cartridgeId ?: record?.getProperty("cartridgeId"),
             mediaFormat = record?.getProperty("mediaFormat"),
@@ -198,6 +208,7 @@ object SessionDiagnostics {
             saveScope = record?.getProperty("saveScope"),
             saveWriteAt = record?.getProperty("saveWriteAt"),
             exitMatchStatus = if (record != null) SupportReport.NOT_APPLICABLE else SupportReport.NOT_CAPTURED,
+            captureUnavailableReason = if (game != null && record == null) "SESSION_CHECKPOINT_UNAVAILABLE" else null,
         )
     }
 
@@ -223,9 +234,10 @@ object SessionDiagnostics {
                 game == null || it.getProperty("cartridgeId") == game.cartridgeId
             }
         val cleanEngine =
-            requestedEngine.takeIf { it.isNotBlank() }
-                ?: record?.getProperty("actualEngine")
-                ?: SupportReport.UNKNOWN
+            capturedEngine(record?.getProperty("requestedEngine"))
+                ?: capturedEngine(requestedEngine)
+                ?: SupportReport.NOT_CAPTURED
+        val observed = capturedEngine(record?.getProperty("actualEngine"))
         val resolvedStage =
             launchStage?.takeIf { it.isNotBlank() }
                 ?: record?.getProperty("stage")
@@ -235,9 +247,9 @@ object SessionDiagnostics {
             category = "Game launch failure",
             diagnostic =
                 buildString {
+                    appendLine("requestedEngine=$cleanEngine")
                     if (record != null) append(checkpoint.describe(record))
                     appendLine("failureReason=$failureReason")
-                    appendLine("requestedEngine=$cleanEngine")
                     appendLine("launchStage=$resolvedStage")
                     if (!diagnostic.isNullOrBlank()) {
                         appendLine(diagnostic)
@@ -247,7 +259,7 @@ object SessionDiagnostics {
                 },
             gameTitle = title.ifBlank { game?.displayName() ?: system },
             system = system,
-            engine = record?.getProperty("actualEngine") ?: cleanEngine,
+            engine = observed ?: cleanEngine,
             session = record?.getProperty("session"),
             cartridgeId = game?.cartridgeId ?: record?.getProperty("cartridgeId"),
             mediaFormat = mediaFormat ?: record?.getProperty("mediaFormat"),
@@ -259,6 +271,7 @@ object SessionDiagnostics {
             saveScope = record?.getProperty("saveScope"),
             saveWriteAt = record?.getProperty("saveWriteAt"),
             exitMatchStatus = SupportReport.NOT_APPLICABLE,
+            captureUnavailableReason = if (game != null && record == null) "SESSION_CHECKPOINT_UNAVAILABLE" else null,
         )
     }
 

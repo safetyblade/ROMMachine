@@ -819,7 +819,8 @@ class FinishQa03VerificationTest {
             CartridgeLibraryTheme(thunder) {
                 HelpCentreScreen(
                     initialArticleId = "vita_storage_lock",
-                    actionNotice = "Return to Shelf first to open PlayStation Vita setup without closing your active game.",
+                    actionNotice = "Return to Shelf first to open PlayStation Vita setup " +
+                        "without closing your active game.",
                     onAction = { triggered = it },
                 )
             }
@@ -863,6 +864,21 @@ class FinishQa03VerificationTest {
             storedReports.any { it.id == persistedXbox360.id },
         )
         assertEquals("Xbox 360", persistedXbox360["console"])
+        assertEquals("xenia-canary-android", persistedXbox360["engine"])
+        assertEquals("xenia-canary-android", persistedXbox360["requestedEngine"])
+        assertEquals("NOT_CAPTURED", persistedXbox360["actualEngine"])
+        val noCheckpoint =
+            SessionDiagnostics.report(
+                context = ctx,
+                title = x360Game.displayName(),
+                system = "Xbox 360",
+                requestedEngine = "Xenia",
+                game = x360Game,
+            )
+        assertEquals("Xenia", noCheckpoint["engine"])
+        assertEquals("Xenia", noCheckpoint["requestedEngine"])
+        assertEquals("NOT_CAPTURED", noCheckpoint["actualEngine"])
+        assertEquals("SESSION_CHECKPOINT_UNAVAILABLE", noCheckpoint["captureUnavailableReason"])
         assertEquals("NATIVE_UNAVAILABLE", persistedXbox360["launchStage"])
         assertEquals("recovery", persistedXbox360["source"])
         assertTrue(persistedXbox360.text.contains("Halo 3"))
