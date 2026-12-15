@@ -110,6 +110,12 @@ jobs:
             --tests '*FinishQa01StudioUsabilityTest' \
             --tests '*FinishQa02VerificationTest' \
             --tests '*FinishQa03VerificationTest' \
+            --tests '*GemDiscIdentityTest' \
+            --tests '*CachedRomStagerTest' \
+            --tests '*DreamcastDiscFamilyTest' \
+            --tests '*GdiFamilyRefreshTest' \
+            --tests '*LibraryRefreshRoundTripTest' \
+            --tests '*LibraryRefreshStorageFailureTest' \
             --tests '*StorageBrowserCommissionVerificationTest' \
             --tests '*ProfilesJuniorCommissionVerificationTest' \
             --tests '*MiniatureCartComponentsTest' \
