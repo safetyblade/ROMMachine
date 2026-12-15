@@ -23,7 +23,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.leanback.preference.LeanbackPreferenceFragment
-import com.swordfish.lemuroid.common.kotlin.isZipped
 import com.swordfish.lemuroid.lib.R
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.DataFile
@@ -63,6 +62,9 @@ class LocalStorageProvider(
         return DocumentFileParser.parseDocumentFile(context, baseStorageFile)
     }
 
+    override fun expandArchiveEntries(baseStorageFile: BaseStorageFile): List<BaseStorageFile> =
+        DocumentFileParser.expandArchiveEntries(context, baseStorageFile)
+
     private fun getExternalFolder(): File? {
         val prefString = context.getString(R.string.pref_key_legacy_external_folder)
         val preferenceManager = SharedPreferencesHelper.getLegacySharedPreferences(context)
@@ -90,27 +92,26 @@ class LocalStorageProvider(
             }
         }
 
-    // There is no need to handle anything. Data file have to be in the same directory for detection we expect them
-    // to still be there.
-    private fun getDataFile(dataFile: DataFile): File {
-        val dataFilePath = Uri.parse(dataFile.fileUri).path
-        return File(dataFilePath)
+    private fun getDataFile(dataFile: DataFile, game: Game): File {
+        val uri = Uri.parse(dataFile.fileUri)
+        val entryName = ArchiveReader.entryName(uri, dataFile.fileName)
+        if (entryName != null) {
+            val directory = GameCacheUtils.getCacheFileForGame(LOCAL_STORAGE_CACHE_SUBFOLDER, context, game).parentFile!!
+            return ArchiveReader.stageEntry(context, uri, entryName, File(directory, dataFile.fileName))
+        }
+        return File(ArchiveEntryUri.source(uri).path ?: throw IllegalStateException("Data file path is missing"))
     }
 
     private fun getGameRom(game: Game): File {
-        val gamePath = Uri.parse(game.fileUri).path
-        val originalFile = File(gamePath)
-        if (!originalFile.isZipped() || originalFile.name == game.fileName) {
-            return originalFile
+        val uri = Uri.parse(game.fileUri)
+        val sourceUri = ArchiveEntryUri.source(uri)
+        val originalFile = File(sourceUri.path ?: throw IllegalStateException("Game path is missing"))
+        val entryName = ArchiveReader.entryName(uri, game.fileName)
+        if (entryName != null) {
+            val cacheFile = GameCacheUtils.getCacheFileForGame(LOCAL_STORAGE_CACHE_SUBFOLDER, context, game)
+            return ArchiveReader.stageEntry(context, uri, entryName, cacheFile)
         }
-
-        val cacheFile = GameCacheUtils.getCacheFileForGame(LOCAL_STORAGE_CACHE_SUBFOLDER, context, game)
-        return CachedRomStager.stageZip(
-            cacheFile,
-            game.fileName,
-            originalFile.length().coerceAtLeast(0),
-            originalFile.lastModified().coerceAtLeast(0),
-        ) { originalFile.inputStream() }
+        return originalFile
     }
 
     override fun getGameRomFiles(
@@ -118,22 +119,58 @@ class LocalStorageProvider(
         dataFiles: List<DataFile>,
         allowVirtualFiles: Boolean,
     ): RomFiles {
-        if (game.systemId == SystemID.DREAMCAST.dbname &&
-            game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in setOf("gdi", "cue", "m3u")
-        ) {
-            val members = listOf(getGameRom(game)) + dataFiles.map { getDataFile(it) }
+        val cacheFile = GameCacheUtils.getCacheFileForGame(LOCAL_STORAGE_CACHE_SUBFOLDER, context, game)
+        if (game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in setOf("gdi", "cue", "m3u")) {
+            val members = listOf(game.fileName to game.fileUri) + dataFiles.map { it.fileName to it.fileUri }
             val sources =
-                members.associate { file ->
-                    file.name to DiscFamilyStager.Source(file.length(), file.lastModified()) { file.inputStream() }
+                members.associate { (name, uriText) ->
+                    val uri = Uri.parse(uriText)
+                    val entryName = ArchiveReader.entryName(uri, name)
+                    if (entryName != null) {
+                        val metadata = ArchiveReader.sourceMetadata(context, uri)
+                        name to DiscFamilyStager.Source(
+                            size = 0L,
+                            modifiedAt = metadata.modifiedAt,
+                            sourceBytes = metadata.size,
+                        ) {
+                            ArchiveReader.openEntry(context, uri, entryName)
+                        }
+                    } else {
+                        val file = File(ArchiveEntryUri.source(uri).path ?: throw IllegalStateException("Disc member path is missing"))
+                        name to DiscFamilyStager.Source(file.length(), file.lastModified(), file.length()) {
+                            file.inputStream()
+                        }
+                    }
                 }
-            val target = GameCacheUtils.getCacheFileForGame(LOCAL_STORAGE_CACHE_SUBFOLDER, context, game).parentFile!!
-            return RomFiles.Standard(DiscFamilyStager.stage(game.fileName, sources, target))
+            return RomFiles.Standard(DiscFamilyStager.stage(game.fileName, sources, cacheFile.parentFile!!))
         }
-        return RomFiles.Standard(listOf(getGameRom(game)) + dataFiles.map { getDataFile(it) })
+
+        val primaryEntry = ArchiveReader.entryName(Uri.parse(game.fileUri), game.fileName)
+        val primary =
+            if (primaryEntry != null) {
+                ArchiveReader.stageEntry(context, Uri.parse(game.fileUri), primaryEntry, cacheFile)
+            } else {
+                getGameRom(game)
+            }
+        return RomFiles.Standard(listOf(primary) + dataFiles.map { getDataFile(it, game) })
     }
 
     override fun getInputStream(uri: Uri): InputStream {
-        return File(uri.path).inputStream()
+        val entryName = ArchiveEntryUri.entry(uri)
+        return if (entryName != null) {
+            ArchiveReader.openEntry(context, uri, entryName)
+        } else {
+            File(ArchiveEntryUri.source(uri).path ?: throw IllegalStateException("File path is missing")).inputStream()
+        }
+    }
+
+    override fun getInputStream(baseStorageFile: BaseStorageFile): InputStream {
+        val entryName = ArchiveReader.entryName(baseStorageFile.uri, baseStorageFile.name)
+        return if (entryName != null) {
+            ArchiveReader.openEntry(context, baseStorageFile.uri, entryName)
+        } else {
+            getInputStream(baseStorageFile.uri)
+        }
     }
 
     companion object {
