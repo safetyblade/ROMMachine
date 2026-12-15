@@ -243,6 +243,35 @@ enum class MainRoute(
         parent = SAFESAVE,
         showBottomNavigation = false,
     ),
+    CONSOLE_VITA(
+        route = "cartvault/console/vita",
+        titleId = R.string.cartdeck_console_vita_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    CONSOLE_PS3(
+        route = "cartvault/console/ps3",
+        titleId = R.string.cartdeck_console_ps3_title,
+        parent = CARTVAULT,
+        showBottomNavigation = false,
+    ),
+    HELP_CENTRE(
+        route = "settings/help?category={category}&article={article}",
+        titleId = R.string.cartdeck_help_centre_title,
+        parent = SETTINGS,
+        arguments =
+            listOf(
+                navArgument("category") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+                navArgument("article") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        showBottomNavigation = false,
+    ),
     ;
 
     val root = root()
@@ -253,7 +282,18 @@ enum class MainRoute(
 
     companion object {
         fun findByRoute(route: String): MainRoute {
-            return values().firstOrNull { it.route == route } ?: HOME
+            return values().firstOrNull { it.route == route }
+                ?: values().firstOrNull { route.startsWith(it.route.substringBefore('?')) }
+                ?: HOME
+        }
+
+        fun helpCentreRoute(
+            category: String? = null,
+            articleId: String? = null,
+        ): String {
+            val cat = android.net.Uri.encode(category.orEmpty())
+            val art = android.net.Uri.encode(articleId.orEmpty())
+            return "settings/help?category=$cat&article=$art"
         }
     }
 }

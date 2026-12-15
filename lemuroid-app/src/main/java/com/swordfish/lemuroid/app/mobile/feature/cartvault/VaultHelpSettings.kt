@@ -1,46 +1,37 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartvault
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsMenuLink
 
+/**
+ * Compact Help Centre settings group replacing legacy static FAQ dialogs.
+ * Routes directly to the authoritative offline Help Centre and Support.
+ */
 @Composable
-internal fun VaultHelpSettings(onOpenHelp: () -> Unit) {
-    var guide by rememberSaveable { mutableStateOf<String?>(null) }
-    LemuroidCardSettingsGroup(title = { Text("Help & guides") }) {
+internal fun VaultHelpSettings(
+    onOpenHelp: () -> Unit,
+    onOpenTroubleshooting: () -> Unit = onOpenHelp,
+    onOpenSupport: (() -> Unit)? = null,
+) {
+    LemuroidCardSettingsGroup(title = { Text("Help Centre") }) {
         LemuroidSettingsMenuLink(
-            title = { Text("How to use CARTVAULT") },
-            onClick = { guide = "How to use CARTVAULT" },
+            title = { Text("Open Help Centre") },
+            subtitle = { Text("Search offline guides for setup, consoles, SafeSave, CARTLINK and more") },
+            onClick = onOpenHelp,
         )
-        LemuroidSettingsMenuLink(title = { Text("About CARTDECK and supported systems") }, onClick = onOpenHelp)
-    }
-    guide?.let { title ->
-        AlertDialog(
-            onDismissRequest = { guide = null },
-            title = { Text(title) },
-            text = {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("Choose an available preparation task and select game media you have permission to use.")
-                    Text("Review the setup, then return to Shelf. Importing a game does not verify playability.")
-                }
-            },
-            confirmButton = { TextButton(onClick = { guide = null }) { Text("Done") } },
+        LemuroidSettingsMenuLink(
+            title = { Text("Troubleshooting") },
+            subtitle = { Text("Firmware, storage access, refresh failures, controls and saves") },
+            onClick = onOpenTroubleshooting,
         )
+        if (onOpenSupport != null) {
+            LemuroidSettingsMenuLink(
+                title = { Text("CARTDECK Support") },
+                subtitle = { Text("Send a diagnostic report or inspect previous reports") },
+                onClick = onOpenSupport,
+            )
+        }
     }
 }

@@ -170,6 +170,14 @@ fun GameMenuHomeScreen(
                 GameMenuLink("Unpin reference") { onResult { putExtra("cartlink.clear", true) } }
             }
         }
+        GameMenuLink("Help Centre") {
+            context.startActivity(
+                com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
+                    context = context,
+                    articleId = "returning_to_shelf",
+                ),
+            )
+        }
     }) { action ->
         when (action) {
             GameMenuAction.RESUME -> onResult { }

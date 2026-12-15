@@ -199,55 +199,26 @@ class SupportActivity : ComponentActivity() {
     )
 
     private fun helpFaqItems(): List<HelpFaqItem> =
-        listOf(
+        com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.articles.map { article ->
+            val categoryLabel =
+                if (article.category == com.swordfish.lemuroid.app.mobile.feature.help.HelpCategory.SAFESAVE) {
+                    "Saves & SafeSave"
+                } else {
+                    article.category.title
+                }
             HelpFaqItem(
-                category = "Saves & SafeSave",
-                question = "Why didn't my imported GBA or console .sav appear on resume?",
+                category = categoryLabel,
+                question = article.title,
                 answer =
-                    "If the game already has an automatic resume state, normal Resume reloads that snapshot " +
-                        "instead of reading the battery save. Tap 'Launch Fresh (Load Imported Save)' on the " +
-                        "SafeSave receipt or restart the cartridge once to boot directly from your imported save.",
-            ),
-            HelpFaqItem(
-                category = "Saves & SafeSave",
-                question = "How do I undo a save import or recover older progress?",
-                answer =
-                    "SafeSave always backs up your existing save before replacing it. Open SafeSave -> " +
-                        "Backup library (or expand 'Technical details & rollback' on the import receipt) to " +
-                        "restore your previous progress byte-for-byte.",
-            ),
-            HelpFaqItem(
-                category = "Profiles & JUNIOR",
-                question = "How do Profiles and JUNIOR Playroom keep saves separate?",
-                answer =
-                    "Owner keeps your original saves untouched. Standard Player and JUNIOR profiles store " +
-                        "their own battery saves and save states in isolated per-player storage on supported " +
-                        "consoles. Leaving JUNIOR Playroom always requires fresh Parent / Manager authentication.",
-            ),
-            HelpFaqItem(
-                category = "Storage & ROMs",
-                question = "What does 'Clean safe cache' delete?",
-                answer =
-                    "Safe cache cleanup only removes disposable thumbnails and staged temporary ROM copies. " +
-                        "Your ROM folders, in-game saves, save states, SafeSave backups, " +
-                        "installed console content, and BIOS files are strictly protected.",
-            ),
-            HelpFaqItem(
-                category = "SmartVisual",
-                question = "How do I enable HD 3D, Widescreen, or return to Authentic?",
-                answer =
-                    "Open the in-game menu -> SmartVisual. Modern Graphics options (HD 3D, HD Textures, " +
-                        "Edge Smoothing, Widescreen) appear per console capability, and you can switch back " +
-                        "to Authentic at any time without affecting saves.",
-            ),
-            HelpFaqItem(
-                category = "Consoles & BIOS",
-                question = "Where do PS1, PS2, or DS BIOS files belong?",
-                answer =
-                    "Use CARTVAULT -> Storage Browser -> Console storage (Firmware & BIOS) to inspect " +
-                        "missing BIOS files and import them safely into CARTDECK's managed BIOS directory.",
-            ),
-        )
+                    buildString {
+                        append(article.summary)
+                        article.body.forEach { paragraph ->
+                            append("\n\n")
+                            append(paragraph)
+                        }
+                    },
+            )
+        }
 
     private fun showHome() {
         currentReport = null

@@ -5,120 +5,363 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Icon
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleFirmwareSources
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleManagementHeader
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleManagementSection
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationOutcome
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationParser
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationProgressCard
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationResultCard
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleReadinessState
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleSectionTabs
+import com.swordfish.lemuroid.app.mobile.feature.console.ReadinessStatusPill
+import com.swordfish.lemuroid.app.mobile.feature.console.StatusPill
+import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
+import com.swordfish.lemuroid.app.mobile.feature.console.openConsoleSupportReport
+import com.swordfish.lemuroid.app.shared.game.ExperimentalConsoles
+import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
-import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
-import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsMenuLink
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
 
+internal enum class VitaCatalogueStatus(
+    val label: String,
+    val tone: StatusTone,
+) {
+    NOT_YET_CHECKED("Not yet checked", StatusTone.NEUTRAL),
+    CHECKING("Checking installed games", StatusTone.INFO),
+    EMPTY("No installed games found", StatusTone.NEUTRAL),
+    POPULATED("Installed games found", StatusTone.POSITIVE),
+    REFRESH_FAILED("Refresh failed", StatusTone.ERROR),
+    ENGINE_UNAVAILABLE("Engine unavailable", StatusTone.ERROR),
+    SETUP_INCOMPLETE("Setup incomplete", StatusTone.WARNING),
+}
+
+/**
+ * Deterministic preview/fixture state for UI verification and screenshot tests.
+ * Never used in production calls where real Vita3K readiness and catalogue stores apply.
+ */
+internal data class VitaManagementPreviewState(
+    val initialSection: ConsoleManagementSection = ConsoleManagementSection.OVERVIEW,
+    val engineUnavailableReason: String? = null,
+    val experimentalEnabled: Boolean = true,
+    val firmwareObserved: Boolean? = null,
+    val fontsObserved: Boolean? = null,
+    val evidenceSummary: String = "No native installation receipt.",
+    val activeOperationName: String? = null,
+    val activeStageLabel: String? = null,
+    val activeProgressDetail: String? = null,
+    val activeProgress: Float? = null,
+    val operationOutcome: ConsoleOperationOutcome? = null,
+    val nativeTitles: List<VitaInstalledCatalogue.Title>? = null,
+    val refreshFailed: Boolean = false,
+    val lastRefreshLabel: String? = null,
+    val freeStorageMiB: Long = 8192L,
+    val needsLicense: Boolean = false,
+)
+
+private enum class VitaComponentTarget(
+    val operationLabel: String,
+    val operationExtra: String?,
+) {
+    MAIN_FIRMWARE("Install PS Vita main firmware (PSVUPDAT.PUP)", VitaLaunchContract.FIRMWARE),
+    SYSTEM_FONTS("Install PS Vita system fonts (PSP2UPDAT.PUP)", VitaLaunchContract.FIRMWARE),
+    VERIFY_READINESS("Verify PS Vita firmware and fonts", null),
+    INSTALL_GAME("Install PS Vita game package", VitaLaunchContract.GAME),
+    IMPORT_LICENSE("Import PS Vita licence", VitaLaunchContract.LICENSE),
+    REFRESH_TITLES("Refresh installed PS Vita games", null),
+}
+
+/**
+ * Authoritative unified PlayStation Vita Console Management destination (FINISH-QA-02A–02D).
+ * Provides four clearly separated sections (Overview, Setup, Games, Advanced) so players never
+ * get redirected to general BIOS Management to complete setup.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VitaManagement(
     authorise: suspend () -> Boolean,
     onCatalogueChanged: suspend (Boolean) -> Unit,
-    contentManagement: Boolean = false,
+    contentManagement: Boolean = true,
     onOpenFirmware: (() -> Unit)? = null,
+    games: List<Game> = emptyList(),
+    actionsEnabled: Boolean = true,
+    onOpenGuest: (Game) -> Unit = {},
+    onOpenCartridge: (Game) -> Unit = onOpenGuest,
+    onOpenStorageBrowser: (() -> Unit)? = null,
+    onOpenSafeSave: (() -> Unit)? = null,
+    onOpenShelf: (() -> Unit)? = null,
+    onOpenHelp: ((String) -> Unit)? = null,
+    initialSection: ConsoleManagementSection = ConsoleManagementSection.OVERVIEW,
+    previewState: VitaManagementPreviewState? = null,
     library: @Composable (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var operation by rememberSaveable { mutableStateOf<String?>(null) }
-    var busy by rememberSaveable { mutableStateOf(false) }
+
+    var section by rememberSaveable {
+        mutableStateOf(previewState?.initialSection ?: initialSection)
+    }
+    var activeTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
+    var lastAttemptedTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
+    var busy by rememberSaveable { mutableStateOf(previewState?.activeOperationName != null) }
+    var activeStage by rememberSaveable {
+        mutableStateOf(previewState?.activeStageLabel ?: "Preparing")
+    }
+    var activeDetail by rememberSaveable {
+        mutableStateOf(previewState?.activeProgressDetail ?: "")
+    }
     var retryPackage by rememberSaveable { mutableStateOf<String?>(null) }
-    var needsLicense by rememberSaveable { mutableStateOf(false) }
-    var notice by rememberSaveable { mutableStateOf("") }
+    var needsLicense by rememberSaveable { mutableStateOf(previewState?.needsLicense ?: false) }
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }
     var inspection by rememberSaveable { mutableStateOf<String?>(null) }
     var authorisedForPending by rememberSaveable { mutableStateOf(false) }
-    val unavailable = VitaReadiness.runtimeUnavailable(context)
+    var lastOutcome by remember(previewState) { mutableStateOf(previewState?.operationOutcome) }
+    var refreshFailed by rememberSaveable { mutableStateOf(previewState?.refreshFailed ?: false) }
+    var lastRefreshTime by rememberSaveable { mutableStateOf(previewState?.lastRefreshLabel) }
+    var firmwareLastResult by rememberSaveable { mutableStateOf<String?>(null) }
+    var fontsLastResult by rememberSaveable { mutableStateOf<String?>(null) }
+    var experimentalEnabled by remember(previewState) {
+        mutableStateOf(
+            previewState?.experimentalEnabled
+                ?: ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID),
+        )
+    }
+    var accessToggleBusy by remember { mutableStateOf(false) }
+    var accessError by remember { mutableStateOf<String?>(null) }
+    var nativeTitles by remember(previewState) {
+        mutableStateOf(previewState?.nativeTitles ?: VitaInstalledCatalogue.read(context))
+    }
+    var stateRevision by remember { mutableStateOf(0) }
+
+    val unavailable =
+        remember(previewState, stateRevision) {
+            if (previewState != null) {
+                previewState.engineUnavailableReason
+            } else {
+                VitaReadiness.runtimeUnavailable(context)
+            }
+        }
+    val readinessState =
+        remember(previewState, stateRevision) {
+            if (previewState != null) {
+                VitaReadiness.Components(previewState.firmwareObserved, previewState.fontsObserved)
+            } else {
+                VitaReadiness.components(context)
+            }
+        }
+    val evidenceSummary =
+        remember(previewState, stateRevision) {
+            previewState?.evidenceSummary ?: VitaReadiness.firmwareEvidenceSummary(context)
+        }
+    val freeStorageMiB =
+        remember(previewState, stateRevision) {
+            previewState?.freeStorageMiB ?: (context.filesDir.usableSpace / 1048576L)
+        }
+
     val host =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val explicit = operation == VitaLaunchContract.GAME
+            val target = activeTarget ?: VitaComponentTarget.VERIFY_READINESS
+            val explicit = target == VitaComponentTarget.INSTALL_GAME
             scope.launch {
                 try {
-                    notice = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT)
-                        ?: "Vita operation cancelled or interrupted."
-                    // A cancelled or rejected licence must not unlock the pending package.
-                    if (operation == VitaLaunchContract.GAME || result.resultCode == Activity.RESULT_OK) {
+                    val rawReceipt = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT)
+                    val succeeded = result.resultCode == Activity.RESULT_OK
+                    if (target == VitaComponentTarget.INSTALL_GAME || succeeded) {
                         needsLicense = result.data?.getBooleanExtra(VitaLaunchContract.NEEDS_LICENSE, false) == true
                     }
-                    if (result.resultCode == Activity.RESULT_OK && contentManagement && !needsLicense) {
-                        if (explicit) notice += " Creating Shelf cartridges…"
+                    stateRevision++
+                    val latestEvidence = VitaReadiness.firmwareEvidenceSummary(context)
+                    var parsedOutcome =
+                        ConsoleOperationParser.parseVitaOutcome(
+                            operationName = target.operationLabel,
+                            operationId = UUID.randomUUID().toString().take(8),
+                            succeeded = succeeded,
+                            rawReceipt = rawReceipt,
+                            evidenceSummary = latestEvidence,
+                        )
+                    when (target) {
+                        VitaComponentTarget.MAIN_FIRMWARE ->
+                            firmwareLastResult =
+                                if (succeeded) "Main firmware package processed." else parsedOutcome.headline
+                        VitaComponentTarget.SYSTEM_FONTS ->
+                            fontsLastResult =
+                                if (succeeded) "System font package processed." else parsedOutcome.headline
+                        VitaComponentTarget.REFRESH_TITLES -> {
+                            if (succeeded) {
+                                refreshFailed = false
+                                lastRefreshTime =
+                                    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                                        .format(java.util.Date())
+                            } else {
+                                refreshFailed = true
+                            }
+                        }
+                        else -> Unit
+                    }
+                    if (succeeded && contentManagement && !needsLicense) {
+                        activeStage = "Reconciling Shelf"
+                        activeDetail = "Updating installed PlayStation Vita titles…"
                         onCatalogueChanged(explicit)
-                        notice = result.data?.getStringExtra(VitaLaunchContract.EXTRA_RECEIPT).orEmpty()
-                        if (explicit) notice += " Shelf updated. Choose Play below."
-                        if (explicit && !needsLicense) retryPackage = null
-                        if (operation == VitaLaunchContract.LICENSE && retryPackage != null) {
-                            notice += " Retry the selected package to verify this licence."
+                        nativeTitles = VitaInstalledCatalogue.read(context)
+                        if (target == VitaComponentTarget.INSTALL_GAME) {
+                            retryPackage = null
+                            parsedOutcome =
+                                parsedOutcome.copy(
+                                    completionNote = "Shelf cartridge reconciled. Choose Play in the Games tab.",
+                                )
+                        } else if (target == VitaComponentTarget.IMPORT_LICENSE && retryPackage != null) {
+                            parsedOutcome =
+                                parsedOutcome.copy(
+                                    recommendedNextAction = "Retry the selected game package to verify this licence.",
+                                )
                         }
                     }
-                } catch (_: Exception) {
-                    notice = "Vita operation returned; Shelf reconciliation requires retry."
+                    lastOutcome = parsedOutcome
+                } catch (error: Exception) {
+                    if (target == VitaComponentTarget.REFRESH_TITLES) refreshFailed = true
+                    lastOutcome =
+                        ConsoleOperationOutcome(
+                            operationId = UUID.randomUUID().toString().take(8),
+                            operationName = target.operationLabel,
+                            consoleName = "PlayStation Vita",
+                            succeeded = false,
+                            started = true,
+                            stage = "SHELF_RECONCILIATION",
+                            headline = "Vita operation returned, but Shelf reconciliation failed.",
+                            plainExplanation =
+                                "Existing cartridge records and source files have been retained. " +
+                                    "Retry refresh to synchronise your installed Vita titles.",
+                            technicalDetails = "${error.javaClass.simpleName}: ${error.message.orEmpty()}",
+                            diagnosticReceipt = VitaReadiness.firmwareEvidenceSummary(context),
+                            canRetry = true,
+                            canCheckEngineStatus = true,
+                        )
                 } finally {
                     busy = false
-                    operation = null
+                    activeTarget = null
                     authorisedForPending = false
+                    stateRevision++
                 }
             }
         }
 
-    fun openHost(uri: Uri?) {
+    fun launchHost(
+        target: VitaComponentTarget,
+        uri: Uri?,
+    ) {
         val intent = Intent().setClassName(context, VitaLaunchContract.ACTIVITY)
-        if (operation == null) {
+        if (target.operationExtra == null) {
             intent.putExtra(VitaLaunchContract.EXTRA_DISCOVER, true)
         } else {
-            intent.putExtra(VitaLaunchContract.EXTRA_OPERATION, operation)
+            intent.putExtra(VitaLaunchContract.EXTRA_OPERATION, target.operationExtra)
             intent.data = uri
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        activeStage = if (target.operationExtra == null) "Verifying" else "Installing"
+        activeDetail = target.operationLabel
         try {
             host.launch(intent)
-            if (operation == VitaLaunchContract.GAME) retryPackage = uri?.toString()
+            if (target == VitaComponentTarget.INSTALL_GAME) retryPackage = uri?.toString()
         } catch (_: android.content.ActivityNotFoundException) {
-            notice = "Vita installer unavailable. Check the installed engine in BIOS Management."
+            lastOutcome =
+                ConsoleOperationOutcome(
+                    operationId = UUID.randomUUID().toString().take(8),
+                    operationName = target.operationLabel,
+                    consoleName = "PlayStation Vita",
+                    succeeded = false,
+                    started = false,
+                    stage = "ENGINE_AVAILABILITY",
+                    headline = "PlayStation Vita installer is unavailable in this build.",
+                    plainExplanation =
+                        "The Vita3K host activity could not be opened. Check engine availability under Advanced.",
+                    recommendedNextAction = "Review engine status under Advanced or report this build issue.",
+                    technicalDetails = "ActivityNotFoundException: ${VitaLaunchContract.ACTIVITY}",
+                    diagnosticReceipt = evidenceSummary,
+                    canRetry = false,
+                    canCheckEngineStatus = true,
+                )
             busy = false
-            operation = null
+            activeTarget = null
             authorisedForPending = false
         }
     }
 
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) {
+            val target = activeTarget
+            if (uri == null || target == null) {
                 busy = false
-                operation = null
+                activeTarget = null
                 authorisedForPending = false
+                lastOutcome =
+                    ConsoleOperationOutcome(
+                        operationId = UUID.randomUUID().toString().take(8),
+                        operationName = target?.operationLabel ?: "PlayStation Vita file selection",
+                        consoleName = "PlayStation Vita",
+                        succeeded = false,
+                        cancelled = true,
+                        started = false,
+                        stage = "FILE_SELECTION",
+                        headline = "File selection cancelled",
+                        plainExplanation = "No files were modified.",
+                        completionNote = "Installation did not start.",
+                        recommendedNextAction = "Select a file when ready to continue.",
+                    )
             } else {
+                activeStage = "Validating"
+                activeDetail = "Inspecting selected file header and storage requirements…"
                 scope.launch {
                     if (authorise()) {
                         val result =
                             withContext(Dispatchers.IO) {
-                                runCatching { inspectVitaSelection(context, uri, requireNotNull(operation)) }
+                                runCatching {
+                                    inspectVitaSelection(
+                                        context,
+                                        uri,
+                                        requireNotNull(target.operationExtra),
+                                    )
+                                }
                             }
                         result.fold(
                             onSuccess = { summary ->
@@ -126,55 +369,137 @@ internal fun VitaManagement(
                                 pendingUri = uri.toString()
                                 inspection = summary
                             },
-                            onFailure = {
-                                notice = it.message ?: "Unable to inspect selected file."
+                            onFailure = { error ->
+                                lastOutcome =
+                                    ConsoleOperationOutcome(
+                                        operationId = UUID.randomUUID().toString().take(8),
+                                        operationName = target.operationLabel,
+                                        consoleName = "PlayStation Vita",
+                                        succeeded = false,
+                                        started = true,
+                                        stage = "PREFLIGHT_VALIDATION",
+                                        headline = "Selected file did not pass validation.",
+                                        plainExplanation =
+                                            error.message
+                                                ?: "The selected file could not be verified before installation.",
+                                        completionNote = "Native installation did not start.",
+                                        recommendedNextAction = "Select a valid official package and try again.",
+                                        technicalDetails =
+                                            "${error.javaClass.simpleName}: ${error.message.orEmpty()}",
+                                        diagnosticReceipt = evidenceSummary,
+                                        canRetry = true,
+                                    )
                                 busy = false
-                                operation = null
+                                activeTarget = null
                                 authorisedForPending = false
                             },
                         )
                     } else {
-                        notice = "Manager authorisation required."
+                        lastOutcome =
+                            ConsoleOperationOutcome(
+                                operationId = UUID.randomUUID().toString().take(8),
+                                operationName = target.operationLabel,
+                                consoleName = "PlayStation Vita",
+                                succeeded = false,
+                                started = false,
+                                stage = "AUTHORISATION",
+                                headline = "Manager authorisation required.",
+                                plainExplanation =
+                                    "Verify as a Manager profile to install or change Vita system files.",
+                                completionNote = "Operation did not start.",
+                                canRetry = true,
+                            )
                         busy = false
-                        operation = null
+                        activeTarget = null
                         authorisedForPending = false
                     }
                 }
             }
         }
 
-    fun start(next: String?) {
+    fun startOperation(target: VitaComponentTarget) {
         if (busy || unavailable != null) return
         busy = true
-        operation = next
+        activeTarget = target
+        lastAttemptedTarget = target
         authorisedForPending = false
-        notice = if (next == null) "Checking installed titles…" else "Select a file to inspect"
-        if (next != null) {
+        lastOutcome = null
+        activeStage = if (target.operationExtra == null) "Authorising" else "Selecting file"
+        activeDetail = target.operationLabel
+        if (target.operationExtra != null) {
             picker.launch(arrayOf("*/*"))
         } else {
             scope.launch {
                 if (authorise()) {
-                    openHost(null)
+                    launchHost(target, null)
                 } else {
                     busy = false
-                    notice = "Manager authorisation required."
+                    activeTarget = null
+                    lastOutcome =
+                        ConsoleOperationOutcome(
+                            operationId = UUID.randomUUID().toString().take(8),
+                            operationName = target.operationLabel,
+                            consoleName = "PlayStation Vita",
+                            succeeded = false,
+                            started = false,
+                            stage = "AUTHORISATION",
+                            headline = "Manager authorisation required.",
+                            plainExplanation = "Ask a Manager to authorise this Vita check.",
+                            completionNote = "Verification did not start.",
+                            canRetry = true,
+                        )
                 }
             }
         }
     }
 
+    fun openExternalUrl(
+        url: String,
+        fallbackMessage: String,
+    ) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure {
+                lastOutcome =
+                    ConsoleOperationOutcome(
+                        operationId = UUID.randomUUID().toString().take(8),
+                        operationName = "Open official acquisition guide",
+                        consoleName = "PlayStation Vita",
+                        succeeded = false,
+                        started = false,
+                        stage = "EXTERNAL_BROWSER",
+                        headline = "Could not open browser.",
+                        plainExplanation = fallbackMessage,
+                        recommendedNextAction = "Visit $url in your device browser.",
+                    )
+            }
+    }
+
     inspection?.let { summary ->
+        val currentTarget = activeTarget ?: VitaComponentTarget.MAIN_FIRMWARE
+
         fun cancelSelection() {
             inspection = null
             pendingUri = null
-            operation = null
+            activeTarget = null
             busy = false
             authorisedForPending = false
-            notice = "Installation cancelled before changes were made."
+            lastOutcome =
+                ConsoleOperationOutcome(
+                    operationId = UUID.randomUUID().toString().take(8),
+                    operationName = currentTarget.operationLabel,
+                    consoleName = "PlayStation Vita",
+                    succeeded = false,
+                    cancelled = true,
+                    started = false,
+                    stage = "REVIEW_CANCELLED",
+                    headline = "Installation cancelled",
+                    plainExplanation = "Cancelled before changes were made to PlayStation Vita storage.",
+                    completionNote = "No files were installed.",
+                )
         }
         AlertDialog(
             onDismissRequest = ::cancelSelection,
-            title = { Text("Review Vita installation") },
+            title = { Text("Review PlayStation Vita installation") },
             text = { Text(summary) },
             confirmButton = {
                 TextButton(onClick = {
@@ -189,14 +514,12 @@ internal fun VitaManagement(
                         scope.launch {
                             if (alreadyAuthorised || authorise()) {
                                 try {
-                                    openHost(Uri.parse(selected))
+                                    launchHost(currentTarget, Uri.parse(selected))
                                 } catch (_: Exception) {
                                     cancelSelection()
-                                    notice = "Unable to open Vita installer."
                                 }
                             } else {
                                 cancelSelection()
-                                notice = "Manager authorisation required."
                             }
                         }
                     }
@@ -208,147 +531,1155 @@ internal fun VitaManagement(
         )
     }
 
-    val state = VitaReadiness.components(context)
-
-    fun status(value: Boolean?) =
-        when (value) {
-            true -> "Ready"
-            false -> "Missing"
-            null -> "Check required"
+    val firmwareReadiness =
+        when {
+            unavailable != null -> ConsoleReadinessState.UNAVAILABLE
+            busy && activeTarget == VitaComponentTarget.MAIN_FIRMWARE -> ConsoleReadinessState.INSTALLING
+            readinessState.firmware == true -> ConsoleReadinessState.VERIFIED
+            readinessState.firmware == false -> ConsoleReadinessState.REQUIRED
+            else -> ConsoleReadinessState.VERIFICATION_REQUIRED
         }
-    if (contentManagement) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Icon(
-                        painterResource(com.swordfish.lemuroid.lib.R.drawable.game_system_vita),
-                        null,
-                        Modifier.size(62.dp),
-                        tint = androidx.compose.ui.graphics.Color.Unspecified,
+    val fontsReadiness =
+        when {
+            unavailable != null -> ConsoleReadinessState.UNAVAILABLE
+            busy && activeTarget == VitaComponentTarget.SYSTEM_FONTS -> ConsoleReadinessState.INSTALLING
+            readinessState.fonts == true -> ConsoleReadinessState.VERIFIED
+            readinessState.fonts == false -> ConsoleReadinessState.REQUIRED
+            else -> ConsoleReadinessState.VERIFICATION_REQUIRED
+        }
+    val setupReady = unavailable == null && readinessState.ready
+    val hasNativeReceipt = !evidenceSummary.contains("No native installation receipt", ignoreCase = true)
+
+    val catalogueStatus =
+        when {
+            unavailable != null -> VitaCatalogueStatus.ENGINE_UNAVAILABLE
+            busy && activeTarget == VitaComponentTarget.REFRESH_TITLES -> VitaCatalogueStatus.CHECKING
+            refreshFailed -> VitaCatalogueStatus.REFRESH_FAILED
+            !setupReady -> VitaCatalogueStatus.SETUP_INCOMPLETE
+            nativeTitles == null -> VitaCatalogueStatus.NOT_YET_CHECKED
+            nativeTitles.orEmpty().isEmpty() -> VitaCatalogueStatus.EMPTY
+            else -> VitaCatalogueStatus.POPULATED
+        }
+
+    val installedCountLabel =
+        when (catalogueStatus) {
+            VitaCatalogueStatus.ENGINE_UNAVAILABLE -> "Engine unavailable"
+            VitaCatalogueStatus.CHECKING -> "Checking installed games…"
+            VitaCatalogueStatus.REFRESH_FAILED ->
+                if (nativeTitles != null) {
+                    "Refresh failed · ${nativeTitles?.size} retained"
+                } else {
+                    "Refresh failed"
+                }
+            VitaCatalogueStatus.SETUP_INCOMPLETE ->
+                if (nativeTitles != null) {
+                    "Setup incomplete · ${nativeTitles?.size} previously found"
+                } else {
+                    "Setup incomplete"
+                }
+            VitaCatalogueStatus.NOT_YET_CHECKED -> "Not yet checked"
+            VitaCatalogueStatus.EMPTY -> "0 installed games"
+            VitaCatalogueStatus.POPULATED -> "${nativeTitles?.size ?: 0} installed games"
+        }
+
+    val completedSteps =
+        listOf(
+            unavailable == null,
+            experimentalEnabled,
+            readinessState.firmware == true,
+            readinessState.fonts == true,
+            setupReady && hasNativeReceipt,
+            !nativeTitles.isNullOrEmpty(),
+            false,
+        ).count { it }
+
+    val headerPills =
+        listOf(
+            StatusPill("Experimental", StatusTone.WARNING),
+            StatusPill(
+                if (experimentalEnabled) "Enabled" else "Disabled",
+                if (experimentalEnabled) StatusTone.POSITIVE else StatusTone.NEUTRAL,
+            ),
+            StatusPill(
+                if (unavailable == null) "Vita3K included" else "Engine unavailable",
+                if (unavailable == null) StatusTone.INFO else StatusTone.ERROR,
+            ),
+            StatusPill(
+                if (setupReady) "Ready to attempt gameplay" else "Setup required",
+                if (setupReady) StatusTone.POSITIVE else StatusTone.WARNING,
+            ),
+        )
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ConsoleManagementHeader(
+            consoleName = "PlayStation Vita",
+            subtitle =
+                unavailable
+                    ?: "Embedded Vita3K console management · $completedSteps of 7 setup milestones ready",
+            iconRes = com.swordfish.lemuroid.lib.R.drawable.game_system_vita,
+            statusPills = headerPills,
+            onOpenHelp = onOpenHelp?.let { open -> { open("vita_setup") } },
+        )
+
+        ConsoleSectionTabs(selected = section, onSelect = { section = it })
+
+        if (busy || previewState?.activeOperationName != null) {
+            ConsoleOperationProgressCard(
+                operationName = previewState?.activeOperationName ?: activeTarget?.operationLabel ?: "Vita operation",
+                stageLabel = previewState?.activeStageLabel ?: activeStage,
+                detail =
+                    (previewState?.activeProgressDetail ?: activeDetail).ifBlank {
+                        "Keep CARTDECK open while PlayStation Vita completes this step."
+                    },
+                progress = previewState?.activeProgress,
+            )
+        }
+
+        lastOutcome?.let { outcome ->
+            ConsoleOperationResultCard(
+                outcome = outcome,
+                onRetry =
+                    if (outcome.canRetry && !busy && unavailable == null) {
+                        {
+                            val target = lastAttemptedTarget ?: VitaComponentTarget.VERIFY_READINESS
+                            startOperation(target)
+                        }
+                    } else {
+                        null
+                    },
+                onCheckEngineStatus = { section = ConsoleManagementSection.ADVANCED },
+                onReturnToSetup =
+                    if (section != ConsoleManagementSection.SETUP) {
+                        { section = ConsoleManagementSection.SETUP }
+                    } else {
+                        null
+                    },
+                onReportProblem = {
+                    openConsoleSupportReport(
+                        context = context,
+                        consoleName = "PlayStation Vita",
+                        engineName = "Vita3K",
+                        operationName = outcome.operationName,
+                        stage = outcome.stage,
+                        technicalDetails = outcome.technicalDetails,
+                        diagnosticReceipt = outcome.diagnosticReceipt,
                     )
-                    Column {
-                        Text("PlayStation Vita", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            unavailable ?: if (state.ready) "System files verified" else "Setup required",
-                            style = MaterialTheme.typography.bodyMedium,
+                },
+                onDismiss = { lastOutcome = null },
+            )
+        }
+
+        when (section) {
+            ConsoleManagementSection.OVERVIEW -> {
+                VitaOverviewSection(
+                    unavailable = unavailable,
+                    experimentalEnabled = experimentalEnabled,
+                    accessToggleBusy = accessToggleBusy,
+                    accessError = accessError,
+                    firmwareReadiness = firmwareReadiness,
+                    fontsReadiness = fontsReadiness,
+                    hasNativeReceipt = hasNativeReceipt,
+                    setupReady = setupReady,
+                    completedSteps = completedSteps,
+                    installedCountLabel = installedCountLabel,
+                    catalogueStatus = catalogueStatus,
+                    onToggleExperimental = {
+                        if (!accessToggleBusy) {
+                            accessToggleBusy = true
+                            accessError = null
+                            scope.launch {
+                                try {
+                                    val changed =
+                                        ExperimentalConsoles.change(
+                                            context,
+                                            VitaLaunchContract.SYSTEM_ID,
+                                            !experimentalEnabled,
+                                            authorise,
+                                        )
+                                    experimentalEnabled =
+                                        ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID)
+                                    if (!changed) {
+                                        accessError = "Manager verification is required to change experimental access."
+                                    }
+                                } finally {
+                                    accessToggleBusy = false
+                                }
+                            }
+                        }
+                    },
+                    onOpenSetup = { section = ConsoleManagementSection.SETUP },
+                    onOpenGames = { section = ConsoleManagementSection.GAMES },
+                    onOpenAdvanced = { section = ConsoleManagementSection.ADVANCED },
+                    onOpenShelf = onOpenShelf,
+                )
+            }
+
+            ConsoleManagementSection.SETUP -> {
+                VitaSetupSection(
+                    unavailable = unavailable,
+                    experimentalEnabled = experimentalEnabled,
+                    accessToggleBusy = accessToggleBusy,
+                    firmwareReadiness = firmwareReadiness,
+                    fontsReadiness = fontsReadiness,
+                    firmwareLastResult = firmwareLastResult,
+                    fontsLastResult = fontsLastResult,
+                    evidenceSummary = evidenceSummary,
+                    hasNativeReceipt = hasNativeReceipt,
+                    setupReady = setupReady,
+                    installedTitleCount = nativeTitles?.size,
+                    busy = busy,
+                    onToggleExperimental = {
+                        if (!accessToggleBusy) {
+                            accessToggleBusy = true
+                            scope.launch {
+                                try {
+                                    ExperimentalConsoles.change(
+                                        context,
+                                        VitaLaunchContract.SYSTEM_ID,
+                                        !experimentalEnabled,
+                                        authorise,
+                                    )
+                                    experimentalEnabled =
+                                        ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID)
+                                } finally {
+                                    accessToggleBusy = false
+                                }
+                            }
+                        }
+                    },
+                    onOpenFirmwareGuide = {
+                        openExternalUrl(
+                            ConsoleFirmwareSources.VITA_MAIN_FIRMWARE.officialUrl,
+                            "Open PlayStation Support in your browser and download official PS Vita system " +
+                                "software (PSVUPDAT.PUP).",
                         )
+                    },
+                    onSelectFirmware = { startOperation(VitaComponentTarget.MAIN_FIRMWARE) },
+                    onOpenFontsGuide = {
+                        openExternalUrl(
+                            ConsoleFirmwareSources.VITA_FONT_PACKAGE.officialUrl,
+                            "Open the Vita3K quickstart guide in your browser for the official PS Vita font " +
+                                "package (PSP2UPDAT.PUP).",
+                        )
+                    },
+                    onSelectFonts = { startOperation(VitaComponentTarget.SYSTEM_FONTS) },
+                    onVerifyReadiness = { startOperation(VitaComponentTarget.VERIFY_READINESS) },
+                    onOpenGames = { section = ConsoleManagementSection.GAMES },
+                    onOpenShelf = onOpenShelf,
+                )
+            }
+
+            ConsoleManagementSection.GAMES -> {
+                VitaGamesSection(
+                    unavailable = unavailable,
+                    setupReady = setupReady,
+                    firmwareReadiness = firmwareReadiness,
+                    fontsReadiness = fontsReadiness,
+                    busy = busy,
+                    actionsEnabled = actionsEnabled,
+                    freeStorageMiB = freeStorageMiB,
+                    catalogueStatus = catalogueStatus,
+                    nativeTitles = nativeTitles,
+                    lastRefreshTime = lastRefreshTime,
+                    games = games,
+                    needsLicense = needsLicense,
+                    hasRetryPackage = retryPackage != null,
+                    onInstallGame = { startOperation(VitaComponentTarget.INSTALL_GAME) },
+                    onRefreshTitles = { startOperation(VitaComponentTarget.REFRESH_TITLES) },
+                    onImportLicense = { startOperation(VitaComponentTarget.IMPORT_LICENSE) },
+                    onRetryPackage = {
+                        val selected = retryPackage ?: return@VitaGamesSection
+                        busy = true
+                        activeTarget = VitaComponentTarget.INSTALL_GAME
+                        scope.launch {
+                            try {
+                                if (authorise()) {
+                                    val uri = Uri.parse(selected)
+                                    val summary =
+                                        withContext(Dispatchers.IO) {
+                                            inspectVitaSelection(context, uri, VitaLaunchContract.GAME)
+                                        }
+                                    authorisedForPending = true
+                                    pendingUri = selected
+                                    inspection = summary
+                                } else {
+                                    busy = false
+                                    activeTarget = null
+                                }
+                            } catch (_: Exception) {
+                                retryPackage = null
+                                busy = false
+                                activeTarget = null
+                                lastOutcome =
+                                    ConsoleOperationOutcome(
+                                        operationId = UUID.randomUUID().toString().take(8),
+                                        operationName = VitaComponentTarget.INSTALL_GAME.operationLabel,
+                                        consoleName = "PlayStation Vita",
+                                        succeeded = false,
+                                        started = false,
+                                        stage = "DOCUMENT_ACCESS",
+                                        headline = "Select the game package again.",
+                                        plainExplanation =
+                                            "Android file access expired for the previously selected package.",
+                                        canRetry = true,
+                                    )
+                            }
+                        }
+                    },
+                    onCompleteSetup = { section = ConsoleManagementSection.SETUP },
+                    onOpenGuest = onOpenGuest,
+                    onOpenCartridge = onOpenCartridge,
+                    onOpenSafeSave = onOpenSafeSave,
+                    onOpenStorageBrowser = onOpenStorageBrowser,
+                    onOpenShelf = onOpenShelf,
+                )
+                library(!busy && setupReady)
+            }
+
+            ConsoleManagementSection.ADVANCED -> {
+                VitaAdvancedSection(
+                    unavailable = unavailable,
+                    evidenceSummary = evidenceSummary,
+                    freeStorageMiB = freeStorageMiB,
+                    busy = busy,
+                    onImportLicense = { startOperation(VitaComponentTarget.IMPORT_LICENSE) },
+                    onVerifyReadiness = { startOperation(VitaComponentTarget.VERIFY_READINESS) },
+                    onOpenStorageBrowser = onOpenStorageBrowser,
+                    onOpenSafeSave = onOpenSafeSave,
+                    onOpenBiosOverview = onOpenFirmware,
+                    onOpenHelp = onOpenHelp?.let { open -> { open("vita_storage_lock") } },
+                    onReportProblem = {
+                        openConsoleSupportReport(
+                            context = context,
+                            consoleName = "PlayStation Vita",
+                            engineName = "Vita3K",
+                            operationName = "Vita diagnostics",
+                            stage = lastOutcome?.stage ?: "ADVANCED_DIAGNOSTICS",
+                            technicalDetails =
+                                buildString {
+                                    appendLine("Engine status: ${unavailable ?: "Vita3K available"}")
+                                    appendLine("Experimental enabled: $experimentalEnabled")
+                                    appendLine("Firmware: ${firmwareReadiness.label}")
+                                    appendLine("Fonts: ${fontsReadiness.label}")
+                                    appendLine("Catalogue status: ${catalogueStatus.label}")
+                                    appendLine("Free storage: $freeStorageMiB MiB")
+                                    lastOutcome?.technicalDetails?.takeIf { it.isNotBlank() }?.let {
+                                        appendLine()
+                                        appendLine(it)
+                                    }
+                                }.trim(),
+                            diagnosticReceipt = evidenceSummary,
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VitaOverviewSection(
+    unavailable: String?,
+    experimentalEnabled: Boolean,
+    accessToggleBusy: Boolean,
+    accessError: String?,
+    firmwareReadiness: ConsoleReadinessState,
+    fontsReadiness: ConsoleReadinessState,
+    hasNativeReceipt: Boolean,
+    setupReady: Boolean,
+    completedSteps: Int,
+    installedCountLabel: String,
+    catalogueStatus: VitaCatalogueStatus,
+    onToggleExperimental: () -> Unit,
+    onOpenSetup: () -> Unit,
+    onOpenGames: () -> Unit,
+    onOpenAdvanced: () -> Unit,
+    onOpenShelf: (() -> Unit)?,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Console status",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            StatusMetricRow("Classification", "Experimental", StatusTone.WARNING)
+            StatusMetricRow(
+                "Current access",
+                if (experimentalEnabled) "Enabled on this device" else "Disabled (Manager opt-in required)",
+                if (experimentalEnabled) StatusTone.POSITIVE else StatusTone.NEUTRAL,
+            )
+            StatusMetricRow(
+                "Engine",
+                unavailable ?: "Embedded Vita3K included",
+                if (unavailable == null) StatusTone.INFO else StatusTone.ERROR,
+            )
+            StatusMetricRow("Main firmware (PSVUPDAT.PUP)", firmwareReadiness.label, firmwareReadiness.tone)
+            StatusMetricRow("System fonts (PSP2UPDAT.PUP)", fontsReadiness.label, fontsReadiness.tone)
+            StatusMetricRow("Installed games", installedCountLabel, catalogueStatus.tone)
+            if (!hasNativeReceipt) {
+                Text(
+                    "No native installation receipt is recorded yet. Verify or install firmware and fonts in Setup.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider()
+            val recommendedNext =
+                when {
+                    unavailable != null -> "Check engine availability under Advanced."
+                    !experimentalEnabled -> "Enable PlayStation Vita experimental access below."
+                    !setupReady -> "Complete Setup to install and verify both firmware and fonts."
+                    else -> "Install a PlayStation Vita game package (VPK, ZIP or PKG) in Games."
+                }
+            Text(
+                "Recommended next action: $recommendedNext",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = if (setupReady) onOpenGames else onOpenSetup,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(if (setupReady) "Install or Manage Games" else "Complete Setup ($completedSteps/7)")
+                }
+                OutlinedButton(
+                    onClick = onToggleExperimental,
+                    enabled = !accessToggleBusy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(if (experimentalEnabled) "Disable experimental access" else "Enable experimental access")
+                }
+                TextButton(
+                    onClick = onOpenAdvanced,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text("Advanced & diagnostics")
+                }
+                if (onOpenShelf != null) {
+                    TextButton(
+                        onClick = onOpenShelf,
+                        modifier = Modifier.heightIn(min = 44.dp),
+                    ) {
+                        Text("Return to Shelf")
                     }
                 }
-                Text(
-                    "Firmware · ${status(state.firmware)}    Fonts · ${status(state.fonts)}",
-                    style = MaterialTheme.typography.labelLarge,
-                )
+            }
+            if (!accessError.isNullOrBlank()) {
+                Text(accessError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VitaSetupSection(
+    unavailable: String?,
+    experimentalEnabled: Boolean,
+    accessToggleBusy: Boolean,
+    firmwareReadiness: ConsoleReadinessState,
+    fontsReadiness: ConsoleReadinessState,
+    firmwareLastResult: String?,
+    fontsLastResult: String?,
+    evidenceSummary: String,
+    hasNativeReceipt: Boolean,
+    setupReady: Boolean,
+    installedTitleCount: Int?,
+    busy: Boolean,
+    onToggleExperimental: () -> Unit,
+    onOpenFirmwareGuide: () -> Unit,
+    onSelectFirmware: () -> Unit,
+    onOpenFontsGuide: () -> Unit,
+    onSelectFonts: () -> Unit,
+    onVerifyReadiness: () -> Unit,
+    onOpenGames: () -> Unit,
+    onOpenShelf: (() -> Unit)?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Step 1: Embedded Vita3K engine
+        SetupStepCard(
+            stepNumber = 1,
+            title = "Embedded Vita3K engine",
+            status = if (unavailable == null) ConsoleReadinessState.VERIFIED else ConsoleReadinessState.UNAVAILABLE,
+            description =
+                unavailable
+                    ?: (
+                        "Embedded Vita3K ARM64 runtime is packaged inside CARTDECK. " +
+                            "Proprietary system files are never bundled."
+                    ),
+        )
+
+        // Step 2: Experimental access
+        SetupStepCard(
+            stepNumber = 2,
+            title = "Experimental access",
+            status = if (experimentalEnabled) ConsoleReadinessState.VERIFIED else ConsoleReadinessState.REQUIRED,
+            description =
+                if (experimentalEnabled) {
+                    "PlayStation Vita is currently enabled on this device. Classification remains Experimental " +
+                        "until physical acceptance completes."
+                } else {
+                    "PlayStation Vita is classified as Experimental and currently disabled. A Manager can " +
+                        "enable it on this device."
+                },
+        ) {
+            OutlinedButton(
+                onClick = onToggleExperimental,
+                enabled = !accessToggleBusy && !busy,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Text(if (experimentalEnabled) "Disable PlayStation Vita" else "Enable PlayStation Vita")
+            }
+        }
+
+        // Step 3: Main system firmware (PSVUPDAT.PUP)
+        val fwSource = ConsoleFirmwareSources.VITA_MAIN_FIRMWARE
+        SetupStepCard(
+            stepNumber = 3,
+            title = "Main system firmware (${fwSource.expectedFilename})",
+            status = firmwareReadiness,
+            description = fwSource.guidance,
+            footnote =
+                buildString {
+                    append(fwSource.validationNote)
+                    if (!firmwareLastResult.isNullOrBlank()) append("\nLast result: $firmwareLastResult")
+                },
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && (state.ready || onOpenFirmware != null),
-                    onClick = { if (state.ready) start(VitaLaunchContract.GAME) else onOpenFirmware?.invoke() },
+                    onClick = onSelectFirmware,
+                    enabled = !busy && unavailable == null,
+                    modifier = Modifier.heightIn(min = 44.dp),
                 ) {
-                    Text(if (state.ready) "Install Game" else "Complete Setup")
+                    Text(
+                        if (firmwareReadiness == ConsoleReadinessState.VERIFIED) {
+                            "Replace firmware"
+                        } else {
+                            "Select firmware"
+                        },
+                    )
                 }
+                OutlinedButton(
+                    onClick = onOpenFirmwareGuide,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text("Get PSVUPDAT.PUP (PlayStation Support)")
+                }
+            }
+        }
+
+        // Step 4: Separate System font package (PSP2UPDAT.PUP)
+        val fontSource = ConsoleFirmwareSources.VITA_FONT_PACKAGE
+        SetupStepCard(
+            stepNumber = 4,
+            title = "System fonts (${fontSource.expectedFilename})",
+            status = fontsReadiness,
+            description = fontSource.guidance,
+            footnote =
+                buildString {
+                    append(fontSource.validationNote)
+                    if (!fontsLastResult.isNullOrBlank()) append("\nLast result: $fontsLastResult")
+                },
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Button(
+                    onClick = onSelectFonts,
+                    enabled = !busy && unavailable == null,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text(
+                        if (fontsReadiness == ConsoleReadinessState.VERIFIED) {
+                            "Replace fonts"
+                        } else {
+                            "Select fonts"
+                        },
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenFontsGuide,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text("Get PSP2UPDAT.PUP (Official font guide)")
+                }
+            }
+        }
+
+        // Step 5: Readiness verification
+        val verifyStatus =
+            when {
+                unavailable != null -> ConsoleReadinessState.UNAVAILABLE
+                setupReady && hasNativeReceipt -> ConsoleReadinessState.VERIFIED
+                setupReady -> ConsoleReadinessState.INSTALLED
+                else -> ConsoleReadinessState.VERIFICATION_REQUIRED
+            }
+        SetupStepCard(
+            stepNumber = 5,
+            title = "Readiness verification",
+            status = verifyStatus,
+            description =
+                if (hasNativeReceipt) {
+                    "Native verification checks both main system firmware and fonts independently inside Vita3K."
+                } else {
+                    "No native installation receipt is recorded on this device. Run verification after " +
+                        "installing both packages — CARTDECK will not delete existing files."
+                },
+            footnote = "Receipt: $evidenceSummary",
+        ) {
+            OutlinedButton(
+                onClick = onVerifyReadiness,
+                enabled = !busy && unavailable == null,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Text("Verify firmware & fonts")
+            }
+        }
+
+        // Step 6: Game installation
+        SetupStepCard(
+            stepNumber = 6,
+            title = "Game installation",
+            status =
+                when {
+                    !installedTitleCount.let { it == null || it == 0 } -> ConsoleReadinessState.VERIFIED
+                    setupReady -> ConsoleReadinessState.READY_TO_ATTEMPT_GAMEPLAY
+                    else -> ConsoleReadinessState.REQUIRED
+                },
+            description =
+                if (setupReady) {
+                    "System components are verified. Open the Games tab to install VPK, ZIP or PKG titles."
+                } else {
+                    "Install and verify both main firmware (PSVUPDAT.PUP) and system fonts (PSP2UPDAT.PUP) " +
+                        "before installing games."
+                },
+        ) {
+            Button(
+                onClick = onOpenGames,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Text("Open Vita Games")
+            }
+        }
+
+        // Step 7: First gameplay attempt
+        SetupStepCard(
+            stepNumber = 7,
+            title = "First gameplay attempt",
+            status =
+                if (setupReady && (installedTitleCount ?: 0) > 0) {
+                    ConsoleReadinessState.READY_TO_ATTEMPT_GAMEPLAY
+                } else {
+                    ConsoleReadinessState.NOT_CHECKED
+                },
+            description =
+                "Firmware verification does not guarantee individual game compatibility. Launch an installed " +
+                    "cartridge from Games or Shelf to observe gameplay.",
+        ) {
+            if (onOpenShelf != null) {
+                OutlinedButton(
+                    onClick = onOpenShelf,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text("Open Shelf")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VitaGamesSection(
+    unavailable: String?,
+    setupReady: Boolean,
+    firmwareReadiness: ConsoleReadinessState,
+    fontsReadiness: ConsoleReadinessState,
+    busy: Boolean,
+    actionsEnabled: Boolean,
+    freeStorageMiB: Long,
+    catalogueStatus: VitaCatalogueStatus,
+    nativeTitles: List<VitaInstalledCatalogue.Title>?,
+    lastRefreshTime: String?,
+    games: List<Game>,
+    needsLicense: Boolean,
+    hasRetryPackage: Boolean,
+    onInstallGame: () -> Unit,
+    onRefreshTitles: () -> Unit,
+    onImportLicense: () -> Unit,
+    onRetryPackage: () -> Unit,
+    onCompleteSetup: () -> Unit,
+    onOpenGuest: (Game) -> Unit,
+    onOpenCartridge: (Game) -> Unit,
+    onOpenSafeSave: (() -> Unit)?,
+    onOpenStorageBrowser: (() -> Unit)?,
+    onOpenShelf: (() -> Unit)?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    if (state.ready) {
-                        "Select a VPK, ZIP or PKG. Installed games appear on Shelf."
-                    } else {
-                        "Check firmware and fonts in BIOS Management before installing games."
-                    },
+                    "Install PlayStation Vita game",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Journey: Select package → Inspect → Review → Install → Licence if required → Verify → " +
+                        "Reconcile Shelf → Launch",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Supported formats: VPK, ZIP, PKG · Available storage: $freeStorageMiB MiB free " +
+                        "(game installation stages up to 2× package size plus 256 MiB reserve).",
                     style = MaterialTheme.typography.bodySmall,
                 )
-            }
-        }
-        if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
-        if (needsLicense) {
-            Button(onClick = { start(VitaLaunchContract.LICENSE) }, enabled = !busy) {
-                Text("Select matching licence")
-            }
-        }
-        if (retryPackage != null && !busy && state.ready && !needsLicense) {
-            OutlinedButton(onClick = {
-                val selected = retryPackage ?: return@OutlinedButton
-                busy = true
-                scope.launch {
-                    try {
-                        if (authorise()) {
-                            val uri = Uri.parse(selected)
-                            val summary =
-                                withContext(Dispatchers.IO) {
-                                    inspectVitaSelection(context, uri, VitaLaunchContract.GAME)
-                                }
-                            operation = VitaLaunchContract.GAME
-                            authorisedForPending = true
-                            pendingUri = selected
-                            inspection = summary
-                        } else {
-                            busy = false
+                val blockingRequirement =
+                    when {
+                        unavailable != null -> "Blocked: $unavailable."
+                        firmwareReadiness != ConsoleReadinessState.VERIFIED &&
+                            fontsReadiness != ConsoleReadinessState.VERIFIED ->
+                            "Blocked: Main firmware (PSVUPDAT.PUP) and system fonts (PSP2UPDAT.PUP) are not verified."
+                        firmwareReadiness != ConsoleReadinessState.VERIFIED ->
+                            "Blocked: Main system firmware (PSVUPDAT.PUP) is not verified."
+                        fontsReadiness != ConsoleReadinessState.VERIFIED ->
+                            "Blocked: System fonts (PSP2UPDAT.PUP) are not verified."
+                        else -> null
+                    }
+                if (blockingRequirement != null) {
+                    Text(
+                        blockingRequirement,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (setupReady) {
+                        Button(
+                            onClick = onInstallGame,
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Install Game")
                         }
-                    } catch (_: Exception) {
-                        notice = "Select the package again to renew file access."
-                        busy = false
-                        retryPackage = null
+                    } else {
+                        Button(
+                            onClick = onCompleteSetup,
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Complete Setup")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onImportLicense,
+                        enabled = !busy && unavailable == null,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(if (needsLicense) "Select matching licence" else "Import licence (RIF/BIN)")
+                    }
+                    if (hasRetryPackage && setupReady && !needsLicense && !busy) {
+                        OutlinedButton(
+                            onClick = onRetryPackage,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Retry selected package")
+                        }
                     }
                 }
-            }) { Text("Retry selected package") }
+            }
         }
-        library(!busy && state.ready)
-        Text("Manage Vita", style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(
+
+        Card(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && unavailable == null,
-            onClick = { start(null) },
+            shape = RoundedCornerShape(14.dp),
         ) {
-            Text("Refresh installed Vita games")
-        }
-        TextButton(onClick = { start(VitaLaunchContract.LICENSE) }, enabled = !busy && unavailable == null) {
-            Text("Import licence · RIF or BIN")
-        }
-        onOpenFirmware?.let {
-            TextButton(
-                onClick = it,
-                enabled = !busy,
-            ) { Text("BIOS Management · firmware and fonts") }
-        }
-    } else {
-        LemuroidCardSettingsGroup(title = { Text("PlayStation Vita") }) {
-            GuidedSetup(
-                included = unavailable ?: "Vita engine included · Experimental (off by default)",
-                required =
-                    "Download official PS Vita system software (PSVUPDAT.PUP) and the official font package " +
-                        "(PSP2UPDAT.PUP) from PlayStation Support.",
-                receipt =
-                    "Firmware · ${status(state.firmware)}   Fonts · ${status(state.fonts)}\n" +
-                        VitaReadiness.firmwareEvidenceSummary(context),
-                ready = state.ready && unavailable == null,
-                next =
-                    if (state.ready && unavailable == null) {
-                        "Install a game in CARTVAULT. Add its matching licence if requested, then launch from Shelf."
-                    } else {
-                        "Select each required PUP separately below, then refresh to verify both components."
-                    },
-            )
-            TextButton(onClick = {
-                val url = "https://www.playstation.com/en-us/support/hardware/psvita/system-software/"
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    .onFailure {
-                        notice = "Open PlayStation Support in your browser and choose PS Vita system software."
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Installed Vita catalogue",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    ReadinessStatusPill(label = catalogueStatus.label, tone = catalogueStatus.tone)
+                }
+                when (catalogueStatus) {
+                    VitaCatalogueStatus.ENGINE_UNAVAILABLE ->
+                        Text(
+                            "The Vita3K engine is unavailable on this device or build, so installed titles " +
+                                "cannot be inspected.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    VitaCatalogueStatus.CHECKING ->
+                        Text(
+                            "Checking Vita3K storage for installed titles…",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    VitaCatalogueStatus.REFRESH_FAILED -> {
+                        Text(
+                            "The latest installed-title refresh failed. Previously discovered titles have not " +
+                                "been removed.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        if (nativeTitles != null) {
+                            Text(
+                                "Retained from last successful refresh" +
+                                    "${lastRefreshTime?.let { " ($it)" }.orEmpty()}: " +
+                                    "${nativeTitles.size} installed game(s).",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
-            }) { Text("Get official PS Vita firmware") }
-            LemuroidSettingsMenuLink(
-                title = { Text("Install firmware / fonts") },
-                subtitle = { Text("Select your own PUP file; install both required components.") },
-                enabled = !busy && unavailable == null,
-                onClick = { start(VitaLaunchContract.FIRMWARE) },
-            )
-            LemuroidSettingsMenuLink(
-                title = { Text("Refresh firmware readiness") },
-                subtitle = { Text("Check required firmware and fonts in Vita3K.") },
-                enabled = !busy && unavailable == null,
-                onClick = { start(null) },
-            )
+                    VitaCatalogueStatus.SETUP_INCOMPLETE -> {
+                        Text(
+                            "Complete firmware and font verification in Setup to refresh and launch PlayStation " +
+                                "Vita games.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (nativeTitles != null) {
+                            Text(
+                                "Previously recorded titles retained: ${nativeTitles.size}.",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                    VitaCatalogueStatus.NOT_YET_CHECKED ->
+                        Text(
+                            "Installed games have not been checked yet. Run Refresh to inspect Vita3K storage.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    VitaCatalogueStatus.EMPTY ->
+                        Text(
+                            "No installed games found in Vita3K storage. Install a VPK, ZIP or PKG above.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    VitaCatalogueStatus.POPULATED ->
+                        Text(
+                            "${nativeTitles?.size ?: 0} installed game(s)" +
+                                "${lastRefreshTime?.let { " · Last refreshed $it" }.orEmpty()}.",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onRefreshTitles,
+                        enabled = !busy && unavailable == null,
+                        modifier = Modifier.heightIn(min = 44.dp),
+                    ) {
+                        val refreshLabel =
+                            if (catalogueStatus == VitaCatalogueStatus.REFRESH_FAILED) {
+                                "Retry refresh"
+                            } else {
+                                "Refresh installed Vita games"
+                            }
+                        Text(refreshLabel)
+                    }
+                    if (!setupReady) {
+                        TextButton(
+                            onClick = onCompleteSetup,
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            Text("Complete Setup")
+                        }
+                    }
+                }
+                val titlesToDisplay = nativeTitles.orEmpty()
+                if (titlesToDisplay.isNotEmpty()) {
+                    val context = LocalContext.current
+                    val byId =
+                        remember(games) {
+                            games.associateBy { VitaLaunchContract.titleId(it.systemId, it.fileUri) }
+                        }
+                    var limit by remember(titlesToDisplay) { mutableStateOf(12) }
+                    titlesToDisplay.take(limit).forEach { title ->
+                        val game = byId[title.id]
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                        ) {
+                            Column(
+                                Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    val fallback =
+                                        painterResource(com.swordfish.lemuroid.lib.R.drawable.game_system_vita)
+                                    val icon =
+                                        File(
+                                            context.filesDir,
+                                            "cartdeck/vita-owner/vita/ux0/app/${title.id}/sce_sys/icon0.png",
+                                        )
+                                    AsyncImage(
+                                        model = icon,
+                                        contentDescription = null,
+                                        placeholder = fallback,
+                                        error = fallback,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            title.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            title.id,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (game != null) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { onOpenGuest(game) },
+                                            enabled = actionsEnabled && setupReady && !busy,
+                                            modifier = Modifier.heightIn(min = 44.dp),
+                                        ) {
+                                            Text("Play")
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onOpenCartridge(game) },
+                                            enabled = actionsEnabled,
+                                            modifier = Modifier.heightIn(min = 44.dp),
+                                        ) {
+                                            Text("Open Cartridge")
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        "Installed in Vita3K · Refresh to reconcile Shelf cartridge.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (limit < titlesToDisplay.size) {
+                        TextButton(onClick = { limit += 12 }) { Text("Show more games") }
+                    }
+                }
+            }
         }
-        if (busy) Text("Vita operation in progress")
-        if (notice.isNotBlank()) Text(notice)
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            onOpenSafeSave?.let { open ->
+                OutlinedButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text("SafeSave · Vita saves")
+                }
+            }
+            onOpenStorageBrowser?.let { open ->
+                OutlinedButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text("Storage · $freeStorageMiB MiB free")
+                }
+            }
+            onOpenShelf?.let { open ->
+                TextButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text("Return to Shelf")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VitaAdvancedSection(
+    unavailable: String?,
+    evidenceSummary: String,
+    freeStorageMiB: Long,
+    busy: Boolean,
+    onImportLicense: () -> Unit,
+    onVerifyReadiness: () -> Unit,
+    onOpenStorageBrowser: (() -> Unit)?,
+    onOpenSafeSave: (() -> Unit)?,
+    onOpenBiosOverview: (() -> Unit)?,
+    onOpenHelp: (() -> Unit)?,
+    onReportProblem: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Engine & storage diagnostics",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            StatusMetricRow(
+                "Engine binary",
+                unavailable ?: "Embedded Vita3K (libVita3K.so) verified",
+                if (unavailable == null) StatusTone.POSITIVE else StatusTone.ERROR,
+            )
+            StatusMetricRow(
+                "Storage root",
+                "Isolated CARTDECK Vita storage ($freeStorageMiB MiB free)",
+                StatusTone.INFO,
+            )
+            Text(
+                "Native receipt: $evidenceSummary",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Recovery policy: CARTDECK never deletes lock files, terminates active installations, " +
+                    "or resets Vita storage automatically. Existing games, saves and licences stay protected.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider()
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onVerifyReadiness,
+                    enabled = !busy && unavailable == null,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text("Re-check Vita engine status")
+                }
+                OutlinedButton(
+                    onClick = onImportLicense,
+                    enabled = !busy && unavailable == null,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text("Import licence (RIF/BIN)")
+                }
+                onOpenStorageBrowser?.let { open ->
+                    OutlinedButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("Inspect Vita storage")
+                    }
+                }
+                onOpenSafeSave?.let { open ->
+                    OutlinedButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("SafeSave backups")
+                    }
+                }
+                onOpenBiosOverview?.let { open ->
+                    TextButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("All BIOS & system files")
+                    }
+                }
+                onOpenHelp?.let { open ->
+                    TextButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("Troubleshooting guide")
+                    }
+                }
+                TextButton(onClick = onReportProblem, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text("Report a Problem")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StatusMetricRow(
+    label: String,
+    value: String,
+    tone: StatusTone,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        ReadinessStatusPill(label = value, tone = tone)
+    }
+}
+
+@Composable
+internal fun SetupStepCard(
+    stepNumber: Int,
+    title: String,
+    status: ConsoleReadinessState,
+    description: String,
+    footnote: String? = null,
+    actions: @Composable (() -> Unit)? = null,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$stepNumber. $title",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                ReadinessStatusPill(label = status.label, tone = status.tone)
+            }
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!footnote.isNullOrBlank()) {
+                Text(
+                    text = footnote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            actions?.invoke()
+        }
     }
 }
 

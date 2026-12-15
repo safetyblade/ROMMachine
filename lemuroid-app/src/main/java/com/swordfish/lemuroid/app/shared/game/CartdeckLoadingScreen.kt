@@ -61,6 +61,9 @@ internal fun CartdeckLoadingScreen(
     onCancel: (() -> Unit)? = null,
     cancelling: Boolean = false,
     title: String? = null,
+    operationKind: String? = null,
+    stageLabel: String? = null,
+    progress: Float? = null,
 ) {
     val cancelFocus = remember { FocusRequester() }
     val cancelEdge = remember { ControllerMenuEdge() }
@@ -217,12 +220,38 @@ internal fun CartdeckLoadingScreen(
                         style = Stroke(width = 1.dp.toPx()),
                     )
                 }
+                if (!operationKind.isNullOrBlank()) {
+                    Text(
+                        text = operationKind.uppercase(java.util.Locale.ROOT),
+                        color = accent,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                }
                 Text(
                     title?.takeIf { it.isNotBlank() } ?: "Preparing cartridge",
                     color = ink,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                 )
+                if (!stageLabel.isNullOrBlank()) {
+                    Text(
+                        text = "Stage: $stageLabel",
+                        color = ink.copy(alpha = 0.88f),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (progress != null) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent,
+                        trackColor = bezel,
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -247,7 +276,11 @@ internal fun CartdeckLoadingScreen(
                     )
                 }
                 Text(
-                    "Loading time depends on the game and emulator.",
+                    if (progress != null) {
+                        "${(progress.coerceIn(0f, 1f) * 100).toInt()}% complete · Keep CARTDECK open until finished."
+                    } else {
+                        "Loading time depends on the game, firmware setup and emulator."
+                    },
                     color = ink.copy(alpha = 0.80f),
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,

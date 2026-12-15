@@ -16,6 +16,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -53,8 +55,10 @@ import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesScreen
 import com.swordfish.lemuroid.app.mobile.feature.games.GamesViewModel
+import com.swordfish.lemuroid.app.mobile.feature.help.HelpActionTarget
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
 import com.swordfish.lemuroid.app.mobile.feature.product.GemAchievementReveal
@@ -419,8 +423,14 @@ class MainActivity :
                 gameInteractor.onFavoriteToggle(game, isFavorite)
             }
 
+            val onOpenHelpArticle: (String?) -> Unit = { articleId ->
+                navController.navigate(MainRoute.helpCentreRoute(articleId = articleId))
+            }
+            val onOpenHelpCategory: (String?) -> Unit = { category ->
+                navController.navigate(MainRoute.helpCentreRoute(category = category))
+            }
             val onHelpPressed = {
-                infoDialogDisplayed.value = true
+                navController.navigate(MainRoute.helpCentreRoute())
             }
 
             val mainUIState =
@@ -833,6 +843,136 @@ class MainActivity :
                             onOpenCartridge = onGameClick,
                             onOpenSafeSave = { navController.navigateToRoute(MainRoute.SAFESAVE) },
                             onOpenVitaFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
+                            onOpenHelp = { articleId -> onOpenHelpArticle(articleId) },
+                        )
+                    }
+                    composable(MainRoute.CONSOLE_VITA) {
+                        com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+                            androidx.compose.material3.Surface(
+                                modifier = Modifier.padding(padding).fillMaxSize(),
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                            ) {
+                                androidx.compose.foundation.layout.Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                            .padding(12.dp),
+                                ) {
+                                    com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement(
+                                        authorise = { authoriseDevicePolicyChange(profileHost) },
+                                        onCatalogueChanged = { explicit ->
+                                            withContext(Dispatchers.IO) {
+                                                VitaInstalledCatalogue.reconcileFromProduct(
+                                                    applicationContext,
+                                                    retrogradeDb,
+                                                    explicit,
+                                                )
+                                            }
+                                        },
+                                        contentManagement = true,
+                                        onOpenFirmware = { navController.navigateToRoute(MainRoute.SETTINGS_BIOS) },
+                                        games = gemRoster,
+                                        actionsEnabled = !mainUIState.operationInProgress,
+                                        onOpenGuest = { launchIfPermitted(it, false) },
+                                        onOpenCartridge = onGameClick,
+                                        onOpenStorageBrowser = {
+                                            navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
+                                        },
+                                        onOpenSafeSave = { navController.navigateToRoute(MainRoute.SAFESAVE) },
+                                        onOpenShelf = navController::returnToShelf,
+                                        onOpenHelp = { articleId -> onOpenHelpArticle(articleId) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    composable(MainRoute.CONSOLE_PS3) {
+                        com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+                            androidx.compose.material3.Surface(
+                                modifier = Modifier.padding(padding).fillMaxSize(),
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                            ) {
+                                androidx.compose.foundation.layout.Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                            .padding(12.dp),
+                                ) {
+                                    com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management(
+                                        authorise = { authoriseDevicePolicyChange(profileHost) },
+                                        games = gemRoster,
+                                        onOpenGuest = { launchIfPermitted(it, false) },
+                                        onOpenCartridge = onGameClick,
+                                        onOpenSafeSave = { navController.navigateToRoute(MainRoute.SAFESAVE) },
+                                        onOpenStorageBrowser = {
+                                            navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
+                                        },
+                                        onOpenShelf = navController::returnToShelf,
+                                        onOpenHelp = { articleId -> onOpenHelpArticle(articleId) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    composable(MainRoute.HELP_CENTRE) { entry ->
+                        val catArg = entry.arguments?.getString("category")?.takeIf { it.isNotBlank() }
+                        val artArg = entry.arguments?.getString("article")?.takeIf { it.isNotBlank() }
+                        com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreScreen(
+                            modifier = Modifier.padding(padding),
+                            initialCategory = catArg,
+                            initialArticleId = artArg,
+                            onAction = { target ->
+                                when (target) {
+                                    HelpActionTarget.OPEN_SHELF ->
+                                        navController.returnToShelf()
+                                    HelpActionTarget.OPEN_CARTVAULT ->
+                                        navController.navigateToRoute(MainRoute.CARTVAULT)
+                                    HelpActionTarget.OPEN_VITA_MANAGEMENT ->
+                                        navController.navigateToRoute(MainRoute.CONSOLE_VITA)
+                                    HelpActionTarget.OPEN_PS3_MANAGEMENT ->
+                                        navController.navigateToRoute(MainRoute.CONSOLE_PS3)
+                                    HelpActionTarget.OPEN_BIOS ->
+                                        navController.navigateToRoute(MainRoute.SETTINGS_BIOS)
+                                    HelpActionTarget.OPEN_DEVICE_FIT ->
+                                        navController.navigateToRoute(MainRoute.DEVICE_FIT)
+                                    HelpActionTarget.OPEN_DEVICE_SETUP ->
+                                        navController.navigateToRoute(MainRoute.DEVICE_SETUP)
+                                    HelpActionTarget.OPEN_SYSTEM_MANAGEMENT ->
+                                        navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT)
+                                    HelpActionTarget.OPEN_CONSOLE_MANAGER ->
+                                        navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES)
+                                    HelpActionTarget.OPEN_STORAGE_BROWSER ->
+                                        navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
+                                    HelpActionTarget.OPEN_CONTROLLERS ->
+                                        startActivity(
+                                            android.content.Intent(
+                                                applicationContext,
+                                                ControllerSettingsActivity::class.java,
+                                            ),
+                                        )
+                                    HelpActionTarget.OPEN_SMARTVISUAL ->
+                                        navController.navigateToRoute(MainRoute.SETTINGS_SMARTVISUAL)
+                                    HelpActionTarget.OPEN_DISPLAY ->
+                                        navController.navigateToRoute(MainRoute.SETTINGS_DISPLAY)
+                                    HelpActionTarget.OPEN_SAFESAVE ->
+                                        navController.navigateToRoute(MainRoute.SAFESAVE)
+                                    HelpActionTarget.OPEN_PROFILES ->
+                                        navController.navigateToRoute(MainRoute.PROFILES)
+                                    HelpActionTarget.OPEN_CUSTOMISATION_STUDIO -> {
+                                        if (shelfReady) {
+                                            studioDestination.value = StudioDestination.HOME
+                                            editingAppearance.value = true
+                                        }
+                                    }
+                                    HelpActionTarget.OPEN_CARTLINK ->
+                                        navController.navigateToRoute(MainRoute.CARTLINK)
+                                    HelpActionTarget.OPEN_SUPPORT ->
+                                        onOpenSupport()
+                                }
+                            },
+                            onOpenSupport = onOpenSupport,
                         )
                     }
                     composable(MainRoute.DEVICE_FIT) {
@@ -1003,6 +1143,9 @@ class MainActivity :
                     composable(MainRoute.SETTINGS_BIOS) {
                         BiosScreen(
                             onOpenVault = { navController.navigateToRoute(MainRoute.CARTVAULT) },
+                            onOpenVitaManagement = { navController.navigateToRoute(MainRoute.CONSOLE_VITA) },
+                            onOpenPs3Management = { navController.navigateToRoute(MainRoute.CONSOLE_PS3) },
+                            onOpenHelp = { articleId -> onOpenHelpArticle(articleId) },
                             modifier = Modifier.padding(padding),
                             viewModel =
                                 viewModel(

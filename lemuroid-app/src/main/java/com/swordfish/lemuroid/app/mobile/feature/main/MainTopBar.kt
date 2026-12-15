@@ -156,6 +156,19 @@ fun LemuroidTopAppBar(
             }
         },
         actions = {
+            val helpArticle = remember(route) { contextualHelpArticleFor(route) }
+            if (helpArticle != null && !isJuniorSession) {
+                TextButton(
+                    onClick = { navController.navigate(MainRoute.helpCentreRoute(articleId = helpArticle)) },
+                ) {
+                    Text(
+                        text = "Help",
+                        color = topBarInk,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
             if (onOpenProfiles != null && route != MainRoute.SEARCH) {
                 val badgeLabel =
                     when {
@@ -173,6 +186,27 @@ fun LemuroidTopAppBar(
         },
     )
 }
+
+internal fun contextualHelpArticleFor(route: MainRoute): String? =
+    when (route) {
+        MainRoute.CARTVAULT -> "supported_consoles"
+        MainRoute.CONSOLE_VITA -> "vita_setup"
+        MainRoute.CONSOLE_PS3 -> "ps3_setup"
+        MainRoute.SETTINGS_BIOS -> "bios_management_overview"
+        MainRoute.DEVICE_FIT -> "devicefit_overview"
+        MainRoute.DEVICE_SETUP -> "device_setup_overview"
+        MainRoute.SYSTEM_MANAGEMENT -> "system_management_overview"
+        MainRoute.CARTVAULT_CONSOLES -> "console_manager_overview"
+        MainRoute.FILE_MANAGER -> "storage_requirements"
+        MainRoute.SAFESAVE, MainRoute.SAFESAVE_LIBRARY -> "safesave_backups"
+        MainRoute.CARTLINK -> "cartlink_discovery"
+        MainRoute.PROFILES -> "profiles_creation"
+        MainRoute.SETTINGS_INPUT_DEVICES, MainRoute.SETTINGS_LAYOUT -> "controller_mapping"
+        MainRoute.SETTINGS_SMARTVISUAL -> "smartvisual_guide"
+        MainRoute.SETTINGS_DISPLAY -> "display_settings_guide"
+        MainRoute.SETTINGS -> "what_cartdeck_includes"
+        else -> null
+    }
 
 @Composable
 private fun BrandHeader(

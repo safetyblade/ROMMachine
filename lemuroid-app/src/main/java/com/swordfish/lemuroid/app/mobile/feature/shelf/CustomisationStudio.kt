@@ -1306,6 +1306,19 @@ internal fun CustomisationStudioScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
+                                        context = context,
+                                        articleId = "customisation_levels",
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Help", maxLines = 1, softWrap = false)
+                        }
                         TextButton(onClick = { requestClose() }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("Close", maxLines = 1, softWrap = false)
                         }

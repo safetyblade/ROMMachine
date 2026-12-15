@@ -92,6 +92,14 @@ class ControllerSettingsActivity : ComponentActivity() {
                                 },
                             )
                         }
+                        GameMenuLink("Controller & mapping help") {
+                            startActivity(
+                                com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
+                                    context = this@ControllerSettingsActivity,
+                                    articleId = "controller_mapping",
+                                ),
+                            )
+                        }
                     }
                 }
             }
