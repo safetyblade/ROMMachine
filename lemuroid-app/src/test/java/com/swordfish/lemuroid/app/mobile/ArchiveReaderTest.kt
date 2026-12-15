@@ -10,11 +10,13 @@ import com.swordfish.lemuroid.lib.storage.local.DocumentFileParser
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +104,22 @@ class ArchiveReaderTest {
         assertEquals(listOf("first.gba", "second.gbc"), expanded.map { it.name })
         val restored = ArchiveReader.openEntry(context, expanded[1].uri, "second.gbc").use { it.readBytes() }
         assertArrayEquals(second, restored)
+    }
+
+    @Test
+    fun staleArchiveSourceCachesAreEvictedWithoutRemovingRecentCache() {
+        val root = File(context.cacheDir, "cartdeck-archive-sources")
+        root.deleteRecursively()
+        val now = System.currentTimeMillis()
+        val stale = File(root, "stale").apply { mkdirs() }
+        File(stale, "last-used").writeText((now - 15L * 24L * 60L * 60L * 1000L).toString())
+        val recent = File(root, "recent").apply { mkdirs() }
+        File(recent, "last-used").writeText(now.toString())
+
+        ArchiveReader.pruneSourceCache(context, now)
+
+        assertFalse(stale.exists())
+        assertTrue(recent.exists())
     }
 
     @Test
