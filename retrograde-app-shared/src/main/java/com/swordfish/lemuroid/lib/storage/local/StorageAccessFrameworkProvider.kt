@@ -139,14 +139,28 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
 
         if (game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in setOf("gdi", "cue", "m3u")) {
             val members = listOf(game.fileName to game.fileUri) + dataFiles.map { it.fileName to it.fileUri }
+            val archiveMemberGroups =
+                members.mapNotNull { (name, uriText) ->
+                    val uri = Uri.parse(uriText)
+                    val entryName = ArchiveReader.entryName(uri, name)
+                    entryName?.let { Triple(name, uri, it) }
+                }.groupBy { ArchiveEntryUri.source(it.second) }
+            val archiveMemberSizes = mutableMapOf<String, Long>()
+            archiveMemberGroups.forEach { (sourceUri, group) ->
+                val sizes = ArchiveReader.memberSizes(context, sourceUri, group.map { it.third }.toSet())
+                group.forEach { (_, _, entryName) ->
+                    archiveMemberSizes["$sourceUri|$entryName"] = sizes[entryName] ?: 0L
+                }
+            }
             val sources =
                 members.associate { (name, uriText) ->
                     val uri = Uri.parse(uriText)
                     val entryName = ArchiveReader.entryName(uri, name)
                     if (entryName != null) {
                         val metadata = ArchiveReader.sourceMetadata(context, uri)
+                        val expectedSize = archiveMemberSizes["${ArchiveEntryUri.source(uri)}|$entryName"] ?: 0L
                         name to DiscFamilyStager.Source(
-                            size = 0L,
+                            size = expectedSize,
                             modifiedAt = metadata.modifiedAt,
                             sourceBytes = metadata.size,
                         ) {
