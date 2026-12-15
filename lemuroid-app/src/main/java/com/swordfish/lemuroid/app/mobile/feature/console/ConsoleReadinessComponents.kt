@@ -59,10 +59,10 @@ internal enum class ConsoleReadinessState(
     VALIDATING("Validating", StatusTone.INFO),
     INSTALLING("Installing", StatusTone.INFO),
     INSTALLED("Installed", StatusTone.INFO),
-    VERIFICATION_REQUIRED("Verification required", StatusTone.WARNING),
+    VERIFICATION_REQUIRED("Not verified", StatusTone.WARNING),
     VERIFIED("Verified", StatusTone.POSITIVE),
-    READY_TO_ATTEMPT_GAMEPLAY("Ready to attempt gameplay", StatusTone.POSITIVE),
-    GAMEPLAY_OBSERVED("Gameplay observed", StatusTone.POSITIVE),
+    READY_TO_ATTEMPT_GAMEPLAY("Ready to play", StatusTone.POSITIVE),
+    GAMEPLAY_OBSERVED("Played", StatusTone.POSITIVE),
     UNAVAILABLE("Unavailable", StatusTone.ERROR),
     FAILED("Failed", StatusTone.ERROR),
     CANCELLED("Cancelled", StatusTone.NEUTRAL),
@@ -102,7 +102,7 @@ internal data class ConsoleOperationOutcome(
     val stage: String? = null,
     val headline: String,
     val plainExplanation: String,
-    val dataRetentionNote: String = "Existing cartridge records, saves and source files have been retained.",
+    val dataRetentionNote: String = "Existing games, saves and files have been kept.",
     val completionNote: String = "",
     val recommendedNextAction: String = "",
     val technicalDetails: String = "",
@@ -137,8 +137,8 @@ internal object ConsoleOperationParser {
                 stage = stage ?: "COMPLETED",
                 headline = "$operationName completed",
                 plainExplanation = body.ifBlank { "The Vita operation completed." },
-                dataRetentionNote = "Existing cartridge records and source files remain intact.",
-                completionNote = "Verification result updated from the native Vita3K host.",
+                dataRetentionNote = "Existing games and files remain intact.",
+                completionNote = "Setup status updated.",
                 technicalDetails = raw.ifBlank { "Outcome: OK" },
                 diagnosticReceipt = evidenceSummary,
             )
@@ -159,10 +159,10 @@ internal object ConsoleOperationParser {
                 headline = "$operationName cancelled",
                 plainExplanation =
                     body.ifBlank {
-                        "The operation was cancelled before modifying Vita system or game data."
+                        "Cancelled before changing Vita system or game files."
                     },
-                dataRetentionNote = "Existing cartridge records, saves and source files have been retained.",
-                completionNote = "Installation or verification did not complete.",
+                dataRetentionNote = "Existing games, saves and files have been kept.",
+                completionNote = "Installation did not complete.",
                 recommendedNextAction = "You can restart this step whenever you are ready.",
                 technicalDetails = raw.ifBlank { "Operation cancelled by player or interrupted." },
                 diagnosticReceipt = evidenceSummary,
@@ -194,14 +194,12 @@ internal object ConsoleOperationParser {
                 stage = "STORAGE_LOCK",
                 headline = "Vita storage could not be accessed.",
                 plainExplanation =
-                    "The operation stopped at the storage-lock stage before Vita3K could " +
-                        "verify or modify system files. This does not confirm that firmware or " +
-                        "fonts are missing, invalid or corrupt.",
+                    "Storage was unavailable before this step could check or update system files. " +
+                        "This does not mean firmware or fonts are missing or damaged.",
                 dataRetentionNote = "Existing cartridge records and source files have been retained.",
                 completionNote = "Installation and verification did not complete.",
                 recommendedNextAction =
-                    "Retry the operation, check Vita engine status, or share technical details " +
-                        "through Report a Problem if the storage-lock failure repeats.",
+                    "Close any active game or SafeSave backup and retry, or send diagnostics via Report a Problem.",
                 technicalDetails = detailBlock,
                 diagnosticReceipt = evidenceSummary,
                 isStorageLock = true,
@@ -216,29 +214,28 @@ internal object ConsoleOperationParser {
 
         val headline =
             when {
-                stage == "PUP_FORMAT" -> "Selected file is not a valid PlayStation PUP package."
+                stage == "PUP_FORMAT" -> "Selected file is not a valid PlayStation firmware file."
                 stage == "DOCUMENT_ACCESS" -> "Selected file could not be read."
-                stage == "PACKAGE_STAGING" -> "Package staging stopped before installation."
+                stage == "PACKAGE_STAGING" -> "Preparing game files stopped early."
                 stage == "ENGINE_AVAILABILITY" || stage == "NATIVE_LIBRARY" ->
-                    "PlayStation Vita engine is unavailable."
+                    "PlayStation Vita emulator is unavailable."
                 stage == "NATIVE_FIRMWARE_INSTALL" -> "Vita firmware installation did not complete."
                 stage == "NATIVE_LICENCE_IMPORT" -> "Vita licence was not accepted."
                 stage == "REQUEST_VALIDATION" -> "Operation could not start."
-                isNoReceipt -> "Vita verification has not completed."
+                isNoReceipt -> "Installation not confirmed."
                 else -> "$operationName did not complete."
             }
 
         val explanation =
             when {
                 stage == "PUP_FORMAT" ->
-                    "The file header does not match an official PlayStation PUP archive (SCEUF). " +
-                        "Download the official PSVUPDAT.PUP or PSP2UPDAT.PUP package and try again."
+                    "This file does not match an official PlayStation PUP package. " +
+                        "Download PSVUPDAT.PUP or PSP2UPDAT.PUP again and retry."
                 stage == "ENGINE_AVAILABILITY" || stage == "NATIVE_LIBRARY" ->
-                    "The embedded Vita3K runtime is unavailable on this device or build. " +
-                        "Check engine availability under Advanced."
+                    "The Vita emulator is unavailable on this device or build. Check status under Advanced."
                 body.isNotBlank() -> body
                 else ->
-                    "The operation stopped before completion. Existing data has not been removed."
+                    "The operation stopped before completion. Existing files were kept."
             }
 
         val techDetails =
@@ -523,10 +520,19 @@ internal fun ConsoleOperationResultCard(
                     MaterialTheme.colorScheme.onErrorContainer,
                     MaterialTheme.colorScheme.error.copy(alpha = 0.65f),
                     StatusPill(
-                        if (outcome.isStorageLock) "Storage access stopped" else "Failed",
+                        if (outcome.isStorageLock) "Storage unavailable" else "Failed",
                         StatusTone.ERROR,
                     ),
                 )
+        }
+    val friendlyStage =
+        when (outcome.stage?.uppercase()) {
+            null, "" -> "Stopped early"
+            "STORAGE_LOCK" -> "Storage access"
+            "MEDIA_STAGING" -> "Preparing game files"
+            "NATIVE_HANDOFF", "INSTALL" -> "Installation"
+            "VERIFY", "CHECK" -> "Verification"
+            else -> outcome.stage
         }
 
     Card(
@@ -536,8 +542,8 @@ internal fun ConsoleOperationResultCard(
         border = BorderStroke(1.dp, border),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -565,9 +571,7 @@ internal fun ConsoleOperationResultCard(
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text =
-                        "Started: ${if (outcome.started) "Yes" else "No"} · " +
-                            "Stage: ${outcome.stage ?: "Unspecified"}",
+                    text = "Stage: $friendlyStage",
                     style = MaterialTheme.typography.labelMedium,
                     color = content,
                 )

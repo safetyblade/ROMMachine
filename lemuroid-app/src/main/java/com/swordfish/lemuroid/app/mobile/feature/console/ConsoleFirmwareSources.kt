@@ -29,8 +29,8 @@ internal object ConsoleFirmwareSources {
                     "PlayStation Support. This package supplies the core system firmware only; " +
                     "system fonts are installed separately.",
             validationNote =
-                "CARTDECK validates the SCEUF container header before staging and verifies the " +
-                    "installed component via Vita3K's native firmware readiness check.",
+                "CARTDECK checks the firmware file before installing and confirms that " +
+                    "the main Vita system files are installed.",
         )
 
     val VITA_FONT_PACKAGE =
@@ -44,10 +44,10 @@ internal object ConsoleFirmwareSources {
             guidance =
                 "The standard PlayStation Support firmware page only supplies PSVUPDAT.PUP. " +
                     "Obtain the separate official Sony PlayStation Vita font package (PSP2UPDAT.PUP) " +
-                    "referenced in the verified Vita3K quickstart guide, then install it below.",
+                    "referenced in the Vita3K quickstart guide, then install it below.",
             validationNote =
-                "Validated by actual SCEUF container content and Vita3K's independent font-package " +
-                    "mask rather than relying on the filename alone.",
+                "CARTDECK checks the font package file before installing and confirms " +
+                    "separately that Vita system fonts are ready.",
         )
 
     val PS3_SYSTEM_FIRMWARE =
@@ -60,11 +60,11 @@ internal object ConsoleFirmwareSources {
             officialUrl = "https://www.playstation.com/en-us/support/hardware/ps3/system-software/",
             guidance =
                 "Download the official PlayStation 3 system software update (PS3UPDAT.PUP) from " +
-                    "PlayStation Support. One official PUP file serves both ARMSX3 and RPCS3 Libretro, " +
-                    "while each engine keeps its own installed firmware and runtime storage.",
+                    "PlayStation Support. One official PUP file works for both ARMSX3 and RPCS3 Libretro, " +
+                    "while each engine keeps its own installed firmware and game storage.",
             validationNote =
-                "CARTDECK verifies the SCEUF header on selection and confirms required flash modules " +
-                    "(including liblv2.sprx) after native preparation.",
+                "CARTDECK checks the firmware file before installing and confirms required " +
+                    "system files are ready after setup.",
         )
 
     val allSources: List<SourceEntry> =

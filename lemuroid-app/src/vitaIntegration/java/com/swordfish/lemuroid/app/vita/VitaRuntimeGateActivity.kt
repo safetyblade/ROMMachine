@@ -264,12 +264,25 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 ProfileKind.MANAGER,
                         ) { "Manager authorisation required." }
                         diagnosticStage = "STORAGE_LOCK"
-                        var receipt = "Vita catalogue refreshed."
-                        check(
-                            GameProcessLock.withIdleAccess(this@VitaRuntimeGateActivity) {
+                        val operation = intent.getStringExtra(VitaLaunchContract.EXTRA_OPERATION)
+                        val operationKind =
+                            when (operation) {
+                                VitaLaunchContract.FIRMWARE ->
+                                    com.swordfish.lemuroid.app.shared.game.StorageOperationKind.FIRMWARE_INSTALL
+                                VitaLaunchContract.GAME,
+                                VitaLaunchContract.LICENSE,
+                                -> com.swordfish.lemuroid.app.shared.game.StorageOperationKind.GAME_INSTALL
+                                else ->
+                                    com.swordfish.lemuroid.app.shared.game.StorageOperationKind.CATALOGUE_DISCOVERY
+                            }
+                        var receipt = "Installed Vita games updated."
+                        val leaseOutcome =
+                            GameProcessLock.withMaintenanceLease(
+                                appContext = this@VitaRuntimeGateActivity,
+                                operation = operationKind,
+                            ) {
                                 ensurePreparing()
                                 val ready = initialiseNative()
-                                val operation = intent.getStringExtra(VitaLaunchContract.EXTRA_OPERATION)
                                 if (operation != null) {
                                     if (operation == VitaLaunchContract.GAME && !ready) {
                                         throw VitaInstallRejected("Install required firmware and fonts first.")
@@ -303,8 +316,14 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                         }
                                     receipt += suffix
                                 }
-                            },
-                        ) { "Another game or storage operation is active." }
+                            }
+                        when (leaseOutcome) {
+                            com.swordfish.lemuroid.app.shared.game.MaintenanceLeaseOutcome.ACQUIRED -> Unit
+                            com.swordfish.lemuroid.app.shared.game.MaintenanceLeaseOutcome.SAFESAVE_BUSY ->
+                                error("SafeSave is currently active. Finish the save operation and retry.")
+                            com.swordfish.lemuroid.app.shared.game.MaintenanceLeaseOutcome.GAME_OR_OPERATION_ACTIVE ->
+                                error("Another game or storage operation is active.")
+                        }
                         receipt
                     }
                 }
@@ -515,6 +534,19 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     }
 
     private fun fail(message: String) {
+        com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.persistFailureReport(
+            this,
+            com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.failureReport(
+                context = this,
+                title = game?.displayName() ?: "PlayStation Vita",
+                system = "PlayStation Vita",
+                requestedEngine = "Vita3K",
+                failureReason = message,
+                launchStage = "VITA_RUNTIME_GATE",
+                diagnostic = message,
+                game = game,
+            ),
+        )
         GameSessionCheckpoint(this).shutdown("FAILURE_EXIT")
         setResult(
             BaseGameActivity.RESULT_ERROR,
@@ -1024,6 +1056,26 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                                 Intent(this@VitaCartdeckMenuActivity, ControllerSettingsActivity::class.java)
                                     .putExtra("cartdeck.game", game)
                                     .putExtra("cartdeck.mapping_only", true),
+                            )
+                        }
+                        GameMenuLink("Report a Problem") {
+                            val report =
+                                com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.persistFailureReport(
+                                    this@VitaCartdeckMenuActivity,
+                                    com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.report(
+                                        context = this@VitaCartdeckMenuActivity,
+                                        title = game?.displayName() ?: "PlayStation Vita",
+                                        system = "PlayStation Vita",
+                                        requestedEngine = "Vita3K",
+                                        game = game,
+                                    ),
+                                )
+                            startActivity(
+                                com.swordfish.lemuroid.app.shared.support.SupportActivity.intent(
+                                    this@VitaCartdeckMenuActivity,
+                                    report,
+                                    game,
+                                ),
                             )
                         }
                         GameMenuLink("Return to Shelf") {

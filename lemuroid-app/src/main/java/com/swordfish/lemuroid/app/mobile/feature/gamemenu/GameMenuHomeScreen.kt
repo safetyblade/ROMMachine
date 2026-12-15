@@ -101,6 +101,7 @@ fun GameMenuHomeScreen(
         )
     }
     if (consult.value) {
+        val isPinned = intent?.getBooleanExtra("cartlink.pinned", false) == true
         Consult(
             game = game,
             close = {
@@ -118,6 +119,25 @@ fun GameMenuHomeScreen(
             fullScreen = companionFullScreen,
             onToggleFullScreen = onCompanionFullScreenChanged,
             initialShowSelector = consultSelect.value,
+            hasPinnedReference = isPinned,
+            onUnlockReference =
+                if (isPinned) {
+                    {
+                        onCompanionFullScreenChanged(false)
+                        onResult { putExtra("cartlink.unlock", true) }
+                    }
+                } else {
+                    null
+                },
+            onUnpinReference =
+                if (isPinned) {
+                    {
+                        onCompanionFullScreenChanged(false)
+                        onResult { putExtra("cartlink.clear", true) }
+                    }
+                } else {
+                    null
+                },
         )
         return
     }
@@ -144,30 +164,20 @@ fun GameMenuHomeScreen(
         if (available) {
             val activeCompanion =
                 androidx.compose.runtime.remember(game.cartridgeId) {
-                    CartlinkPreferencesStore.resolvedCompanion(context, game)
+                    CartlinkPreferencesStore.activeCompanion(context, game)
+                }
+            val label =
+                if (activeCompanion != null) {
+                    "CARTLINK · ${activeCompanion.displayName}"
+                } else {
+                    "CARTLINK · Set up companion"
                 }
             GameMenuLink(
-                label = "CARTLINK · ${activeCompanion.displayName}",
+                label = label,
                 icon = R.drawable.cartdeck_brand_cartlink,
             ) {
-                consultSelect.value = false
+                consultSelect.value = activeCompanion == null
                 consult.value = true
-            }
-            GameMenuLink(
-                label = "CARTLINK companions & settings",
-                icon = R.drawable.cartdeck_brand_cartlink,
-            ) {
-                consultSelect.value = true
-                consult.value = true
-            }
-            val quick = intent?.getBooleanExtra("cartlink.quick", true) ?: true
-            GameMenuLink(
-                label = if (quick) "Hide CARTLINK shortcut" else "Show CARTLINK shortcut",
-                icon = R.drawable.cartdeck_brand_cartlink,
-            ) { onResult { putExtra("cartlink.quick", !quick) } }
-            if (intent?.getBooleanExtra("cartlink.pinned", false) == true) {
-                GameMenuLink("Unlock and show reference") { onResult { putExtra("cartlink.unlock", true) } }
-                GameMenuLink("Unpin reference") { onResult { putExtra("cartlink.clear", true) } }
             }
         }
         GameMenuLink("Help Centre") {
@@ -175,6 +185,7 @@ fun GameMenuHomeScreen(
                 com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
                     context = context,
                     articleId = "returning_to_shelf",
+                    inGameplay = true,
                 ),
             )
         }

@@ -183,7 +183,16 @@ class MainActivity :
 
     private val achievementReturn = MutableStateFlow(0)
     private val achievementWindowFocused = MutableStateFlow(false)
+    private val pendingHelpTarget = MutableStateFlow<String?>(null)
     private val cartridgeNavigation = CartridgeNavigationMotion()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.EXTRA_HELP_TARGET)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { pendingHelpTarget.value = it }
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -431,6 +440,52 @@ class MainActivity :
             }
             val onHelpPressed = {
                 navController.navigate(MainRoute.helpCentreRoute())
+            }
+            val queuedHelpTarget = pendingHelpTarget.collectAsState().value
+            LaunchedEffect(Unit) {
+                intent?.getStringExtra(
+                    com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.EXTRA_HELP_TARGET,
+                )?.takeIf { it.isNotBlank() }?.let { raw ->
+                    intent.removeExtra(
+                        com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.EXTRA_HELP_TARGET,
+                    )
+                    pendingHelpTarget.value = raw
+                }
+            }
+            LaunchedEffect(queuedHelpTarget, shelfReady) {
+                val raw = queuedHelpTarget ?: return@LaunchedEffect
+                val target = runCatching { HelpActionTarget.valueOf(raw) }.getOrNull()
+                if (target == null) {
+                    pendingHelpTarget.value = null
+                    return@LaunchedEffect
+                }
+                if (target == HelpActionTarget.OPEN_CUSTOMISATION_STUDIO && !shelfReady) return@LaunchedEffect
+                pendingHelpTarget.value = null
+                when (target) {
+                    HelpActionTarget.OPEN_SHELF -> navController.returnToShelf()
+                    HelpActionTarget.OPEN_CARTVAULT -> navController.navigateToRoute(MainRoute.CARTVAULT)
+                    HelpActionTarget.OPEN_VITA_MANAGEMENT -> navController.navigateToRoute(MainRoute.CONSOLE_VITA)
+                    HelpActionTarget.OPEN_PS3_MANAGEMENT -> navController.navigateToRoute(MainRoute.CONSOLE_PS3)
+                    HelpActionTarget.OPEN_BIOS -> navController.navigateToRoute(MainRoute.SETTINGS_BIOS)
+                    HelpActionTarget.OPEN_DEVICE_FIT -> navController.navigateToRoute(MainRoute.DEVICE_FIT)
+                    HelpActionTarget.OPEN_DEVICE_SETUP -> navController.navigateToRoute(MainRoute.DEVICE_SETUP)
+                    HelpActionTarget.OPEN_SYSTEM_MANAGEMENT -> navController.navigateToRoute(MainRoute.SYSTEM_MANAGEMENT)
+                    HelpActionTarget.OPEN_CONSOLE_MANAGER -> navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES)
+                    HelpActionTarget.OPEN_STORAGE_BROWSER ->
+                        navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
+                    HelpActionTarget.OPEN_CONTROLLERS ->
+                        startActivity(android.content.Intent(applicationContext, ControllerSettingsActivity::class.java))
+                    HelpActionTarget.OPEN_SMARTVISUAL -> navController.navigateToRoute(MainRoute.SETTINGS_SMARTVISUAL)
+                    HelpActionTarget.OPEN_DISPLAY -> navController.navigateToRoute(MainRoute.SETTINGS_DISPLAY)
+                    HelpActionTarget.OPEN_SAFESAVE -> navController.navigateToRoute(MainRoute.SAFESAVE)
+                    HelpActionTarget.OPEN_PROFILES -> navController.navigateToRoute(MainRoute.PROFILES)
+                    HelpActionTarget.OPEN_CUSTOMISATION_STUDIO -> {
+                        studioDestination.value = StudioDestination.HOME
+                        editingAppearance.value = true
+                    }
+                    HelpActionTarget.OPEN_CARTLINK -> navController.navigateToRoute(MainRoute.CARTLINK)
+                    HelpActionTarget.OPEN_SUPPORT -> onOpenSupport()
+                }
             }
 
             val mainUIState =
@@ -881,7 +936,7 @@ class MainActivity :
                                         },
                                         onOpenSafeSave = { navController.navigateToRoute(MainRoute.SAFESAVE) },
                                         onOpenShelf = navController::returnToShelf,
-                                        onOpenHelp = { articleId -> onOpenHelpArticle(articleId) },
+                                        onOpenHelp = null,
                                     )
                                 }
                             }
@@ -910,7 +965,7 @@ class MainActivity :
                                             navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                                         },
                                         onOpenShelf = navController::returnToShelf,
-                                        onOpenHelp = { articleId -> onOpenHelpArticle(articleId) },
+                                        onOpenHelp = null,
                                     )
                                 }
                             }

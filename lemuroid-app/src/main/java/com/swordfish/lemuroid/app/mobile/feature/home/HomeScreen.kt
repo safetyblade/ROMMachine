@@ -284,6 +284,7 @@ internal fun HomeScreen(
             }
         val projection = remember(visibleLayout, games, query) { projectShelf(visibleLayout, games, query) }
         BoxWithConstraints(shelfModifier) {
+            val useFloatingActions = useFloatingShelfActions(maxWidth, maxHeight)
             val sizing = CartridgeViewport.shelf(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale, false)
             ShelfRoomBackdrop(layout.appearance)
             PagedShelfSections(
@@ -291,22 +292,24 @@ internal fun HomeScreen(
                 Modifier.fillMaxSize(),
                 enabled = !arrange && !query.active,
                 subHeader = {
-                    CompactShelfActionBar(
-                        addEnabled = !state.indexInProgress,
-                        continueGame = if (arrange) null else recentGame,
-                        filterEnabled = !arrange,
-                        filterActive = query.active,
-                        saveSyncEnabled = saveSyncEnabled,
-                        operationsInProgress = operationsInProgress || state.indexInProgress,
-                        arrangingShelf = arrange,
-                        shelfAvailable = shelfAvailable,
-                        onAdd = onSetDirectoryClicked,
-                        onContinue = { recentGame?.let(onGameClicked) },
-                        onFilter = openFilters,
-                        onToggleArrangeShelf = onToggleArrangeShelf,
-                        onRefreshLibrary = onRefreshLibrary,
-                        onCustomisationStudio = onCustomisationStudio,
-                    )
+                    if (!useFloatingActions) {
+                        CompactShelfActionBar(
+                            addEnabled = !state.indexInProgress,
+                            continueGame = if (arrange) null else recentGame,
+                            filterEnabled = !arrange,
+                            filterActive = query.active,
+                            saveSyncEnabled = saveSyncEnabled,
+                            operationsInProgress = operationsInProgress || state.indexInProgress,
+                            arrangingShelf = arrange,
+                            shelfAvailable = shelfAvailable,
+                            onAdd = onSetDirectoryClicked,
+                            onContinue = { recentGame?.let(onGameClicked) },
+                            onFilter = openFilters,
+                            onToggleArrangeShelf = onToggleArrangeShelf,
+                            onRefreshLibrary = onRefreshLibrary,
+                            onCustomisationStudio = onCustomisationStudio,
+                        )
+                    }
                 },
             ) {
                     pageLayout, pageModifier, pageKey ->
@@ -324,7 +327,7 @@ internal fun HomeScreen(
                         drawRoomBackdrop = false,
                         viewportSizing = sizing,
                         showSectionHeadings = pageKey == "all" || query.active,
-                        bottomContentPadding = 16.dp,
+                        bottomContentPadding = if (useFloatingActions) 68.dp else 16.dp,
                         header = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val firstCollection =
@@ -422,6 +425,200 @@ internal fun HomeScreen(
                             }
                         },
                     )
+                }
+            }
+            if (useFloatingActions) {
+                FloatingShelfActionPill(
+                    addEnabled = !state.indexInProgress,
+                    continueGame = if (arrange) null else recentGame,
+                    filterEnabled = !arrange,
+                    filterActive = query.active,
+                    saveSyncEnabled = saveSyncEnabled,
+                    operationsInProgress = operationsInProgress || state.indexInProgress,
+                    arrangingShelf = arrange,
+                    shelfAvailable = shelfAvailable,
+                    onAdd = onSetDirectoryClicked,
+                    onContinue = { recentGame?.let(onGameClicked) },
+                    onFilter = openFilters,
+                    onToggleArrangeShelf = onToggleArrangeShelf,
+                    onRefreshLibrary = onRefreshLibrary,
+                    onCustomisationStudio = onCustomisationStudio,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Use actual measured viewport dimensions rather than orientation alone so landscape phones
+ * and height-constrained split-screen windows keep a full cartridge row visible.
+ */
+internal fun useFloatingShelfActions(
+    viewportWidth: androidx.compose.ui.unit.Dp,
+    viewportHeight: androidx.compose.ui.unit.Dp,
+): Boolean = viewportHeight < 520.dp || (viewportWidth > viewportHeight && viewportHeight < 640.dp)
+
+@Composable
+internal fun FloatingShelfActionPill(
+    addEnabled: Boolean,
+    continueGame: Game?,
+    filterEnabled: Boolean,
+    filterActive: Boolean,
+    saveSyncEnabled: Boolean,
+    operationsInProgress: Boolean,
+    arrangingShelf: Boolean,
+    shelfAvailable: Boolean,
+    onAdd: () -> Unit,
+    onContinue: () -> Unit,
+    onFilter: () -> Unit,
+    onToggleArrangeShelf: () -> Unit,
+    onRefreshLibrary: () -> Unit,
+    onCustomisationStudio: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var manageExpanded by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.surface.copy(alpha = 0.96f),
+        contentColor = scheme.onSurface,
+        border = BorderStroke(1.2.dp, scheme.outlineVariant),
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .heightIn(min = 40.dp)
+                        .alpha(if (filterEnabled) 1f else 0.55f)
+                        .semantics {
+                            contentDescription = if (filterActive) "Filter library, active" else "Filter library"
+                        }
+                        .clickable(enabled = filterEnabled, role = Role.Button, onClick = onFilter)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val filterTint = if (filterActive) scheme.primary else scheme.onSurface
+                Icon(
+                    painter = painterResource(R.drawable.cartdeck_action_filters),
+                    contentDescription = null,
+                    tint = filterTint,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = if (filterActive) "Filter •" else "Filter",
+                    color = filterTint,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Box(contentAlignment = Alignment.Center) {
+                Row(
+                    modifier =
+                        Modifier
+                            .heightIn(min = 40.dp)
+                            .semantics { contentDescription = "Manage Shelf" }
+                            .clickable(role = Role.Button, onClick = { manageExpanded = true })
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val manageTint = if (arrangingShelf) scheme.primary else scheme.onSurface
+                    Icon(
+                        painter = painterResource(R.drawable.cartdeck_action_more),
+                        contentDescription = null,
+                        tint = manageTint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "Manage Shelf",
+                        color = manageTint,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                DropdownMenu(
+                    expanded = manageExpanded,
+                    onDismissRequest = { manageExpanded = false },
+                ) {
+                    if (continueGame != null) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Continue · ${continueGame.displayName()}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            onClick = {
+                                manageExpanded = false
+                                onContinue()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.cartdeck_add_cartridges)) },
+                        enabled = addEnabled,
+                        onClick = {
+                            manageExpanded = false
+                            onAdd()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            val titleRes =
+                                if (arrangingShelf) {
+                                    R.string.cartdeck_done_arranging
+                                } else {
+                                    R.string.cartdeck_arrange_shelf
+                                }
+                            Text(stringResource(titleRes))
+                        },
+                        enabled = shelfAvailable,
+                        onClick = {
+                            manageExpanded = false
+                            onToggleArrangeShelf()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
+                        enabled = !operationsInProgress,
+                        onClick = {
+                            manageExpanded = false
+                            onRefreshLibrary()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.cartdeck_shelf_appearance)) },
+                        enabled = shelfAvailable,
+                        onClick = {
+                            manageExpanded = false
+                            onCustomisationStudio()
+                        },
+                    )
+                    if (saveSyncEnabled) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.save_sync)) },
+                            enabled = !operationsInProgress,
+                            onClick = {
+                                manageExpanded = false
+                                SaveSyncWork.enqueueManualWork(context.applicationContext)
+                            },
+                        )
+                    }
                 }
             }
         }

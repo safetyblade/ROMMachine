@@ -817,6 +817,7 @@ jobs:
               ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
             -Pcartdeck.dev.standaloneId=true -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode="$version_code" -Pcartdeck.p1emu.enabled=true \
+            -Pcartdeck.appSourceRevision="${{ github.event.pull_request.head.sha || github.sha }}" \
             -PcartdeckNativeSystems="$(cat work/connected/bundle/native-systems.txt)" \
             -PcartdeckNativeBundleDir="$GITHUB_WORKSPACE/work/connected/bundle" \
             -PcartdeckHostMavenRepo="$GITHUB_WORKSPACE/work/connected/host/maven" \

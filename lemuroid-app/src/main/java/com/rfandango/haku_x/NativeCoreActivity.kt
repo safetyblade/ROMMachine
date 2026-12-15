@@ -750,17 +750,60 @@ class NativeCoreActivity : SDLActivity() {
 
     private fun showFailure(reason: String) {
         cancelPixelCapture()
-        registryGame()?.let { game ->
+        val failedGame = registryGame()
+        failedGame?.let { game ->
             runCatching { EngineSelectionPreferences(applicationContext).recordFailure(game, watchdog.stage) }
         }
         menuOpen = false
         val report = diagnosticReport(reason)
         runCatching { File(filesDir, "native/xbox/last-launch-report.txt").writeText(report) }
+        val supportReport =
+            SessionDiagnostics.persistFailureReport(
+                this,
+                SessionDiagnostics.failureReport(
+                    context = this,
+                    title = failedGame?.displayName() ?: "Xbox",
+                    system = "Xbox",
+                    requestedEngine = "Haku-X",
+                    failureReason = reason,
+                    launchStage = watchdog.stage,
+                    diagnostic = report,
+                    game = failedGame,
+                ),
+            )
         android.util.Log.e("CARTDECK-Xbox", report)
+        val canRollback =
+            runCatching { XboxEngineStore(File(filesDir, "native-engines/xbox")).canRollback() }.getOrDefault(false)
+        val actions =
+            android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                val pad = (16 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad / 2, pad, pad / 2)
+                addView(
+                    android.widget.TextView(context).apply {
+                        text = report
+                    },
+                )
+                addView(
+                    android.widget.Button(context).apply {
+                        text = "Report a Problem"
+                        setOnClickListener {
+                            startActivity(
+                                com.swordfish.lemuroid.app.shared.support.SupportActivity.intent(
+                                    this@NativeCoreActivity,
+                                    supportReport,
+                                    failedGame,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        val scroll = android.widget.ScrollView(this).apply { addView(actions) }
         recoveryDialog =
             AlertDialog.Builder(this)
                 .setTitle(if (watchdog.presented) "CARTDECK · Xbox stopped" else "CARTDECK · Xbox not launched")
-                .setMessage(report)
+                .setView(scroll)
                 .setCancelable(false)
                 .setNeutralButton("Copy report") { _, _ ->
                     getSystemService(ClipboardManager::class.java)
@@ -771,8 +814,7 @@ class NativeCoreActivity : SDLActivity() {
                 .setPositiveButton("Return to shelf") { _, _ -> leave(report) }
                 .show()
         syncPause()
-        recoveryDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled =
-            runCatching { XboxEngineStore(File(filesDir, "native-engines/xbox")).canRollback() }.getOrDefault(false)
+        recoveryDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = canRollback
     }
 
     private fun syncPause() {

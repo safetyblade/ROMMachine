@@ -588,6 +588,19 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         if (status.error.isNotEmpty() && !failed) {
                             failed = true
                             message = "Wii U graphics/startup failed: ${status.error}. Saves were retained."
+                            SessionDiagnostics.persistFailureReport(
+                                applicationContext,
+                                SessionDiagnostics.failureReport(
+                                    context = applicationContext,
+                                    title = current.displayName(),
+                                    system = "Wii U",
+                                    requestedEngine = selection?.id ?: "Cemu",
+                                    failureReason = message,
+                                    launchStage = "ERROR:${status.error}",
+                                    diagnostic = report,
+                                    game = current,
+                                ),
+                            )
                             openMenu()
                         }
                         if (frames > 0 && !failed) {
@@ -669,6 +682,19 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                     "Check media, resources and storage. Saves were retained."
                 report = "$message\n${error.stackTraceToString()}"
                 SessionDiagnostics.hostFailure(applicationContext, "CEMU_STARTUP_${error.javaClass.simpleName}")
+                SessionDiagnostics.persistFailureReport(
+                    applicationContext,
+                    SessionDiagnostics.failureReport(
+                        context = applicationContext,
+                        title = game?.displayName() ?: "Wii U",
+                        system = "Wii U",
+                        requestedEngine = selection?.id ?: "Cemu",
+                        failureReason = message,
+                        launchStage = "CEMU_STARTUP",
+                        diagnostic = report,
+                        game = game,
+                    ),
+                )
                 openMenu()
             }
         }

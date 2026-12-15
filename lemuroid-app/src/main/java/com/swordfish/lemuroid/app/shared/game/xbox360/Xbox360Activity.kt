@@ -266,7 +266,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         if (!failed) {
                             // Persist the failing native sample before fail() suppresses routine polling.
                             captureNativeEvidence(native)
-                            fail("Xbox 360 native startup failed. Copy the report from Advanced.")
+                            fail("Xbox 360 could not start this game. Use Report a Problem to send diagnostics or Return to Shelf.")
                         }
                         if (!leaving) main.postDelayed(this, 1000)
                         return
@@ -383,6 +383,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                         ::leave,
                                     ) {
                                         androidx.compose.material3.Text(message)
+                                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
+                                            "Report a Problem",
+                                            onClick = ::openFailureSupport,
+                                        )
                                         if (arcadeProfileOverride) {
                                             com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
                                                 "Restore default Xbox 360 profile",
@@ -872,6 +876,26 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         message = reason
         openMenu()
         saveReport("failure=$reason; gameplay=UNVERIFIED")
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                SessionDiagnostics.persistFailureReport(
+                    this@Xbox360Activity,
+                    supportSnapshot(failureReason = reason),
+                )
+            }
+        }
+    }
+
+    private fun openFailureSupport() {
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val report =
+            SessionDiagnostics.persistFailureReport(
+                this,
+                supportSnapshot(failureReason = message.ifBlank { "Xbox 360 launch failed" }),
+            )
+        startActivity(
+            com.swordfish.lemuroid.app.shared.support.SupportActivity.intent(this, report, game),
+        )
     }
 
     private val inputDispatch = Xbox360Pad.Dispatch()
@@ -1066,22 +1090,32 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun supportSnapshot(): SupportReport {
+    private fun supportSnapshot(failureReason: String? = if (failed) message.takeIf { it.isNotBlank() } else null): SupportReport {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
         val diagnostic = supportDiagnosticSnapshot()
         val checkpoint = GameSessionCheckpoint(this)
         val record = checkpoint.current()?.takeIf { game != null && it.getProperty("cartridgeId") == game.cartridgeId }
+        val resolvedStage =
+            if (diagnostic.startsWith("snapshot=LIVE_REQUEST")) {
+                Regex("last_verified_stage=([A-Z_]+)").find(diagnostic)?.groupValues?.get(1)
+            } else {
+                record?.getProperty("stage") ?: if (failureReason != null) "NATIVE_UNAVAILABLE" else null
+            }
+        val engineId =
+            record?.getProperty("actualEngine")
+                ?: if (::engine.isInitialized) engine.id else SupportReport.UNKNOWN
         return SupportReport.create(
-            source = "gameplay",
-            category = "Game problem",
+            source = if (failureReason != null) "recovery" else "gameplay",
+            category = if (failureReason != null) "Game launch failure" else "Game problem",
             diagnostic =
                 buildString {
                     if (record != null) append(checkpoint.describe(record))
+                    if (!failureReason.isNullOrBlank()) appendLine("failureReason=$failureReason")
                     append(diagnostic)
                 },
-            gameTitle = game?.displayName(),
+            gameTitle = game?.displayName() ?: intent.getStringExtra("cartdeck.gameTitle"),
             system = "Xbox 360",
-            engine = record?.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+            engine = engineId,
             session = record?.getProperty("session"),
             processName = record?.getProperty("process"),
             selectedEngineSHA256 = record?.getProperty("selectedEngineSHA256"),
@@ -1091,12 +1125,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             saveWriteAt = record?.getProperty("saveWriteAt"),
             cartridgeId = game?.cartridgeId,
             mediaFormat = launchMediaFormat,
-            launchStage =
-                if (diagnostic.startsWith("snapshot=LIVE_REQUEST")) {
-                    Regex("last_verified_stage=([A-Z_]+)").find(diagnostic)?.groupValues?.get(1)
-                } else {
-                    null
-                },
+            launchStage = resolvedStage,
         )
     }
 

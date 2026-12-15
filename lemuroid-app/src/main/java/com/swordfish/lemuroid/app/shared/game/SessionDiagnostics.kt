@@ -200,4 +200,79 @@ object SessionDiagnostics {
             exitMatchStatus = if (record != null) SupportReport.NOT_APPLICABLE else SupportReport.NOT_CAPTURED,
         )
     }
+
+    /**
+     * Build a truthful SupportReport for a launch failure, setup failure, or recovery screen,
+     * preserving available game, console, engine, stage, and failure evidence while marking
+     * uncaptured fields explicitly rather than fabricating telemetry.
+     */
+    fun failureReport(
+        context: Context,
+        title: String,
+        system: String,
+        requestedEngine: String,
+        failureReason: String,
+        launchStage: String? = null,
+        diagnostic: String? = null,
+        game: Game? = null,
+        mediaFormat: String? = null,
+    ): SupportReport {
+        val checkpoint = GameSessionCheckpoint(context)
+        val record =
+            checkpoint.current()?.takeIf {
+                game == null || it.getProperty("cartridgeId") == game.cartridgeId
+            }
+        val cleanEngine =
+            requestedEngine.takeIf { it.isNotBlank() }
+                ?: record?.getProperty("actualEngine")
+                ?: SupportReport.UNKNOWN
+        val resolvedStage =
+            launchStage?.takeIf { it.isNotBlank() }
+                ?: record?.getProperty("stage")
+                ?: "FAILURE"
+        return SupportReport.create(
+            source = "recovery",
+            category = "Game launch failure",
+            diagnostic =
+                buildString {
+                    if (record != null) append(checkpoint.describe(record))
+                    appendLine("failureReason=$failureReason")
+                    appendLine("requestedEngine=$cleanEngine")
+                    appendLine("launchStage=$resolvedStage")
+                    if (!diagnostic.isNullOrBlank()) {
+                        appendLine(diagnostic)
+                    } else {
+                        appendLine("nativeDiagnostics=${SupportReport.NOT_CAPTURED}")
+                    }
+                },
+            gameTitle = title.ifBlank { game?.displayName() ?: system },
+            system = system,
+            engine = record?.getProperty("actualEngine") ?: cleanEngine,
+            session = record?.getProperty("session"),
+            cartridgeId = game?.cartridgeId ?: record?.getProperty("cartridgeId"),
+            mediaFormat = mediaFormat ?: record?.getProperty("mediaFormat"),
+            launchStage = resolvedStage,
+            processName = record?.getProperty("process"),
+            selectedEngineSHA256 = record?.getProperty("selectedEngineSHA256"),
+            host = record?.getProperty("host"),
+            hostBuild = record?.getProperty("hostBuild"),
+            saveScope = record?.getProperty("saveScope"),
+            saveWriteAt = record?.getProperty("saveWriteAt"),
+            exitMatchStatus = SupportReport.NOT_APPLICABLE,
+        )
+    }
+
+    /**
+     * Persists a failure SupportReport into SupportReportStore so the player can still submit
+     * it after returning to Shelf or if the isolated engine process terminates.
+     */
+    fun persistFailureReport(
+        context: Context,
+        report: SupportReport,
+    ): SupportReport {
+        runCatching {
+            com.swordfish.lemuroid.app.shared.support.SupportReportStore(context.applicationContext).save(report)
+        }
+        return report
+    }
 }

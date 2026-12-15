@@ -201,7 +201,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         if (supportsCompanion) {
             val prefs =
                 com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
-            companionState.quick = prefs.shortcutVisible
+            companionState.quick = prefs.effectiveShortcutVisible
             savedInstanceState?.let { saved ->
                 val savedJson = saved.getString("cartlink.saved.ref.json")
                 val restored =
@@ -583,17 +583,19 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DIALOG_REQUEST) {
+            val refreshedPrefs =
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
             if (data?.hasExtra("cartlink.quick") == true) {
-                companionState.quick = data.getBooleanExtra("cartlink.quick", true)
-                val currentPrefs =
-                    com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
-                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(
-                    this,
-                    game,
-                    currentPrefs.copy(shortcutVisible = companionState.quick),
-                )
+                val requestedQuick = data.getBooleanExtra("cartlink.quick", false)
+                val updated = refreshedPrefs.copy(shortcutVisible = requestedQuick && refreshedPrefs.isActive)
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(this, game, updated)
+                companionState.quick = updated.effectiveShortcutVisible
+            } else {
+                companionState.quick = refreshedPrefs.effectiveShortcutVisible
             }
-            if (data?.hasExtra("cartlink.clear") == true) companionState.reference = null
+            if (!refreshedPrefs.isActive || data?.hasExtra("cartlink.clear") == true) {
+                companionState.reference = null
+            }
             val refJson = data?.getStringExtra(com.swordfish.lemuroid.app.mobile.feature.main.PIN_REF_JSON)
             val parsedRef = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference.fromJson(refJson)
             val title = data?.getStringExtra(PIN_TITLE)

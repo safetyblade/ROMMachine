@@ -602,6 +602,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 GameSessionCheckpoint(applicationContext).observe(
                     fields = NativeRuntimeEvidence.nativeFailure(bootError),
                 )
+                SessionDiagnostics.persistFailureReport(
+                    applicationContext,
+                    SessionDiagnostics.failureReport(
+                        context = applicationContext,
+                        title = game?.displayName() ?: "PlayStation 2",
+                        system = "PlayStation 2",
+                        requestedEngine = engine?.id ?: "ARMSX2",
+                        failureReason = message,
+                        launchStage = "ARMSX2_STARTUP",
+                        diagnostic = report,
+                        game = game,
+                    ),
+                )
                 openMenu()
             }
         }
@@ -667,7 +680,20 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     "lastNativeSampleAt" to System.currentTimeMillis().toString(),
                                 ) + NativeRuntimeEvidence.nativeFailure(bootError),
                         )
-                        message = "ARMSX2 session ended. Copy the report or return to Shelf."
+                        message = "ARMSX2 session ended. Use Report a Problem or return to Shelf."
+                        SessionDiagnostics.persistFailureReport(
+                            applicationContext,
+                            SessionDiagnostics.failureReport(
+                                context = applicationContext,
+                                title = game?.displayName() ?: "PlayStation 2",
+                                system = "PlayStation 2",
+                                requestedEngine = engine?.id ?: "ARMSX2",
+                                failureReason = message,
+                                launchStage = "ARMSX2_VM_EXIT",
+                                diagnostic = report,
+                                game = game,
+                            ),
+                        )
                         openMenu()
                     }
                 }

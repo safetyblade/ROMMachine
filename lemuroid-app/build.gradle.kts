@@ -28,14 +28,17 @@ if (vitaComponent != null) {
 }
 
 val supportSourceRevision =
-    providers.exec {
-        workingDir(rootProject.projectDir)
-        commandLine("git", "rev-parse", "--verify", "HEAD")
-        isIgnoreExitValue = true
-    }.standardOutput.asText.map { result ->
-        val revision = result.trim()
-        if (revision.matches(Regex("[a-f0-9]{40}"))) revision else "UNKNOWN"
-    }
+    providers.gradleProperty("cartdeck.appSourceRevision")
+        .orElse(
+            providers.exec {
+                workingDir(rootProject.projectDir)
+                commandLine("git", "rev-parse", "--verify", "HEAD")
+                isIgnoreExitValue = true
+            }.standardOutput.asText.map { it.trim() },
+        ).map { revision ->
+            val trimmed = revision.trim()
+            if (trimmed.matches(Regex("[a-f0-9]{40}"))) trimmed else "UNKNOWN"
+        }
 
 android {
     defaultConfig {

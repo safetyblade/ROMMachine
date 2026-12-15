@@ -73,7 +73,7 @@ internal fun CartlinkManagement(
                 Column {
                     Text("Gameplay companions", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "Open CARTLINK from the Game Menu or the in-game shortcut on any cartridge.",
+                        "Enable a companion for any cartridge from its Game Menu or cartridge details.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

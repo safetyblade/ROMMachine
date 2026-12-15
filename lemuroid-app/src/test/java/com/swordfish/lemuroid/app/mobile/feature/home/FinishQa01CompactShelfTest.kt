@@ -220,10 +220,24 @@ class FinishQa01CompactShelfTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Add").assertIsDisplayed()
-        compose.onNodeWithText("Continue").assertIsDisplayed()
+        // QA03-J2: landscape uses compact floating Filter + expandable Manage Shelf pill so a full cartridge row fits
         compose.onNodeWithText("Filter").assertIsDisplayed()
         compose.onNodeWithText("Manage Shelf").assertIsDisplayed()
+        val firstCardBounds =
+            compose.onNodeWithText("Sonic the Hedgehog 3 & Knuckles", substring = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Complete first cartridge row should remain visible inside 360dp landscape viewport",
+            firstCardBounds.bottom.value <= 360f,
+        )
         savePng("after-shelf-compact-landscape")
+        compose.onNodeWithText("Manage Shelf").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Continue · Sonic the Hedgehog 3 & Knuckles").assertExists()
+        compose.onNodeWithText("Add Cartridges").assertExists()
+        compose.onNodeWithText("Arrange Shelf").assertExists()
+        compose.onNodeWithText("Refresh Library").assertExists()
+        compose.onNodeWithText("Customisation Studio").assertExists()
     }
 }

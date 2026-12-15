@@ -615,7 +615,7 @@ internal fun VitaManagement(
             consoleName = "PlayStation Vita",
             subtitle =
                 unavailable
-                    ?: "Embedded Vita3K console management · $completedSteps of 7 setup milestones ready",
+                    ?: "Setup progress · $completedSteps of 7 ready",
             iconRes = com.swordfish.lemuroid.lib.R.drawable.game_system_vita,
             statusPills = headerPills,
             onOpenHelp = onOpenHelp?.let { open -> { open("vita_setup") } },
@@ -915,7 +915,7 @@ private fun VitaOverviewSection(
             )
             StatusMetricRow(
                 "Engine",
-                unavailable ?: "Embedded Vita3K included",
+                unavailable ?: "Emulator installed",
                 if (unavailable == null) StatusTone.INFO else StatusTone.ERROR,
             )
             StatusMetricRow("Main firmware (PSVUPDAT.PUP)", firmwareReadiness.label, firmwareReadiness.tone)
@@ -923,7 +923,7 @@ private fun VitaOverviewSection(
             StatusMetricRow("Installed games", installedCountLabel, catalogueStatus.tone)
             if (!hasNativeReceipt) {
                 Text(
-                    "No native installation receipt is recorded yet. Verify or install firmware and fonts in Setup.",
+                    "Installation not confirmed yet. Verify or install firmware and fonts in Setup.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1133,12 +1133,12 @@ private fun VitaSetupSection(
             status = verifyStatus,
             description =
                 if (hasNativeReceipt) {
-                    "Native verification checks both main system firmware and fonts independently inside Vita3K."
+                    "Checks that both main system firmware and fonts are ready."
                 } else {
-                    "No native installation receipt is recorded on this device. Run verification after " +
-                        "installing both packages — CARTDECK will not delete existing files."
+                    "Installation not confirmed yet. Run verification after installing both packages — " +
+                        "existing files will not be deleted."
                 },
-            footnote = "Receipt: $evidenceSummary",
+            footnote = if (hasNativeReceipt) "Status: $evidenceSummary" else "Status: Installation not confirmed.",
         ) {
             OutlinedButton(
                 onClick = onVerifyReadiness,
@@ -1152,7 +1152,7 @@ private fun VitaSetupSection(
         // Step 6: Game installation
         SetupStepCard(
             stepNumber = 6,
-            title = "Game installation",
+            title = "Install a game",
             status =
                 when {
                     !installedTitleCount.let { it == null || it == 0 } -> ConsoleReadinessState.VERIFIED
@@ -1161,7 +1161,7 @@ private fun VitaSetupSection(
                 },
             description =
                 if (setupReady) {
-                    "System components are verified. Open the Games tab to install VPK, ZIP or PKG titles."
+                    "System files are verified. Open the Games tab to install VPK, ZIP or PKG games."
                 } else {
                     "Install and verify both main firmware (PSVUPDAT.PUP) and system fonts (PSP2UPDAT.PUP) " +
                         "before installing games."
@@ -1176,10 +1176,10 @@ private fun VitaSetupSection(
             }
         }
 
-        // Step 7: First gameplay attempt
+        // Step 7: Play a game
         SetupStepCard(
             stepNumber = 7,
-            title = "First gameplay attempt",
+            title = "Play a game",
             status =
                 if (setupReady && (installedTitleCount ?: 0) > 0) {
                     ConsoleReadinessState.READY_TO_ATTEMPT_GAMEPLAY
@@ -1187,8 +1187,8 @@ private fun VitaSetupSection(
                     ConsoleReadinessState.NOT_CHECKED
                 },
             description =
-                "Firmware verification does not guarantee individual game compatibility. Launch an installed " +
-                    "cartridge from Games or Shelf to observe gameplay.",
+                "Firmware verification does not guarantee individual game compatibility. " +
+                    "Launch an installed game from Games or Shelf.",
         ) {
             if (onOpenShelf != null) {
                 OutlinedButton(
@@ -1236,19 +1236,18 @@ private fun VitaGamesSection(
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Install PlayStation Vita game",
+                    "Install a game",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Journey: Select package → Inspect → Review → Install → Licence if required → Verify → " +
-                        "Reconcile Shelf → Launch",
+                    "Choose a VPK, ZIP, or PKG package to check space, install, and add it to your Shelf.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Supported formats: VPK, ZIP, PKG · Available storage: $freeStorageMiB MiB free " +
-                        "(game installation stages up to 2× package size plus 256 MiB reserve).",
+                    "Available storage: $freeStorageMiB MiB free " +
+                        "(installing needs up to 2× the package size plus 256 MiB spare).",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 val blockingRequirement =

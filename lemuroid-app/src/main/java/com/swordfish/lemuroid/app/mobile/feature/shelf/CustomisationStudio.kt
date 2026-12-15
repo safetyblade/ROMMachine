@@ -1276,13 +1276,14 @@ internal fun CustomisationStudioScreen(
                         if (destination != StudioDestination.HOME) {
                             TextButton(
                                 onClick = { requestBack() },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text("‹ Back", maxLines = 1, softWrap = false) }
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
                                 destination.title,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1315,11 +1316,16 @@ internal fun CustomisationStudioScreen(
                                     ),
                                 )
                             },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text("Help", maxLines = 1, softWrap = false)
                         }
-                        TextButton(onClick = { requestClose() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        TextButton(
+                            onClick = { requestClose() },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
                             Text("Close", maxLines = 1, softWrap = false)
                         }
                     }
@@ -2416,9 +2422,9 @@ private fun StudioFullPreviewContent(
                 )
             }
         }
-        // Dedicated orientation selector row
+        // Dedicated orientation selector row (horizontally scrollable for compact screens & large font scale)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2455,7 +2461,7 @@ private fun StudioFullPreviewContent(
                 CartdeckApplicationUiPreview(draft, height = previewHeight, landscape = landscape)
         }
         Text(
-            "Production ${if (landscape) "landscape" else "portrait"} preview · " +
+            "${if (landscape) "Landscape" else "Portrait"} preview · " +
                 "${CartdeckCuratedDesigns.displayTitle(draft)} · " +
                 "High contrast: ${if (draft.highContrast) "On" else "Off"} · " +
                 "Reduced motion: ${if (draft.reducedMotion) "On" else "Off"}.",

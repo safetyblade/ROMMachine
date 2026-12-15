@@ -1047,14 +1047,16 @@ internal object HelpCentreCatalog {
                 id = "cartlink_discovery",
                 category = HelpCategory.CARTLINK,
                 title = "Universal CARTLINK companion discovery",
-                summary = "Access approved companions from any cartridge regardless of filename or metadata.",
+                summary = "Opt in to approved companions on any cartridge regardless of filename or metadata.",
                 body =
                     listOf(
-                        "CARTLINK is available from the Game Menu and the gameplay shortcut for any cartridge " +
-                            "(subject to profile permissions) — even renamed ROMs or titles with missing metadata.",
-                        "Automatic metadata matching recommends relevant companions rather than blocking access.",
+                        "CARTLINK is available from one unified entry in the Game Menu and cartridge details " +
+                            "for any cartridge (subject to profile permissions) — even renamed ROMs or titles with " +
+                            "incomplete metadata.",
+                        "Newly added cartridges start with no active companion. Automatic matching suggests " +
+                            "relevant companions without turning them on until you choose to assign one.",
                     ),
-                keywords = listOf("cartlink", "companion", "discovery", "renamed"),
+                keywords = listOf("cartlink", "companion", "discovery", "opt in", "renamed"),
                 relatedIds = listOf("cartlink_manual_assignment", "cartlink_shortcut", "cartlink_pokedeck"),
                 actions = listOf(HelpActionTarget.OPEN_CARTLINK),
             ),
@@ -1062,14 +1064,14 @@ internal object HelpCentreCatalog {
                 id = "cartlink_manual_assignment",
                 category = HelpCategory.CARTLINK,
                 title = "Manual cartridge association",
-                summary = "Assign, replace or remove a companion association per player and cartridge.",
+                summary = "Assign, configure or remove a companion per player and cartridge.",
                 body =
                     listOf(
-                        "Open CARTLINK from the Game Menu or cartridge sheet to manually assign an approved " +
-                            "companion (such as PokeDeck) to any cartridge, or remove an existing association.",
+                        "Open CARTLINK from the Game Menu or cartridge details to assign an approved companion " +
+                            "(such as PokeDeck) to any cartridge, or remove an assignment to hide the shortcut.",
                         "Preferences are saved per player, cartridge and companion ID.",
                     ),
-                keywords = listOf("assign", "manual", "cartridge", "remove"),
+                keywords = listOf("assign", "manual", "cartridge", "remove", "opt in"),
                 relatedIds = listOf("cartlink_discovery", "cartlink_configuration"),
                 actions = listOf(HelpActionTarget.OPEN_CARTLINK),
             ),
@@ -1077,14 +1079,14 @@ internal object HelpCentreCatalog {
                 id = "cartlink_recommendations",
                 category = HelpCategory.CARTLINK,
                 title = "Compatibility recommendations",
-                summary = "How CARTLINK suggests companions without restricting manual choice.",
+                summary = "How CARTLINK suggests companions without auto-activating them.",
                 body =
                     listOf(
-                        "When a cartridge matches a registered companion's heuristics (for example a Pokémon " +
-                            "title for PokeDeck), CARTLINK highlights it as Recommended while still allowing " +
-                            "manual assignment on any other title.",
+                        "When a cartridge matches a registered companion (for example a Pokémon title for " +
+                            "PokeDeck), CARTLINK marks it as Recommended without activating it automatically.",
+                        "Unrelated cartridges never show PokeDeck or the gameplay shortcut unless you assign it.",
                     ),
-                keywords = listOf("recommended", "matching", "heuristics"),
+                keywords = listOf("recommended", "matching", "opt in", "suggestions"),
                 relatedIds = listOf("cartlink_discovery", "cartlink_manual_assignment"),
                 actions = listOf(HelpActionTarget.OPEN_CARTLINK),
             ),
@@ -1092,14 +1094,14 @@ internal object HelpCentreCatalog {
                 id = "cartlink_shortcut",
                 category = HelpCategory.CARTLINK,
                 title = "Gameplay CARTLINK shortcut",
-                summary = "Discoverable interlocking-CART button enabled by default in a safe screen-edge spot.",
+                summary = "Opt-in interlocking-CART button shown during gameplay once a companion is assigned.",
                 body =
                     listOf(
-                        "The compact CARTLINK brand button appears by default for authorised profiles in a " +
-                            "safe edge position across Portrait, Landscape, MotionARC, GripARC, PivotARC and " +
-                            "external controller play without obscuring gameplay pixels.",
-                        "You can hide or restore the gameplay shortcut at any time from the Game Menu or " +
-                            "CARTLINK settings.",
+                        "Once you assign a companion to a cartridge, the compact CARTLINK button appears in a " +
+                            "safe screen-edge position across Portrait, Landscape, MotionARC, GripARC, PivotARC " +
+                            "and external controller play without blocking gameplay.",
+                        "Removing the assignment removes the shortcut, or you can toggle shortcut visibility " +
+                            "inside CARTLINK Settings in the Game Menu.",
                     ),
                 keywords = listOf("shortcut", "icon", "gameplay", "hide", "show"),
                 relatedIds = listOf("cartlink_panel_fullscreen", "cartlink_discovery"),
@@ -1110,14 +1112,15 @@ internal object HelpCentreCatalog {
                 category = HelpCategory.CARTLINK,
                 title = "PokeDeck companion",
                 summary =
-                    "First registered CARTLINK companion for type charts, movesets and regional Pokédex reference.",
+                    "First registered CARTLINK companion for type charts, base stats, movesets and evolutions.",
                 body =
                     listOf(
-                        "PokeDeck is CARTDECK's first production companion. It remains an independent free " +
-                            "web application while integrating with CARTLINK for contextual consult and native " +
-                            "pinning.",
+                        "PokeDeck is CARTDECK's first companion. Search Pokémon, inspect type advantages, " +
+                            "base stats, abilities, evolutions and moves, then pin a structured native reference " +
+                            "card to stay visible while you play.",
+                        "PokeDeck remains an independent free web application outside CARTDECK.",
                     ),
-                keywords = listOf("pokedeck", "pokemon", "pokedex", "companion"),
+                keywords = listOf("pokedeck", "pokemon", "pokedex", "companion", "stats", "moves"),
                 relatedIds = listOf("cartlink_configuration", "cartlink_pinned"),
                 actions = listOf(HelpActionTarget.OPEN_CARTLINK),
             ),
@@ -1128,8 +1131,8 @@ internal object HelpCentreCatalog {
                 summary = "Override detected generation or ruleset manually per cartridge.",
                 body =
                     listOf(
-                        "Inside the CARTLINK companion selector, manually choose Auto or Gen 1–9 and Standard, " +
-                            "Modern or Classic rulesets for any cartridge — ideal for custom builds or renamed games.",
+                        "Inside CARTLINK Settings, choose Auto or Gen 1–9 and Standard, Modern or Classic " +
+                            "rulesets for any cartridge — ideal for custom builds or renamed games.",
                     ),
                 keywords = listOf("generation", "ruleset", "config", "override"),
                 relatedIds = listOf("cartlink_pokedeck", "cartlink_manual_assignment"),
@@ -1140,14 +1143,13 @@ internal object HelpCentreCatalog {
                 category = HelpCategory.CARTLINK,
                 title = "Panel and full-screen companion modes",
                 summary =
-                    "Pause gameplay cleanly while browsing a companion and switch Panel <-> Full screen without " +
-                        "losing state.",
+                    "Pause gameplay cleanly while browsing and switch Panel <-> Full screen without losing state.",
                 body =
                     listOf(
                         "Opening CARTLINK pauses emulation, releases held controller inputs, and opens the " +
-                            "interactive companion panel over your session.",
-                        "Tap Expand to switch to Full screen and Panel to shrink back without reloading the " +
-                            "companion or losing your current search.",
+                            "interactive companion over your session.",
+                        "Tap Full screen to expand and Panel to shrink back without reloading the companion or " +
+                            "losing your search and navigation state.",
                     ),
                 keywords = listOf("panel", "full screen", "expand", "pause"),
                 relatedIds = listOf("cartlink_return_gameplay", "cartlink_pinned"),
@@ -1157,13 +1159,13 @@ internal object HelpCentreCatalog {
                 id = "cartlink_pinned",
                 category = HelpCategory.CARTLINK,
                 title = "Pinned native reference cards",
-                summary = "Pin structured reference info as a lightweight native card during active gameplay.",
+                summary = "Compact information-first floating cards with collapsible controls during gameplay.",
                 body =
                     listOf(
-                        "When you pin a reference from a companion, CARTDECK renders a lightweight native card " +
-                            "instead of keeping a heavy browser running over gameplay.",
-                        "Drag to reposition, cycle S/M/L size, adjust opacity, Lock/Unlock, Hide/Restore, " +
-                            "Unpin, or tap Open to jump back into the companion.",
+                        "Pinned references render natively so no live browser runs over gameplay. Cards keep " +
+                            "management tools collapsed by default so type match-ups, stats and moves stay clear.",
+                        "Tap Tools to dock, resize, adjust opacity, lock, hide or unpin. Locking hides editing " +
+                            "controls so accidental taps do not interrupt play.",
                     ),
                 keywords = listOf("pinned", "pin", "overlay", "opacity", "lock", "native card"),
                 relatedIds = listOf("cartlink_docked", "cartlink_panel_fullscreen"),
@@ -1173,13 +1175,14 @@ internal object HelpCentreCatalog {
                 id = "cartlink_docked",
                 category = HelpCategory.CARTLINK,
                 title = "Docked reference mode",
-                summary = "Place a pinned reference alongside landscape gameplay without distorting aspect ratio.",
+                summary = "Hardware-integrated secondary companion display alongside active gameplay.",
                 body =
                     listOf(
-                        "Tap Dock on a pinned reference card when screen space allows to place it in a " +
-                            "dedicated side region alongside active gameplay. Tap Float to return to floating mode.",
+                        "Tap Tools -> Dock on a pinned reference when screen space permits to mount it in a " +
+                            "dedicated display styled to match your active CARTDECK handheld chassis and bezel.",
+                        "Game aspect ratio is preserved, and tapping Float restores your full gameplay layout.",
                     ),
-                keywords = listOf("docked", "dock", "float", "side panel"),
+                keywords = listOf("docked", "dock", "float", "side panel", "chassis"),
                 relatedIds = listOf("cartlink_pinned", "cartlink_return_gameplay"),
                 actions = listOf(HelpActionTarget.OPEN_CARTLINK),
             ),
@@ -1282,16 +1285,16 @@ internal object HelpCentreCatalog {
             HelpArticle(
                 id = "unverified_installation",
                 category = HelpCategory.TROUBLESHOOTING_SUPPORT,
-                title = "Unverified installation or missing receipt",
-                summary = "What 'No native installation receipt' means and how to verify without wiping files.",
+                title = "Installation not confirmed",
+                summary = "What 'Installation not confirmed' means and how to check setup without wiping files.",
                 body =
                     listOf(
-                        "A missing native installation receipt means CARTDECK has not yet observed a completed " +
-                            "verification pass on this build — it does not prove your firmware is missing or corrupt.",
+                        "Installation not confirmed means CARTDECK has not yet observed a completed setup " +
+                            "check on this device — it does not prove your firmware is missing or damaged.",
                         "Run Verify firmware & fonts in Vita Setup (or Prepare firmware in PS3 Setup). CARTDECK " +
-                            "will never destructively delete existing files solely because a receipt is missing.",
+                            "never deletes existing files just because installation has not been confirmed yet.",
                     ),
-                keywords = listOf("receipt", "unverified", "check required", "verification"),
+                keywords = listOf("receipt", "unverified", "not confirmed", "not verified", "verification"),
                 relatedIds = listOf("installation_and_readiness", "vita_storage_lock"),
                 actions = listOf(HelpActionTarget.OPEN_VITA_MANAGEMENT, HelpActionTarget.OPEN_PS3_MANAGEMENT),
             ),
@@ -1302,11 +1305,12 @@ internal object HelpCentreCatalog {
                 summary = "Distinguishing a stopped check from genuinely missing system files.",
                 body =
                     listOf(
-                        "If a readiness check stops early (for example at STORAGE_LOCK or ENGINE_AVAILABILITY), " +
-                            "open View technical details to inspect the exact stage and native receipt.",
-                        "Retry after closing any active game session, or share diagnostics through Report a Problem.",
+                        "If a setup check stops early (for example because storage was busy or an emulator " +
+                            "could not load), open View technical details to inspect the exact stage.",
+                        "Retry after closing any active game or SafeSave backup, or share diagnostics via " +
+                            "Report a Problem.",
                     ),
-                keywords = listOf("readiness failed", "check failed", "stage"),
+                keywords = listOf("readiness failed", "check failed", "stage", "storage_lock"),
                 relatedIds = listOf("vita_storage_lock", "engine_unavailability"),
                 actions = listOf(HelpActionTarget.OPEN_VITA_MANAGEMENT, HelpActionTarget.OPEN_SUPPORT),
             ),
@@ -1314,13 +1318,13 @@ internal object HelpCentreCatalog {
                 id = "failed_installation",
                 category = HelpCategory.TROUBLESHOOTING_SUPPORT,
                 title = "Failed firmware or game installation",
-                summary = "Your existing games, saves and source files are retained when an install stops.",
+                summary = "Your existing games, saves and source files are kept when an install stops.",
                 body =
                     listOf(
-                        "When a Vita or PS3 installation fails, CARTDECK preserves existing cartridge records, " +
-                            "saves, licences and your original source file.",
-                        "Check available free storage, verify the file header/format, and inspect View technical " +
-                            "details to see the exact failing stage before retrying.",
+                        "When a Vita or PS3 installation stops, CARTDECK keeps existing games, saves, " +
+                            "licences and your original source file.",
+                        "Check available free storage, confirm you selected the right file, and inspect View " +
+                            "technical details before retrying.",
                     ),
                 keywords = listOf("install failed", "installation stopped", "error"),
                 relatedIds = listOf("insufficient_storage", "invalid_files", "vita_storage_lock"),
@@ -1329,19 +1333,18 @@ internal object HelpCentreCatalog {
             HelpArticle(
                 id = "vita_storage_lock",
                 category = HelpCategory.TROUBLESHOOTING_SUPPORT,
-                title = "Storage access failures (STORAGE_LOCK)",
-                summary = "What STORAGE_LOCK means in PlayStation Vita setup and safe recovery steps.",
+                title = "Storage unavailable during Vita setup",
+                summary = "What 'Vita storage could not be accessed' means and safe recovery steps.",
                 body =
                     listOf(
-                        "If PlayStation Vita reports 'Vita storage could not be accessed' with stage " +
-                            "STORAGE_LOCK, the operation stopped before Vita3K could check or modify files.",
-                        "This does NOT confirm that firmware or fonts are missing or corrupt, and existing " +
-                            "cartridge records and source files remain completely intact.",
-                        "Safe recovery: close any running game cleanly via Return to Shelf, retry the Vita " +
-                            "operation, check engine status under Vita -> Advanced, and use Report a Problem " +
-                            "(which attaches the STORAGE_LOCK technical receipt) if it persists.",
+                        "If PlayStation Vita reports 'Vita storage could not be accessed', another game, " +
+                            "setup task or SafeSave backup was using storage when the step began.",
+                        "This does NOT mean firmware or fonts are missing or damaged, and existing games and " +
+                            "source files stay completely intact.",
+                        "Safe recovery: close any running game cleanly via Return to Shelf, wait for SafeSave " +
+                            "backups to finish, then retry. If it repeats, tap Report a Problem to attach diagnostics.",
                     ),
-                keywords = listOf("storage_lock", "storage lock", "illegalstateexception", "vita storage"),
+                keywords = listOf("storage_lock", "storage lock", "storage unavailable", "illegalstateexception", "vita storage"),
                 relatedIds = listOf("failed_catalogue_refresh", "unverified_installation", "reporting_a_problem"),
                 actions = listOf(HelpActionTarget.OPEN_VITA_MANAGEMENT, HelpActionTarget.OPEN_SUPPORT),
             ),

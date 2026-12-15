@@ -72,7 +72,7 @@ internal object CartlinkRegistry {
         CartlinkCompanionSpec(
             id = POKEDECK_ID,
             displayName = "PokeDeck",
-            summary = "Type match-ups, movesets, evolution paths and regional Pokédex reference.",
+            summary = "Type match-ups, base stats, movesets, evolution paths and regional Pokédex reference.",
             iconRes = R.drawable.cartdeck_brand_cartlink,
             trustedOrigin = "https://pokecartdex.vercel.app/",
             allowedSubresourceHosts =
@@ -80,6 +80,8 @@ internal object CartlinkRegistry {
                     "pokecartdex.vercel.app" to listOf("/"),
                     "pokeapi.co" to listOf("/api/v2/"),
                     "raw.githubusercontent.com" to listOf("/PokeAPI/sprites/"),
+                    "fonts.googleapis.com" to listOf("/"),
+                    "fonts.gstatic.com" to listOf("/"),
                 ),
             capabilities =
                 setOf(
@@ -113,7 +115,7 @@ internal object CartlinkRegistry {
                 } else {
                     CartlinkRecommendation(
                         CartlinkMatchKind.AVAILABLE,
-                        "Available for manual assignment to any cartridge",
+                        "Available for manual assignment",
                         null,
                     )
                 }
@@ -131,6 +133,9 @@ internal object CartlinkRegistry {
             .map { spec -> spec to spec.compatibilityMatcher(game) }
             .sortedBy { if (it.second.kind == CartlinkMatchKind.RECOMMENDED) 0 else 1 }
 
+    fun recommendedFor(game: Game): Pair<CartlinkCompanionSpec, CartlinkRecommendation>? =
+        recommendationsFor(game).firstOrNull { it.second.kind == CartlinkMatchKind.RECOMMENDED }
+
     fun isTrustedOrigin(
         spec: CartlinkCompanionSpec,
         uri: Uri,
@@ -144,11 +149,11 @@ internal object CartlinkRegistry {
     ): Boolean {
         if (uri.scheme != "https" || method != "GET") return false
         val authority = uri.encodedAuthority ?: return false
+        val path = uri.path.orEmpty()
         if (isMainFrame) {
-            return authority == spec.originUri.host && (uri.path.isNullOrEmpty() || uri.path == "/")
+            return authority == spec.originUri.host && (path.isEmpty() || path.startsWith("/"))
         }
         val prefixes = spec.allowedSubresourceHosts[authority] ?: return false
-        val path = uri.path.orEmpty()
         return prefixes.any { prefix -> prefix == "/" || path.startsWith(prefix) }
     }
 }
@@ -162,6 +167,7 @@ internal data class CartlinkReference(
     val title: String,
     val body: String,
     val subtitle: String? = null,
+    val imageUrl: String? = null,
     val attributes: List<Pair<String, String>> = emptyList(),
     val items: List<String> = emptyList(),
     val tableHeaders: List<String> = emptyList(),
@@ -182,6 +188,7 @@ internal data class CartlinkReference(
         obj.put("title", title)
         obj.put("body", body)
         subtitle?.let { obj.put("subtitle", it) }
+        imageUrl?.let { obj.put("imageUrl", it) }
         obj.put("v", protocolVersion)
         if (attributes.isNotEmpty()) {
             val arr = JSONArray()
@@ -251,6 +258,7 @@ internal data class CartlinkReference(
                     title = title,
                     body = body,
                     subtitle = obj.optString("subtitle").takeIf { it.isNotBlank() },
+                    imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() },
                     attributes = attrs,
                     items = items,
                     tableHeaders = headers,
@@ -309,7 +317,6 @@ internal object CartlinkProtocol {
                     val title = obj.get("title") as String
                     val body = obj.get("body") as String
                     require(isSafeText(title, 64) && isSafeText(body, 320))
-                    // Adapt v1 PokeDeck text pins cleanly into structured native reference cards.
                     adaptV1ToStructured(spec.id, title, body)
                 }
 
@@ -322,6 +329,16 @@ internal object CartlinkProtocol {
                     val subtitle =
                         if (obj.has("subtitle") && !obj.isNull("subtitle")) {
                             (obj.get("subtitle") as String).also { require(isSafeText(it, 80)) }
+                        } else {
+                            null
+                        }
+                    val imageUrl =
+                        if (obj.has("imageUrl") && !obj.isNull("imageUrl")) {
+                            val candidate = (obj.get("imageUrl") as String).trim()
+                            require(candidate.length <= 256)
+                            val uri = Uri.parse(candidate)
+                            require(CartlinkRegistry.isPermittedResource(spec, uri, "GET", isMainFrame = false))
+                            candidate
                         } else {
                             null
                         }
@@ -338,7 +355,7 @@ internal object CartlinkProtocol {
                             val item = arr.getJSONObject(i)
                             val k = item.get("k") as String
                             val v = item.get("v") as String
-                            require(isSafeText(k, 36) && isSafeText(v, 72))
+                            require(isSafeText(k, 36) && isSafeText(v, 96))
                             attrs.add(k to v)
                         }
                     }
@@ -355,7 +372,7 @@ internal object CartlinkProtocol {
                     val tableRows = mutableListOf<List<String>>()
                     obj.optJSONObject("table")?.let { tbl ->
                         tbl.optJSONArray("headers")?.let { hArr ->
-                            require(hArr.length() in 1..4)
+                            require(hArr.length() in 1..6)
                             for (i in 0 until hArr.length()) {
                                 val h = hArr.get(i) as String
                                 require(isSafeText(h, 24))
@@ -366,7 +383,7 @@ internal object CartlinkProtocol {
                             require(rArr.length() <= 6)
                             for (i in 0 until rArr.length()) {
                                 val rowArr = rArr.getJSONArray(i)
-                                require(rowArr.length() in 1..4)
+                                require(rowArr.length() in 1..6)
                                 val row = mutableListOf<String>()
                                 for (j in 0 until rowArr.length()) {
                                     val cell = rowArr.get(j) as String
@@ -406,6 +423,7 @@ internal object CartlinkProtocol {
                         title = title,
                         body = body,
                         subtitle = subtitle,
+                        imageUrl = imageUrl,
                         attributes = attrs,
                         items = items,
                         tableHeaders = tableHeaders,
@@ -421,11 +439,53 @@ internal object CartlinkProtocol {
         }.getOrNull()
     }
 
-    private fun adaptV1ToStructured(
+    internal fun adaptV1ToStructured(
         companionId: String,
         title: String,
         body: String,
     ): CartlinkReference {
+        // Parse compact PokeDeck v1 summary ("#25 electric · 2× ground · 0.5× flying, steel, electric")
+        // into rich native tags and defensive matchup attributes cleanly.
+        val dexMatch = Regex("^#(\\d+)\\s+([a-zA-Z /]+)$").matchEntire(body.substringBefore("·").trim())
+        if (companionId == CartlinkRegistry.POKEDECK_ID && dexMatch != null) {
+            val dexId = dexMatch.groupValues[1]
+            val types =
+                dexMatch.groupValues[2]
+                    .split("/")
+                    .map { it.trim().replaceFirstChar { ch -> ch.uppercase() } }
+                    .filter { it.isNotEmpty() }
+            val segments = body.split("·").drop(1).map { it.trim() }.filter { it.isNotEmpty() }
+            val weaknesses = mutableListOf<String>()
+            val resistances = mutableListOf<String>()
+            val immunities = mutableListOf<String>()
+            segments.forEach { seg ->
+                when {
+                    seg.startsWith("4×") || seg.startsWith("2×") -> weaknesses.add(seg)
+                    seg.startsWith("0×") -> immunities.add(seg)
+                    seg.startsWith("0.5×") || seg.startsWith("0.25×") -> resistances.add(seg)
+                }
+            }
+            val attrs =
+                buildList {
+                    if (weaknesses.isNotEmpty()) add("Weak to" to weaknesses.joinToString(" · "))
+                    if (resistances.isNotEmpty()) add("Resists" to resistances.joinToString(" · "))
+                    if (immunities.isNotEmpty()) add("Immune to" to immunities.joinToString(" · "))
+                }
+            val cleanTitle = title.substringBefore("·").trim().ifBlank { title }
+            val genPart = title.substringAfter("·", "").trim()
+            val subtitle = listOfNotNull("#$dexId", genPart.takeIf { it.isNotBlank() }).joinToString(" · ")
+            return CartlinkReference(
+                companionId = companionId,
+                title = cleanTitle,
+                subtitle = subtitle,
+                body = "",
+                imageUrl = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$dexId.png",
+                attributes = attrs,
+                tags = types,
+                protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V1,
+            )
+        }
+
         val attrs = mutableListOf<Pair<String, String>>()
         val remainingLines = mutableListOf<String>()
         body.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
@@ -452,12 +512,227 @@ internal object CartlinkProtocol {
     }
 }
 
-/** Per-player + per-cartridge CARTLINK association and companion settings with automatic legacy migration. */
+/**
+ * Companion-specific adapter translating live PokeAPI JSON already fetched during the
+ * trusted PokeDeck session into rich structured native CartlinkReference data
+ * (description, abilities, base stats table, key moves, evolution path, and sprite).
+ */
+internal object PokeDeckReferenceEnricher {
+    fun enrich(
+        reference: CartlinkReference,
+        spec: CartlinkCompanionSpec,
+        resources: CompanionResources,
+    ): CartlinkReference {
+        if (spec.id != CartlinkRegistry.POKEDECK_ID) return reference
+        val dexId =
+            Regex("#(\\d+)")
+                .find(reference.subtitle.orEmpty() + " " + reference.body)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+                ?: return reference
+        val pokemonJson =
+            resources.findCachedJson { uri ->
+                val p = uri.path.orEmpty().trimEnd('/')
+                uri.host == "pokeapi.co" && (
+                    p == "/api/v2/pokemon/$dexId" ||
+                        p.equals("/api/v2/pokemon/${reference.title.lowercase()}", ignoreCase = true)
+                )
+            }
+        val speciesJson =
+            resources.findCachedJson { uri ->
+                val p = uri.path.orEmpty().trimEnd('/')
+                uri.host == "pokeapi.co" && p == "/api/v2/pokemon-species/$dexId"
+            }
+        if (pokemonJson == null && speciesJson == null) return reference
+        return enrichFromJson(reference, dexId, pokemonJson, speciesJson, resources)
+    }
+
+    internal fun enrichFromJson(
+        reference: CartlinkReference,
+        dexId: Int,
+        pokemonJson: String?,
+        speciesJson: String?,
+        resources: CompanionResources? = null,
+    ): CartlinkReference {
+        val attrs = reference.attributes.toMutableList()
+        var description = reference.body
+        var tableHeaders = reference.tableHeaders
+        var tableRows = reference.tableRows
+        val items = reference.items.toMutableList()
+        var tags = reference.tags
+
+        if (pokemonJson != null) {
+            runCatching {
+                val obj = JSONObject(pokemonJson)
+                if (tags.isEmpty()) {
+                    val parsedTypes = mutableListOf<String>()
+                    obj.optJSONArray("types")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            val name = arr.getJSONObject(i).optJSONObject("type")?.optString("name").orEmpty()
+                            if (name.isNotBlank()) parsedTypes.add(name.replaceFirstChar { it.uppercase() })
+                        }
+                    }
+                    if (parsedTypes.isNotEmpty()) tags = parsedTypes
+                }
+                val abilities = mutableListOf<String>()
+                obj.optJSONArray("abilities")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val entry = arr.getJSONObject(i)
+                        val name =
+                            entry.optJSONObject("ability")?.optString("name").orEmpty()
+                                .split("-")
+                                .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+                        if (name.isNotBlank()) {
+                            abilities.add(if (entry.optBoolean("is_hidden")) "$name (Hidden)" else name)
+                        }
+                    }
+                }
+                if (abilities.isNotEmpty() && attrs.none { it.first == "Abilities" }) {
+                    attrs.add("Abilities" to abilities.take(3).joinToString(", "))
+                }
+                val statsMap = mutableMapOf<String, Int>()
+                obj.optJSONArray("stats")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val st = arr.getJSONObject(i)
+                        val name = st.optJSONObject("stat")?.optString("name").orEmpty()
+                        val value = st.optInt("base_stat", -1)
+                        if (value >= 0) statsMap[name] = value
+                    }
+                }
+                if (statsMap.size >= 6 && tableRows.isEmpty()) {
+                    tableHeaders = listOf("HP", "Atk", "Def", "SpA", "SpD", "Spe")
+                    tableRows =
+                        listOf(
+                            listOf(
+                                (statsMap["hp"] ?: 0).toString(),
+                                (statsMap["attack"] ?: 0).toString(),
+                                (statsMap["defense"] ?: 0).toString(),
+                                (statsMap["special-attack"] ?: 0).toString(),
+                                (statsMap["special-defense"] ?: 0).toString(),
+                                (statsMap["speed"] ?: 0).toString(),
+                            ),
+                        )
+                }
+                if (items.isEmpty()) {
+                    val levelMoves = mutableListOf<Pair<Int, String>>()
+                    obj.optJSONArray("moves")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            val m = arr.getJSONObject(i)
+                            val moveName =
+                                m.optJSONObject("move")?.optString("name").orEmpty()
+                                    .split("-")
+                                    .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+                            val details = m.optJSONArray("version_group_details") ?: continue
+                            var bestLevel = Int.MAX_VALUE
+                            for (j in 0 until details.length()) {
+                                val d = details.getJSONObject(j)
+                                val method = d.optJSONObject("move_learn_method")?.optString("name")
+                                val level = d.optInt("level_learned_at", 0)
+                                if (method == "level-up" && level > 0 && level < bestLevel) {
+                                    bestLevel = level
+                                }
+                            }
+                            if (bestLevel != Int.MAX_VALUE && moveName.isNotBlank()) {
+                                levelMoves.add(bestLevel to moveName)
+                            }
+                        }
+                    }
+                    levelMoves
+                        .sortedBy { it.first }
+                        .distinctBy { it.second }
+                        .take(5)
+                        .forEach { (lvl, move) -> items.add("Lv $lvl · $move") }
+                }
+            }
+        }
+
+        if (speciesJson != null) {
+            runCatching {
+                val obj = JSONObject(speciesJson)
+                if (description.isBlank()) {
+                    obj.optJSONArray("flavor_text_entries")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            val entry = arr.getJSONObject(i)
+                            if (entry.optJSONObject("language")?.optString("name") == "en") {
+                                val cleaned =
+                                    entry.optString("flavor_text")
+                                        .replace(Regex("[\\r\\n\\u000c]+"), " ")
+                                        .replace(Regex("\\s+"), " ")
+                                        .trim()
+                                if (cleaned.isNotBlank()) {
+                                    description = cleaned.take(220)
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+                val evoUrl = obj.optJSONObject("evolution_chain")?.optString("url").orEmpty()
+                if (evoUrl.isNotBlank() && resources != null) {
+                    val evoPath = Uri.parse(evoUrl).path.orEmpty().trimEnd('/')
+                    val evoJson =
+                        resources.findCachedJson { uri ->
+                            uri.host == "pokeapi.co" && uri.path.orEmpty().trimEnd('/') == evoPath
+                        }
+                    if (evoJson != null) {
+                        val chain = parseEvolutionChain(evoJson)
+                        if (chain.isNotBlank() && attrs.none { it.first == "Evolution" }) {
+                            attrs.add("Evolution" to chain)
+                        }
+                    }
+                }
+            }
+        }
+
+        val spriteUrl =
+            reference.imageUrl
+                ?: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$dexId.png"
+        return reference.copy(
+            body = description,
+            imageUrl = spriteUrl,
+            attributes = attrs.take(8),
+            items = items.take(6),
+            tableHeaders = tableHeaders,
+            tableRows = tableRows,
+            tags = tags.take(4),
+            protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
+        )
+    }
+
+    internal fun parseEvolutionChain(evoJson: String): String =
+        runCatching {
+            val root = JSONObject(evoJson).optJSONObject("chain") ?: return ""
+            val stages = mutableListOf<String>()
+            var current: JSONObject? = root
+            var depth = 0
+            while (current != null && depth < 4) {
+                val name =
+                    current.optJSONObject("species")?.optString("name").orEmpty()
+                        .replaceFirstChar { it.uppercase() }
+                if (name.isNotBlank()) stages.add(name)
+                val nextArr = current.optJSONArray("evolves_to")
+                current = if (nextArr != null && nextArr.length() > 0) nextArr.getJSONObject(0) else null
+                depth++
+            }
+            if (stages.size >= 2) stages.joinToString(" → ") else ""
+        }.getOrDefault("")
+}
+
+/**
+ * Per-player + per-cartridge CARTLINK opt-in association and companion settings.
+ * Explicit opt-in invariant:
+ * - Newly added cartridges have assignedCompanionId = null and shortcutVisible = false.
+ * - Recommendations never activate a companion or show the shortcut automatically.
+ */
 internal data class CartlinkCartridgePrefs(
     val assignedCompanionId: String? = null,
-    val shortcutVisible: Boolean = true,
+    val shortcutVisible: Boolean = false,
     val companionSettings: Map<String, Map<String, String>> = emptyMap(),
 ) {
+    val isActive: Boolean get() = !assignedCompanionId.isNullOrBlank()
+    val effectiveShortcutVisible: Boolean get() = isActive && shortcutVisible
+
     fun setting(
         companionId: String,
         key: String,
@@ -474,10 +749,24 @@ internal data class CartlinkCartridgePrefs(
         if (current.isEmpty()) next.remove(companionId) else next[companionId] = current
         return copy(companionSettings = next)
     }
+
+    fun withAssignedCompanion(companionId: String): CartlinkCartridgePrefs =
+        copy(
+            assignedCompanionId = companionId,
+            shortcutVisible = true,
+        )
+
+    fun withoutAssignment(): CartlinkCartridgePrefs =
+        copy(
+            assignedCompanionId = null,
+            shortcutVisible = false,
+        )
 }
 
 internal object CartlinkPreferencesStore {
-    private fun prefsFile(
+    private const val PREFS_SCHEMA_VERSION = 2
+
+    internal fun prefsFile(
         context: Context,
         game: Game,
     ): File {
@@ -495,8 +784,8 @@ internal object CartlinkPreferencesStore {
             val parsed =
                 runCatching {
                     val obj = JSONObject(file.readText())
+                    val schemaVersion = obj.optInt("schemaVersion", 1)
                     val assigned = obj.optString("assignedCompanionId").takeIf { it.isNotBlank() }
-                    val shortcutVisible = obj.optBoolean("shortcutVisible", true)
                     val map = mutableMapOf<String, Map<String, String>>()
                     obj.optJSONObject("companionSettings")?.let { cs ->
                         val keys = cs.keys()
@@ -512,6 +801,14 @@ internal object CartlinkPreferencesStore {
                             map[cid] = innerMap
                         }
                     }
+                    // Safe v1 -> v2 migration: preserve intentional assignments; never treat
+                    // historical default-enabled shortcuts without an explicit assignment as opt-in.
+                    val shortcutVisible =
+                        if (schemaVersion >= PREFS_SCHEMA_VERSION) {
+                            assigned != null && obj.optBoolean("shortcutVisible", false)
+                        } else {
+                            assigned != null && obj.optBoolean("shortcutVisible", true)
+                        }
                     CartlinkCartridgePrefs(
                         assignedCompanionId = assigned,
                         shortcutVisible = shortcutVisible,
@@ -520,25 +817,15 @@ internal object CartlinkPreferencesStore {
                 }.getOrNull()
             if (parsed != null) return parsed
         }
-        // Migrate legacy generation file and quick-toggle preference seamlessly without losing data.
+        // Migrate legacy explicit generation configuration without auto-enabling unrelated cartridges.
         val legacyGen = legacyGeneration(context, game)
-        val legacyPrefs = context.getSharedPreferences("cartlink", 0)
-        val legacyKey = settings(context, game).name
-        val shortcutVisible =
-            if (legacyPrefs.contains(legacyKey)) {
-                legacyPrefs.getBoolean(legacyKey, true)
-            } else {
-                true
-            }
-        var migrated =
-            CartlinkCartridgePrefs(
-                assignedCompanionId = if (legacyGen != null) CartlinkRegistry.POKEDECK_ID else null,
-                shortcutVisible = shortcutVisible,
-            )
         if (legacyGen != null) {
-            migrated = migrated.withSetting(CartlinkRegistry.POKEDECK_ID, "generation", legacyGen.toString())
+            return CartlinkCartridgePrefs(
+                assignedCompanionId = CartlinkRegistry.POKEDECK_ID,
+                shortcutVisible = true,
+            ).withSetting(CartlinkRegistry.POKEDECK_ID, "generation", legacyGen.toString())
         }
-        return migrated
+        return CartlinkCartridgePrefs()
     }
 
     fun save(
@@ -546,13 +833,20 @@ internal object CartlinkPreferencesStore {
         game: Game,
         prefs: CartlinkCartridgePrefs,
     ) {
+        val normalized =
+            if (prefs.assignedCompanionId.isNullOrBlank()) {
+                prefs.copy(assignedCompanionId = null, shortcutVisible = false)
+            } else {
+                prefs
+            }
         val file = prefsFile(context, game)
         file.parentFile?.mkdirs()
         val obj = JSONObject()
-        prefs.assignedCompanionId?.let { obj.put("assignedCompanionId", it) }
-        obj.put("shortcutVisible", prefs.shortcutVisible)
+        obj.put("schemaVersion", PREFS_SCHEMA_VERSION)
+        normalized.assignedCompanionId?.let { obj.put("assignedCompanionId", it) }
+        obj.put("shortcutVisible", normalized.effectiveShortcutVisible)
         val cs = JSONObject()
-        prefs.companionSettings.forEach { (cid, map) ->
+        normalized.companionSettings.forEach { (cid, map) ->
             val inner = JSONObject()
             map.forEach { (k, v) -> inner.put(k, v) }
             cs.put(cid, inner)
@@ -560,27 +854,33 @@ internal object CartlinkPreferencesStore {
         obj.put("companionSettings", cs)
         file.writeText(obj.toString())
 
-        // Keep legacy generation file in sync for clean rollback / downgrade safety.
         val legacyFile = settings(context, game)
-        val gen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull()?.takeIf { it in 1..9 }
+        val gen = normalized.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull()?.takeIf { it in 1..9 }
         legacyFile.parentFile?.mkdirs()
         if (gen == null) legacyFile.delete() else legacyFile.writeText(gen.toString())
         context.getSharedPreferences("cartlink", 0)
             .edit()
-            .putBoolean(legacyFile.name, prefs.shortcutVisible)
+            .putBoolean(legacyFile.name, normalized.effectiveShortcutVisible)
             .apply()
     }
 
+    /** Returns the explicitly assigned active companion, or null when no companion has been opted into. */
+    fun activeCompanion(
+        context: Context,
+        game: Game,
+    ): CartlinkCompanionSpec? {
+        val prefs = load(context, game)
+        return CartlinkRegistry.byId(prefs.assignedCompanionId)
+    }
+
+    /** Explicit opt-in invariant: never falls back to PokeDeck when unassigned. */
     fun resolvedCompanion(
         context: Context,
         game: Game,
-    ): CartlinkCompanionSpec {
-        val prefs = load(context, game)
-        CartlinkRegistry.byId(prefs.assignedCompanionId)?.let { return it }
-        val recommended =
-            CartlinkRegistry.recommendationsFor(game)
-                .firstOrNull { it.second.kind == CartlinkMatchKind.RECOMMENDED }
-                ?.first
-        return recommended ?: CartlinkRegistry.defaultCompanion()
-    }
+    ): CartlinkCompanionSpec? = activeCompanion(context, game)
+
+    fun isShortcutVisible(
+        context: Context,
+        game: Game,
+    ): Boolean = load(context, game).effectiveShortcutVisible
 }

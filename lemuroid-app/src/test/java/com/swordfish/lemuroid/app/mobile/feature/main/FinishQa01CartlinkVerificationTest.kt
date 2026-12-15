@@ -133,25 +133,29 @@ class FinishQa01CartlinkVerificationTest {
         val renamedRec = CartlinkRegistry.recommendationsFor(renamed).first()
         assertEquals(CartlinkMatchKind.AVAILABLE, renamedRec.second.kind)
 
-        // Default gameplay shortcut is enabled out of the box.
+        // Explicit opt-in (QA03-D): newly added cartridges start inactive with shortcut hidden.
         val defaultPrefs = CartlinkPreferencesStore.load(ctx, renamed)
-        assertTrue("Gameplay shortcut must be enabled by default", defaultPrefs.shortcutVisible)
+        assertNull("New cartridges must start with no active companion", defaultPrefs.assignedCompanionId)
+        assertFalse("Gameplay shortcut must stay hidden until explicit opt-in", defaultPrefs.effectiveShortcutVisible)
 
-        // Manual assignment + manual generation & ruleset + removal persist cleanly per cartridge.
+        // Manual assignment activates the companion and enables shortcut; manual generation & ruleset persist.
         val assigned =
             defaultPrefs
-                .copy(assignedCompanionId = CartlinkRegistry.POKEDECK_ID)
+                .withAssignedCompanion(CartlinkRegistry.POKEDECK_ID)
                 .withSetting(CartlinkRegistry.POKEDECK_ID, "generation", "4")
                 .withSetting(CartlinkRegistry.POKEDECK_ID, "ruleset", "modern")
         CartlinkPreferencesStore.save(ctx, renamed, assigned)
         val reloaded = CartlinkPreferencesStore.load(ctx, renamed)
         assertEquals(CartlinkRegistry.POKEDECK_ID, reloaded.assignedCompanionId)
+        assertTrue("Shortcut becomes available after explicit opt-in", reloaded.effectiveShortcutVisible)
         assertEquals("4", reloaded.setting(CartlinkRegistry.POKEDECK_ID, "generation"))
         assertEquals("modern", reloaded.setting(CartlinkRegistry.POKEDECK_ID, "ruleset"))
 
-        // Removing assignment clears it cleanly.
-        CartlinkPreferencesStore.save(ctx, renamed, reloaded.copy(assignedCompanionId = null))
-        assertNull(CartlinkPreferencesStore.load(ctx, renamed).assignedCompanionId)
+        // Removing assignment clears active companion and removes shortcut.
+        CartlinkPreferencesStore.save(ctx, renamed, reloaded.withoutAssignment())
+        val cleared = CartlinkPreferencesStore.load(ctx, renamed)
+        assertNull(cleared.assignedCompanionId)
+        assertFalse("Removing assignment must hide shortcut", cleared.effectiveShortcutVisible)
 
         // Legacy generation file migrates seamlessly without losing preferences.
         val legacyGame = game(99, "Legacy Cartridge", "legacy.gbc", "gbc")
@@ -332,20 +336,26 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithText("Thunderbolt").assertIsDisplayed()
         savePng("after-cartlink-pinned-reference")
 
-        // Lock hides chrome while keeping Unlock reachable.
+        // Open collapsible Tools drawer, then Lock hides editing chrome while keeping Unlock reachable.
+        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Lock").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Unlock").assertIsDisplayed().performClick()
         compose.waitForIdle()
 
-        // Hide collapses to Show badge, tapping restores.
+        // Open Tools -> Hide collapses to Show badge, tapping restores.
+        compose.onNodeWithText("Tools").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Hide").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Show").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
 
-        // Unpin clears reference and returns to gameplay shortcut.
+        // Open Tools -> Unpin clears reference and returns to gameplay shortcut.
+        compose.onNodeWithText("Tools").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Unpin").performClick()
         compose.waitForIdle()
         assertNull(state.reference)
@@ -389,10 +399,14 @@ class FinishQa01CartlinkVerificationTest {
             }
         }
         compose.waitForIdle()
+        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Dock").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Float").assertIsDisplayed()
         compose.onNodeWithText("Fireball").assertIsDisplayed()
+        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Float").assertIsDisplayed()
         savePng("after-cartlink-docked-landscape")
     }
 

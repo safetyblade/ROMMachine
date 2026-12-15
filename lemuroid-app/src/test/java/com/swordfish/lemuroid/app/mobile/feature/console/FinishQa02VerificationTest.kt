@@ -462,7 +462,7 @@ class FinishQa02VerificationTest {
         // Search STORAGE_LOCK and open article
         compose.onNodeWithText("Search Help Centre").performTextInput("STORAGE_LOCK")
         compose.waitForIdle()
-        compose.onNodeWithText("Storage access failures (STORAGE_LOCK)").performClick()
+        compose.onNodeWithText("Storage unavailable during Vita setup").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Quick actions").assertExists()
         compose.onNodeWithText("Related articles").assertExists()

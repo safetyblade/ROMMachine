@@ -54,6 +54,8 @@ internal fun HelpCentreScreen(
     modifier: Modifier = Modifier,
     initialArticleId: String? = null,
     initialCategory: String? = null,
+    actionNotice: String? = null,
+    onDismissActionNotice: (() -> Unit)? = null,
     onAction: (HelpActionTarget) -> Unit = {},
     onOpenSupport: () -> Unit = { onAction(HelpActionTarget.OPEN_SUPPORT) },
     onBack: (() -> Unit)? = null,
@@ -92,6 +94,29 @@ internal fun HelpCentreScreen(
                         .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (!actionNotice.isNullOrBlank()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = actionNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (onDismissActionNotice != null) {
+                                TextButton(onClick = onDismissActionNotice) { Text("OK") }
+                            }
+                        }
+                    }
+                }
                 if (activeArticle != null) {
                     HelpArticleReader(
                         article = activeArticle,
@@ -167,7 +192,7 @@ private fun HelpCentreBrowser(
                 value = query,
                 onValueChange = onQueryChange,
                 label = { Text("Search Help Centre") },
-                placeholder = { Text("e.g. STORAGE_LOCK, PSP2UPDAT, PS3, SafeSave, CARTLINK") },
+                placeholder = { Text("e.g. Vita setup, PS3, SafeSave, CARTLINK, controllers") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

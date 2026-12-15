@@ -6,8 +6,30 @@ import android.os.Build
 import android.os.Process
 import dagger.android.support.DaggerApplication
 
+enum class CartdeckProcessRole {
+    MAIN,
+    GAMEPLAY,
+    MAINTENANCE,
+    MULTI_MODE_CONSOLE,
+}
+
+fun processRoleForName(
+    processName: String?,
+    packageName: String,
+): CartdeckProcessRole {
+    if (processName.isNullOrBlank() || processName == packageName) return CartdeckProcessRole.MAIN
+    val suffix = processName.removePrefix(packageName)
+    return when (suffix) {
+        ":citra_maintenance", ":wii_maintenance" -> CartdeckProcessRole.MAINTENANCE
+        ":vita", ":ps3" -> CartdeckProcessRole.MULTI_MODE_CONSOLE
+        else -> CartdeckProcessRole.GAMEPLAY
+    }
+}
+
+fun Context.processRole(): CartdeckProcessRole = processRoleForName(retrieveProcessName(this), packageName)
+
 fun Context.isMainProcess(): Boolean {
-    return retrieveProcessName(this) == this.packageName
+    return processRole() == CartdeckProcessRole.MAIN
 }
 
 private fun retrieveProcessName(context: Context): String? {

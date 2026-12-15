@@ -171,7 +171,7 @@ internal fun XboxGameMenu(
                         SharedGameMenuHome(
                             capabilities =
                                 capabilities.home.copy(
-                                    reporting = supportDiagnostic != null,
+                                    reporting = true,
                                     audio = audio != null,
                                 ),
                             extras = {
@@ -179,12 +179,18 @@ internal fun XboxGameMenu(
                                 GameMenuLink("Appearance") { showAppearance.value = true }
                                 if (cartlinkAvailable && game != null) {
                                     val activeCompanion =
-                                        androidx.compose.runtime.remember(game.cartridgeId) {
+                                        androidx.compose.runtime.remember(game.cartridgeId, showCartlink.value) {
                                             com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore
-                                                .resolvedCompanion(context, game)
+                                                .activeCompanion(context, game)
+                                        }
+                                    val label =
+                                        if (activeCompanion != null) {
+                                            "CARTLINK · ${activeCompanion.displayName}"
+                                        } else {
+                                            "CARTLINK · Set up companion"
                                         }
                                     GameMenuLink(
-                                        label = "CARTLINK · ${activeCompanion.displayName}",
+                                        label = label,
                                         icon = com.swordfish.lemuroid.R.drawable.cartdeck_brand_cartlink,
                                     ) {
                                         showCartlink.value = true
@@ -198,8 +204,10 @@ internal fun XboxGameMenu(
                                     GameMenuAction.DISPLAY -> nav.navigateToRoute(GameMenuRoute.DISPLAY)
                                     GameMenuAction.AUDIO -> nav.navigateToRoute(GameMenuRoute.AUDIO)
                                     GameMenuAction.STATES -> nav.navigateToRoute(GameMenuRoute.STATES)
-                                    GameMenuAction.REPORT_PROBLEM ->
-                                        context.startActivity(SupportActivity.intent(context, supportReport(), game))
+                                    GameMenuAction.REPORT_PROBLEM -> {
+                                        val report = SessionDiagnostics.persistFailureReport(context, supportReport())
+                                        context.startActivity(SupportActivity.intent(context, report, game))
+                                    }
                                     GameMenuAction.ADVANCED -> nav.navigateToRoute(GameMenuRoute.ADVANCED)
                                     GameMenuAction.RETURN_TO_SHELF -> onReturnToShelf()
                                     else -> Unit // Not advertised by this backend.
@@ -228,7 +236,13 @@ internal fun XboxGameMenu(
                                 Modifier.padding(12.dp),
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            if (!safeResume) recovery()
+                            if (!safeResume) {
+                                GameMenuLink("Report a Problem") {
+                                    val report = SessionDiagnostics.persistFailureReport(context, supportReport())
+                                    context.startActivity(SupportActivity.intent(context, report, game))
+                                }
+                                recovery()
+                            }
                             GameMenuLink("Diagnostics") { nav.navigateToRoute(GameMenuRoute.DIAGNOSTICS) }
                             if (capabilities.rollback) GameMenuLink("Previous Engine", onClick = onPreviousEngine)
                             GameMenuLink("Troubleshooting") { nav.navigateToRoute(GameMenuRoute.TROUBLESHOOTING) }
@@ -239,6 +253,10 @@ internal fun XboxGameMenu(
                             Text("Engine information", style = MaterialTheme.typography.titleMedium)
                             Text(engineInfo, style = MaterialTheme.typography.bodySmall)
                             Text(pauseFeedback, style = MaterialTheme.typography.bodySmall)
+                            GameMenuLink("Report a Problem") {
+                                val report = SessionDiagnostics.persistFailureReport(context, supportReport())
+                                context.startActivity(SupportActivity.intent(context, report, game))
+                            }
                             val copyLabel =
                                 if (supportDiagnostic == null) "Copy engine/GPU report" else "Copy diagnostic report"
                             GameMenuLink(copyLabel) {
@@ -300,10 +318,14 @@ internal fun XboxGameMenu(
                     composable(GameMenuRoute.TROUBLESHOOTING) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             Text(
-                                "Copy the engine/GPU report from Advanced when requesting help. " +
+                                "Use Report a Problem to submit diagnostics directly, or copy the report for manual inspection. " +
                                     storageHelp,
                                 Modifier.padding(16.dp),
                             )
+                            GameMenuLink("Report a Problem") {
+                                val report = SessionDiagnostics.persistFailureReport(context, supportReport())
+                                context.startActivity(SupportActivity.intent(context, report, game))
+                            }
                             if (safeResume) recovery()
                             if (capabilities.showProbe) GameMenuLink("Probe blank viewport (debug)", onClick = onProbe)
                         }

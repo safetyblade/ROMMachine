@@ -316,7 +316,7 @@ internal fun Ps3Management(
                     unavailableReason = null,
                     firmwareStatus = "Checking",
                     readinessState = ConsoleReadinessState.NOT_CHECKED,
-                    evidenceSummary = "Checking native receipt…",
+                    evidenceSummary = "Checking status…",
                     usageBytes = 0L,
                 ),
                 Ps3EngineStatusSnapshot(
@@ -325,7 +325,7 @@ internal fun Ps3Management(
                     unavailableReason = null,
                     firmwareStatus = "Checking",
                     readinessState = ConsoleReadinessState.NOT_CHECKED,
-                    evidenceSummary = "Checking native receipt…",
+                    evidenceSummary = "Checking status…",
                     usageBytes = 0L,
                 ),
             )
