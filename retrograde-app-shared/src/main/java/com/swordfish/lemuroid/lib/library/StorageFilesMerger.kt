@@ -34,7 +34,7 @@ object StorageFilesMerger {
             if (descriptor.size !in 1..65536) continue
             // IO failures propagate so an incomplete scan cannot prune existing games.
             val text =
-                storageProvider.getInputStream(descriptor.uri)?.use { it.bufferedReader().readText() }
+                storageProvider.getInputStream(descriptor)?.use { it.bufferedReader().readText() }
                     ?: throw java.io.IOException("Cannot read GDI descriptor ${descriptor.name}")
             // Group every present member of a structurally valid descriptor,
             // even while another track is missing. Completeness is checked by
@@ -122,7 +122,7 @@ object StorageFilesMerger {
         if (playlist.size !in 1..DiscPlaylist.MAX_BYTES) return null
         // Read errors propagate; an incomplete scan must not prune existing games.
         val text =
-            storageProvider.getInputStream(playlist.uri)?.use { it.bufferedReader().readText() }
+            storageProvider.getInputStream(playlist)?.use { it.bufferedReader().readText() }
                 ?: throw java.io.IOException("Cannot read disc playlist ${playlist.name}")
         return DiscPlaylist.parse(text)
     }
@@ -148,7 +148,7 @@ object StorageFilesMerger {
     ): List<String>? {
         if (cue.size !in 1..65536) return null
         val text =
-            storageProvider.getInputStream(cue.uri)?.use { it.bufferedReader().readText() }
+            storageProvider.getInputStream(cue)?.use { it.bufferedReader().readText() }
                 ?: throw java.io.IOException("Cannot read CUE descriptor ${cue.name}")
         return DiscReferences.cue(text)?.takeIf { names -> names.none { it.equals(cue.name, true) } }
     }
