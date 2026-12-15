@@ -23,6 +23,8 @@ jobs:
   product-screens:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      CARTDECK_MAVEN_CENTRAL_ROUTE: google
     steps:
       - uses: actions/checkout@v4
         with:
