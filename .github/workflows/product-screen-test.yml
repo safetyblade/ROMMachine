@@ -114,6 +114,7 @@ jobs:
             --tests '*FinishQa03VerificationTest' \
             --tests '*GemDiscIdentityTest' \
             --tests '*CachedRomStagerTest' \
+            --tests '*ArchiveReaderTest' \
             --tests '*DreamcastDiscFamilyTest' \
             --tests '*GdiFamilyRefreshTest' \
             --tests '*LibraryRefreshRoundTripTest' \
