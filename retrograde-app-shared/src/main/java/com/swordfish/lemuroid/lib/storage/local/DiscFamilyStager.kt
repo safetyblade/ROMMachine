@@ -4,10 +4,16 @@ import com.swordfish.lemuroid.lib.library.DiscReferences
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.UUID
 
 /** Stages the reachable descriptor graph, preserving its exact references and all source bytes. */
 object DiscFamilyStager {
-    data class Source(val size: Long, val modifiedAt: Long, val open: () -> InputStream)
+    data class Source(
+        val size: Long,
+        val modifiedAt: Long,
+        val sourceBytes: Long = size,
+        val open: () -> InputStream,
+    )
 
     fun stage(
         primary: String,
@@ -58,15 +64,50 @@ object DiscFamilyStager {
             planned[requested] = actual to source
         }
         visit(primary, 0)
-        // Dependencies finish first. Never hand an incomplete primary to Flycast.
-        planned.forEach { (name, entry) ->
-            CachedRomStager.stage(
-                File(directory, name),
-                entry.second.size,
-                entry.second.modifiedAt,
-                openSource = entry.second.open,
-            )
+        // Build the complete family beside the live cache, then publish it with one directory
+        // rename. A failed track copy must never replace a previously usable disc set.
+        val parent = directory.parentFile ?: throw IOException("Disc cache has no parent directory")
+        if (!parent.exists() && !parent.mkdirs()) throw IOException("Could not create disc cache parent")
+        val stagingDirectory = File(parent, ".${directory.name}.pending-${UUID.randomUUID()}")
+        val backupDirectory = File(parent, ".${directory.name}.backup-${UUID.randomUUID()}")
+        if (!stagingDirectory.mkdirs()) throw IOException("Could not create temporary disc cache")
+
+        var backedUp = false
+        try {
+            // Dependencies finish first. Never hand an incomplete primary to Flycast.
+            planned.forEach { (name, entry) ->
+                CachedRomStager.stage(
+                    File(stagingDirectory, name),
+                    entry.second.size,
+                    entry.second.modifiedAt,
+                    sourceBytes = entry.second.sourceBytes,
+                    openSource = entry.second.open,
+                )
+            }
+
+            if (directory.exists()) {
+                if (!directory.renameTo(backupDirectory)) {
+                    throw IOException("Could not protect the previous disc cache")
+                }
+                backedUp = true
+            }
+            if (!stagingDirectory.renameTo(directory)) {
+                throw IOException("Could not publish the complete disc cache")
+            }
+            if (backedUp) backupDirectory.deleteRecursively()
+            return listOf(File(directory, primary)) +
+                planned.keys.filter { it != primary }.map { File(directory, it) }
+        } catch (error: Throwable) {
+            stagingDirectory.deleteRecursively()
+            if (backedUp && !directory.exists() && backupDirectory.exists()) {
+                if (!backupDirectory.renameTo(directory)) {
+                    error.addSuppressed(IOException("Could not restore the previous disc cache"))
+                }
+            }
+            throw error
+        } finally {
+            if (stagingDirectory.exists()) stagingDirectory.deleteRecursively()
+            if (backupDirectory.exists() && directory.exists()) backupDirectory.deleteRecursively()
         }
-        return listOf(File(directory, primary)) + planned.keys.filter { it != primary }.map { File(directory, it) }
     }
 }
