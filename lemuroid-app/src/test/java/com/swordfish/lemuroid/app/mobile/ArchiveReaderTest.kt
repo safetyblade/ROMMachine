@@ -1,0 +1,178 @@
+package com.swordfish.lemuroid.app.mobile
+
+import android.content.Context
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import androidx.test.core.app.ApplicationProvider
+import com.swordfish.lemuroid.lib.storage.BaseStorageFile
+import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
+import com.swordfish.lemuroid.lib.storage.local.DocumentFileParser
+import me.zhanghai.android.libarchive.Archive
+import me.zhanghai.android.libarchive.ArchiveEntry
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ArchiveReaderTest {
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun zipArchiveIndexesEveryRomWithStableMemberIdentity() {
+        val first = ByteArray(4096) { (it % 251).toByte() }
+        val second = ByteArray(2048) { ((it + 17) % 251).toByte() }
+        val archive = createZip("multi.zip", "first.gba" to first, "second.gbc" to second)
+        val base = baseFile(archive)
+
+        val expanded = DocumentFileParser.expandArchiveEntries(context, base)
+
+        assertEquals(listOf("first.gba", "second.gbc"), expanded.map { it.name })
+        assertNotEquals(expanded[0].uri, expanded[1].uri)
+        assertEquals("first.gba", ArchiveReader.entryName(expanded[0].uri, expanded[0].name))
+        assertEquals("second.gbc", ArchiveReader.entryName(expanded[1].uri, expanded[1].name))
+        assertNotNull(expanded[0].parsedStorageFile)
+        assertNotNull(expanded[1].parsedStorageFile)
+
+        val restored = ArchiveReader.openEntry(context, expanded[0].uri, "first.gba").use { it.readBytes() }
+        assertArrayEquals(first, restored)
+    }
+
+    @Test
+    fun zipArchivePreservesLegacyIdentityForDominantRom() {
+        val primary = ByteArray(16 * 1024) { (it % 239).toByte() }
+        val secondary = ByteArray(128) { it.toByte() }
+        val archive = createZip("legacy.zip", "legacy.gba" to primary, "extra.gbc" to secondary)
+        val base = baseFile(archive)
+
+        val expanded = DocumentFileParser.expandArchiveEntries(context, base)
+        val primaryFile = expanded.single { it.name == "legacy.gba" }
+        val secondaryFile = expanded.single { it.name == "extra.gbc" }
+
+        assertEquals(base.uri, primaryFile.uri)
+        assertNotEquals(base.uri, secondaryFile.uri)
+        assertEquals("extra.gbc", ArchiveReader.entryName(secondaryFile.uri, secondaryFile.name))
+    }
+
+    @Test
+    fun zipArchiveRejectsTraversalEntriesBeforeIndexing() {
+        val archive = createZip("unsafe.zip", "../escape.gba" to byteArrayOf(1, 2, 3), "safe.gba" to byteArrayOf(4, 5, 6))
+        val base = baseFile(archive)
+
+        assertThrows(IOException::class.java) {
+            DocumentFileParser.expandArchiveEntries(context, base)
+        }
+    }
+
+    @Test
+    fun selectedZipMemberStagesToDisposableCache() {
+        val expected = ByteArray(8192) { (it % 197).toByte() }
+        val archive = createZip("stage.zip", "selected.gba" to expected)
+        val destination = File(context.cacheDir, "archive-stage-test/selected.gba")
+        destination.parentFile?.deleteRecursively()
+
+        val staged = ArchiveReader.stageEntry(context, Uri.fromFile(archive), "selected.gba", destination)
+
+        assertEquals(destination, staged)
+        assertArrayEquals(expected, staged.readBytes())
+    }
+
+    @Test
+    fun sevenZipArchiveIndexesAndReadsMembers() {
+        assumeTrue(runCatching { Archive.versionDetails() }.isSuccess)
+        val first = ByteArray(1024) { (it % 193).toByte() }
+        val second = ByteArray(2048) { ((it + 31) % 193).toByte() }
+        val archive = createSevenZip("multi.7z", "first.gba" to first, "second.gbc" to second)
+        val expanded = DocumentFileParser.expandArchiveEntries(context, baseFile(archive))
+
+        assertEquals(listOf("first.gba", "second.gbc"), expanded.map { it.name })
+        val restored = ArchiveReader.openEntry(context, expanded[1].uri, "second.gbc").use { it.readBytes() }
+        assertArrayEquals(second, restored)
+    }
+
+    @Test
+    fun nativeDiscContainerRoutesRemainUnexpanded() {
+        val file = File(context.cacheDir, "native.chd").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val base = baseFile(file)
+
+        val expanded = DocumentFileParser.expandArchiveEntries(context, base)
+
+        assertEquals(1, expanded.size)
+        assertSame(base, expanded.single())
+    }
+
+    private fun baseFile(file: File): BaseStorageFile =
+        BaseStorageFile(
+            name = file.name,
+            size = file.length(),
+            uri = Uri.fromFile(file),
+            path = file.parent,
+        )
+
+    private fun createZip(
+        name: String,
+        vararg entries: Pair<String, ByteArray>,
+    ): File {
+        val file = File(context.cacheDir, name)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            entries.forEach { (entryName, bytes) ->
+                zip.putNextEntry(ZipEntry(entryName))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    private fun createSevenZip(
+        name: String,
+        vararg entries: Pair<String, ByteArray>,
+    ): File {
+        val file = File(context.cacheDir, name)
+        val descriptor =
+            ParcelFileDescriptor.open(
+                file,
+                ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE or
+                    ParcelFileDescriptor.MODE_READ_WRITE,
+            )
+        val archive = Archive.writeNew()
+        try {
+            Archive.writeSetFormat7zip(archive)
+            Archive.writeOpenFd(archive, descriptor.fd)
+            entries.forEach { (entryName, bytes) ->
+                val entry = ArchiveEntry.new1()
+                try {
+                    ArchiveEntry.setPathnameUtf8(entry, entryName)
+                    ArchiveEntry.setFiletype(entry, ArchiveEntry.AE_IFREG)
+                    ArchiveEntry.setPerm(entry, 0x1A4)
+                    ArchiveEntry.setSize(entry, bytes.size.toLong())
+                    Archive.writeHeader(archive, entry)
+                    Archive.writeData(archive, ByteBuffer.wrap(bytes))
+                    Archive.writeFinishEntry(archive)
+                } finally {
+                    ArchiveEntry.free(entry)
+                }
+            }
+            Archive.writeClose(archive)
+        } finally {
+            runCatching { Archive.writeFree(archive) }
+            descriptor.close()
+        }
+        return file
+    }
+}
