@@ -188,7 +188,7 @@ object ArchiveReader {
                 }
 
                 val size = ArchiveEntry.size(entry)
-                if (size <= 0L || size > MAX_MEMBER_BYTES) {
+                if (size < 0L || size > MAX_MEMBER_BYTES) {
                     throw IOException("Archive entry exceeds the supported size limit")
                 }
                 entryCount += 1
@@ -200,6 +200,10 @@ object ArchiveReader {
 
                 val extensionForEntry = name.substringAfterLast('.', "").lowercase()
                 val topLevel = !name.contains('/') && !name.contains('\\')
+                if (size == 0L) {
+                    Archive.readDataSkip(session.archive)
+                    continue
+                }
                 if (topLevel && extensionForEntry in supportedExtensions) {
                     val memberBase = BaseStorageFile(
                         name = name,
@@ -242,7 +246,7 @@ object ArchiveReader {
                 validateArchivePath(entry.name)
                 if (entry.isDirectory) continue
                 val size = entry.size
-                if (size <= 0L || size > MAX_MEMBER_BYTES) {
+                if (size < 0L || size > MAX_MEMBER_BYTES) {
                     throw IOException("Archive entry exceeds the supported size limit")
                 }
                 entryCount += 1
@@ -254,6 +258,7 @@ object ArchiveReader {
 
                 val extensionForEntry = entry.name.substringAfterLast('.', "").lowercase()
                 val topLevel = !entry.name.contains('/') && !entry.name.contains('\\')
+                if (size == 0L) continue
                 if (topLevel && extensionForEntry in supportedExtensions) {
                     val memberBase = BaseStorageFile(
                         name = entry.name,
