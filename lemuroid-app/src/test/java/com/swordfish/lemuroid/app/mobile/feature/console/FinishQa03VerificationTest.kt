@@ -526,8 +526,10 @@ class FinishQa03VerificationTest {
         // Untrusted imageUrl in v2 payload is rejected strictly by protocol validator
         val nonce = "sec-nonce"
         val unsafeImgV2 =
-            """{"v":2,"type":"reference","nonce":"$nonce","title":"Test","body":"Safe",
-            "imageUrl":"https://evil.example/a.png"}""".trimIndent()
+            """
+            {"v":2,"type":"reference","nonce":"$nonce","title":"Test","body":"Safe",
+            "imageUrl":"https://evil.example/a.png"}
+            """.trimIndent()
         assertNull(
             "Untrusted imageUrl must be rejected by protocol validator",
             CartlinkProtocol.parseMessage(unsafeImgV2, nonce, spec, profileAllowed = true),
@@ -819,8 +821,9 @@ class FinishQa03VerificationTest {
             CartridgeLibraryTheme(thunder) {
                 HelpCentreScreen(
                     initialArticleId = "vita_storage_lock",
-                    actionNotice = "Return to Shelf first to open PlayStation Vita setup " +
-                        "without closing your active game.",
+                    actionNotice =
+                        "Return to Shelf first to open PlayStation Vita setup " +
+                            "without closing your active game.",
                     onAction = { triggered = it },
                 )
             }
