@@ -58,7 +58,7 @@ object DocumentFileParser {
 
         val scanned =
             ArchiveReader.scanArchive(context, baseStorageFile, supportedExtensions) { member, input ->
-                parseArchiveMemberMetadata(context, member, input)
+                parseArchiveMemberMetadata(member, input)
             }
         if (scanned.isEmpty()) return listOf(baseStorageFile)
 
@@ -96,7 +96,6 @@ object DocumentFileParser {
     }
 
     private fun parseArchiveMemberMetadata(
-        context: Context,
         baseStorageFile: BaseStorageFile,
         inputStream: InputStream,
     ): StorageFile? {
