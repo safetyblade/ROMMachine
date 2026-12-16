@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActi
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.LibretroGameplayAudioSettings
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
@@ -43,6 +44,10 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.GameplayAudio
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
+import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
@@ -50,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import dagger.Lazy
@@ -594,6 +600,16 @@ class VitaGameplayActivity : Emulator() {
     private val cartridgeId by lazy {
         (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
     }
+    private val audioStore by lazy { GameplayAudioSettings(this) }
+    private var audioSelection = GameplayAudio()
+    private val audioFocus by lazy { GameplayAudioFocus(this, ::applyAudioGain) }
+
+    private fun applyAudioGain() {
+        val gain = audioFocus.effectivePercent(audioSelection)
+        val accepted = runCatching { NativeLib.cartdeckSetAudioGain(gain) }.getOrDefault(false)
+        SessionDiagnostics.audio(applicationContext, gain, accepted)
+    }
+
     private var mappingJob: kotlinx.coroutines.Job? = null
     private var bindings: (
         (android.view.InputDevice?) ->
@@ -953,12 +969,16 @@ class VitaGameplayActivity : Emulator() {
         check(GameSessionCheckpoint(this).current()?.getProperty("component") == VitaLaunchContract.ACTIVITY)
         check(NativeLib.isInitialized())
         palette?.let { CartdeckControlArt.configure(it[0], it[1], it[2], it[3], it[4], it[5]) }
+        applyAudioGain()
         super.onCreate(savedInstanceState)
         handler.post(probe)
     }
 
     override fun onResume() {
         super.onResume()
+        audioSelection = audioStore.read(SystemID.PLAYSTATION_VITA, cartridgeId)
+        audioFocus.acquire(audioSelection.behaviour)
+        applyAudioGain()
         applyControllerOpacity()
         mappingJob?.cancel()
         mappingJob =
@@ -972,6 +992,8 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onPause() {
+        audioFocus.release()
+        applyAudioGain()
         mappingJob?.cancel()
         bindings = null
         releaseGameplayInputs()
@@ -1059,6 +1081,11 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
+                        var showAudio by androidx.compose.runtime.remember { mutableStateOf(false) }
+                        if (game != null) {
+                            GameMenuLink("Audio") { showAudio = !showAudio }
+                            if (showAudio) LibretroGameplayAudioSettings(game)
                         }
                         GameMenuLink("Controls") {
                             startActivity(

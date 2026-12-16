@@ -120,7 +120,7 @@ jobs:
             exit 1
           fi
           for entry_point in init getGlobalConfig getInstalledCustomDrivers getUsers getAppListDetailed \
-            installFirmware installArchive installPkg requestAppQuit getTrophyCollections; do
+            installFirmware installArchive installPkg requestAppQuit getTrophyCollections cartdeckSetAudioGain; do
             grep -Eq "Java_org_vita3k_emulator_NativeLib_${entry_point}$" evidence/jni-exports.txt
           done
           grep -Eq 'Java_org_vita3k_emulator_overlay_InputOverlay_setTouchState$' evidence/jni-exports.txt
