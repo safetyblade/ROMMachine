@@ -605,10 +605,12 @@ class VitaGameplayActivity : Emulator() {
     private val cartridgeId by lazy {
         (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
     }
+
     private fun applyCartdeckOrientation() {
         val selected = intent.getSerializableExtra("cartdeck.game") as? Game
-        val preference = selected?.let { GripArcProfileStore(this).orientationOverride(it) }
-            ?: PivotArcSettingsStore(this).read().orientation
+        val preference =
+            selected?.let { GripArcProfileStore(this).orientationOverride(it) }
+                ?: PivotArcSettingsStore(this).read().orientation
         val orientation =
             when (preference) {
                 ControlsOrientation.AUTOMATIC -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
@@ -1184,7 +1186,10 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                         if (game != null) {
                             GameMenuLink("Audio") { showAudio = !showAudio }
                             if (showAudio) LibretroGameplayAudioSettings(game)
-                            val orientationStore = androidx.compose.runtime.remember { GripArcProfileStore(this@VitaCartdeckMenuActivity) }
+                            val orientationStore =
+                                androidx.compose.runtime.remember {
+                                    GripArcProfileStore(this@VitaCartdeckMenuActivity)
+                                }
                             var orientation by androidx.compose.runtime.remember {
                                 mutableStateOf(orientationStore.orientationOverride(game))
                             }
