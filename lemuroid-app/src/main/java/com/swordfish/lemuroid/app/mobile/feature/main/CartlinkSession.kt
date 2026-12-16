@@ -133,7 +133,7 @@ internal fun generation(
 internal fun inferredPokemonEdition(game: Game): String? {
     val title = game.displayName().lowercase()
         .replace("pokémon", "pokemon")
-        .replace(Regex("\\s*\\([^)]*\\)\\s*$"), "")
+        .replace(Regex("\\s*\\((usa|europe|japan|world|australia|en|english)\\)\\s*$"), "")
         .trim().removeSuffix(" version").trim()
     val editions = mapOf(
         "pokemon red" to "red-blue", "pokemon blue" to "red-blue", "pokemon yellow" to "yellow",
