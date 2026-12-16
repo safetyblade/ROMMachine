@@ -10,6 +10,7 @@
     }
   },
   "scripts": {
-    "test": "node --test cartlink.test.mjs creator/creator.test.mjs"
+    "test": "node --test cartlink.test.mjs creator/creator.test.mjs",
+    "build:creator": "node creator/build.mjs"
   }
 }
