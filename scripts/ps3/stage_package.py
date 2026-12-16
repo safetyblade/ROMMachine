@@ -56,6 +56,10 @@ def main():
             raise ValueError('Native acceptance checks did not pass: ' + id)
         if core.stat().st_size < 1048576:
             raise ValueError('Wrapper-only or empty engine rejected: ' + id)
+        if id == 'armsx3':
+            symbols = subprocess.check_output([str(tools / 'llvm-readelf'), '--dyn-syms', '--wide', str(core)], text=True)
+            if not any(line.endswith(' _armsx3_cartdeckSetAudioGain') and ' UND ' not in line for line in symbols.splitlines()):
+                raise ValueError('ARMSX3 source input lacks the QA04 audio ABI')
         target = native / name
         shutil.copyfile(core, target)
         subprocess.run([str(tools / 'llvm-strip'), '--strip-unneeded', str(target)], check=True)

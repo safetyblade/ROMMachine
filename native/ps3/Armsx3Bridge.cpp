@@ -90,3 +90,8 @@ extern "C" JNIEXPORT jlong JNICALL JNI_NAME(framePeriod)(JNIEnv* e,jobject) {
     try { return static_cast<jlong>(symbol<unsigned long long(*)()>("_armsx3_getFramePeriodNs")()); }
     catch(const std::exception& x) { failure(e,x); return 0; }
 }
+
+extern "C" JNIEXPORT void JNICALL JNI_NAME(setGain)(JNIEnv* e, jobject, jint percent) {
+    try { symbol<void(*)(int)>("_armsx3_cartdeckSetAudioGain")(percent); }
+    catch (const std::exception& x) { failure(e,x); }
+}

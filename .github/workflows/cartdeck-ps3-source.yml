@@ -56,6 +56,7 @@ jobs:
           ANDROID_API: 33
           JOBS: 2
         run: |
+          python3 scripts/ps3/prepare_armsx3_audio.py work/ps3/source
           cd work/ps3/source
           pin="$(sed -n 's/^PIN=//p' ios/scripts/build-librashader-ios.sh)"
           git init -q 3rdparty/librashader
@@ -105,6 +106,14 @@ jobs:
         with:
           name: PS3_ENGINE_${{ matrix.engine }}
           path: work/ps3/engine-input/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Retain verified QA04 audio ABI marker
+        if: matrix.engine == 'armsx3'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS3_QA04_AUDIO_ABI
+          path: work/ps3/engine-input/receipt.json
           retention-days: 7
           if-no-files-found: error
       - name: Preserve build diagnostics

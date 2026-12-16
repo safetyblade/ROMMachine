@@ -608,14 +608,15 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         Thread({ Ps3Native.process(true) }, "cartdeck-ps3-compiler").start()
                     }
                     loaded = true
-                    if (retro && game != null) {
+                    if (game != null) {
                         withContext(Dispatchers.Main) {
-                            nativeAudio = NativeGameplayAudio(
-                                this@Ps3RuntimeActivity,
-                                SystemID.PLAYSTATION_3,
-                                game?.cartridgeId,
-                                Ps3Libretro::nativeSetGain,
-                            ).also { it.start(foreground) }
+                            nativeAudio =
+                                NativeGameplayAudio(
+                                    this@Ps3RuntimeActivity,
+                                    SystemID.PLAYSTATION_3,
+                                    game?.cartridgeId,
+                                    if (retro) Ps3Libretro::nativeSetGain else Ps3Native::setGain,
+                                ).also { it.start(foreground) }
                         }
                     }
                     advanceLaunchStage(
