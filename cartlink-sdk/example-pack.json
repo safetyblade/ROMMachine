@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "type": "data",
+  "id": "pack-training-example",
+  "name": "Training Example",
+  "version": "1.0.0",
+  "games": [
+    "Example Game"
+  ],
+  "license": "CC0-1.0 (original example records)",
+  "records": [
+    {
+      "id": "practice-one",
+      "category": "Training",
+      "title": "Practice routine",
+      "body": "Repeat the example input until comfortable. This is an original demonstration, not a real game combo.",
+      "attributes": [
+        {
+          "k": "Goal",
+          "v": "Five repetitions"
+        }
+      ]
+    },
+    {
+      "id": "practice-two",
+      "category": "Training",
+      "title": "Review progress",
+      "body": "Record your own observations after practice."
+    }
+  ]
+}

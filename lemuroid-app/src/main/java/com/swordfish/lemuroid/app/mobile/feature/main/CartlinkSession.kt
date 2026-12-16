@@ -203,8 +203,8 @@ internal fun CartridgeCompanion(game: Game) {
     if (!eligible(context, game)) return
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
     var expanded by remember { mutableStateOf(false) }
-    val assignedSpec = CartlinkRegistry.byId(prefs.assignedCompanionId)
-    val recommended = CartlinkRegistry.recommendedFor(game)
+    val assignedSpec = CartlinkRegistry.installedById(context, prefs.assignedCompanionId)
+    val recommended = CartlinkRegistry.installedRecommendations(context, game).firstOrNull { it.second.kind == CartlinkMatchKind.RECOMMENDED }
     val gen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
     val ruleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
     val rulesetLabel = ruleset.replaceFirstChar { it.uppercase() }
@@ -262,8 +262,9 @@ internal fun CartlinkCompanionSelector(
     onUnpinReference: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val recommendations =
-        remember(game.cartridgeId, game.title, game.customName) { CartlinkRegistry.recommendationsFor(game) }
+        remember(game.cartridgeId, game.title, game.customName) { CartlinkRegistry.installedRecommendations(context, game) }
     val assignedId = prefs.assignedCompanionId
     val selectedGen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
     val selectedRuleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
@@ -576,7 +577,7 @@ internal fun Consult(
                     onPrefsChanged = { updated ->
                         prefs = updated
                         CartlinkPreferencesStore.save(context, game, updated)
-                        activeSpec = CartlinkRegistry.byId(updated.assignedCompanionId)
+                        activeSpec = CartlinkRegistry.installedById(context, updated.assignedCompanionId)
                         onPrefsUpdated?.invoke(updated)
                     },
                     onOpenCompanion = { chosen ->
@@ -594,6 +595,13 @@ internal fun Consult(
                     onUnpinReference = onUnpinReference,
                 )
             }
+        } else if (currentSpec.id.startsWith("pack-")) {
+            val pack = remember(currentSpec.id) { CartlinkPackStore.find(context, currentSpec.id) }
+            if (pack == null) {
+                Text("This data pack is no longer installed.", modifier = Modifier.padding(12.dp))
+            } else {
+                CartlinkPackPanel(pack, settings(context, game).name, pin)
+            }
         } else {
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
             // Expanding Panel <-> Full screen preserves WebView navigation and search state.
@@ -606,7 +614,7 @@ internal fun Consult(
                 val workspace = settings(context, game).name
                 val target =
                     remember(origin, resolvedGen, ruleset, nonce, edition, workspace) {
-                        origin.buildUpon()
+                        Uri.parse(currentSpec.entryUrl).buildUpon()
                             .apply {
                                 if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
                                     appendPath("cartlink-reference.html")
@@ -616,8 +624,12 @@ internal fun Consult(
                             }
                             .appendQueryParameter("cartlink", "1")
                             .appendQueryParameter("embed", "1")
-                            .appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
-                            .apply { if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset) }
+                            .apply {
+                                if (!currentSpec.externalWeb) {
+                                    appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
+                                    if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset)
+                                }
+                            }
                             .fragment(nonce)
                             .build()
                     }
@@ -639,6 +651,7 @@ internal fun Consult(
                         CompanionResources(
                             primaryHost = origin.host.orEmpty(),
                             corsOrigin = currentSpec.trustedOrigin.trimEnd('/'),
+                            restrictedExternal = currentSpec.externalWeb,
                         )
                     }
                 var ready by remember { mutableStateOf(false) }
@@ -690,7 +703,7 @@ internal fun Consult(
                                 }
                                 val payload = message.data ?: return
                                 if (!ready) {
-                                    if (payload == "ready/1/$nonce" || payload == "ready/2/$nonce") {
+                                    if (payload == "ready/2/$nonce" || (!currentSpec.externalWeb && payload == "ready/1/$nonce")) {
                                         ready = true
                                         if (payload == "ready/2/$nonce") {
                                             runCatching { sender.postMessage(WebMessage(CartlinkSearchProtocol.initialise(nonce))) }
@@ -698,7 +711,9 @@ internal fun Consult(
                                     }
                                     return
                                 }
-                                if (!activeProfileMayUseCompanion(context)) return
+                                if (!activeProfileMayUseCompanion(context) ||
+                                    (currentSpec.externalWeb && !CartlinkWebStore.isInstalled(context, currentSpec.id))
+                                ) return
                                 when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
                                     is CartlinkSearchEvent.State -> {
                                         searchKinds = event.kinds
@@ -724,6 +739,9 @@ internal fun Consult(
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return
+                                if (currentSpec.externalWeb &&
+                                    (parsed.protocolVersion != 2 || searchKinds.isEmpty())
+                                ) return
                                 if (--remainingPins < 0) return
                                 val enriched =
                                     PokeDeckReferenceEnricher.enrich(
@@ -767,9 +785,9 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready) {
+                    if (!ready || (currentSpec.externalWeb && searchKinds.isEmpty())) {
                         errorDetail =
-                            "${currentSpec.displayName} took too long to respond. Your game stays paused safely."
+                            "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true
                     }
                 }
@@ -793,7 +811,7 @@ internal fun Consult(
                             Button(onClick = { attempt++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Retry")
                             }
-                            if (!isJunior) {
+                            if (!isJunior && !currentSpec.externalWeb) {
                                 OutlinedButton(
                                     onClick = {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, origin)) }
@@ -888,7 +906,16 @@ internal fun Consult(
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
+                                settings.domStorageEnabled = !currentSpec.externalWeb
+                                settings.allowFileAccessFromFileURLs = false
+                                settings.allowUniversalAccessFromFileURLs = false
+                                if (currentSpec.externalWeb) {
+                                    settings.javaScriptCanOpenWindowsAutomatically = false
+                                    settings.setSupportMultipleWindows(false)
+                                    settings.setGeolocationEnabled(false)
+                                    settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+                                    setDownloadListener { _, _, _, _, _ -> }
+                                }
                                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                                 webViewClient =
                                     object : WebViewClient() {
@@ -898,7 +925,7 @@ internal fun Consult(
                                         ): Boolean {
                                             // Permit same-origin SPA navigation inside the trusted companion only.
                                             val uri = request.url ?: return true
-                                            return !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
+                                            return currentSpec.externalWeb || !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
                                         }
 
                                         @Deprecated("Legacy WebView")
@@ -907,7 +934,7 @@ internal fun Consult(
                                             url: String,
                                         ): Boolean {
                                             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return true
-                                            return !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
+                                            return currentSpec.externalWeb || !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
                                         }
 
                                         override fun shouldInterceptRequest(
@@ -922,7 +949,11 @@ internal fun Consult(
                                                     method = request.method ?: "GET",
                                                     isMainFrame = request.isForMainFrame,
                                                 )
-                                            if (allowed) return resources.fetch(uri)
+                                            if (allowed &&
+                                                (!currentSpec.externalWeb || CartlinkWebStore.isInstalled(context, currentSpec.id))
+                                            ) {
+                                                return resources.fetch(uri)
+                                            }
                                             return WebResourceResponse(
                                                 "text/plain",
                                                 "UTF-8",

@@ -108,6 +108,11 @@ jobs:
             --tests '*Stage3BTo3DVerificationTest' \
             --tests '*FinishQa01CompactShelfTest' \
             --tests '*FinishQa01CartlinkVerificationTest' \
+            --tests '*CartlinkClAWorkspaceTest' \
+            --tests '*CartlinkDataPackTest' \
+            --tests '*CartlinkWebStoreTest' \
+            --tests '*CartlinkInteractiveCardTest' \
+            --tests '*CartlinkInteractiveCardScreenTest' \
             --tests '*FinishQa01CartridgeIntegrityTest' \
             --tests '*FinishQa01StudioUsabilityTest' \
             --tests '*FinishQa02VerificationTest' \

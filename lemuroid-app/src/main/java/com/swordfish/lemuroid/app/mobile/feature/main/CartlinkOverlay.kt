@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,8 +84,19 @@ internal class CompanionState {
                 cards = emptyList()
                 index = 0
             } else {
+                if (cards.any { it.companionId != value.companionId }) {
+                    cards = cards.filter { it.companionId == value.companionId }
+                    index = 0
+                }
+                val cardId = value.interactiveCard?.let { CartlinkCardContract.parse(it)?.id }
                 val existing = cards.indexOfFirst {
-                    it.companionId == value.companionId && it.title == value.title && it.subtitle == value.subtitle
+                    val sameIdentity =
+                        if (cardId != null) {
+                            it.interactiveCard?.let { raw -> CartlinkCardContract.parse(raw)?.id } == cardId
+                        } else {
+                            it.interactiveCard == null && it.title == value.title && it.subtitle == value.subtitle
+                        }
+                    it.companionId == value.companionId && sameIdentity
                 }
                 if (existing >= 0) {
                     cards = cards.mapIndexed { i, card -> if (i == existing) value else card }
@@ -169,9 +181,16 @@ internal fun ReferenceOverlay(
         remember(workspaceKey, orientation) {
             context.getSharedPreferences("reference-" + workspaceKey + "-" + orientation, 0)
         }
-    val card = state.reference
+    val card = state.reference?.takeIf {
+        CartlinkRegistry.byId(it.companionId) != null ||
+            CartlinkPackStore.isInstalled(context, it.companionId) ||
+            CartlinkWebStore.isInstalled(context, it.companionId)
+    }
     var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
+    val interactions = remember(workspaceKey) {
+        context.getSharedPreferences("cartlink-interactive-$workspaceKey", 0)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = maxWidth >= 600.dp && maxHeight >= 360.dp
         val top = !side && maxHeight >= 560.dp && maxWidth >= 320.dp
@@ -202,28 +221,30 @@ internal fun ReferenceOverlay(
                 } else {
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(dockHeight)
                 }
-            CartlinkDockedHousing(
-                card = card,
-                dockedTop = top,
-                locked = state.locked,
-                sizeTier = size,
-                modifier = dockModifier,
-                onUndock = {
-                    dock = false
-                    store.edit().putBoolean("dock", false).apply()
-                },
-                onToggleLock = { state.locked = !state.locked },
-                onHide = { state.hidden = true },
-                onUnpin = { state.removeCurrentPin() },
-                onReopen = open,
-                pinPosition = state.pinPosition,
-                pinCount = state.pinCount,
-                onNextPin = state::nextPin,
-                onCycleDockSize = {
-                    size = (size + 1) % 3
-                    store.edit().putInt("size", size).apply()
-                },
-            )
+            CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+                CartlinkDockedHousing(
+                    card = card,
+                    dockedTop = top,
+                    locked = state.locked,
+                    sizeTier = size,
+                    modifier = dockModifier,
+                    onUndock = {
+                        dock = false
+                        store.edit().putBoolean("dock", false).apply()
+                    },
+                    onToggleLock = { state.locked = !state.locked },
+                    onHide = { state.hidden = true },
+                    onUnpin = { state.removeCurrentPin() },
+                    onReopen = open,
+                    pinPosition = state.pinPosition,
+                    pinCount = state.pinCount,
+                    onNextPin = state::nextPin,
+                    onCycleDockSize = {
+                        size = (size + 1) % 3
+                        store.edit().putInt("size", size).apply()
+                    },
+                )
+            }
             return@BoxWithConstraints
         }
 
@@ -290,34 +311,36 @@ internal fun ReferenceOverlay(
                     }
                 }
             } else {
-                CartlinkNativeReferenceCard(
-                    card = card,
-                    docked = false,
-                    dockedTop = false,
-                    canDock = side || top,
-                    sizeTier = size,
-                    opacity = opacity,
-                    locked = state.locked,
-                    maxWidth = maxWidth,
-                    modifier = movable.then(drag),
-                    onToggleDock = {
-                        dock = true
-                        store.edit().putBoolean("dock", true).apply()
-                    },
-                    onCycleSize = {
-                        size = (size + 1) % 3
-                        store.edit().putInt("size", size).apply()
-                    },
-                    onOpacityChange = { opacity = it.coerceIn(0.45f, 1f) },
-                    onOpacityCommit = { store.edit().putFloat("opacity", opacity).apply() },
-                    onToggleLock = { state.locked = !state.locked },
-                    onHide = { state.hidden = true },
-                    onUnpin = { state.removeCurrentPin() },
-                    onReopen = open,
-                    pinPosition = state.pinPosition,
-                    pinCount = state.pinCount,
-                    onNextPin = state::nextPin,
-                )
+                CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+                    CartlinkNativeReferenceCard(
+                        card = card,
+                        docked = false,
+                        dockedTop = false,
+                        canDock = side || top,
+                        sizeTier = size,
+                        opacity = opacity,
+                        locked = state.locked,
+                        maxWidth = maxWidth,
+                        modifier = movable.then(drag),
+                        onToggleDock = {
+                            dock = true
+                            store.edit().putBoolean("dock", true).apply()
+                        },
+                        onCycleSize = {
+                            size = (size + 1) % 3
+                            store.edit().putInt("size", size).apply()
+                        },
+                        onOpacityChange = { opacity = it.coerceIn(0.45f, 1f) },
+                        onOpacityCommit = { store.edit().putFloat("opacity", opacity).apply() },
+                        onToggleLock = { state.locked = !state.locked },
+                        onHide = { state.hidden = true },
+                        onUnpin = { state.removeCurrentPin() },
+                        onReopen = open,
+                        pinPosition = state.pinPosition,
+                        pinCount = state.pinCount,
+                        onNextPin = state::nextPin,
+                    )
+                }
             }
         }
     }
@@ -697,6 +720,8 @@ private fun CartlinkReferenceBody(
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+
+    CartlinkInteractiveBody(card)
 
     if (!card.imageUrl.isNullOrBlank() || card.tags.isNotEmpty()) {
         Row(
