@@ -83,6 +83,10 @@ internal class CompanionState {
                 cards = emptyList()
                 index = 0
             } else {
+                if (cards.any { it.companionId != value.companionId }) {
+                    cards = cards.filter { it.companionId == value.companionId }
+                    index = 0
+                }
                 val existing = cards.indexOfFirst {
                     it.companionId == value.companionId && it.title == value.title && it.subtitle == value.subtitle
                 }
@@ -170,7 +174,7 @@ internal fun ReferenceOverlay(
             context.getSharedPreferences("reference-" + workspaceKey + "-" + orientation, 0)
         }
     val card = state.reference?.takeIf {
-        !it.companionId.startsWith("pack-") || CartlinkPackStore.find(context, it.companionId) != null
+        !it.companionId.startsWith("pack-") || CartlinkPackStore.isInstalled(context, it.companionId)
     }
     var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
