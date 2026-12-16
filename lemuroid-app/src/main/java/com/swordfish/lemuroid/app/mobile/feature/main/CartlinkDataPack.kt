@@ -36,6 +36,7 @@ internal data class CartlinkPackRecord(
     val title: String,
     val body: String,
     val attributes: List<Pair<String, String>>,
+    val interactiveCard: String? = null,
 )
 
 internal data class CartlinkDataPack(
@@ -115,6 +116,12 @@ internal object CartlinkPackStore {
                     val a = requireNotNull(attrs).getJSONObject(n)
                     clean(a.getString("k"), 36) to clean(a.getString("v"), 96)
                 },
+                if (row.has("interactive")) {
+                    row.getJSONObject("interactive").toString().also {
+                        require(CartlinkCardContract.parse(it) != null)
+                        require(it.toByteArray().size <= 3000)
+                    }
+                } else null,
             )
         }
         require(parsed.map { it.id }.distinct().size == parsed.size) { "Duplicate record IDs" }
@@ -210,7 +217,7 @@ internal fun CartlinkPackPanel(pack: CartlinkDataPack, gameKey: String, pin: (Ca
                 if (activeProfileMayUseCompanion(context) && CartlinkPackStore.find(context, pack.id) != null) {
                     pin(CartlinkReference(companionId = pack.id, title = record.title,
                         subtitle = record.category, body = record.body, attributes = record.attributes,
-                        protocolVersion = 2))
+                        protocolVersion = 2, interactiveCard = record.interactiveCard))
                 }
             }) { Text("Pin reference") }
         }
