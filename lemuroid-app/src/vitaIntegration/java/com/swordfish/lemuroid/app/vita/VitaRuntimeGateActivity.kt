@@ -195,7 +195,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 "Install both official PUP files in CARTVAULT → PlayStation Vita → Setup."
                         }
                         check(initialiseNative()) {
-                            "Could not initialise the Vita engine. Verify firmware setup in CARTVAULT → PlayStation Vita → Setup."
+                            "Could not initialise the Vita engine. " +
+                                "Verify firmware setup in CARTVAULT → PlayStation Vita → Setup."
                         }
                         val titles = readNativeTitles()
                         VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
@@ -210,7 +211,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                 onSuccess = { titleId ->
                     val appearance = ShelfStore.readSavedAppearance(this@VitaRuntimeGateActivity)
                     val edition = cartdeckEditionPreset(appearance.edition)
-                    val palette = resolveCartdeckAppearance(appearance, resolveCartdeckEdition(edition)).controllerPalette
+                    val palette =
+                        resolveCartdeckAppearance(appearance, resolveCartdeckEdition(edition)).controllerPalette
                     val colours =
                         intArrayOf(
                             palette.bezel.toArgb(),

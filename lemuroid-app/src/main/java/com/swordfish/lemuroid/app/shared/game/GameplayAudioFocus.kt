@@ -49,6 +49,7 @@ internal class GameplayAudioFocus(context: Context, private val onGainChanged: (
                 setGain(100)
             } else {
                 legacyListener = null
+                activeBehaviour = null
             }
             return
         }
@@ -70,7 +71,10 @@ internal class GameplayAudioFocus(context: Context, private val onGainChanged: (
         request = owner
         when (manager.requestAudioFocus(owner)) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> setGain(100)
-            AudioManager.AUDIOFOCUS_REQUEST_FAILED -> request = null
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED -> {
+                request = null
+                activeBehaviour = null
+            }
         }
     }
 
