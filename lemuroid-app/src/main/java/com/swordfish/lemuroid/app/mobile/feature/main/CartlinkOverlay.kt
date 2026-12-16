@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,8 +88,11 @@ internal class CompanionState {
                     cards = cards.filter { it.companionId == value.companionId }
                     index = 0
                 }
+                val cardId = value.interactiveCard?.let { CartlinkCardContract.parse(it)?.id }
                 val existing = cards.indexOfFirst {
-                    it.companionId == value.companionId && it.title == value.title && it.subtitle == value.subtitle
+                    it.companionId == value.companionId &&
+                        if (cardId != null) it.interactiveCard?.let { raw -> CartlinkCardContract.parse(raw)?.id } == cardId
+                        else it.interactiveCard == null && it.title == value.title && it.subtitle == value.subtitle
                 }
                 if (existing >= 0) {
                     cards = cards.mapIndexed { i, card -> if (i == existing) value else card }
@@ -180,6 +184,9 @@ internal fun ReferenceOverlay(
     }
     var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
+    val interactions = remember(workspaceKey) {
+        context.getSharedPreferences("cartlink-interactive-$workspaceKey", 0)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = maxWidth >= 600.dp && maxHeight >= 360.dp
         val top = !side && maxHeight >= 560.dp && maxWidth >= 320.dp
@@ -210,7 +217,8 @@ internal fun ReferenceOverlay(
                 } else {
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(dockHeight)
                 }
-            CartlinkDockedHousing(
+            CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+                CartlinkDockedHousing(
                 card = card,
                 dockedTop = top,
                 locked = state.locked,
@@ -231,7 +239,8 @@ internal fun ReferenceOverlay(
                     size = (size + 1) % 3
                     store.edit().putInt("size", size).apply()
                 },
-            )
+                )
+            }
             return@BoxWithConstraints
         }
 
@@ -298,7 +307,8 @@ internal fun ReferenceOverlay(
                     }
                 }
             } else {
-                CartlinkNativeReferenceCard(
+                CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+                    CartlinkNativeReferenceCard(
                     card = card,
                     docked = false,
                     dockedTop = false,
@@ -325,7 +335,8 @@ internal fun ReferenceOverlay(
                     pinPosition = state.pinPosition,
                     pinCount = state.pinCount,
                     onNextPin = state::nextPin,
-                )
+                    )
+                }
             }
         }
     }
@@ -705,6 +716,8 @@ private fun CartlinkReferenceBody(
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+
+    CartlinkInteractiveBody(card)
 
     if (!card.imageUrl.isNullOrBlank() || card.tags.isNotEmpty()) {
         Row(
