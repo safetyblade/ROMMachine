@@ -203,8 +203,8 @@ internal fun CartridgeCompanion(game: Game) {
     if (!eligible(context, game)) return
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
     var expanded by remember { mutableStateOf(false) }
-    val assignedSpec = CartlinkRegistry.byId(prefs.assignedCompanionId)
-    val recommended = CartlinkRegistry.recommendedFor(game)
+    val assignedSpec = CartlinkRegistry.installedById(context, prefs.assignedCompanionId)
+    val recommended = CartlinkRegistry.installedRecommendations(context, game).firstOrNull { it.second.kind == CartlinkMatchKind.RECOMMENDED }
     val gen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
     val ruleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
     val rulesetLabel = ruleset.replaceFirstChar { it.uppercase() }
@@ -262,8 +262,9 @@ internal fun CartlinkCompanionSelector(
     onUnpinReference: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val recommendations =
-        remember(game.cartridgeId, game.title, game.customName) { CartlinkRegistry.recommendationsFor(game) }
+        remember(game.cartridgeId, game.title, game.customName) { CartlinkRegistry.installedRecommendations(context, game) }
     val assignedId = prefs.assignedCompanionId
     val selectedGen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
     val selectedRuleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
@@ -576,7 +577,7 @@ internal fun Consult(
                     onPrefsChanged = { updated ->
                         prefs = updated
                         CartlinkPreferencesStore.save(context, game, updated)
-                        activeSpec = CartlinkRegistry.byId(updated.assignedCompanionId)
+                        activeSpec = CartlinkRegistry.installedById(context, updated.assignedCompanionId)
                         onPrefsUpdated?.invoke(updated)
                     },
                     onOpenCompanion = { chosen ->
@@ -593,6 +594,13 @@ internal fun Consult(
                     onUnlockReference = onUnlockReference,
                     onUnpinReference = onUnpinReference,
                 )
+            }
+        } else if (currentSpec.id.startsWith("pack-")) {
+            val pack = remember(currentSpec.id) { CartlinkPackStore.find(context, currentSpec.id) }
+            if (pack == null) {
+                Text("This data pack is no longer installed.", modifier = Modifier.padding(12.dp))
+            } else {
+                CartlinkPackPanel(pack, settings(context, game).name, pin)
             }
         } else {
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
