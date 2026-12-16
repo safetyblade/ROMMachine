@@ -31,7 +31,7 @@ internal object CartlinkCardContract {
     private val operations = setOf("add", "subtract", "multiply", "divide", "percent")
 
     fun parse(raw: String): CartlinkCard? = runCatching {
-        require(raw.toByteArray().size <= 4096)
+        require(raw.toByteArray().size <= 3000)
         val obj = JSONObject(raw)
         fun text(o: JSONObject, key: String, max: Int, optional: Boolean = false): String {
             val value = if (optional && !o.has(key)) "" else o.get(key) as String
