@@ -102,6 +102,9 @@
                 }
               }
             }
+          },
+          "interactive": {
+            "$ref": "interactive-card.schema.json"
           }
         }
       }

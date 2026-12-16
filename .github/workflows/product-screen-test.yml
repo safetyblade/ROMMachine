@@ -111,6 +111,8 @@ jobs:
             --tests '*CartlinkClAWorkspaceTest' \
             --tests '*CartlinkDataPackTest' \
             --tests '*CartlinkWebStoreTest' \
+            --tests '*CartlinkInteractiveCardTest' \
+            --tests '*CartlinkInteractiveCardScreenTest' \
             --tests '*FinishQa01CartridgeIntegrityTest' \
             --tests '*FinishQa01StudioUsabilityTest' \
             --tests '*FinishQa02VerificationTest' \
