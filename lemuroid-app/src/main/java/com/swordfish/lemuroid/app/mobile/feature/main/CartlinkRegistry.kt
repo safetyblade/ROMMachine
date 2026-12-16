@@ -187,6 +187,7 @@ internal data class CartlinkReference(
     val sequences: List<Pair<String, String>> = emptyList(),
     val tags: List<String> = emptyList(),
     val protocolVersion: Int = CartlinkRegistry.PROTOCOL_VERSION_V1,
+    val interactiveCard: String? = null,
 ) {
     constructor(title: String, body: String) : this(
         companionId = CartlinkRegistry.POKEDECK_ID,
@@ -202,6 +203,7 @@ internal data class CartlinkReference(
         subtitle?.let { obj.put("subtitle", it) }
         imageUrl?.let { obj.put("imageUrl", it) }
         obj.put("v", protocolVersion)
+        interactiveCard?.let { obj.put("interactive", JSONObject(it)) }
         if (attributes.isNotEmpty()) {
             val arr = JSONArray()
             attributes.forEach { (k, v) -> arr.put(JSONObject().put("k", k).put("v", v)) }
@@ -278,6 +280,11 @@ internal data class CartlinkReference(
                     sequences = seqs,
                     tags = tags,
                     protocolVersion = obj.optInt("v", CartlinkRegistry.PROTOCOL_VERSION_V1),
+                    interactiveCard = if (obj.has("interactive")) {
+                        obj.getJSONObject("interactive").toString().also {
+                            require(CartlinkCardContract.parse(it) != null)
+                        }
+                    } else null,
                 )
             }.getOrNull()
         }
@@ -427,9 +434,15 @@ internal object CartlinkProtocol {
                             tags.add(tag)
                         }
                     }
+                    val interactive = if (obj.has("interactive")) {
+                        obj.getJSONObject("interactive").toString().also {
+                            require(CartlinkCardContract.parse(it) != null)
+                        }
+                    } else null
                     require(
                         body.isNotBlank() || attrs.isNotEmpty() || items.isNotEmpty() ||
-                            tableRows.isNotEmpty() || sequences.isNotEmpty() || tags.isNotEmpty(),
+                            tableRows.isNotEmpty() || sequences.isNotEmpty() || tags.isNotEmpty() ||
+                            interactive != null,
                     )
                     CartlinkReference(
                         companionId = spec.id,
@@ -444,6 +457,7 @@ internal object CartlinkProtocol {
                         sequences = sequences,
                         tags = tags,
                         protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
+                        interactiveCard = interactive,
                     )
                 }
 
