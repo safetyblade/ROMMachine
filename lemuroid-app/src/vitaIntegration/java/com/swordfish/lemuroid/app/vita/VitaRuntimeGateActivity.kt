@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.vita
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -30,6 +31,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.BuildConfig
+import com.swordfish.lemuroid.app.mobile.feature.game.ControlsOrientation
+import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
+import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcSettingsStore
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
@@ -600,6 +604,29 @@ class VitaGameplayActivity : Emulator() {
     private val cartridgeId by lazy {
         (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
     }
+    private fun applyCartdeckOrientation() {
+        val selected = intent.getSerializableExtra("cartdeck.game") as? Game
+        val preference = selected?.let { GripArcProfileStore(this).orientationOverride(it) }
+            ?: PivotArcSettingsStore(this).read().orientation
+        val orientation =
+            when (preference) {
+                ControlsOrientation.AUTOMATIC -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                ControlsOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                ControlsOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+        if (requestedOrientation != orientation) requestedOrientation = orientation
+    }
+
+    // SDL's guest window is landscape; it must not override the player's host orientation.
+    override fun setOrientationBis(
+        w: Int,
+        h: Int,
+        resizable: Boolean,
+        hint: String?,
+    ) {
+        runOnUiThread { if (!isFinishing && !isDestroyed) applyCartdeckOrientation() }
+    }
+
     private val audioStore by lazy { GameplayAudioSettings(this) }
     private var audioSelection = GameplayAudio()
     private val audioFocus by lazy { GameplayAudioFocus(this, ::applyAudioGain) }
@@ -971,11 +998,13 @@ class VitaGameplayActivity : Emulator() {
         palette?.let { CartdeckControlArt.configure(it[0], it[1], it[2], it[3], it[4], it[5]) }
         applyAudioGain()
         super.onCreate(savedInstanceState)
+        applyCartdeckOrientation()
         handler.post(probe)
     }
 
     override fun onResume() {
         super.onResume()
+        applyCartdeckOrientation()
         audioSelection = audioStore.read(SystemID.PLAYSTATION_VITA, cartridgeId)
         audioFocus.acquire(audioSelection.behaviour)
         applyAudioGain()
@@ -1086,6 +1115,25 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                         if (game != null) {
                             GameMenuLink("Audio") { showAudio = !showAudio }
                             if (showAudio) LibretroGameplayAudioSettings(game)
+                            val orientationStore = androidx.compose.runtime.remember { GripArcProfileStore(this) }
+                            var orientation by androidx.compose.runtime.remember {
+                                mutableStateOf(orientationStore.orientationOverride(game))
+                            }
+                            var showOrientation by androidx.compose.runtime.remember { mutableStateOf(false) }
+                            val inherited = PivotArcSettingsStore(this).read().orientation
+                            GameMenuLink("Gameplay orientation · ${(orientation ?: inherited).name.lowercase()}") {
+                                showOrientation = !showOrientation
+                            }
+                            if (showOrientation) {
+                                for (choice in ControlsOrientation.entries) {
+                                    GameMenuLink(choice.name.lowercase().replaceFirstChar(Char::uppercaseChar)) {
+                                        if (orientationStore.saveOrientation(game, choice)) orientation = choice
+                                    }
+                                }
+                                GameMenuLink("Use global orientation") {
+                                    if (orientationStore.saveOrientation(game, null)) orientation = null
+                                }
+                            }
                         }
                         GameMenuLink("Controls") {
                             startActivity(

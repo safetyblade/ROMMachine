@@ -837,7 +837,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     thermal?.let { put("thermalStatus", it.summary()) }
                                 }
                             checkpoint.observe(
-                                if (presented) "PRESENTED" else stageName(),
+                                if (presented) "PRESENTED" else launchMachine.lastVerifiedStage.diagnosticCode,
                                 fields,
                             )
                         }
@@ -1086,13 +1086,13 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         val checkpoint = GameSessionCheckpoint(applicationContext)
         val record = checkpoint.current() ?: return
         if (game?.cartridgeId != record.getProperty("cartridgeId")) return
-        val verifiedStage = if (failure || operational) stageName() else launchMachine.stage.diagnosticCode
+        val verifiedStage = if (operational) stageName() else launchMachine.lastVerifiedStage.diagnosticCode
         checkpoint.observe(verifiedStage, sessionFields(), record.getProperty("session"))
     }
 
     private fun fail(error: Throwable) {
         if (error is kotlinx.coroutines.CancellationException) throw error
-        val lastVerifiedStage = launchMachine.stage.diagnosticCode
+        val lastVerifiedStage = launchMachine.lastVerifiedStage.diagnosticCode
         launchMachine.onConfirmedFailure()
         launchStage = launchMachine.stage
         failure = true

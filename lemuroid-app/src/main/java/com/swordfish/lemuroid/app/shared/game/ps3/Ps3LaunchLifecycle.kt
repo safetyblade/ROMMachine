@@ -59,6 +59,9 @@ class Ps3LaunchStateMachine(
     var stage: Ps3LaunchStage = Ps3LaunchStage.LAUNCH_REQUESTED
         private set
 
+    var lastVerifiedStage: Ps3LaunchStage = Ps3LaunchStage.LAUNCH_REQUESTED
+        private set
+
     var hasObservedActiveGuest: Boolean = false
         private set
 
@@ -75,6 +78,7 @@ class Ps3LaunchStateMachine(
         }
         if (next.order >= stage.order) {
             stage = next
+            lastVerifiedStage = next
         }
     }
 
