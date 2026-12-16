@@ -83,6 +83,7 @@ internal fun StudioProductionHandheldPreview(
         } else {
             val scale = minOf(maxWidth.value / width, maxHeight.value / logicalHeight).coerceAtLeast(0.01f)
             val density = Density(LocalDensity.current.density * scale, 1f)
+
             fun rect(bounds: PivotArcBounds) =
                 Rect(
                     bounds.left * density.density,

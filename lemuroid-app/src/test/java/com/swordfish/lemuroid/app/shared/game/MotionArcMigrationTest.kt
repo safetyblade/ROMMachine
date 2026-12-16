@@ -198,6 +198,7 @@ class MotionArcMigrationTest {
         store.save("first", null)
         assertEquals(GameplayAudio(60), store.read(system, "first"))
     }
+
     @Test
     fun mixAndExternalPriorityNeverRequireExclusiveFocus() {
         val focus = GameplayAudioFocus(context) {}
