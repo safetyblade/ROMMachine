@@ -16,8 +16,12 @@ CSV imports accept title,body and optional id,category headers (case-insensitive
 
 ## Constraints
 
-Matches the CL-C.01 data and interactive contracts: 2 MiB UTF-8 JSON, up to 5,000 records and 100 game titles, bounded text and attributes, unique record and interactive IDs, maximum 3,000 bytes per interactive object. Uses the shared SDK validator. Creator intentionally rejects unknown record/manifest fields, rather than stripping them silently. Data pack export does not execute scripts, include remote assets, publish content or create hosted web providers. No game or save data is read. The preview is a browser approximation, not Android evidence. Map markers use normalized schematic coordinates and combo steps are manual. User-authored content must have appropriate rights. Community publishing, trust/signing, distribution directory and independent device acceptance are subsequent work.
+Matches the CL-C.01 data and interactive contracts: 2 MiB UTF-8 JSON, up to 5,000 records and 100 game titles, bounded text and attributes, unique record and interactive IDs, maximum 3,000 bytes per interactive object. Uses the shared SDK validator. Creator intentionally rejects unknown record/manifest fields, rather than stripping them silently. Data pack export does not execute scripts, include remote assets, publish content or create hosted web providers. No game or save data is read. The preview is a browser approximation, not Android evidence. Map markers use normalized schematic coordinates and combo steps are manual. User-authored content must have appropriate rights. Release preparation, SHA-256 inspection and publisher signing tooling are now documented in [Plugin publishing](../publishing/README.md). Creator does not authenticate signatures; use the publishing CLI with an independently trusted public key. Public directory and independent device acceptance remain subsequent work.
 
 ## Acceptance
 
 Verify opening the offline HTML without a network, creating/editing/duplicating/deleting records, CSV and JSON round-trips, all card previews, draft recovery, validation errors, download and actual CARTLINK import/assignment/pinning on Android. CI covers model/SDK tests and artifact generation; browser and device acceptance remain separate gates.
+
+## Prepare a release
+
+Set a major.minor.patch version and fill the publisher declaration, provenance, release notes and rights confirmation. Export an unsigned release candidate from the publishing panel. Inspect a release to check its structure and payload digest; this does not authenticate the publisher. Signing, verification and distribution use the publishing CLI. Browser cryptography requires a supported secure context; otherwise use the CLI.
