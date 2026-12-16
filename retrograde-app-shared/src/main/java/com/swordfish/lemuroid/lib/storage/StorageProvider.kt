@@ -40,14 +40,12 @@ interface StorageProvider {
     fun listBaseStorageFiles(): Flow<List<BaseStorageFile>>
 
     /** Expands supported archive files into stable, independently indexable members. */
-    fun expandArchiveEntries(baseStorageFile: BaseStorageFile): List<BaseStorageFile> =
-        listOf(baseStorageFile)
+    fun expandArchiveEntries(baseStorageFile: BaseStorageFile): List<BaseStorageFile> = listOf(baseStorageFile)
 
     fun getInputStream(uri: Uri): InputStream?
 
     /** Allows providers to resolve a single-member archive whose legacy URI has no fragment. */
-    fun getInputStream(baseStorageFile: BaseStorageFile): InputStream? =
-        getInputStream(baseStorageFile.uri)
+    fun getInputStream(baseStorageFile: BaseStorageFile): InputStream? = getInputStream(baseStorageFile.uri)
 
     fun getStorageFile(baseStorageFile: BaseStorageFile): StorageFile?
 

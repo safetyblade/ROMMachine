@@ -38,7 +38,7 @@ dependencies {
     implementation(deps.libs.androidx.room.ktx)
     implementation(deps.libs.androidx.room.paging)
     implementation(deps.libs.androidx.documentfile)
-    implementation("me.zhanghai.android.libarchive:library:1.1.7")
+    implementation("me.zhanghai.android.libarchive:library:1.1.6")
     implementation(deps.libs.dagger.android.core)
     implementation(deps.libs.dagger.android.support)
     implementation(deps.libs.okHttp3)

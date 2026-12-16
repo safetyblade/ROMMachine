@@ -11,7 +11,10 @@ import android.net.Uri
 internal object ArchiveEntryUri {
     private const val FRAGMENT_PREFIX = "cartdeck-archive-entry:"
 
-    fun withEntry(uri: Uri, entryName: String): Uri {
+    fun withEntry(
+        uri: Uri,
+        entryName: String,
+    ): Uri {
         require(isSafeMemberName(entryName)) { "Unsafe archive member name" }
         return source(uri).buildUpon()
             .fragment(FRAGMENT_PREFIX + Uri.encode(entryName))

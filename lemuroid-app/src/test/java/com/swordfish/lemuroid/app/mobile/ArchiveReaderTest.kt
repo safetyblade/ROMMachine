@@ -10,8 +10,8 @@ import com.swordfish.lemuroid.lib.storage.local.DocumentFileParser
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -72,7 +72,12 @@ class ArchiveReaderTest {
 
     @Test
     fun zipArchiveRejectsTraversalEntriesBeforeIndexing() {
-        val archive = createZip("unsafe.zip", "../escape.gba" to byteArrayOf(1, 2, 3), "safe.gba" to byteArrayOf(4, 5, 6))
+        val archive =
+            createZip(
+                "unsafe.zip",
+                "../escape.gba" to byteArrayOf(1, 2, 3),
+                "safe.gba" to byteArrayOf(4, 5, 6),
+            )
         val base = baseFile(archive)
 
         assertThrows(IOException::class.java) {

@@ -91,11 +91,15 @@ class LocalStorageProvider(
             }
         }
 
-    private fun getDataFile(dataFile: DataFile, game: Game): File {
+    private fun getDataFile(
+        dataFile: DataFile,
+        game: Game,
+    ): File {
         val uri = Uri.parse(dataFile.fileUri)
         val entryName = ArchiveReader.entryName(uri, dataFile.fileName)
         if (entryName != null) {
-            val directory = GameCacheUtils.getCacheFileForGame(LOCAL_STORAGE_CACHE_SUBFOLDER, context, game).parentFile!!
+            val directory =
+                GameCacheUtils.getCacheFileForGame(LOCAL_STORAGE_CACHE_SUBFOLDER, context, game).parentFile!!
             return ArchiveReader.stageEntry(context, uri, entryName, File(directory, dataFile.fileName))
         }
         return File(ArchiveEntryUri.source(uri).path ?: throw IllegalStateException("Data file path is missing"))
@@ -141,18 +145,23 @@ class LocalStorageProvider(
                     if (entryName != null) {
                         val metadata = ArchiveReader.sourceMetadata(context, uri)
                         val expectedSize = archiveMemberSizes["${ArchiveEntryUri.source(uri)}|$entryName"] ?: 0L
-                        name to DiscFamilyStager.Source(
-                            size = expectedSize,
-                            modifiedAt = metadata.modifiedAt,
-                            sourceBytes = metadata.size,
-                        ) {
-                            ArchiveReader.openEntry(context, uri, entryName)
-                        }
+                        name to
+                            DiscFamilyStager.Source(
+                                size = expectedSize,
+                                modifiedAt = metadata.modifiedAt,
+                                sourceBytes = metadata.size,
+                            ) {
+                                ArchiveReader.openEntry(context, uri, entryName)
+                            }
                     } else {
-                        val file = File(ArchiveEntryUri.source(uri).path ?: throw IllegalStateException("Disc member path is missing"))
-                        name to DiscFamilyStager.Source(file.length(), file.lastModified(), file.length()) {
-                            file.inputStream()
-                        }
+                        val path =
+                            ArchiveEntryUri.source(uri).path
+                                ?: throw IllegalStateException("Disc member path is missing")
+                        val file = File(path)
+                        name to
+                            DiscFamilyStager.Source(file.length(), file.lastModified(), file.length()) {
+                                file.inputStream()
+                            }
                     }
                 }
             return RomFiles.Standard(DiscFamilyStager.stage(game.fileName, sources, cacheFile.parentFile!!))

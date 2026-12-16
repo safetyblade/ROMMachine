@@ -199,10 +199,11 @@ android {
             resValue("string", "cartdeck_name", "CARTDECK")
         }
         getByName("debug") {
+            // Retain the installed package and signing identity for in-place upgrades.
+            // The owner-facing app name and version no longer carry debug branding.
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-DEBUG"
-            resValue("string", "lemuroid_name", "CARTDECK Debug")
-            resValue("string", "cartdeck_name", "CARTDECK Debug")
+            resValue("string", "lemuroid_name", "CARTDECK")
+            resValue("string", "cartdeck_name", "CARTDECK")
         }
     }
 
@@ -300,7 +301,7 @@ androidComponents.onVariants { variant ->
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("me.zhanghai.android.libarchive:library:1.1.7")
+    testImplementation("me.zhanghai.android.libarchive:library:1.1.6")
     testImplementation(platform(deps.libs.androidx.compose.composeBom))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.test:core:1.6.1")

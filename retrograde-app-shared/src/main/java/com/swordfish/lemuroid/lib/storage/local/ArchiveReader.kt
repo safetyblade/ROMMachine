@@ -15,8 +15,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.util.zip.ZipFile
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipFile
 
 /**
  * Bounded ZIP/7z reader. ZIP uses libarchive when available and retains a ZipFile fallback;
@@ -56,29 +56,38 @@ object ArchiveReader {
     private const val BUFFER_SIZE = 64 * 1024
     private val memberSizeCache = ConcurrentHashMap<String, Long>()
 
-    fun isArchiveName(name: String): Boolean =
-        name.substringAfterLast('.', "").lowercase() in setOf(ZIP, SEVEN_ZIP)
+    fun isArchiveName(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in setOf(ZIP, SEVEN_ZIP)
 
     fun isArchiveUri(uri: Uri): Boolean {
         val source = ArchiveEntryUri.source(uri)
         return isArchiveName(Uri.decode(source.lastPathSegment.orEmpty()))
     }
 
-    fun entryName(uri: Uri, fallbackName: String): String? {
+    fun entryName(
+        uri: Uri,
+        fallbackName: String,
+    ): String? {
         ArchiveEntryUri.entry(uri)?.let { return it }
         if (!isArchiveUri(uri)) return null
         val sourceName = Uri.decode(ArchiveEntryUri.source(uri).lastPathSegment.orEmpty())
         return fallbackName.takeIf { it != sourceName }
     }
 
-    fun memberUri(uri: Uri, memberName: String, keepSourceIdentity: Boolean): Uri =
+    fun memberUri(
+        uri: Uri,
+        memberName: String,
+        keepSourceIdentity: Boolean,
+    ): Uri =
         if (keepSourceIdentity) {
             ArchiveEntryUri.source(uri)
         } else {
             ArchiveEntryUri.withEntry(uri, memberName)
         }
 
-    fun sourceMetadata(context: Context, uri: Uri): SourceMetadata {
+    fun sourceMetadata(
+        context: Context,
+        uri: Uri,
+    ): SourceMetadata {
         val source = ArchiveEntryUri.source(uri)
         if (source.scheme == "file") {
             val file = File(source.path ?: throw IOException("Archive path is missing"))
@@ -129,7 +138,11 @@ object ArchiveReader {
         return members
     }
 
-    fun openEntry(context: Context, uri: Uri, entryName: String): InputStream {
+    fun openEntry(
+        context: Context,
+        uri: Uri,
+        entryName: String,
+    ): InputStream {
         require(ArchiveEntryUri.isSafeMemberName(entryName)) { "Unsafe archive member name" }
         val source = ArchiveEntryUri.source(uri)
         val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
@@ -144,13 +157,19 @@ object ArchiveReader {
         }
     }
 
-    fun stageEntry(context: Context, uri: Uri, entryName: String, destination: File): File {
+    fun stageEntry(
+        context: Context,
+        uri: Uri,
+        entryName: String,
+        destination: File,
+    ): File {
         val source = ArchiveEntryUri.source(uri)
         val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
         val archiveFile = sourceFile(context, source, extension)
         val metadata = sourceMetadata(context, source)
-        val expectedBytes = memberSizes(context, source, setOf(entryName))[entryName]
-            ?: throw FileNotFoundException("Archive member not found: $entryName")
+        val expectedBytes =
+            memberSizes(context, source, setOf(entryName))[entryName]
+                ?: throw FileNotFoundException("Archive member not found: $entryName")
         return CachedRomStager.stage(
             destination = destination,
             expectedBytes = expectedBytes,
@@ -199,7 +218,7 @@ object ArchiveReader {
         sourceUri: Uri,
         metadata: SourceMetadata,
         memberName: String,
-    ): String = "${sourceUri}|${metadata.size}|${metadata.modifiedAt}|${memberName}"
+    ): String = "$sourceUri|${metadata.size}|${metadata.modifiedAt}|$memberName"
 
     private fun scanWithLibarchive(
         archiveFile: File,
@@ -217,8 +236,9 @@ object ArchiveReader {
                 val entry = Archive.readNextHeader(session.archive)
                 if (entry == 0L) break
 
-                val name = ArchiveEntry.pathnameUtf8(entry)
-                    ?: throw IOException("Archive contains an entry without a name")
+                val name =
+                    ArchiveEntry.pathnameUtf8(entry)
+                        ?: throw IOException("Archive contains an entry without a name")
                 validateArchivePath(name)
 
                 val fileType = ArchiveEntry.filetype(entry)
@@ -254,12 +274,13 @@ object ArchiveReader {
                     continue
                 }
                 if (topLevel && extensionForEntry in supportedExtensions) {
-                    val memberBase = BaseStorageFile(
-                        name = name,
-                        size = size,
-                        uri = baseStorageFile.uri,
-                        path = baseStorageFile.path,
-                    )
+                    val memberBase =
+                        BaseStorageFile(
+                            name = name,
+                            size = size,
+                            uri = baseStorageFile.uri,
+                            path = baseStorageFile.path,
+                        )
                     val input = ArchiveEntryInputStream(session, closeSessionOnClose = false)
                     val parsed = parseMember(memberBase, input)
                     members += Member(name, size, parsed)
@@ -309,12 +330,13 @@ object ArchiveReader {
                 val topLevel = !entry.name.contains('/') && !entry.name.contains('\\')
                 if (size == 0L) continue
                 if (topLevel && extensionForEntry in supportedExtensions) {
-                    val memberBase = BaseStorageFile(
-                        name = entry.name,
-                        size = size,
-                        uri = baseStorageFile.uri,
-                        path = baseStorageFile.path,
-                    )
+                    val memberBase =
+                        BaseStorageFile(
+                            name = entry.name,
+                            size = size,
+                            uri = baseStorageFile.uri,
+                            path = baseStorageFile.path,
+                        )
                     zip.getInputStream(entry).use { input ->
                         val parsed = parseMember(memberBase, input)
                         members += Member(entry.name, size, parsed)
@@ -325,14 +347,19 @@ object ArchiveReader {
         }
     }
 
-    private fun openLibarchiveEntry(archiveFile: File, extension: String, entryName: String): InputStream {
+    private fun openLibarchiveEntry(
+        archiveFile: File,
+        extension: String,
+        entryName: String,
+    ): InputStream {
         val session = openSession(archiveFile, extension)
         try {
             while (true) {
                 val entry = Archive.readNextHeader(session.archive)
                 if (entry == 0L) throw FileNotFoundException("Archive member not found: $entryName")
-                val name = ArchiveEntry.pathnameUtf8(entry)
-                    ?: throw IOException("Archive contains an entry without a name")
+                val name =
+                    ArchiveEntry.pathnameUtf8(entry)
+                        ?: throw IOException("Archive contains an entry without a name")
                 validateArchivePath(name)
 
                 if (name == entryName) {
@@ -352,7 +379,10 @@ object ArchiveReader {
         }
     }
 
-    private fun openZipFallback(archiveFile: File, entryName: String): InputStream {
+    private fun openZipFallback(
+        archiveFile: File,
+        entryName: String,
+    ): InputStream {
         val zip = ZipFile(archiveFile)
         val entry = zip.getEntry(entryName)
         if (entry == null || entry.isDirectory) {
@@ -360,12 +390,13 @@ object ArchiveReader {
             throw FileNotFoundException("Archive member not found: $entryName")
         }
         validateArchivePath(entry.name)
-        val stream = try {
-            zip.getInputStream(entry)
-        } catch (error: Throwable) {
-            zip.close()
-            throw error
-        }
+        val stream =
+            try {
+                zip.getInputStream(entry)
+            } catch (error: Throwable) {
+                zip.close()
+                throw error
+            }
         return object : FilterInputStream(stream) {
             override fun close() {
                 try {
@@ -377,14 +408,18 @@ object ArchiveReader {
         }
     }
 
-    private fun openSession(archiveFile: File, extension: String): Session {
+    private fun openSession(
+        archiveFile: File,
+        extension: String,
+    ): Session {
         val descriptor = ParcelFileDescriptor.open(archiveFile, ParcelFileDescriptor.MODE_READ_ONLY)
-        val archive = try {
-            Archive.readNew()
-        } catch (error: Throwable) {
-            descriptor.close()
-            throw error
-        }
+        val archive =
+            try {
+                Archive.readNew()
+            } catch (error: Throwable) {
+                descriptor.close()
+                throw error
+            }
         if (archive == 0L) {
             descriptor.close()
             throw IOException("Could not allocate archive reader")
@@ -409,7 +444,11 @@ object ArchiveReader {
         }
     }
 
-    private fun sourceFile(context: Context, sourceUri: Uri, extension: String): File {
+    private fun sourceFile(
+        context: Context,
+        sourceUri: Uri,
+        extension: String,
+    ): File {
         val source = ArchiveEntryUri.source(sourceUri)
         if (source.scheme == "file") {
             val file = File(source.path ?: throw IOException("Archive path is missing"))
@@ -419,9 +458,10 @@ object ArchiveReader {
         if (source.scheme != "content") throw IOException("Unsupported archive source")
 
         val metadata = sourceMetadata(context, source)
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(source.toString().toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        val digest =
+            MessageDigest.getInstance("SHA-256")
+                .digest(source.toString().toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
         val cacheRoot = File(context.cacheDir, "cartdeck-archive-sources")
         val sourceDirectory = File(cacheRoot, digest)
         synchronized(sourceCacheLock) {
@@ -458,8 +498,9 @@ object ArchiveReader {
         val cutoff = now - ARCHIVE_SOURCE_CACHE_MAX_AGE_MS
         cacheRoot.listFiles()?.filter { it.isDirectory && it != keepDirectory }?.forEach { directory ->
             val lastUsed = directory.resolve("last-used")
-            val lastUsedAt = runCatching { lastUsed.readText().toLong() }.getOrNull()
-                ?: directory.lastModified()
+            val lastUsedAt =
+                runCatching { lastUsed.readText().toLong() }.getOrNull()
+                    ?: directory.lastModified()
             if (lastUsedAt < cutoff) directory.deleteRecursively()
         }
     }
@@ -489,7 +530,11 @@ object ArchiveReader {
             return if (count < 0) -1 else single[0].toInt() and 0xff
         }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        override fun read(
+            buffer: ByteArray,
+            offset: Int,
+            length: Int,
+        ): Int {
             if (closed) throw IOException("Archive stream is closed")
             if (length == 0) return 0
             if (eof) return -1

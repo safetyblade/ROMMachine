@@ -159,24 +159,27 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
                     if (entryName != null) {
                         val metadata = ArchiveReader.sourceMetadata(context, uri)
                         val expectedSize = archiveMemberSizes["${ArchiveEntryUri.source(uri)}|$entryName"] ?: 0L
-                        name to DiscFamilyStager.Source(
-                            size = expectedSize,
-                            modifiedAt = metadata.modifiedAt,
-                            sourceBytes = metadata.size,
-                        ) {
-                            ArchiveReader.openEntry(context, uri, entryName)
-                        }
+                        name to
+                            DiscFamilyStager.Source(
+                                size = expectedSize,
+                                modifiedAt = metadata.modifiedAt,
+                                sourceBytes = metadata.size,
+                            ) {
+                                ArchiveReader.openEntry(context, uri, entryName)
+                            }
                     } else {
-                        val document = DocumentFile.fromSingleUri(context, ArchiveEntryUri.source(uri))
-                            ?: throw java.io.IOException("Cannot access disc companion")
-                        name to DiscFamilyStager.Source(
-                            size = document.length().coerceAtLeast(0),
-                            modifiedAt = document.lastModified().coerceAtLeast(0),
-                            sourceBytes = document.length().coerceAtLeast(0),
-                        ) {
-                            context.contentResolver.openInputStream(uri)
-                                ?: throw java.io.IOException("Disc unavailable; restore folder access and refresh")
-                        }
+                        val document =
+                            DocumentFile.fromSingleUri(context, ArchiveEntryUri.source(uri))
+                                ?: throw java.io.IOException("Cannot access disc companion")
+                        name to
+                            DiscFamilyStager.Source(
+                                size = document.length().coerceAtLeast(0),
+                                modifiedAt = document.lastModified().coerceAtLeast(0),
+                                sourceBytes = document.length().coerceAtLeast(0),
+                            ) {
+                                context.contentResolver.openInputStream(uri)
+                                    ?: throw java.io.IOException("Disc unavailable; restore folder access and refresh")
+                            }
                     }
                 }
             return RomFiles.Standard(
