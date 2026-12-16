@@ -735,7 +735,34 @@ class GripArcRenderingTest {
                     )
                 val label = "$system / $controller / landscape=$landscape / alternate=$alternate"
                 if (!GripArcMaximumSize.applies(controller)) {
-                    assertEquals(label, before, after)
+                    assertTrue(label, after.complete)
+                    assertEquals(label, before.native, after.native)
+                    assertEquals(label, before.dock, after.dock)
+                    assertEquals(label, before.standaloneGeometry, after.standaloneGeometry)
+                    for (spec in inventory.controls) {
+                        val old = before.controls.getValue(spec.key)
+                        val target = after.controls.getValue(spec.key)
+                        val visual = after.visuals.getValue(spec.key)
+                        if (spec.kind != NativeControlKind.DPAD || old == target) {
+                            assertEquals(label, old, target)
+                            assertEquals(label, before.visuals.getValue(spec.key), visual)
+                        } else {
+                            assertEquals(label, old.centerX, target.centerX, 0.01f)
+                            assertEquals(label, old.centerY, target.centerY, 0.01f)
+                            assertTrue(label, target.width >= old.width)
+                            assertTrue(label, target.height >= old.height)
+                            assertTrue(label, target.width <= old.width * 1.25f + 0.01f)
+                            assertTrue(label, target.height <= old.height * 1.25f + 0.01f)
+                            assertTrue(label, target.inside(safe))
+                            assertTrue(label, !target.intersects(viewport.inset(1.5f)))
+                            assertTrue(label, after.dock.targets.values.none { target.intersects(it) })
+                            assertTrue(
+                                label,
+                                after.controls.none { (key, other) -> key != spec.key && target.intersects(other) },
+                            )
+                            assertTrue(label, visual.w >= before.visuals.getValue(spec.key).w)
+                        }
+                    }
                     continue
                 }
                 assertTrue(label, after.complete)

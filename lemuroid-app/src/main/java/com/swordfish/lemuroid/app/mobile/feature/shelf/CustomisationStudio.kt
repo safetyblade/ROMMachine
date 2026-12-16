@@ -2455,8 +2455,22 @@ private fun StudioFullPreviewContent(
         when (mode) {
             StudioPreviewMode.SHELF ->
                 CartdeckAppearancePreview(draft, height = previewHeight, landscape = landscape)
-            StudioPreviewMode.HANDHELD ->
-                CartdeckConsoleHardwarePreview(draft, height = previewHeight, landscape = landscape)
+            StudioPreviewMode.HANDHELD -> {
+                var selection by remember { mutableStateOf(StudioHandheldSystem.DS) }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StudioHandheldSystem.entries.forEach { system ->
+                        FilterChip(
+                            selected = selection == system,
+                            onClick = { selection = system },
+                            label = { Text(system.title, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+                StudioProductionHandheldPreview(draft, selection, landscape, previewHeight)
+            }
             StudioPreviewMode.APPLICATION ->
                 CartdeckApplicationUiPreview(draft, height = previewHeight, landscape = landscape)
         }

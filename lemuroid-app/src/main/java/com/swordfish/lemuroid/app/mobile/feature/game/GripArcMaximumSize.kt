@@ -52,6 +52,11 @@ internal object GripArcMaximumSize {
         baseline: GripArcCombinedPlacement,
         landscape: Boolean,
     ): GripArcCombinedPlacement {
+        if (baseline.native.controller in
+            setOf(TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_CLASSIC)
+        ) {
+            return baseline
+        }
         val geometry = baseline.standaloneGeometry ?: return baseline
         val panel = if (landscape) geometry.safe else baseline.dock.housing
         val display = geometry.viewport.inset(1.5f)
