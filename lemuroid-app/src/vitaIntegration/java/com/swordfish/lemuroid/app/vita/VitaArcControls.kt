@@ -6,13 +6,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.RelativeLayout
 import androidx.compose.ui.platform.ComposeView
-import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
-import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
-import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -22,7 +19,7 @@ import gg.padkit.inputevents.InputEvent
 import org.vita3k.emulator.Emulator
 import org.vita3k.emulator.overlay.InputOverlay
 
-/** Opt-in CARTDECK deck; the original Vita SDL guest and virtual pad remain authoritative. */
+/** CARTDECK owns the touch layout; Vita SDL owns the guest and virtual pad input transport. */
 internal class VitaArcControls(
     private val host: Emulator,
     private val game: Game,
@@ -233,15 +230,5 @@ internal class VitaArcControls(
                 else -> return
             }
         overlay.setButton(id, down)
-    }
-
-    companion object {
-        fun selected(
-            host: Emulator,
-            game: Game,
-        ): Boolean {
-            val motion = MotionArcSettings(host).read(game.cartridgeId).profile(MotionArcCapabilityRegistry.vita)
-            return motion.enabled || GripArcProfileStore(host).read(game).mode != ArcControlMode.STANDARD
-        }
     }
 }

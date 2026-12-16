@@ -264,10 +264,9 @@ internal fun supportsStandaloneGripActions(system: SystemID?): Boolean =
 internal fun CartdeckLayoutMode.forSystem(system: SystemID?): ArcControlMode =
     when (this) {
         CartdeckLayoutMode.STANDARD -> ArcControlMode.STANDARD
-        CartdeckLayoutMode.ONE_HAND ->
-            if (system == SystemID.PLAYSTATION_VITA) ArcControlMode.STANDARD else ArcControlMode.PIVOTARC
+        CartdeckLayoutMode.ONE_HAND -> ArcControlMode.PIVOTARC
         CartdeckLayoutMode.GRIPARC ->
-            if (supportsStandaloneGripActions(system) && system != SystemID.PLAYSTATION_VITA) {
+            if (supportsStandaloneGripActions(system)) {
                 ArcControlMode.STANDARD_GRIPARC
             } else {
                 ArcControlMode.STANDARD

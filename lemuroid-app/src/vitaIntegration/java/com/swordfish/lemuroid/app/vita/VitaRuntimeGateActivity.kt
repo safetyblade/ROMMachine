@@ -690,7 +690,8 @@ class VitaGameplayActivity : Emulator() {
 
     private fun refreshArcControls() {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
-        val desired = !arcFallback && !arcPhysical && VitaArcControls.selected(this, game)
+        // Standard and inherited layouts use the same shared host. Native controls are recovery only.
+        val desired = !arcFallback && !arcPhysical
         if (!desired) {
             removeArcControls()
             return
@@ -713,12 +714,24 @@ class VitaGameplayActivity : Emulator() {
                 )
             }.getOrElse {
                 arcFallback = true
+                android.util.Log.e("CartdeckVita", "Shared controller construction failed", it)
+                android.widget.Toast.makeText(
+                    this,
+                    "Vita shared layout could not start. Native recovery controls are active.",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
                 return
             }
         arcControls = candidate
         runCatching { candidate.install() }.onFailure {
             arcFallback = true
+            android.util.Log.e("CartdeckVita", "Shared controller installation failed", it)
             removeArcControls()
+            android.widget.Toast.makeText(
+                this,
+                "Vita shared layout could not start. Native recovery controls are active.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
         rearPad?.bringToFront()
         ensureOverlayUiOrder()

@@ -201,7 +201,7 @@ internal fun UniversalControls(
         if (system == SystemID.PLAYSTATION_VITA) {
             Text("Vita controller · dual analogue, L/R, Start and Select")
             Text("Front touchscreen and rear touchpad are separate Vita inputs.")
-            Text("Select GripARC or MotionARC for the shared CARTDECK layout. Standard keeps the native Vita controls.")
+            Text("Standard, GripARC and MotionARC use the shared CARTDECK layout. Native controls are recovery only.")
         }
         if (controllers.size > 1) {
             var chooseNative by remember { mutableStateOf(false) }
