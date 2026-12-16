@@ -126,6 +126,14 @@ internal object CartlinkRegistry {
 
     fun byId(id: String?): CartlinkCompanionSpec? = companions.firstOrNull { it.id == id }
 
+    fun installedById(context: Context, id: String?): CartlinkCompanionSpec? =
+        byId(id) ?: CartlinkPackStore.find(context, id)?.spec()
+
+    fun installedRecommendations(context: Context, game: Game): List<Pair<CartlinkCompanionSpec, CartlinkRecommendation>> =
+        (companions + CartlinkPackStore.list(context).map { it.spec() })
+            .map { it to it.compatibilityMatcher(game) }
+            .sortedBy { if (it.second.kind == CartlinkMatchKind.RECOMMENDED) 0 else 1 }
+
     fun defaultCompanion(): CartlinkCompanionSpec = pokedeck
 
     fun recommendationsFor(game: Game): List<Pair<CartlinkCompanionSpec, CartlinkRecommendation>> =
@@ -871,7 +879,7 @@ internal object CartlinkPreferencesStore {
         game: Game,
     ): CartlinkCompanionSpec? {
         val prefs = load(context, game)
-        return CartlinkRegistry.byId(prefs.assignedCompanionId)
+        return CartlinkRegistry.installedById(context, prefs.assignedCompanionId)
     }
 
     /** Explicit opt-in invariant: never falls back to PokeDeck when unassigned. */
