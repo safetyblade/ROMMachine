@@ -491,6 +491,12 @@ class Stage3BTo3DVerificationTest {
     @Config(qualifiers = "w1024dp-h640dp-land")
     fun companionPinsDocksHidesAndRestoresWithoutRecreatingPlay() {
         val game = sampleGames().first()
+        com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(
+            compose.activity,
+            game,
+            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkCartridgePrefs()
+                .withAssignedCompanion(com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRegistry.POKEDECK_ID),
+        )
         val state = CompanionState()
         state.reference = ReferenceCard("Eevee", "Normal")
         var mounts = 0
