@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "type": "data",
+  "id": "pack-interactive-example",
+  "name": "Interactive card examples",
+  "version": "1.0",
+  "games": [
+    "Example Game"
+  ],
+  "license": "CC0-1.0 original examples; not real game data",
+  "records": [
+    {
+      "id": "sample-combo",
+      "category": "combo",
+      "title": "Practice combo",
+      "body": "Original demonstration data.",
+      "interactive": {
+        "id": "sample-combo",
+        "kind": "combo",
+        "steps": [
+          {
+            "input": "↓",
+            "note": "Manual example"
+          },
+          {
+            "input": "↘"
+          },
+          {
+            "input": "→ + A"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sample-checklist",
+      "category": "checklist",
+      "title": "Objective checklist",
+      "body": "Original demonstration data.",
+      "interactive": {
+        "id": "sample-checklist",
+        "kind": "checklist",
+        "entries": [
+          {
+            "id": "first",
+            "label": "First objective"
+          },
+          {
+            "id": "second",
+            "label": "Second objective"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sample-map",
+      "category": "map",
+      "title": "Destination selector",
+      "body": "Original demonstration data.",
+      "interactive": {
+        "id": "sample-map",
+        "kind": "map",
+        "region": "Example region",
+        "markers": [
+          {
+            "id": "a",
+            "label": "First destination",
+            "x": 0.2,
+            "y": 0.3
+          },
+          {
+            "id": "b",
+            "label": "Second destination",
+            "x": 0.8,
+            "y": 0.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "sample-progress",
+      "category": "progress",
+      "title": "Practice progress",
+      "body": "Original demonstration data.",
+      "interactive": {
+        "id": "sample-progress",
+        "kind": "progress",
+        "label": "Practice repetitions",
+        "target": 10,
+        "initial": 2
+      }
+    },
+    {
+      "id": "sample-calculator",
+      "category": "calculator",
+      "title": "Example calculator",
+      "body": "Original demonstration data.",
+      "interactive": {
+        "id": "sample-calculator",
+        "kind": "calculator",
+        "operation": "multiply",
+        "left": "Base value",
+        "right": "Multiplier",
+        "unit": "points",
+        "initialLeft": 5,
+        "initialRight": 2
+      }
+    },
+    {
+      "id": "sample-comparison",
+      "category": "comparison",
+      "title": "Compare options",
+      "body": "Original demonstration data.",
+      "interactive": {
+        "id": "sample-comparison",
+        "kind": "comparison",
+        "unit": "points",
+        "values": [
+          {
+            "label": "Option A",
+            "value": 5
+          },
+          {
+            "label": "Option B",
+            "value": 10
+          }
+        ]
+      }
+    }
+  ]
+}
