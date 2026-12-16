@@ -110,15 +110,15 @@ class FinishQa02VerificationTest {
             }
         }
 
-        // Independent Experimental and Enabled status badges; never unexplained dash
-        compose.onAllNodesWithText("Experimental").onFirst().assertIsDisplayed()
-        compose.onAllNodesWithText("Enabled").onFirst().assertIsDisplayed()
+        // Owner-promoted Vita has no experimental opt-in step.
+        compose.onAllNodesWithText("Supported console").onFirst().assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Experimental").fetchSemanticsNodes().isEmpty())
         compose.onAllNodesWithText("Setup incomplete").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("off by default", substring = true).fetchSemanticsNodes().isEmpty())
         saveScreenshot("vita-overview-portrait")
 
         // Tap Complete Setup -> switches in-place to Setup tab, never redirects to BIOS Management
-        compose.onNodeWithText("Complete Setup (2/7)").performScrollTo().performClick()
+        compose.onNodeWithText("Complete Setup (1/6)").performScrollTo().performClick()
         compose.waitForIdle()
         assertFalse("Complete Setup must not redirect to general BIOS Management", redirectedToBios)
 
