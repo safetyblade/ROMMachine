@@ -171,11 +171,16 @@ internal fun ReferenceOverlay(
         }
     val card = state.reference
     var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
+    var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = maxWidth >= 600.dp && maxHeight >= 360.dp
         val top = !side && maxHeight >= 560.dp && maxWidth >= 320.dp
-        val dockWidth = if (maxWidth >= 880.dp) 292.dp else 248.dp
-        val dockHeight = if (maxHeight >= 820.dp) 220.dp else 184.dp
+        // Keep the accepted top dock and side-dock geometry as the default tier.
+        // Compact mode returns space to the existing gameplay layout without stretching it.
+        val normalWidth = if (maxWidth >= 880.dp) 292.dp else 248.dp
+        val normalHeight = if (maxHeight >= 820.dp) 220.dp else 184.dp
+        val dockWidth = (normalWidth + (size - 1) * 40.dp).coerceAtMost(maxWidth * 0.45f)
+        val dockHeight = (normalHeight + (size - 1) * 40.dp).coerceAtMost(maxHeight * 0.34f)
         val docked = dock && card != null && !state.hidden && (side || top)
         val inset =
             when {
@@ -188,7 +193,6 @@ internal fun ReferenceOverlay(
 
         var x by remember(store) { mutableStateOf(store.getFloat("x", 0.98f)) }
         var y by remember(store) { mutableStateOf(store.getFloat("y", 0.02f)) }
-        var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
         var opacity by remember(store) { mutableStateOf(store.getFloat("opacity", 0.92f).coerceIn(0.45f, 1f)) }
 
         if (docked) {
@@ -215,6 +219,10 @@ internal fun ReferenceOverlay(
                 pinPosition = state.pinPosition,
                 pinCount = state.pinCount,
                 onNextPin = state::nextPin,
+                onCycleDockSize = {
+                    size = (size + 1) % 3
+                    store.edit().putInt("size", size).apply()
+                },
             )
             return@BoxWithConstraints
         }
@@ -334,6 +342,7 @@ internal fun CartlinkDockedHousing(
     pinPosition: Int = 1,
     pinCount: Int = 1,
     onNextPin: () -> Unit = {},
+    onCycleDockSize: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val appearance = LocalShelfAppearance.current
@@ -488,6 +497,10 @@ internal fun CartlinkDockedHousing(
                                     onClick = onUndock,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                 ) { Text("Float", maxLines = 1) }
+                                TextButton(
+                                    onClick = onCycleDockSize,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                ) { Text("Size", maxLines = 1) }
                                 TextButton(
                                     onClick = onToggleLock,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
