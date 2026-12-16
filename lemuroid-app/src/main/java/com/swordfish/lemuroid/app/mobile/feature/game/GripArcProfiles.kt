@@ -314,7 +314,13 @@ internal fun standaloneGripFactory(
     if (system == SystemID.PLAYSTATION_VITA) {
         return GripArcProfile(
             mappings = listOf(shoulderChord, listOf(KeyEvent.KEYCODE_BUTTON_Y), listOf(b), listOf(a)),
-            behaviors = listOf(GripArcBehavior.MOMENTARY, GripArcBehavior.HOLD, GripArcBehavior.HOLD, GripArcBehavior.HOLD),
+            behaviors =
+                listOf(
+                    GripArcBehavior.MOMENTARY,
+                    GripArcBehavior.HOLD,
+                    GripArcBehavior.HOLD,
+                    GripArcBehavior.HOLD,
+                ),
         )
     }
     if (system == SystemID.PLAYSTATION_2 || system == SystemID.PLAYSTATION_3) {
