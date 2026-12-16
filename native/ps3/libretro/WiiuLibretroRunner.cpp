@@ -660,3 +660,8 @@ Java_com_swordfish_lemuroid_app_debug_ps3_Ps3Libretro_nativeSurface(
         WiiuMetrics::audio_paused.store(true);
     }
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_swordfish_lemuroid_app_debug_ps3_Ps3Libretro_nativeSetGain(JNIEnv*, jobject, jint percent) {
+    WiiuAudio::setGain(percent);
+}

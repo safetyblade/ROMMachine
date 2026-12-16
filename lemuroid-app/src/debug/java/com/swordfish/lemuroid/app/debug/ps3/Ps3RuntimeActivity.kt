@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuCommand
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostAdapter
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
@@ -44,6 +45,7 @@ import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
+import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeSessionJournal
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Content
@@ -176,6 +178,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
     private var engine = "armsx3"
     private val retro: Boolean get() = engine == "rpcs3-libretro"
+    private var nativeAudio by mutableStateOf<NativeGameplayAudio?>(null)
     private var menuPauseFeedback by mutableStateOf("Menu open. Engine pause is not confirmed.")
     private val menuHost by lazy {
         GameplayMenuHostAdapter(
@@ -485,6 +488,16 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                             }
                                         },
                                         console = "PlayStation 3",
+                                        audio = nativeAudio?.takeIf { it.available }?.let { audio ->
+                                            {
+                                                GameplayAudioPanel(
+                                                    audio.selection,
+                                                    system = SystemID.PLAYSTATION_3,
+                                                    onChange = audio::update,
+                                                    onReset = { audio.update(null) },
+                                                )
+                                            }
+                                        },
                                         storageHelp =
                                             "PS3 saves use the selected virtual user's HDD. " +
                                                 "Save states are unavailable. $message",
@@ -594,6 +607,16 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         Thread({ Ps3Native.process(true) }, "cartdeck-ps3-compiler").start()
                     }
                     loaded = true
+                    if (retro && game != null) {
+                        withContext(Dispatchers.Main) {
+                            nativeAudio = NativeGameplayAudio(
+                                this@Ps3RuntimeActivity,
+                                SystemID.PLAYSTATION_3,
+                                game?.cartridgeId,
+                                Ps3Libretro::nativeSetGain,
+                            ).also { it.start(foreground) }
+                        }
+                    }
                     advanceLaunchStage(
                         com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.NATIVE_ENGINE_INITIALIZED,
                     )
@@ -1418,6 +1441,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         super.onResume()
         physicalMapping.start()
         foreground = true
+        nativeAudio?.foreground()
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
@@ -1441,6 +1465,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         physicalMapping.stop()
         menuEdge.clear()
         foreground = false
+        nativeAudio?.background()
         release()
         pause(true)
         presence.stop()
@@ -1503,6 +1528,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun leave(reopen: Boolean = false) {
         if (leaving || firmwareInstalling) return
         leaving = true
+        nativeAudio?.close()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
         release()
@@ -1565,6 +1591,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        nativeAudio?.close()
         super.onDestroy()
         if (isFinishing) Process.killProcess(Process.myPid())
     }
