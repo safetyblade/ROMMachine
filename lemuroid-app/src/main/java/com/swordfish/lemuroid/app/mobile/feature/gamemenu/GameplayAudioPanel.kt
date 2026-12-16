@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.game.GameplayAudio
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioBehaviour
 import kotlin.math.roundToInt
 
 @Composable
@@ -26,6 +27,10 @@ internal fun GameplayAudioPanel(
         )
         GameMenuLink(if (settings.muted) "Unmute game" else "Mute game") {
             onChange(settings.copy(muted = !settings.muted))
+        }
+        Text("Audio behaviour: ${settings.behaviour.label}")
+        GameplayAudioBehaviour.entries.forEach { behaviour ->
+            GameMenuLink(behaviour.label) { onChange(settings.copy(behaviour = behaviour)) }
         }
         GameMenuLink("Reset to inherited volume", onClick = onReset)
         if (system != null) {

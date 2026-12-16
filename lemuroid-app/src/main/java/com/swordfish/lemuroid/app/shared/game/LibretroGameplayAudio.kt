@@ -29,7 +29,7 @@ internal class LibretroGameplayAudio(
     fun foreground() {
         if (!available) return
         selection = settings.read(system, cartridge)
-        focus.acquire()
+        focus.acquire(selection.behaviour)
         apply()
     }
 

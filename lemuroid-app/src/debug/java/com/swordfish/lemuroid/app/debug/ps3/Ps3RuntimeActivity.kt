@@ -1085,6 +1085,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun fail(error: Throwable) {
         if (error is kotlinx.coroutines.CancellationException) throw error
+        val lastVerifiedStage = launchMachine.stage.diagnosticCode
         launchMachine.onConfirmedFailure()
         launchStage = launchMachine.stage
         failure = true
@@ -1106,6 +1107,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         report =
             buildString {
                 appendLine(message)
+                appendLine("lastVerifiedStage=$lastVerifiedStage")
                 appendLine("launch_stage=${launchMachine.stage.diagnosticCode}")
                 appendLine("host_phase=$hostPhase")
                 appendLine("boot_result=$rawBootResult")
@@ -1125,7 +1127,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         val errorSummary = "${error.javaClass.simpleName}: ${message.take(200)}"
         val failureGame = game
         val failureEngine = engine
-        val failureStage = launchMachine.stage.diagnosticCode
+        val failureStage = lastVerifiedStage
         val failureMessage = message
         val failureReportText = report
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1150,6 +1152,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     mapOf(
                         "actualEngine" to failureEngine,
                         "nativeError" to errorSummary,
+                        "nativePresentation" to lastVerifiedStage,
                     ),
                 )
             }

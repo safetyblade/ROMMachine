@@ -317,7 +317,10 @@ internal class GameSessionCheckpoint(
                         details?.let { append(it) }
                     },
                 gameTitle = record.getProperty("title"),
-                engine = record.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+                engine =
+                    record.getProperty("actualEngine")
+                        ?: record.getProperty("requestedEngine")
+                        ?: SupportReport.UNKNOWN,
                 mediaFormat = record.getProperty("mediaFormat"),
                 launchStage = record.getProperty("stage"),
                 system = record.getProperty("system"),

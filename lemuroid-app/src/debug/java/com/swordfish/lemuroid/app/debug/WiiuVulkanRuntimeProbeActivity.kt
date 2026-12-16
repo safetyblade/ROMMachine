@@ -738,7 +738,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             }
         nativeController(proController)
         started = true
-        if (audioControlAvailable) audioFocus.acquire()
+        if (audioControlAvailable) audioFocus.acquire(gameplayAudio.behaviour)
         // Publish state after native preparation, before the VM can sample it.
         sendInput()
         vmThread =
@@ -786,12 +786,15 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         if (!audioControlAvailable || failed || leaving) return
         val next = settingsOverride ?: audioSettings.inherited(SystemID.WII_U)
         if (next == gameplayAudio && settingsOverride != null) return
+        audioFocus.updateBehaviour(next.behaviour)
         val gain = audioFocus.effectivePercent(next)
         val acknowledged = nativeGameplayAudio(audioSession, gain, begin = false)
         SessionDiagnostics.audio(applicationContext, gain, acknowledged)
         if (acknowledged) {
             gameplayAudio = next
             audioSettings.save(cartridge, settingsOverride)
+        } else {
+            audioFocus.updateBehaviour(gameplayAudio.behaviour)
         }
     }
 
@@ -1027,7 +1030,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         super.onResume()
         physicalMapping.start()
         hostForeground = true
-        if (audioControlAvailable) audioFocus.acquire()
+        if (audioControlAvailable) audioFocus.acquire(gameplayAudio.behaviour)
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
