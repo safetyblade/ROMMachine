@@ -12,7 +12,7 @@ export function buildHtml(){
  const ui=strip(read("creator.mjs")).replace('const r=await fetch("../example-interactive-pack.json");if(!r.ok)throw Error("Example file unavailable.");replacePack(parsePack(await r.text()));','replacePack(parsePack(JSON.stringify(bundledExample)));');
  if(ui.includes("await fetch("))throw Error("Unresolved example fetch");
  const script=[sdk,model,example,ui].join("\n").replace(/<\/script/gi,"<\\/script");
- const html=read("index.html").replace('<link rel="stylesheet" href="./creator.css">',"<style>"+read("creator.css")+"</style>").replace('<script type="module" src="./creator.mjs"></script>',"<script>"+script+"</script>");
+ const html=read("index.html").replace('<link rel="stylesheet" href="./creator.css">',()=>"<style>"+read("creator.css")+"</style>").replace('<script type="module" src="./creator.mjs"></script>',()=>"<script>"+script+"</script>");
  if(html.includes('src="./creator.mjs"')||html.includes('href="./creator.css"'))throw Error("Bundle replacement failed");
  return html;
 }
