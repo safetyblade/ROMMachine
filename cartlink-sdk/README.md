@@ -1,0 +1,18 @@
+# CARTLINK developer integration — CL-B v1
+
+## Supported now
+- Data plugins: a single JSON manifest plus inline records, imported in CARTDECK > CARTLINK > Import plugin pack. No web server, account or code required. Save as .json; select and assign from the Game Menu. Use the included schema and example.
+- Web providers: use the dependency-free JavaScript SDK and TypeScript declarations for the existing trusted v2 host bridge. Providers can run standalone; pins and native search are enabled only in a negotiated embedded session. **Arbitrary third-party web origins cannot yet be installed.** Host trust registration and origin review remain required. Do not claim that a web manifest alone installs a web app.
+- The existing approved top dock, panel, full-screen and floating cards are retained.
+
+## Data plugin limits
+UTF-8 JSON <= 2 MiB, 32 installed packs, 1–5000 records per pack, unique record IDs, pack IDs prefixed pack-, 1–100 game titles, source/rights declaration in license. Text-only content; no scripts, HTML rendering, remote images, commands or URLs are executed. Assign explicitly to a cartridge; exact title matches recommend but never activate. Manager approval for import/removal; JUNIOR excluded. To replace, remove the previous version then import. No network requests made by local data packs. Data is device-installed; search state and pins are per profile/cartridge.
+
+## Web bridge v2
+The Android host loads an approved HTTPS origin with embed=1&cartlink=1 and a per-session UUID in the fragment. The host transfers one MessagePort via cartlink/1/<nonce>; provider responds ready/2/<nonce>. No global Android JS interface, no emulator input, filesystem or save access. Send only JSON on that port, with v:2 and nonce on every message. Pin payloads max 4096 bytes; host commands max 2048 bytes; categories max 8; page size 12; query max 100 chars. Existing v1 pin messages remain supported. Search init is capability negotiation: old providers can ignore it. New providers reply search-state with query, kind and kinds [{id,label}]. Host sends search with requestId/query/kind/offset; provider replies search-results with same correlation fields, total/results [{id,title}]/error. Stale results discarded; open-record selects a returned ID. Pin uses type reference, companionId, title, body and optional subtitle, attributes, items, sequences. Titles max 80; body max 400; attrs max 8 (k36/v96); items max 8 (96 chars); sequences max 6 (name40/input64). The SDK subset emits text and command cards; richer native map, checklist and calculator contracts belong to CL-C.
+
+## Create a web provider
+Copy cartlink.mjs and cartlink.d.ts into your app. Supply a stable registered provider id, category definitions, search function returning a bounded page and open callback rendering your own record detail. Call provider.pin(card) from an explicit user action. Use example-provider.html for a minimal reference. Do not hardcode sample content as real game data. Keep user data isolated and disclose rights and provenance. No network endpoint is required by the message bridge; optional HTTP APIs are provider implementation details.
+
+## Acceptance
+Validate JSON locally, import and assign data pack, search, select, pin, cycle and reopen offline. For web providers verify standalone isolation, handshake, invalid nonce, out-of-order requests, empty/error results, pagination, card bounds, portrait and landscape. Physical owner acceptance and Android CI are mandatory before release. Public distribution directory and no-code Creator remain CL-D.
