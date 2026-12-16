@@ -129,6 +129,29 @@ internal fun generation(
         ?.takeIf { it in 1..9 }
         ?: legacyGeneration(context, game)
 
+/** Only an exact recognised title is treated as a known edition; hacks stay unverified. */
+internal fun inferredPokemonEdition(game: Game): String? {
+    val title = game.displayName().lowercase()
+        .replace("pokémon", "pokemon")
+        .replace(Regex("\\s*\\([^)]*\\)\\s*$"), "")
+        .trim().removeSuffix(" version").trim()
+    val editions = mapOf(
+        "pokemon red" to "red-blue", "pokemon blue" to "red-blue", "pokemon yellow" to "yellow",
+        "pokemon gold" to "gold-silver", "pokemon silver" to "gold-silver", "pokemon crystal" to "crystal",
+        "pokemon ruby" to "ruby-sapphire", "pokemon sapphire" to "ruby-sapphire", "pokemon emerald" to "emerald",
+        "pokemon firered" to "firered-leafgreen", "pokemon fire red" to "firered-leafgreen",
+        "pokemon leafgreen" to "firered-leafgreen", "pokemon leaf green" to "firered-leafgreen",
+        "pokemon diamond" to "diamond-pearl", "pokemon pearl" to "diamond-pearl", "pokemon platinum" to "platinum",
+        "pokemon heartgold" to "heartgold-soulsilver", "pokemon soulsilver" to "heartgold-soulsilver",
+        "pokemon black" to "black-white", "pokemon white" to "black-white",
+        "pokemon black 2" to "black-2-white-2", "pokemon white 2" to "black-2-white-2",
+        "pokemon x" to "x-y", "pokemon y" to "x-y", "pokemon omega ruby" to "omega-ruby-alpha-sapphire",
+        "pokemon alpha sapphire" to "omega-ruby-alpha-sapphire", "pokemon sun" to "sun-moon", "pokemon moon" to "sun-moon",
+        "pokemon ultra sun" to "ultra-sun-ultra-moon", "pokemon ultra moon" to "ultra-sun-ultra-moon",
+    )
+    return editions[title]
+}
+
 internal fun inferredGeneration(game: Game): Int? {
     val text = "${game.displayName()} ${game.title} ${game.fileName}".lowercase()
     return when {
@@ -576,9 +599,20 @@ internal fun Consult(
             key(currentSpec.id, resolvedGen, ruleset, attempt) {
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
+                val edition = remember(game.cartridgeId, game.displayName(), manualGen) {
+                    if (manualGen == null || manualGen == inferredGeneration(game)) inferredPokemonEdition(game) else null
+                }
+                val workspace = settings(context, game).name
                 val target =
-                    remember(origin, resolvedGen, ruleset, nonce) {
+                    remember(origin, resolvedGen, ruleset, nonce, edition, workspace) {
                         origin.buildUpon()
+                            .apply {
+                                if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
+                                    appendPath("cartlink-reference.html")
+                                    appendQueryParameter("workspace", workspace)
+                                    edition?.let { appendQueryParameter("edition", it) }
+                                }
+                            }
                             .appendQueryParameter("cartlink", "1")
                             .appendQueryParameter("embed", "1")
                             .appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
@@ -791,6 +825,17 @@ internal fun Consult(
                                                 errorDetail =
                                                     "${currentSpec.displayName} could not load. " +
                                                     "Check your connection or try again."
+                                                failed = true
+                                            }
+                                        }
+
+                                        override fun onReceivedHttpError(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                            errorResponse: WebResourceResponse,
+                                        ) {
+                                            if (request.isForMainFrame && browser === view) {
+                                                errorDetail = "${currentSpec.displayName} reference could not load (HTTP ${errorResponse.statusCode}). Retry or resume."
                                                 failed = true
                                             }
                                         }
