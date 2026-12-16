@@ -100,6 +100,7 @@ internal fun StudioProductionHandheldPreview(
                     bounds.right * density.density,
                     bounds.bottom * density.density,
                 )
+
             // Measure the preview frame in the host density before scaling the shared renderer.
             // All shell, aperture and controller layers use one clipped, centered origin.
             Box(
@@ -147,7 +148,7 @@ internal fun StudioProductionHandheldPreview(
                             inputLabels = StandaloneGripArcLayout.actionLabels(inventory),
                             typedActions = true,
                         )
-                        }
+                    }
                 }
             }
         }
