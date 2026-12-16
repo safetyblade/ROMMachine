@@ -739,7 +739,9 @@ internal fun Consult(
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return
-                                if (currentSpec.externalWeb && parsed.protocolVersion != 2) return
+                                if (currentSpec.externalWeb &&
+                                    (parsed.protocolVersion != 2 || searchKinds.isEmpty())
+                                ) return
                                 if (--remainingPins < 0) return
                                 val enriched =
                                     PokeDeckReferenceEnricher.enrich(
@@ -783,9 +785,9 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready) {
+                    if (!ready || (currentSpec.externalWeb && searchKinds.isEmpty())) {
                         errorDetail =
-                            "${currentSpec.displayName} took too long to respond. Your game stays paused safely."
+                            "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true
                     }
                 }
@@ -947,7 +949,9 @@ internal fun Consult(
                                                     method = request.method ?: "GET",
                                                     isMainFrame = request.isForMainFrame,
                                                 )
-                                            if (allowed && (!currentSpec.externalWeb || CartlinkWebStore.isInstalled(context, currentSpec.id))) {
+                                            if (allowed &&
+                                                (!currentSpec.externalWeb || CartlinkWebStore.isInstalled(context, currentSpec.id))
+                                            ) {
                                                 return resources.fetch(uri)
                                             }
                                             return WebResourceResponse(
