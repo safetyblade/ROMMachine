@@ -71,6 +71,7 @@ class GameLaunchTaskHandler(
                                     .joinToString("\n").ifBlank { null },
                                 restart = false,
                                 confirmedFailure = explicitFailure,
+                                allowUnresolvedReturn = resultCode == Activity.RESULT_CANCELED,
                             )
                         }.getOrNull()
                     }

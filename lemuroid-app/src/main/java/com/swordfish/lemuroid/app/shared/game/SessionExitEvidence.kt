@@ -94,6 +94,21 @@ internal object SessionExitEvidence {
             else -> Disposition.UNRESOLVED
         }
 
+    /** An unresolved launch return is evidence for diagnosis, not proof of a crash. */
+    fun unresolvedPs3Return(
+        disposition: Disposition,
+        system: String?,
+        stage: String?,
+        pid: Int,
+        shutdownIntent: String?,
+        background: Boolean,
+        live: Boolean,
+    ): Boolean =
+        disposition == Disposition.UNRESOLVED &&
+            system == "ps3" &&
+            stage in setOf("BOOT_ACCEPTED", "GUEST_INITIALIZATION", "GUEST_RUNNING") &&
+            pid > 0 && shutdownIntent == null && !background && !live
+
     /** Only called with an exit matched to the checkpoint PID/process/time. */
     @RequiresApi(30)
     fun snapshot(

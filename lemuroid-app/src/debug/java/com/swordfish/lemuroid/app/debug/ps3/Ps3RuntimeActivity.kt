@@ -488,16 +488,17 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                             }
                                         },
                                         console = "PlayStation 3",
-                                        audio = nativeAudio?.takeIf { it.available }?.let { audio ->
-                                            {
-                                                GameplayAudioPanel(
-                                                    audio.selection,
-                                                    system = SystemID.PLAYSTATION_3,
-                                                    onChange = audio::update,
-                                                    onReset = { audio.update(null) },
-                                                )
-                                            }
-                                        },
+                                        audio =
+                                            nativeAudio?.takeIf { it.available }?.let { audio ->
+                                                {
+                                                    GameplayAudioPanel(
+                                                        audio.selection,
+                                                        system = SystemID.PLAYSTATION_3,
+                                                        onChange = audio::update,
+                                                        onReset = { audio.update(null) },
+                                                    )
+                                                }
+                                            },
                                         storageHelp =
                                             "PS3 saves use the selected virtual user's HDD. " +
                                                 "Save states are unavailable. $message",
@@ -1528,6 +1529,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun leave(reopen: Boolean = false) {
         if (leaving || firmwareInstalling) return
         leaving = true
+        GameSessionCheckpoint(applicationContext).shutdown(if (reopen) "RELAUNCH" else "USER_EXIT")
         nativeAudio?.close()
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
