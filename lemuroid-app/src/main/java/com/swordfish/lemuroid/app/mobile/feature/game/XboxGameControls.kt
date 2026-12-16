@@ -390,13 +390,15 @@ internal fun XboxGameControls(
                 },
                 title = { androidx.compose.material3.Text("CARTDECK controller layout") },
                 text = {
-                    androidx.compose.material3.Text(
-                        "There is not enough room for the selected controller layout on this screen. " +
-                            if (onLayoutFallback != null) {
-                            "Use the native recovery controls for this session; your cartridge setting will be retained."
+                    val recoveryMessage =
+                        if (onLayoutFallback != null) {
+                            "Use native recovery controls for this session; your cartridge setting will be retained."
                         } else {
                             "CARTDECK will use Standard controls for this session and keep your cartridge setting."
-                        },
+                        }
+                    androidx.compose.material3.Text(
+                        "There is not enough room for the selected controller layout on this screen. " +
+                            recoveryMessage,
                     )
                 },
                 confirmButton = {
