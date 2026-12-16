@@ -920,6 +920,26 @@ private fun VitaSetupSection(
     onOpenShelf: (() -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (unavailable == null) {
+            val next =
+                when {
+                    setupReady -> "System files are ready. Continue to your games." to onOpenGames
+                    firmwareReadiness != ConsoleReadinessState.VERIFIED ->
+                        "Select the official main firmware file (PSVUPDAT.PUP)." to onSelectFirmware
+                    fontsReadiness != ConsoleReadinessState.VERIFIED ->
+                        "Select the official system font package (PSP2UPDAT.PUP)." to onSelectFonts
+                    else -> "Verify the installed system files." to onVerifyReadiness
+                }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Continue setup", style = MaterialTheme.typography.titleMedium)
+                    Text(next.first)
+                    Button(onClick = next.second, enabled = !busy) {
+                        Text(if (setupReady) "Go to games" else "Next step")
+                    }
+                }
+            }
+        }
         // Step 1: Embedded Vita3K engine
         SetupStepCard(
             stepNumber = 1,
