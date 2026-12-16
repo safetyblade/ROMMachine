@@ -1100,9 +1100,17 @@ internal object StandaloneGripArcLayout {
         viewport: PivotArcBounds,
         landscape: Boolean,
         pspAnalogPrimary: Boolean = false,
+        directionSize: GripArcDirectionSize = GripArcDirectionSize.AUTO,
     ): GripArcCombinedPlacement? =
         resolveStandaloneBaseline(native, safe, viewport, landscape, pspAnalogPrimary)
-            ?.let { GripArcMaximumSize.apply(it, landscape) }
+            ?.let { baseline ->
+                GripArcMaximumSize.withDirectionSize(
+                    baseline,
+                    GripArcMaximumSize.apply(baseline, landscape),
+                    landscape,
+                    directionSize,
+                )
+            }
 
     /** The approved C07-A fit is the lower bound; sizing never trades away a working target. */
     internal fun resolveStandaloneBaseline(

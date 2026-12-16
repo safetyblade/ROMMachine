@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.GripArcCombinedControls
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcBounds
 import com.swordfish.lemuroid.app.mobile.feature.game.StandaloneGripArcHardware
 import com.swordfish.lemuroid.app.mobile.feature.game.StandaloneGripArcLayout
+import com.swordfish.lemuroid.app.mobile.feature.game.rememberGripArcDirectionSize
 import com.swordfish.lemuroid.app.mobile.feature.game.standaloneGripFactory
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
@@ -72,7 +74,11 @@ internal fun StudioProductionHandheldPreview(
             else -> PivotArcBounds(22f, 84f, 371f, 340f)
         }
     val inventory = StandaloneGripArcLayout.inventoryFor(selection.controller, selection.system)
-    val fitted = inventory?.let { StandaloneGripArcLayout.resolveStandalone(it, safe, viewport, landscape) }
+    val directionSize by rememberGripArcDirectionSize(selection.system)
+    val fitted =
+        inventory?.let {
+            StandaloneGripArcLayout.resolveStandalone(it, safe, viewport, landscape, directionSize = directionSize)
+        }
     val profile = standaloneGripFactory(selection.system, selection.controller)
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth().height(height),

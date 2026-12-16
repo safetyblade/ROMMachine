@@ -45,6 +45,8 @@ import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckViewportPolicy
 import com.swordfish.lemuroid.app.mobile.feature.game.ControlsOrientation
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcAccessory
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcCombinedControls
+import com.swordfish.lemuroid.app.mobile.feature.game.GripArcDirectionSize
+import com.swordfish.lemuroid.app.mobile.feature.game.GripArcDirectionStore
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.MotionArcDualEntryLayout
@@ -65,9 +67,11 @@ import com.swordfish.lemuroid.app.mobile.feature.game.StandaloneGripArcLayout
 import com.swordfish.lemuroid.app.mobile.feature.game.forSystem
 import com.swordfish.lemuroid.app.mobile.feature.game.gripArcAssignmentMode
 import com.swordfish.lemuroid.app.mobile.feature.game.pivotArcHardwareSeatKey
+import com.swordfish.lemuroid.app.mobile.feature.game.rememberGripArcDirectionSize
 import com.swordfish.lemuroid.app.mobile.feature.game.rememberGripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.rememberPivotArcSettings
 import com.swordfish.lemuroid.app.mobile.feature.game.standaloneGripFactory
+import com.swordfish.lemuroid.app.mobile.feature.game.supportsDirectionSize
 import com.swordfish.lemuroid.app.mobile.feature.game.supportsStandaloneGripActions
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
@@ -474,6 +478,18 @@ internal fun UniversalControls(
                 }
             }
         }
+        if (supportsDirectionSize(controller) && supportsStandaloneGripActions(system)) {
+            val directionSize by rememberGripArcDirectionSize(system)
+            val directionStore = remember(context) { GripArcDirectionStore(context) }
+            Text("Directional pad size · ${directionSize.label}")
+            Text("Applies to this console in GripARC. Size is limited by available space.")
+            GripArcDirectionSize.entries.forEach { size ->
+                GameMenuLink(size.label) {
+                    runCatching { directionStore.save(system, size) }
+                        .onFailure { feedback = "Could not save directional size." }
+                }
+            }
+        }
         feedback?.let { Text(it) }
         if (game != null && profile?.mode?.hasGrip == true) {
             GameMenuLink("Programmable controls") { openProgrammer = !openProgrammer }
@@ -617,6 +633,7 @@ internal fun ControlsLayoutPreview(
 ) {
     val context = LocalContext.current
     val settings by rememberPivotArcSettings()
+    val directionSize by rememberGripArcDirectionSize(system)
     val width = if (landscape) 740 else 393
     val height = if (landscape) 360 else 852
     val root = PivotArcBounds(0f, 0f, width.toFloat(), height.toFloat())
@@ -690,7 +707,14 @@ internal fun ControlsLayoutPreview(
                 wiiuPro,
                 wiiPointerStick = pointerMode != "2",
             )?.let {
-                StandaloneGripArcLayout.resolveStandalone(it, safe, viewport, landscape, settings.pspAnalogPrimary)
+                StandaloneGripArcLayout.resolveStandalone(
+                    it,
+                    safe,
+                    viewport,
+                    landscape,
+                    settings.pspAnalogPrimary,
+                    directionSize,
+                )
             }
         } else {
             null

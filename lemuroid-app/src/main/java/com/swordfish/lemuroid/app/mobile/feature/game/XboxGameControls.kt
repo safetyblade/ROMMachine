@@ -70,6 +70,10 @@ internal fun XboxGameControls(
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
+    val directionSystem = pivotSystem ?: game?.let { selected ->
+        SystemID.entries.firstOrNull { it.dbname == selected.systemId }
+    } ?: if (controllerId == TouchControllerID.XBOX360) SystemID.XBOX360 else SystemID.XBOX
+    val directionSize by rememberGripArcDirectionSize(directionSystem)
     val scope = rememberCoroutineScope()
     val display = rememberDisplaySettings(game?.cartridgeId)
     val resolved = rememberGameplayAppearance()
@@ -239,8 +243,14 @@ internal fun XboxGameControls(
                         (viewport.bottom - origin.top) / scale,
                     )
                 if (standalone) {
-                    remember(inventory, safe, videoBounds, landscape) {
-                        StandaloneGripArcLayout.resolveStandalone(inventory, safe, videoBounds, landscape)
+                    remember(inventory, safe, videoBounds, landscape, directionSize) {
+                        StandaloneGripArcLayout.resolveStandalone(
+                            inventory,
+                            safe,
+                            videoBounds,
+                            landscape,
+                            directionSize = directionSize,
+                        )
                     }
                 } else {
                     manifest?.let {
