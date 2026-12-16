@@ -46,6 +46,7 @@ class SessionRecoveryPolicyTest {
     @Test
     fun unresolvedPs3LaunchReturnIsDiagnosableWithoutConfirmingCrash() {
         val unresolved = SessionExitEvidence.Disposition.UNRESOLVED
+
         fun candidate(
             stage: String = "GUEST_INITIALIZATION",
             intent: String? = null,

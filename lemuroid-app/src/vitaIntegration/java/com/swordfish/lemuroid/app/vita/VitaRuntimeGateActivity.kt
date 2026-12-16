@@ -1115,12 +1115,12 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                         if (game != null) {
                             GameMenuLink("Audio") { showAudio = !showAudio }
                             if (showAudio) LibretroGameplayAudioSettings(game)
-                            val orientationStore = androidx.compose.runtime.remember { GripArcProfileStore(this) }
+                            val orientationStore = androidx.compose.runtime.remember { GripArcProfileStore(this@VitaCartdeckMenuActivity) }
                             var orientation by androidx.compose.runtime.remember {
                                 mutableStateOf(orientationStore.orientationOverride(game))
                             }
                             var showOrientation by androidx.compose.runtime.remember { mutableStateOf(false) }
-                            val inherited = PivotArcSettingsStore(this).read().orientation
+                            val inherited = PivotArcSettingsStore(this@VitaCartdeckMenuActivity).read().orientation
                             GameMenuLink("Gameplay orientation · ${(orientation ?: inherited).name.lowercase()}") {
                                 showOrientation = !showOrientation
                             }
