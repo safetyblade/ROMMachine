@@ -135,6 +135,9 @@ internal object CartlinkPackStore {
             }.sortedBy { it.name }
     }
 
+    fun isInstalled(context: Context, id: String): Boolean =
+        allowed(context) && pluginId.matches(id) && File(directory(context), "$id.json").isFile
+
     fun find(context: Context, id: String?): CartlinkDataPack? {
         if (!allowed(context) || id == null || !pluginId.matches(id)) return null
         val file = File(directory(context), "$id.json")
