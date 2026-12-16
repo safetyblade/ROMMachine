@@ -179,8 +179,8 @@ internal fun ReferenceOverlay(
         // Compact mode returns space to the existing gameplay layout without stretching it.
         val normalWidth = if (maxWidth >= 880.dp) 292.dp else 248.dp
         val normalHeight = if (maxHeight >= 820.dp) 220.dp else 184.dp
-        val dockWidth = (normalWidth + (size - 1) * 40.dp).coerceAtMost(maxWidth * 0.45f)
-        val dockHeight = (normalHeight + (size - 1) * 40.dp).coerceAtMost(maxHeight * 0.34f)
+        val dockWidth = (normalWidth + 40.dp * (size - 1)).coerceAtMost(maxWidth * 0.45f)
+        val dockHeight = (normalHeight + 40.dp * (size - 1)).coerceAtMost(maxHeight * 0.34f)
         val docked = dock && card != null && !state.hidden && (side || top)
         val inset =
             when {
