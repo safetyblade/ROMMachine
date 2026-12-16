@@ -523,7 +523,8 @@ internal object PokeDeckReferenceEnricher {
         spec: CartlinkCompanionSpec,
         resources: CompanionResources,
     ): CartlinkReference {
-        if (spec.id != CartlinkRegistry.POKEDECK_ID) return reference
+        // Versioned cards already carry selected, context-labelled fields. Only enrich legacy pins.
+        if (spec.id != CartlinkRegistry.POKEDECK_ID || reference.protocolVersion != CartlinkRegistry.PROTOCOL_VERSION_V1) return reference
         val dexId =
             Regex("#(\\d+)")
                 .find(reference.subtitle.orEmpty() + " " + reference.body)
