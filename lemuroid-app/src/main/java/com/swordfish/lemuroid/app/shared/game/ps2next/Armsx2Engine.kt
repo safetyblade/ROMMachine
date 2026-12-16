@@ -13,11 +13,7 @@ import java.util.zip.ZipInputStream
 object Armsx2Engine {
     const val MANIFEST = "cartdeck/armsx2/armsx2.properties"
     val engineeringBuild: Boolean
-        get() =
-            BuildConfig.DEBUG && (
-                BuildConfig.P1_EMU_ENABLED ||
-                    BuildConfig.APPLICATION_ID == "dev.prestwich.cartdeck.ps2lab.debug"
-            )
+        get() = BuildConfig.DEBUG && BuildConfig.P1_EMU_ENABLED
 
     fun pageSize(): Int = if (Os.sysconf(OsConstants._SC_PAGESIZE) >= 16384) 16384 else 4096
 
@@ -32,7 +28,7 @@ object Armsx2Engine {
         )
 
     fun install(context: Context): XboxEngineStore.Selection {
-        check(engineeringBuild) { "ARMSX2 requires the opt-in PS2 engineering build" }
+        check(engineeringBuild) { "The ARMSX2 runtime is unavailable in this build" }
         check(Build.VERSION.SDK_INT >= 29 && "arm64-v8a" in Build.SUPPORTED_ABIS) {
             "ARMSX2 requires Android ARM64 API 29 or newer"
         }

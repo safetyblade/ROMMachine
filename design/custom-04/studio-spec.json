@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 1,
+  "commission": "CUSTOM-04",
+  "status": "engineering design handoff; runtime implementation pending",
+  "catalogue": {
+    "quick": [
+      {
+        "id": "original",
+        "title": "Original",
+        "legacy": true
+      },
+      {
+        "id": "pink",
+        "title": "Pink",
+        "legacy": true
+      },
+      {
+        "id": "green",
+        "title": "Green",
+        "legacy": true
+      },
+      {
+        "id": "light",
+        "title": "Light",
+        "legacy": true
+      },
+      {
+        "id": "thunder",
+        "title": "Thunder",
+        "source": "design/custom-02/factory-editions.json"
+      },
+      {
+        "id": "ocean",
+        "title": "Ocean",
+        "source": "design/custom-02/factory-editions.json"
+      },
+      {
+        "id": "crimson",
+        "title": "Crimson",
+        "source": "design/custom-02/factory-editions.json"
+      },
+      {
+        "id": "violet",
+        "title": "Violet",
+        "source": "design/custom-02/factory-editions.json"
+      },
+      {
+        "id": "orange",
+        "title": "Orange",
+        "source": "design/custom-02/factory-editions.json"
+      },
+      {
+        "id": "ice",
+        "title": "Ice",
+        "source": "design/custom-02/factory-editions.json"
+      },
+      {
+        "id": "carbon",
+        "title": "Carbon",
+        "source": "design/custom-02/factory-editions.json"
+      },
+      {
+        "id": "rose-gold",
+        "title": "Rose Gold",
+        "source": "design/custom-02/factory-editions.json"
+      }
+    ],
+    "designer": [
+      {
+        "id": "signature-005",
+        "title": "Signature"
+      },
+      {
+        "id": "stealth-acid-001",
+        "title": "Stealth / Acid"
+      },
+      {
+        "id": "arcana-gilded-002",
+        "title": "Arcana / Gilded"
+      },
+      {
+        "id": "wildbound-forge-003",
+        "title": "Wildbound / Forge"
+      },
+      {
+        "id": "thunder-circuit",
+        "title": "Thunder / Circuit",
+        "source": "design/custom-03/collections.json"
+      },
+      {
+        "id": "tidal-pearl",
+        "title": "Tidal / Pearl",
+        "source": "design/custom-03/collections.json"
+      },
+      {
+        "id": "ember-carbon",
+        "title": "Ember / Carbon",
+        "source": "design/custom-03/collections.json"
+      },
+      {
+        "id": "glacier-chrome",
+        "title": "Glacier / Chrome",
+        "source": "design/custom-03/collections.json"
+      },
+      {
+        "id": "retro-1989",
+        "title": "Retro / 1989",
+        "source": "design/custom-03/collections.json"
+      },
+      {
+        "id": "orbital-vanguard",
+        "title": "Orbital / Vanguard",
+        "source": "design/custom-03b/collections.json"
+      },
+      {
+        "id": "relic-kingdom",
+        "title": "Relic / Kingdom",
+        "source": "design/custom-03b/collections.json"
+      },
+      {
+        "id": "velocity-cobalt",
+        "title": "Velocity / Cobalt",
+        "source": "design/custom-03b/collections.json"
+      },
+      {
+        "id": "fusion-sentinel",
+        "title": "Fusion / Sentinel",
+        "source": "design/custom-03b/collections.json"
+      },
+      {
+        "id": "crystal-eternity",
+        "title": "Crystal / Eternity",
+        "source": "design/custom-03b/collections.json"
+      },
+      {
+        "id": "circuit-grand-prix",
+        "title": "Circuit / Grand Prix",
+        "source": "design/custom-03b/collections.json"
+      }
+    ]
+  },
+  "screens": [
+    {
+      "id": "CS-01",
+      "title": "Customisation Studio",
+      "sections": [
+        "Active player, applied design, preview",
+        "Quick",
+        "Designer",
+        "Creator",
+        "My CARTY",
+        "Player banners",
+        "My designs",
+        "Accessibility"
+      ],
+      "primary": "Open selected workspace"
+    },
+    {
+      "id": "CS-02",
+      "title": "Quick editions",
+      "sections": [
+        "12 edition tiles",
+        "Shelf / Handheld / Application preview",
+        "Selected and applied labels"
+      ],
+      "primary": "Apply edition"
+    },
+    {
+      "id": "CS-03",
+      "title": "Designer collections",
+      "sections": [
+        "15 collections",
+        "Existing and heritage designs",
+        "Search by collection name or genre",
+        "Selected and applied labels"
+      ],
+      "primary": "View design"
+    },
+    {
+      "id": "CS-04",
+      "title": "Design details",
+      "sections": [
+        "Coordinated preview",
+        "Original lore description",
+        "Palette and material",
+        "Personalise in Creator"
+      ],
+      "primary": "Apply design"
+    },
+    {
+      "id": "CS-05",
+      "title": "Creator workshop",
+      "sections": [
+        "Hardware",
+        "Cartridges",
+        "Shelf",
+        "Decoration",
+        "Lighting",
+        "Interface",
+        "Recommended colours and HEX/HSV",
+        "Element and workspace reset"
+      ],
+      "primary": "Apply draft"
+    },
+    {
+      "id": "CS-06",
+      "title": "Full preview",
+      "sections": [
+        "Shelf",
+        "Handheld",
+        "Application",
+        "Portrait / landscape representative geometry"
+      ],
+      "primary": "Return to editor"
+    },
+    {
+      "id": "CS-07",
+      "title": "My designs",
+      "sections": [
+        "Applied design",
+        "Named personal designs",
+        "Create, rename, duplicate, edit, apply, delete"
+      ],
+      "primary": "Create design"
+    },
+    {
+      "id": "CS-08",
+      "title": "My CARTY",
+      "sections": [
+        "Active player",
+        "Existing approved body, face, accessories, colour assets",
+        "Live preview"
+      ],
+      "primary": "Save identity"
+    },
+    {
+      "id": "CS-09",
+      "title": "Player banners",
+      "sections": [
+        "Approved banner library",
+        "Colour and artwork selection",
+        "Profile preview"
+      ],
+      "primary": "Apply banner"
+    },
+    {
+      "id": "CS-10",
+      "title": "Accessibility",
+      "sections": [
+        "High contrast",
+        "Reduced motion",
+        "Preview text and focus",
+        "Independent of factory palette"
+      ],
+      "primary": "Save preferences"
+    }
+  ],
+  "entryPoints": {
+    "Settings > Customisation": "CS-01",
+    "Profile pill > Personalise": "CS-01",
+    "My Profile > CARTY": "CS-08",
+    "My Profile > Banner": "CS-09",
+    "Shelf Tools > Appearance": "CS-02",
+    "Gameplay menu > Appearance": "CS-05:Hardware"
+  },
+  "responsive": {
+    "compact": "<600dp: single pane, 2-column catalogue where 160dp tiles fit, 1-column otherwise; sticky action bar above system/IME insets",
+    "medium": "600–839dp: two-pane editor and live preview; minimum 280dp editor; catalogue 2–3 columns",
+    "expanded": ">=840dp: persistent navigation rail, editor/catalogue and preview; use 3–4 columns where 160dp tiles fit",
+    "landscape": "use available window width AND height; short landscape uses side-by-side preview with independently scrolling controls; never force orientation or clip actions",
+    "touchTargetDp": 48,
+    "screenReader": "label controls, current values, selection and applied state; do not rely on colour alone"
+  },
+  "state": {
+    "identity": "stable player ID distinct from NamedAppearance ID",
+    "draft": "player-scoped immutable baseline plus editable draft; preview does not persist",
+    "apply": "atomic update of active player's appearance only",
+    "saveAs": "new named ID, persist copy and explicitly apply only if selected",
+    "cancel": "restore baseline; discard staged assets safely",
+    "switchPlayer": "prompt apply/discard/cancel if dirty; never transfer draft to another profile",
+    "factory": "immutable recipes; applying replaces coordinated roles, retains accessibility settings",
+    "overrides": "independent application, hardware, cartridge, shelf, material, pattern and lighting roles; no implicit cross-domain mutation",
+    "delete": "confirm personal design deletion, retain current applied snapshot if deleting its source; never delete factory IDs",
+    "persistence": "migrate existing ShelfAppearance/NamedAppearance without changing library layout or game IDs; preserve light-004; legacy global appearance assigned to Owner once; player access permissions unchanged"
+  },
+  "acceptance": [
+    "27 immutable factory choices with distinct IDs and correct labels",
+    "all mounted destinations consume same active player appearance",
+    "preview uses production renderer, not static mock-up",
+    "each editor role maps to real rendered output or is omitted with an explicit blocker",
+    "no preview mutates persisted state",
+    "switching players and process restart restore exact appearance",
+    "original/pink/green/light and existing designs retain visual values",
+    "no changes to cartridge layout, saves, inputs or Manager permissions",
+    "high contrast/reduced motion override decoration",
+    "portrait, landscape, large screen, IME and 200% font scale",
+    "no new browser runtime or unnecessary bitmap variants",
+    "document APK bytes, rendering overhead and physical verification separately"
+  ]
+}

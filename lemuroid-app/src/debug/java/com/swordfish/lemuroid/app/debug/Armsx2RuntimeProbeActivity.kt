@@ -56,6 +56,7 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.NativeGameplayAudio
 import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeRuntimeEvidence
+import com.swordfish.lemuroid.app.shared.game.NativeSmartVisual
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -270,134 +271,142 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
-                    Box(Modifier.fillMaxSize()) {
-                        XboxGameControls(
-                            ::touchInput,
-                            settings,
-                            TouchControllerID.PSX_DUALSHOCK,
-                            pivotSystem = SystemID.PLAYSTATION_2,
-                            pivotGate = pivotGate,
-                            nativeMotionArc = motionArc,
-                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
-                            onTogglePivotHold = { code ->
-                                if (ready && started && !menu && hostForeground && !leaving) pivotGate.toggleHold(code)
-                            },
-                            physicalControllerConnected = connected,
-                            presentationAspect =
-                                NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.ARMSX2),
-                            game = game,
-                            canUseGrip = { ready && started && !menu && hostForeground && !leaving },
-                            onGripMenu = ::openMenu,
-                        ) { viewport ->
-                            viewportAudit.request(viewport.width(), viewport.height())
-                            if (viewport.width() > 0 && viewport.height() > 0) {
-                                val old = surface.layoutParams as FrameLayout.LayoutParams
-                                if (old.width != viewport.width() || old.height != viewport.height() ||
-                                    old.leftMargin != viewport.left || old.topMargin != viewport.top
-                                ) {
-                                    surface.layoutParams =
-                                        FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                            leftMargin = viewport.left
-                                            topMargin = viewport.top
-                                        }
+                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                            this@Armsx2RuntimeProbeActivity,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            XboxGameControls(
+                                ::touchInput,
+                                settings,
+                                TouchControllerID.PSX_DUALSHOCK,
+                                pivotSystem = SystemID.PLAYSTATION_2,
+                                pivotGate = pivotGate,
+                                nativeMotionArc = motionArc,
+                                nativeMotionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
+                                onTogglePivotHold = { code ->
+                                    if (ready && started && !menu && hostForeground && !leaving) {
+                                        pivotGate.toggleHold(code)
+                                    }
+                                },
+                                physicalControllerConnected = connected,
+                                presentationAspect =
+                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.ARMSX2),
+                                game = game,
+                                canUseGrip = { ready && started && !menu && hostForeground && !leaving },
+                                onGripMenu = ::openMenu,
+                            ) { viewport ->
+                                viewportAudit.request(viewport.width(), viewport.height())
+                                if (viewport.width() > 0 && viewport.height() > 0) {
+                                    val old = surface.layoutParams as FrameLayout.LayoutParams
+                                    if (old.width != viewport.width() || old.height != viewport.height() ||
+                                        old.leftMargin != viewport.left || old.topMargin != viewport.top
+                                    ) {
+                                        surface.layoutParams =
+                                            FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                                leftMargin = viewport.left
+                                                topMargin = viewport.top
+                                            }
+                                    }
                                 }
                             }
-                        }
-                        if (!menu && message.isNotEmpty() && !failed) {
-                            CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
-                                leave()
-                            }, cancelling = preparation.cancelling.collectAsState().value)
-                        }
-                        if (menu) {
-                            XboxGameMenu(
-                                game = game,
-                                title = game?.displayName() ?: "PlayStation 2",
-                                engineInfo = engine?.let { "ARMSX2 ${it.id}" } ?: "ARMSX2 startup needs attention",
-                                capabilities =
-                                    XboxMenuCapabilities(
-                                        false,
-                                        false,
-                                        engine != null && Armsx2Engine.store(filesDir).canRollback(),
-                                    ),
-                                pauseFeedback = menuPauseFeedback,
-                                canResume = !failed && !leaving,
-                                onResume = ::closeMenu,
-                                onReturnToShelf = ::leave,
-                                supportDiagnostic = { report + "\n" + viewportAudit.summary() },
-                                onCopyReport = ::copyReport,
-                                onProbe = {},
-                                onPreviousEngine = { if (Armsx2Engine.store(filesDir).rollback()) leave() },
-                                recovery = {
-                                    if (failed) {
-                                        Text(message, Modifier.padding(16.dp))
-                                        GameMenuLink("Import PS2 BIOS") { importBios.launch(arrayOf("*/*")) }
-                                        GameMenuLink("Retry cartridge") { retryArmsx2() }
-                                    }
-                                    GameMenuLink("Use Play! fallback and reopen") { usePlay() }
-                                },
-                                console = "PlayStation 2",
-                                audio =
-                                    if (gameplayAudio.available && game != null && !failed && !leaving) {
-                                        {
-                                            GameplayAudioPanel(
-                                                gameplayAudio.selection,
-                                                system = SystemID.PLAYSTATION_2,
-                                                onChange = { gameplayAudio.update(it) },
-                                                onReset = { gameplayAudio.update(null) },
-                                            )
-                                        }
-                                    } else {
-                                        null
+                            if (!menu && message.isNotEmpty() && !failed) {
+                                CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
+                                    leave()
+                                }, cancelling = preparation.cancelling.collectAsState().value)
+                            }
+                            if (menu) {
+                                XboxGameMenu(
+                                    game = game,
+                                    title = game?.displayName() ?: "PlayStation 2",
+                                    engineInfo = engine?.let { "ARMSX2 ${it.id}" } ?: "ARMSX2 startup needs attention",
+                                    capabilities =
+                                        XboxMenuCapabilities(
+                                            false,
+                                            false,
+                                            engine != null && Armsx2Engine.store(filesDir).canRollback(),
+                                        ),
+                                    pauseFeedback = menuPauseFeedback,
+                                    canResume = !failed && !leaving,
+                                    onResume = ::closeMenu,
+                                    onRestart = {
+                                        reopen = true
+                                        leave()
                                     },
-                                storageHelp = message.ifEmpty { "Independent ARMSX2 memory cards and in-game saves." },
-                            ) {
-                                GameMenuLink("Use Play! on next Open (separate memory cards)") {
-                                    game?.let { current ->
-                                        if (EngineSelectionPreferences(this@Armsx2RuntimeProbeActivity).setPreferred(
-                                                GameSystem.findById(current.systemId),
-                                                CoreID.PLAY_MODERN.coreName,
-                                                current,
-                                            )
-                                        ) {
-                                            leave()
+                                    onReturnToShelf = ::leave,
+                                    supportDiagnostic = { report + "\n" + viewportAudit.summary() },
+                                    onCopyReport = ::copyReport,
+                                    onProbe = {},
+                                    onPreviousEngine = { if (Armsx2Engine.store(filesDir).rollback()) leave() },
+                                    recovery = {
+                                        if (failed) {
+                                            Text(message, Modifier.padding(16.dp))
+                                            GameMenuLink("Import PS2 BIOS") { importBios.launch(arrayOf("*/*")) }
+                                            GameMenuLink("Retry cartridge") { retryArmsx2() }
                                         }
-                                    }
-                                }
-                                GameMenuLink("Capture stock GPU and driver diagnostics") {
-                                    lifecycleScope.launch {
-                                        if (loaded) {
-                                            withContext(Dispatchers.IO) {
-                                                val output = File(requireNotNull(paths).gameRoot, "driver-report.json")
-                                                if (NativeApp.writeSystemReport(output.absolutePath)) {
-                                                    report += "\n" + output.readText().take(16384)
+                                        GameMenuLink("Use Play! fallback and reopen") { usePlay() }
+                                        GameMenuLink("Capture GPU and driver diagnostics") {
+                                            lifecycleScope.launch {
+                                                if (loaded) {
+                                                    withContext(Dispatchers.IO) {
+                                                        val output =
+                                                            File(requireNotNull(paths).gameRoot, "driver-report.json")
+                                                        if (NativeApp.writeSystemReport(output.absolutePath)) {
+                                                            report += "\n" + output.readText().take(16384)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
+                                    },
+                                    console = "PlayStation 2",
+                                    audio =
+                                        if (gameplayAudio.available && game != null && !failed && !leaving) {
+                                            {
+                                                GameplayAudioPanel(
+                                                    gameplayAudio.selection,
+                                                    system = SystemID.PLAYSTATION_2,
+                                                    onChange = { gameplayAudio.update(it) },
+                                                    onReset = { gameplayAudio.update(null) },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    storageHelp =
+                                        message.ifEmpty { "Independent ARMSX2 memory cards and in-game saves." },
+                                ) {
+                                    GameMenuLink("Use Play! on next Open (separate memory cards)") {
+                                        game?.let { current ->
+                                            if (EngineSelectionPreferences(this@Armsx2RuntimeProbeActivity)
+                                                    .setPreferred(
+                                                        GameSystem.findById(current.systemId),
+                                                        CoreID.PLAY_MODERN.coreName,
+                                                        current,
+                                                    )
+                                            ) {
+                                                leave()
+                                            }
+                                        }
                                     }
-                                }
-                                GameMenuLink("Renderer on next launch: switch Vulkan / OpenGL") {
-                                    val prefs = getSharedPreferences("armsx2-runtime", MODE_PRIVATE)
-                                    val next =
-                                        if (prefs.getString("renderer", "Vulkan") == "Vulkan") "OpenGL" else "Vulkan"
-                                    prefs.edit().putString("renderer", next).apply()
-                                    message = "$next selected for next launch. Uses the stock system driver."
-                                }
-                                GameMenuLink(
-                                    "Import user-owned PS2 BIOS after a failed launch",
-                                ) { importBios.launch(arrayOf("*/*")) }
-                                XboxMenuControls(
-                                    settings,
-                                    TouchControllerID.PSX_DUALSHOCK,
-                                    physicalMapping = { physicalMapping.Panel() },
-                                    motionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
-                                    game = game,
-                                ) { orientation, edited ->
-                                    lifecycleScope.launch {
-                                        settings.storeSettings(
-                                            TouchControllerID.PSX_DUALSHOCK,
-                                            orientation,
-                                            edited,
-                                        )
+                                    GameMenuLink(
+                                        "Import user-owned PS2 BIOS after a failed launch",
+                                    ) { importBios.launch(arrayOf("*/*")) }
+                                    XboxMenuControls(
+                                        settings,
+                                        TouchControllerID.PSX_DUALSHOCK,
+                                        physicalMapping = { physicalMapping.Panel() },
+                                        motionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
+                                        game = game,
+                                    ) { orientation, edited ->
+                                        lifecycleScope.launch {
+                                            settings.storeSettings(
+                                                TouchControllerID.PSX_DUALSHOCK,
+                                                orientation,
+                                                edited,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -498,8 +507,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     job.ensureActive()
                     NativeApp.setCustomVulkanDriver("", "", "", "")
                     NativeApp.setAffinityMode(0) // Let the Samsung scheduler place threads; no Adreno assumptions.
-                    val renderer = getSharedPreferences("armsx2-runtime", MODE_PRIVATE).getString("renderer", "Vulkan")
+                    val renderer = NativeSmartVisual.armsx2Renderer(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
                     if (renderer == "OpenGL") NativeApp.renderOpenGL() else NativeApp.renderVulkan()
+                    NativeSmartVisual.saved(
+                        this@Armsx2RuntimeProbeActivity,
+                        game?.cartridgeId,
+                        NativeSmartVisual.armsx2Resolution,
+                    )?.toFloatOrNull()?.let { multiplier ->
+                        try {
+                            NativeApp.renderUpscalemultiplier(multiplier)
+                        } catch (_: UnsatisfiedLinkError) {
+                            // Retain the native default on older rollback hosts.
+                        }
+                    }
                     ready = true
                 }
                 if (biosSetupMode) {
@@ -582,6 +602,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 GameSessionCheckpoint(applicationContext).observe(
                     fields = NativeRuntimeEvidence.nativeFailure(bootError),
                 )
+                SessionDiagnostics.persistFailureReport(
+                    applicationContext,
+                    SessionDiagnostics.failureReport(
+                        context = applicationContext,
+                        title = game?.displayName() ?: "PlayStation 2",
+                        system = "PlayStation 2",
+                        requestedEngine = engine?.id ?: "ARMSX2",
+                        failureReason = message,
+                        launchStage = "ARMSX2_STARTUP",
+                        diagnostic = report,
+                        game = game,
+                    ),
+                )
                 openMenu()
             }
         }
@@ -647,7 +680,20 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     "lastNativeSampleAt" to System.currentTimeMillis().toString(),
                                 ) + NativeRuntimeEvidence.nativeFailure(bootError),
                         )
-                        message = "ARMSX2 session ended. Copy the report or return to Shelf."
+                        message = "ARMSX2 session ended. Use Report a Problem or return to Shelf."
+                        SessionDiagnostics.persistFailureReport(
+                            applicationContext,
+                            SessionDiagnostics.failureReport(
+                                context = applicationContext,
+                                title = game?.displayName() ?: "PlayStation 2",
+                                system = "PlayStation 2",
+                                requestedEngine = engine?.id ?: "ARMSX2",
+                                failureReason = message,
+                                launchStage = "ARMSX2_VM_EXIT",
+                                diagnostic = report,
+                                game = game,
+                            ),
+                        )
                         openMenu()
                     }
                 }
@@ -919,7 +965,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             setResult(
                 if (failed || shutdown.isAlive) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
                 Intent().putExtra(Armsx2BiosRecovery.REQUIRED, missingBios)
-                    .putExtra("cartdeck.reopen", reopen)
+                    .putExtra("cartdeck.reopen", reopen && !failed && !shutdown.isAlive)
                     .putExtra("cartdeck.reopen.engine", reopenEngine)
                     .putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, report)
                     .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game)

@@ -117,7 +117,12 @@ class HomeViewModel(
         return UIState(
             libraryGames = games,
             artworkRevision = records.first,
-            recentGames = games.filter { it.lastPlayedAt != null }.sortedByDescending { it.lastPlayedAt }.take(1),
+            recentGames =
+                listOfNotNull(
+                    games.asSequence()
+                        .filter { it.lastPlayedAt != null }
+                        .maxByOrNull { it.lastPlayedAt!! },
+                ),
             indexInProgress = indexInProgress,
             showNoNotificationPermissionCard = !notificationsPermissionEnabled,
             showNoMicrophonePermissionCard = showMicrophoneCard,

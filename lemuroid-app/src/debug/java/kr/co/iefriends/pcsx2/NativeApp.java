@@ -72,6 +72,7 @@ public final class NativeApp {
 
     public static native com.armsx2.BiosInfo getBiosInfoFromFd(int fd);
     public static native void renderVulkan();
+    public static native void renderUpscalemultiplier(float value);
     public static native void renderOpenGL();
     public static native void setAffinityMode(int mode);
     public static native void setFreeSoftwareNotice(boolean show);

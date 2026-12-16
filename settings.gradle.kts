@@ -21,6 +21,10 @@ include(
 
 project(":bundled-cores").projectDir = File("lemuroid-cores/bundled-cores")
 
+if (providers.gradleProperty("cartdeckVitaHostDir").orNull != null) {
+    include(":vita-host")
+}
+
 fun usePlayDynamicFeatures(): Boolean {
     val task = gradle.startParameter.taskRequests.toString()
     return task.contains("Play") && task.contains("Dynamic")
@@ -29,7 +33,6 @@ fun usePlayDynamicFeatures(): Boolean {
 if (usePlayDynamicFeatures()) {
     include(
         ":lemuroid_core_desmume",
-        ":lemuroid_core_dosbox_pure",
         ":lemuroid_core_fbneo",
         ":lemuroid_core_fceumm",
         ":lemuroid_core_gambatte",
@@ -68,6 +71,5 @@ if (usePlayDynamicFeatures()) {
     project(":lemuroid_core_mednafen_pce_fast").projectDir = File("lemuroid-cores/lemuroid_core_mednafen_pce_fast")
     project(":lemuroid_core_mednafen_ngp").projectDir = File("lemuroid-cores/lemuroid_core_mednafen_ngp")
     project(":lemuroid_core_mednafen_wswan").projectDir = File("lemuroid-cores/lemuroid_core_mednafen_wswan")
-    project(":lemuroid_core_dosbox_pure").projectDir = File("lemuroid-cores/lemuroid_core_dosbox_pure")
     project(":lemuroid_core_citra").projectDir = File("lemuroid-cores/lemuroid_core_citra")
 }

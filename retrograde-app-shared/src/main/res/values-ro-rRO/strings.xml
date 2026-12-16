@@ -10,9 +10,6 @@
     <string name="controller_standard">Standard</string>
     <string name="controller_landscape">Peisaj</string>
     <string name="controller_portrait">Portret</string>
-    <string name="controller_dos_auto">Automat</string>
-    <string name="controller_dos_mouse_left">Șoricel cu Stânga</string>
-    <string name="controller_dos_mouse_right">Șoricel cu fixare la dreapta</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Efect TV</string>
     <string name="setting_stella_crop_hoverscan">Decupează overscan orizontal</string>

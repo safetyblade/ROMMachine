@@ -6,6 +6,18 @@ int main() {
     using namespace std::chrono_literals;
     WiiuInputLatch pad;
     auto t = WiiuInputLatch::Time{} + 1s;
+    // Concurrent players must be independently readable and releasable.
+    WiiuInputLatch first, second;
+    first.button(0, true, t);
+    second.button(1, true, t);
+    first.beginFrame(t);
+    second.beginFrame(t);
+    assert(first.read(0, true) == 1);
+    assert(second.read(0, true) == 2);
+    first.clear();
+    assert(second.read(1) == 1);
+    second.clear();
+    assert(second.read(0, true) == 0);
     // A real short tap between two frames is not lost.
     pad.button(8, true, t);
     pad.button(8, false, t + 1ms);

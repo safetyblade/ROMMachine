@@ -8,9 +8,11 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.google.android.material.color.DynamicColors
 import com.swordfish.lemuroid.app.shared.covers.CoverUtils
+import com.swordfish.lemuroid.app.shared.startup.DebugInitializer
 import com.swordfish.lemuroid.app.shared.startup.GameProcessInitializer
 import com.swordfish.lemuroid.app.shared.startup.MainProcessInitializer
-import com.swordfish.lemuroid.app.utils.android.isMainProcess
+import com.swordfish.lemuroid.app.utils.android.CartdeckProcessRole
+import com.swordfish.lemuroid.app.utils.android.processRole
 import com.swordfish.lemuroid.ext.feature.context.ContextHandler
 import com.swordfish.lemuroid.lib.injection.HasWorkerInjector
 import dagger.android.AndroidInjector
@@ -26,19 +28,22 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
     override fun onCreate() {
         super.onCreate()
 
+        val role = processRole()
         val initializeComponent =
-            if (isMainProcess()) {
-                MainProcessInitializer::class.java
-            } else {
-                GameProcessInitializer::class.java
+            when (role) {
+                CartdeckProcessRole.MAIN -> MainProcessInitializer::class.java
+                CartdeckProcessRole.GAMEPLAY -> GameProcessInitializer::class.java
+                CartdeckProcessRole.MAINTENANCE,
+                CartdeckProcessRole.MULTI_MODE_CONSOLE,
+                -> DebugInitializer::class.java
             }
 
         AppInitializer.getInstance(this).initializeComponent(initializeComponent)
-        if (!isMainProcess()) {
+        if (role == CartdeckProcessRole.GAMEPLAY || role == CartdeckProcessRole.MULTI_MODE_CONSOLE) {
             registerActivityLifecycleCallbacks(com.swordfish.lemuroid.app.shared.game.GameSessionLifecycle())
         }
 
-        if (isMainProcess()) {
+        if (role == CartdeckProcessRole.MAIN) {
             com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler.recoverPendingRefresh(this)
         }
 

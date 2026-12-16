@@ -15,7 +15,7 @@ data class PlayerProfile(
     val archived: Boolean,
 ) {
     companion object {
-        // The existing PC local-owner namespace. Never generate another ID for legacy progress.
+        // The original local-owner namespace. Never generate another ID for legacy progress.
         const val LEGACY_OWNER_ID = "00000000-0000-4000-8000-000000000001"
 
         // No switching, creation UI or new-player launches until authenticated policy and isolation.

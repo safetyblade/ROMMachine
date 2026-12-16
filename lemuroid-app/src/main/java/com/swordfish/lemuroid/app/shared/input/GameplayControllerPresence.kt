@@ -12,7 +12,10 @@ import kotlinx.coroutines.launch
  * The legacy enabled/disabled preference is honoured; the source decoder remains unchanged.
  * A per-device descriptor, rather than its displayed name, identifies multiple identical pads.
  */
-class GameplayControllerPresence(context: Context) : InputManager.InputDeviceListener {
+class GameplayControllerPresence(
+    context: Context,
+    private val maxPorts: Int = 7,
+) : InputManager.InputDeviceListener {
     private val manager = context.getSystemService(Context.INPUT_SERVICE) as InputManager
     private val preferences = SharedPreferencesHelper.getSharedPreferences(context)
     private var listener: ((List<InputDevice>) -> Unit)? = null
@@ -33,7 +36,7 @@ class GameplayControllerPresence(context: Context) : InputManager.InputDeviceLis
                 kotlinx.coroutines.Dispatchers.Main.immediate,
         )
     private var profileJob: kotlinx.coroutines.Job? = null
-    private val slots = ControllerPortRegistry(7)
+    private val slots = ControllerPortRegistry(maxPorts.coerceAtLeast(1))
     private var ports = emptyMap<Int, Int>()
 
     fun port(deviceId: Int): Int? = ports[deviceId]
@@ -77,10 +80,13 @@ class GameplayControllerPresence(context: Context) : InputManager.InputDeviceLis
 
     private fun notifyCurrent() {
         val devices = connected()
+        val capacity = maxPorts.coerceAtLeast(1)
         slots.update(devices.map { ControllerPortRegistry.Device(it.id, it.descriptor) })
         devices.filter { device -> devices.count { it.descriptor == device.descriptor } == 1 }.forEach { device ->
-            runCatching { profileStore.read(device.descriptor).playerPort }.getOrNull()?.let {
-                slots.assign(device.id, it)
+            runCatching { profileStore.read(device.descriptor).playerPort }.getOrNull()?.let { savedPort ->
+                if (savedPort in 0 until capacity) {
+                    slots.assign(device.id, savedPort)
+                }
             }
         }
         ports = slots.update(devices.map { ControllerPortRegistry.Device(it.id, it.descriptor) })

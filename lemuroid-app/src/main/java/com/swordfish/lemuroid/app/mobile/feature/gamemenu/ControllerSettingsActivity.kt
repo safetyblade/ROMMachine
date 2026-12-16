@@ -56,38 +56,48 @@ class ControllerSettingsActivity : ComponentActivity() {
             }
         }
         val nativeMotionHost =
-            when (engine?.host) {
-                NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
-                NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
-                NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
-                else -> null
-            }
+            MotionArcCapabilityRegistry.nativeHost(
+                engine?.host,
+                getSharedPreferences("wiiu-runtime", MODE_PRIVATE)
+                    .getBoolean("pro.${game?.cartridgeId}", false),
+            )
+        val mappingOnly = intent.getBooleanExtra("cartdeck.mapping_only", false)
         setContent {
             GameMenuTheme {
                 GameMenuPanel(
                     title = game?.displayName() ?: "CARTDECK",
                     console = "Controller configuration",
-                    page = "Controls",
+                    page = if (mappingOnly) "Controller mapping" else "Controls",
                     canGoBack = true,
+                    fullScreen = mappingOnly,
                     onBack = ::finish,
                     onResume = ::finish,
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (intent.getBooleanExtra("cartdeck.mapping_only", false)) {
+                        if (mappingOnly) {
                             session.Panel()
                         } else {
                             UniversalControls(
                                 game,
                                 core = config,
-                                libretroMotionArc = engine == null || engine.host == NativeEngineRegistry.Host.LIBRETRO,
+                                libretroMotionArc = game == null || engine?.host == NativeEngineRegistry.Host.LIBRETRO,
                                 nativeMotionArcHost = nativeMotionHost,
                                 physical = { session.Panel() },
+                                onSavedController = session::updateController,
                                 advanced = {
                                     PivotArcSettingsScreen(
                                         Modifier.heightIn(max = 360.dp),
                                         showLayoutChoices = false,
                                     )
                                 },
+                            )
+                        }
+                        GameMenuLink("Controller & mapping help") {
+                            startActivity(
+                                com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
+                                    context = this@ControllerSettingsActivity,
+                                    articleId = "controller_mapping",
+                                ),
                             )
                         }
                     }
@@ -127,6 +137,7 @@ internal fun controllerPortCapacity(
 ): Int =
     when (host) {
         NativeEngineRegistry.Host.ARMSX3_ANDROID, NativeEngineRegistry.Host.RPCS3_LIBRETRO -> 7
+        NativeEngineRegistry.Host.CEMU_VULKAN -> 2
         NativeEngineRegistry.Host.LIBRETRO -> ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 16)
         null -> if (hasGame) ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 16) else 16
         else -> 1 // Current native JNI adapters expose a single attached gameplay pad.

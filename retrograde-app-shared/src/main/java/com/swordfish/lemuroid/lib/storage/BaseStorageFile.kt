@@ -7,6 +7,8 @@ data class BaseStorageFile(
     val size: Long,
     val uri: Uri,
     val path: String? = null,
+    /** Pre-parsed metadata for archive members scanned in one sequential archive pass. */
+    val parsedStorageFile: StorageFile? = null,
 ) {
     val extension: String
         get() = name.substringAfterLast('.', "").lowercase(java.util.Locale.US)

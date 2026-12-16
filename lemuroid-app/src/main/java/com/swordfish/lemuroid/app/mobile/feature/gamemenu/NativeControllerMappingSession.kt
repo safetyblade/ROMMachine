@@ -85,7 +85,7 @@ internal class NativeControllerMappingSession(
         replay: (KeyEvent) -> Boolean,
     ): Boolean {
         val gameplayPad = event.device?.let(ControllerHardwareProfile::isGameplayPad) == true
-        if (pressAssignment.waiting || replaying || !gameplayPad) return false
+        if (pending != null || guidedSwap || pressAssignment.active || replaying || !gameplayPad) return false
         val keys =
             shortcuts[event.device]?.firstOrNull {
                 it.type == GameShortcutType.MENU
@@ -189,13 +189,16 @@ internal class NativeControllerMappingSession(
                 ControllerHardwareProfile.isGameplayPad(device) && acceptsDevice(device, event.deviceId)
             } == true
 
-    fun gameplayKey(event: KeyEvent): Int =
-        heldOutputs.key(
+    fun gameplayKey(event: KeyEvent): Int {
+        // A previous menu binding must not close the editor while learning its replacement.
+        if (pending != null || guidedSwap || pressAssignment.active) return event.keyCode
+        return heldOutputs.key(
             event.deviceId,
             event.keyCode,
             event.action == KeyEvent.ACTION_DOWN,
             liveBindings(event.device)[InputKey(event.keyCode)]?.keyCode,
         )
+    }
 
     fun cancelInput() {
         heldOutputs.clear()
@@ -254,25 +257,31 @@ internal class NativeControllerMappingSession(
             cancelCapture()
             return true
         }
-        if ((pending != null || guidedSwap || pressAssignment.active) && event.keyCode == KeyEvent.KEYCODE_BACK) {
+        val selectedGamepadBack =
+            event.deviceId == selected?.id && ControllerHardwareProfile.isGamepadBack(event)
+        if ((pending != null || guidedSwap || pressAssignment.active) &&
+            event.keyCode == KeyEvent.KEYCODE_BACK &&
+            !selectedGamepadBack
+        ) {
             if (backEdge.handle(event)) cancelCapture()
             return true
         }
         if (event.deviceId == selected?.id) {
+            val mappedKey = ControllerHardwareProfile.normalizeBindableKey(event)
             if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
-                probe.key(event.keyCode, event.action == KeyEvent.ACTION_DOWN)
+                probe.key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
                 probeRevision++
             }
             if (pressAssignment.capture(event)) return true
-            if (guidedSwap && managerKey(event.keyCode) && captureEdge.handle(event)) {
+            if (guidedSwap && managerKey(mappedKey) && captureEdge.handle(event)) {
                 val first = swapFirst
                 if (first == null) {
-                    if (draft?.bindings?.containsKey(event.keyCode) == true) {
-                        swapFirst = event.keyCode
+                    if (draft?.bindings?.containsKey(mappedKey) == true) {
+                        swapFirst = mappedKey
                     } else {
                         message = "Choose a button with a mapped action first."
                     }
-                } else if (draft?.requestSwap(first, event.keyCode) == true) {
+                } else if (draft?.requestSwap(first, mappedKey) == true) {
                     guidedSwap = false
                     swapFirst = null
                     message = null
@@ -283,12 +292,15 @@ internal class NativeControllerMappingSession(
                 return true
             }
             val target = pending
-            if (target != null && managerKey(event.keyCode) && captureEdge.handle(event)) {
-                draft?.assign(event.keyCode, target)
+            if (target != null && managerKey(mappedKey) && captureEdge.handle(event)) {
+                draft?.assign(mappedKey, target)
                 pending = null
                 revision++
                 return true
             }
+            // Consume Select/Back emitted by the selected gamepad so probing or mapping Select
+            // never leaks into Android back navigation and exits the mapping panel.
+            if (selectedGamepadBack) return true
         }
         return pressAssignment.capture(event) || pending != null || guidedSwap
     }

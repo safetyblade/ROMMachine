@@ -103,11 +103,6 @@ enum class MetaSystemID(val titleResId: Int, val imageResId: Int, val systemIDs:
         R.drawable.game_system_ws,
         listOf(SystemID.WS, SystemID.WSC),
     ),
-    DOS(
-        R.string.game_system_title_dos,
-        R.drawable.game_system_dos,
-        listOf(SystemID.DOS),
-    ),
     NINTENDO_3DS(
         R.string.game_system_title_3ds,
         R.drawable.game_system_3ds,
@@ -121,6 +116,7 @@ enum class MetaSystemID(val titleResId: Int, val imageResId: Int, val systemIDs:
     XBOX360(R.string.game_system_title_xbox360, R.drawable.game_system_xbox360, listOf(SystemID.XBOX360)),
     PLAYSTATION_3(R.string.game_system_title_ps3, R.drawable.game_system_ps3, listOf(SystemID.PLAYSTATION_3)),
     WII_U(R.string.game_system_title_wiiu, R.drawable.game_system_wiiu, listOf(SystemID.WII_U)),
+    PLAYSTATION_VITA(R.string.game_system_title_vita, R.drawable.game_system_vita, listOf(SystemID.PLAYSTATION_VITA)),
     ;
 
     fun color(): Int {
@@ -151,7 +147,6 @@ enum class MetaSystemID(val titleResId: Int, val imageResId: Int, val systemIDs:
                 SystemID.PC_ENGINE -> PC_ENGINE
                 SystemID.LYNX -> LYNX
                 SystemID.ATARI7800 -> ATARI7800
-                SystemID.DOS -> DOS
                 SystemID.NGP -> NGP
                 SystemID.NGC -> NGP
                 SystemID.WS -> WS
@@ -165,6 +160,7 @@ enum class MetaSystemID(val titleResId: Int, val imageResId: Int, val systemIDs:
                 SystemID.WII -> WII
                 SystemID.WII_U -> WII_U
                 SystemID.PLAYSTATION_3 -> PLAYSTATION_3
+                SystemID.PLAYSTATION_VITA -> PLAYSTATION_VITA
             }
         }
     }

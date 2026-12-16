@@ -19,7 +19,7 @@ LEGACY = {
     "mednafen_wswan": ["ws", "wsc"], "mupen64plus_next_gles3": ["n64"],
     "pcsx_rearmed": ["psx"], "ppsspp": ["psp"], "desmume": ["nds"],
     "melonds": ["nds"], "citra": ["3ds"], "fbneo": ["fbneo"],
-    "mame2003_plus": ["mame2003plus"], "dosbox_pure": ["dos"],
+    "mame2003_plus": ["mame2003plus"],
 }
 MODERN = {
     "pcsx_rearmed_modern": (["psx"], "cartdeck/pcsx-rearmed-modern.properties"),
@@ -33,6 +33,7 @@ NATIVE = {
     "hakux": (["xbox"], ["libhakuxcore.so"], "cartdeck/hakux.properties"),
     "xenia": (["xbox360"], ["libcartdeck_xenia.so"], "cartdeck/xenia.properties"),
     "cemu": (["wiiu"], ["libcemu_libretro_android.so"], "cartdeck/cemu.properties"),
+    "vita3k": (["vita"], ["libVita3K.so"], "cartdeck/vita3k.properties"),
     "armsx3": (["ps3"], ["libarmsx3-core.so"], "cartdeck/ps3/armsx3.properties"),
     "rpcs3-libretro": (["ps3"], ["librpcs3_libretro.so"], "cartdeck/ps3/rpcs3-libretro.properties"),
 }

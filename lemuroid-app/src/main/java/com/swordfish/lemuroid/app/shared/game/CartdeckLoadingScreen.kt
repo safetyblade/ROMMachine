@@ -35,7 +35,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -44,9 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -64,6 +61,9 @@ internal fun CartdeckLoadingScreen(
     onCancel: (() -> Unit)? = null,
     cancelling: Boolean = false,
     title: String? = null,
+    operationKind: String? = null,
+    stageLabel: String? = null,
+    progress: Float? = null,
 ) {
     val cancelFocus = remember { FocusRequester() }
     val cancelEdge = remember { ControllerMenuEdge() }
@@ -73,25 +73,29 @@ internal fun CartdeckLoadingScreen(
     }
     if (onCancel != null) BackHandler { if (!cancelling) onCancel() }
     val context = LocalContext.current.applicationContext
-    val appearance by produceState(initialValue = ShelfAppearance(), key1 = context) {
+    val appearance by produceState(
+        initialValue = com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
+        key1 = context,
+    ) {
         value =
             withContext(Dispatchers.IO) {
-                runCatching { ShelfStore(context).read().appearance }.getOrDefault(ShelfAppearance())
+                runCatching { ShelfStore(context).read().appearance }.getOrDefault(
+                    com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
+                )
             }
     }
-    val edition =
-        when (appearance.edition.lowercase()) {
-            "pink" -> CartdeckEditionPreset.PINK
-            "green" -> CartdeckEditionPreset.GREEN
-            else -> CartdeckEditionPreset.ORIGINAL
-        }
+    val edition = com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset(appearance.edition)
     val base = remember(context, edition) { context.resolveCartdeckEdition(edition) }
-    val chassis = appearance.custom["chassis"]?.let { Color(it.toInt()) } ?: base.chassis
-    val panel = appearance.custom["secondary"]?.let { Color(it.toInt()) } ?: base.secondary
-    val bezel = appearance.custom["bezel"]?.let { Color(it.toInt()) } ?: base.bezel
-    val accent = appearance.custom["accent"]?.let { Color(it.toInt()) } ?: base.accent
-    val ink = appearance.custom["onChassis"]?.let { Color(it.toInt()) } ?: base.onChassis
-    val button = appearance.custom["button"]?.let { Color(it.toInt()) } ?: base.button
+    val resolved =
+        remember(appearance, base) {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance(appearance, base)
+        }
+    val chassis = resolved.tokens.chassis
+    val panel = resolved.tokens.secondary
+    val bezel = resolved.tokens.bezel
+    val accent = resolved.tokens.accent
+    val ink = resolved.tokens.onChassis
+    val button = resolved.tokens.button
     val slot = RoundedCornerShape(18.dp)
 
     Box(
@@ -216,12 +220,38 @@ internal fun CartdeckLoadingScreen(
                         style = Stroke(width = 1.dp.toPx()),
                     )
                 }
+                if (!operationKind.isNullOrBlank()) {
+                    Text(
+                        text = operationKind.uppercase(java.util.Locale.ROOT),
+                        color = accent,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                }
                 Text(
                     title?.takeIf { it.isNotBlank() } ?: "Preparing cartridge",
                     color = ink,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                 )
+                if (!stageLabel.isNullOrBlank()) {
+                    Text(
+                        text = "Stage: $stageLabel",
+                        color = ink.copy(alpha = 0.88f),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (progress != null) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent,
+                        trackColor = bezel,
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -246,7 +276,11 @@ internal fun CartdeckLoadingScreen(
                     )
                 }
                 Text(
-                    "Loading time depends on the game and emulator.",
+                    if (progress != null) {
+                        "${(progress.coerceIn(0f, 1f) * 100).toInt()}% complete · Keep CARTDECK open until finished."
+                    } else {
+                        "Loading time depends on the game, firmware setup and emulator."
+                    },
                     color = ink.copy(alpha = 0.80f),
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,

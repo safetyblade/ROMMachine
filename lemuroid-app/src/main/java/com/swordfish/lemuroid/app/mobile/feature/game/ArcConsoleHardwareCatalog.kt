@@ -42,7 +42,7 @@ internal object ArcConsoleHardwareCatalog {
             SystemID.WS, SystemID.WSC -> ArcHardwareFamily.HANDHELD_DUAL_DIRECTION
             SystemID.NDS, SystemID.NINTENDO_3DS -> ArcHardwareFamily.TOUCH_DUAL_SCREEN
             SystemID.PSP, SystemID.N64 -> ArcHardwareFamily.SINGLE_ANALOG
-            SystemID.PSX, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3,
+            SystemID.PSX, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA,
             SystemID.DREAMCAST, SystemID.GAMECUBE, SystemID.XBOX, SystemID.XBOX360,
             ->
                 ArcHardwareFamily.DUAL_ANALOG
@@ -50,7 +50,6 @@ internal object ArcConsoleHardwareCatalog {
             SystemID.FBNEO, SystemID.MAME2003PLUS -> ArcHardwareFamily.ARCADE
             SystemID.ATARI2600, SystemID.ATARI7800 -> ArcHardwareFamily.ATARI
             SystemID.WII -> ArcHardwareFamily.WII_REMOTE
-            SystemID.DOS -> ArcHardwareFamily.DESKTOP
             SystemID.LYNX -> ArcHardwareFamily.HANDHELD_OPTIONS
             SystemID.WII_U -> ArcHardwareFamily.WII_U_GAMEPAD
         }

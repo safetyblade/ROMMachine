@@ -49,6 +49,8 @@ import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
+import com.swordfish.lemuroid.app.shared.profile.ActivePlayerIdentityPill
+import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 
 @Composable
@@ -57,6 +59,8 @@ fun MainTopBar(
     navController: NavHostController,
     onUpdateQueryString: (String) -> Unit,
     mainUIState: MainViewModel.UiState,
+    activeProfile: com.swordfish.lemuroid.app.shared.profile.ManagedProfile? = null,
+    onOpenProfiles: (() -> Unit)? = null,
 ) {
     Column {
         LemuroidTopAppBar(
@@ -64,6 +68,8 @@ fun MainTopBar(
             navController = navController,
             mainUIState = mainUIState,
             onUpdateQueryString = onUpdateQueryString,
+            activeProfile = activeProfile,
+            onOpenProfiles = onOpenProfiles,
         )
 
         AnimatedVisibility(mainUIState.operationInProgress) {
@@ -79,9 +85,29 @@ fun LemuroidTopAppBar(
     navController: NavController,
     mainUIState: MainViewModel.UiState,
     onUpdateQueryString: (String) -> Unit,
+    activeProfile: com.swordfish.lemuroid.app.shared.profile.ManagedProfile? = null,
+    onOpenProfiles: (() -> Unit)? = null,
 ) {
     val materials = LocalShelfMaterials.current
-    val topBarColor = materials.roomBackdrop
+    val safeSavePalette =
+        if (route == MainRoute.SAFESAVE || route == MainRoute.SAFESAVE_LIBRARY) {
+            com.swordfish.lemuroid.app.mobile.feature.product.resolveSafeSavePalette(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current,
+                materials,
+            )
+        } else {
+            null
+        }
+    val topBarColor = safeSavePalette?.backdrop ?: materials.roomBackdrop
+    val topBarInk = safeSavePalette?.creamInk ?: materials.sectionText
+    val topBarAccent = safeSavePalette?.goldAccent ?: materials.interactionAccent
+
+    val isJuniorSession =
+        activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+    if (route == MainRoute.JUNIOR_PLAYROOM) {
+        // Dedicated themed Playroom provides its own single authenticated Parent / Manager header.
+        return
+    }
 
     TopAppBar(
         title = {
@@ -93,9 +119,16 @@ fun LemuroidTopAppBar(
                     )
                 MainRoute.HOME -> BrandHeader("CARTDECK", R.drawable.cartdeck_brand_shelf)
                 MainRoute.GEM -> BrandHeader("GEM", R.drawable.cartdeck_brand_gem)
-                MainRoute.SAFESAVE -> BrandHeader("SafeSave", R.drawable.cartdeck_brand_safesave_mark)
+                MainRoute.SAFESAVE ->
+                    BrandHeader(
+                        "SafeSave",
+                        R.drawable.cartdeck_brand_safesave_mark,
+                        backdropOverride = topBarColor,
+                        accentOverride = topBarAccent,
+                        inkOverride = topBarInk,
+                    )
                 MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
-                MainRoute.CARTMOD -> BrandHeader("CARTMOD", R.drawable.cartdeck_brand_cartmod)
+                MainRoute.CARTLINK -> BrandHeader("CARTLINK", R.drawable.cartdeck_brand_cartlink)
                 MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
                 else -> Text(text = stringResource(route.titleId))
             }
@@ -104,13 +137,13 @@ fun LemuroidTopAppBar(
             TopAppBarDefaults.topAppBarColors(
                 scrolledContainerColor = topBarColor,
                 containerColor = topBarColor,
-                titleContentColor = materials.sectionText,
-                navigationIconContentColor = materials.sectionText,
-                actionIconContentColor = materials.sectionText,
+                titleContentColor = topBarInk,
+                navigationIconContentColor = topBarInk,
+                actionIconContentColor = topBarInk,
             ),
         navigationIcon = {
             AnimatedVisibility(
-                visible = route.parent != null,
+                visible = route.parent != null && !isJuniorSession,
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
@@ -122,15 +155,71 @@ fun LemuroidTopAppBar(
                 }
             }
         },
+        actions = {
+            val helpArticle = remember(route) { contextualHelpArticleFor(route) }
+            if (helpArticle != null && !isJuniorSession) {
+                TextButton(
+                    onClick = { navController.navigate(MainRoute.helpCentreRoute(articleId = helpArticle)) },
+                ) {
+                    Text(
+                        text = "Help",
+                        color = topBarInk,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            if (onOpenProfiles != null && route != MainRoute.SEARCH) {
+                val badgeLabel =
+                    when {
+                        activeProfile == null -> "Owner"
+                        isJuniorSession -> "JUNIOR · ${activeProfile.displayName}"
+                        else -> activeProfile.displayName
+                    }
+                ActivePlayerIdentityPill(
+                    name = badgeLabel,
+                    identity = CartProfileIdentity.forProfile(activeProfile),
+                    onOpen = onOpenProfiles,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+        },
     )
 }
+
+internal fun contextualHelpArticleFor(route: MainRoute): String? =
+    when (route) {
+        MainRoute.CARTVAULT -> "supported_consoles"
+        MainRoute.CONSOLE_VITA -> "vita_setup"
+        MainRoute.CONSOLE_PS3 -> "ps3_setup"
+        MainRoute.SETTINGS_BIOS -> "bios_management_overview"
+        MainRoute.DEVICE_FIT -> "devicefit_overview"
+        MainRoute.DEVICE_SETUP -> "device_setup_overview"
+        MainRoute.SYSTEM_MANAGEMENT -> "system_management_overview"
+        MainRoute.CARTVAULT_CONSOLES -> "console_manager_overview"
+        MainRoute.FILE_MANAGER -> "storage_requirements"
+        MainRoute.SAFESAVE, MainRoute.SAFESAVE_LIBRARY -> "safesave_backups"
+        MainRoute.CARTLINK -> "cartlink_discovery"
+        MainRoute.PROFILES -> "profiles_creation"
+        MainRoute.SETTINGS_INPUT_DEVICES, MainRoute.SETTINGS_LAYOUT -> "controller_mapping"
+        MainRoute.SETTINGS_SMARTVISUAL -> "smartvisual_guide"
+        MainRoute.SETTINGS_DISPLAY -> "display_settings_guide"
+        MainRoute.SETTINGS -> "what_cartdeck_includes"
+        else -> null
+    }
 
 @Composable
 private fun BrandHeader(
     title: String,
     icon: Int,
+    backdropOverride: Color? = null,
+    accentOverride: Color? = null,
+    inkOverride: Color? = null,
 ) {
     val materials = LocalShelfMaterials.current
+    val backdrop = backdropOverride ?: materials.roomBackdrop
+    val accent = accentOverride ?: materials.interactionAccent
+    val sectionInk = inkOverride ?: materials.sectionText
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -138,16 +227,15 @@ private fun BrandHeader(
         Icon(
             painterResource(icon),
             contentDescription = null,
-            tint = readableColor(materials.interactionAccent, listOf(materials.roomBackdrop), 3f),
+            tint = readableColor(accent, listOf(backdrop), 3f),
             modifier = Modifier.size(30.dp),
         )
-        val ink = readableColor(materials.sectionText, listOf(materials.roomBackdrop), 4.5f)
+        val ink = readableColor(sectionInk, listOf(backdrop), 4.5f)
         val wordmark =
             when (title) {
                 "CARTDECK" -> R.drawable.cartdeck_wordmark_native
                 "GEM" -> R.drawable.cartdeck_brand_gem_wordmark
                 "SafeSave" -> R.drawable.cartdeck_brand_safesave_wordmark
-                "CARTMOD" -> R.drawable.cartdeck_brand_cartmod_wordmark
                 "CARTVAULT" -> R.drawable.cartdeck_brand_cartvault_wordmark
                 else -> null
             }
@@ -178,35 +266,19 @@ internal fun ShelfActions(
     onToggleArrangeShelf: () -> Unit,
     onShelfAppearance: () -> Unit,
     onRefreshLibrary: () -> Unit,
-    onAddCartridges: () -> Unit,
+    onAddCartridges: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var libraryOptionsExpanded by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { libraryOptionsExpanded = true }) {
             Icon(painterResource(R.drawable.cartdeck_action_more), contentDescription = null)
-            Text("Shelf tools")
+            Text("Manage Shelf", maxLines = 1)
         }
         DropdownMenu(
             expanded = libraryOptionsExpanded,
             onDismissRequest = { libraryOptionsExpanded = false },
         ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.cartdeck_add_cartridges)) },
-                enabled = !operationsInProgress,
-                onClick = {
-                    libraryOptionsExpanded = false
-                    onAddCartridges()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
-                enabled = !operationsInProgress,
-                onClick = {
-                    libraryOptionsExpanded = false
-                    onRefreshLibrary()
-                },
-            )
             DropdownMenuItem(
                 text = {
                     val titleRes =
@@ -221,6 +293,14 @@ internal fun ShelfActions(
                 onClick = {
                     libraryOptionsExpanded = false
                     onToggleArrangeShelf()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
+                enabled = !operationsInProgress,
+                onClick = {
+                    libraryOptionsExpanded = false
+                    onRefreshLibrary()
                 },
             )
             DropdownMenuItem(

@@ -104,7 +104,7 @@ internal fun nativePreviewController(system: SystemID): TouchControllerID? =
     when (system) {
         SystemID.XBOX -> TouchControllerID.XBOX
         SystemID.XBOX360 -> TouchControllerID.XBOX360
-        SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3 -> TouchControllerID.PSX_DUALSHOCK
+        SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA -> TouchControllerID.PSX_DUALSHOCK
         SystemID.WII_U -> TouchControllerID.WII_CLASSIC
         else -> null
     }
@@ -120,6 +120,7 @@ internal fun UniversalControls(
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     physical: @Composable () -> Unit = {},
     advanced: (@Composable () -> Unit)? = null,
+    onSavedController: ((TouchControllerID) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -193,6 +194,11 @@ internal fun UniversalControls(
                 }
             }
         }
+        if (system == SystemID.PLAYSTATION_VITA) {
+            Text("Vita controller · dual analogue, L/R, Start and Select")
+            Text("Front touchscreen and rear touchpad are separate Vita inputs.")
+            Text("The DualShock preview is illustrative; L2/R2 and stick clicks are not Vita buttons.")
+        }
         if (controllers.size > 1) {
             var chooseNative by remember { mutableStateOf(false) }
             val title = if (system == SystemID.WII) "Wii controller" else "Console controller"
@@ -215,6 +221,7 @@ internal fun UniversalControls(
                                         scope.launch {
                                             if (manager.selectController(system, config, 0, option.name, game)) {
                                                 nativeName = option.name
+                                                onSavedController?.invoke(option.touchControllerID)
                                                 feedback =
                                                     if (onLiveController != null) {
                                                         "Controller saved. Restart the game to apply."

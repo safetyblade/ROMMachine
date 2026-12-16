@@ -6,6 +6,27 @@ import java.security.MessageDigest
 import java.util.Properties
 
 object Ps3Engine {
+    // ARMSX3 d396f0b6 returns system_state directly. RSX timing is not proof of display presentation.
+    fun hasFrameTiming(
+        bootAccepted: Boolean,
+        state: Int,
+        periodNs: Long,
+    ): Boolean = bootAccepted && state == 3 && periodNs > 0
+
+    // Ordinals verified against the pinned upstream ARMSX3.kt and System.h contract.
+    fun armsx3StateName(state: Int): String =
+        listOf("STOPPED", "LOADING", "STOPPING", "RUNNING", "PAUSED", "FROZEN", "READY", "STARTING")
+            .getOrNull(state) ?: "UNKNOWN_STATE"
+
+    fun armsx3BootResultName(result: Int): String =
+        listOf(
+            "NO_ERRORS", "GENERIC_ERROR", "NOTHING_TO_BOOT", "WRONG_DISC_LOCATION",
+            "INVALID_FILE_OR_FOLDER", "INVALID_BDVD_FOLDER", "INSTALL_FAILED", "DECRYPTION_ERROR",
+            "FILE_CREATION_ERROR", "FIRMWARE_MISSING", "FIRMWARE_VERSION", "UNSUPPORTED_DISC_TYPE",
+            "SAVESTATE_CORRUPTED", "SAVESTATE_VERSION_UNSUPPORTED", "STILL_RUNNING", "ALREADY_ADDED",
+            "CURRENTLY_RESTRICTED", "DATABASE_CONFIG_MISSING",
+        ).getOrNull(result) ?: "UNKNOWN_BOOT_RESULT"
+
     const val ARMSX3_REVISION = "d396f0b6b8372789e6423a4f4d242cab4c5135eb"
     const val RPCS3_REVISION = "993a9914a05361e6b3afe0487c463d9cb5f5b12b"
     val CONTROLLER = com.swordfish.touchinput.radial.settings.TouchControllerID.PSX_DUALSHOCK

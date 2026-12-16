@@ -37,6 +37,13 @@ class CartdeckConsoleLayoutCoverageTest {
                 assertTrue(system.systemCoreConfigs.isEmpty())
                 continue
             }
+            if (system.id == SystemID.PLAYSTATION_VITA) {
+                assertEquals("vita3k", system.nativeBackend)
+                assertTrue(system.systemCoreConfigs.isEmpty())
+                assertNotNull(TouchControllerID.getConfig(TouchControllerID.PSX_DUALSHOCK))
+                assertTrue(GripArcInputCatalog.forSystem(system.id).isNotEmpty())
+                continue
+            }
             if (system.id == SystemID.PLAYSTATION_3) {
                 assertEquals("ps3", system.nativeBackend)
                 assertTrue(system.systemCoreConfigs.isEmpty())

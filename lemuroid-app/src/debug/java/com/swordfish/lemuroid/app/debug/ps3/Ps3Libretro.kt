@@ -16,6 +16,12 @@ internal object Ps3Libretro {
         mediaDirectory: String,
     ): String
 
+    external fun nativeInstallFirmware(
+        root: String,
+        pup: String,
+        coreLibrary: String,
+    ): String
+
     external fun nativeSurface(surface: Surface?)
 
     external fun nativeStop()

@@ -170,15 +170,98 @@ class CartridgeSaveBinding(
         return !unresolvedRetired && matches.size == 1 && matches.single().cartridgeId == game.cartridgeId
     }
 
+    /** Read-only preview for an installed libretro SRAM cartridge that has never created a binding. */
+    fun newSharedBatteryDestination(game: Game): File? {
+        val legacy = legacySharedSram(game)
+        if (game.systemId == SystemID.NDS.dbname) {
+            val base = legacy.nameWithoutExtension
+            if (File(legacy.parentFile, "$base.dsv").exists() || File(legacy.parentFile, "$base.sav").exists()) {
+                return null
+            }
+        }
+        val scope = key("shared")
+        val cartridge = id(game)
+        val marker = File(directories.getSaveBindingsDirectory(), "$cartridge/sram/$scope.active")
+        val folder = File(directories.getSavesDirectory().canonicalFile, "cartridges/$cartridge/sram/$scope")
+        if (folder.exists() || folder.canonicalFile != folder) return null
+        if (listOf(legacy, marker).any { file ->
+                listOf("", ".bak", ".new").any { File(file.path + it).exists() }
+            }
+        ) {
+            return null
+        }
+        return File(folder, legacy.name)
+    }
+
+    /** Caller must hold the save storage lease and verify the active owner. */
+    suspend fun nativeSharedBatteryDestination(game: Game): File {
+        requireInstalledCartridge(game)
+        if (game.systemId == SystemID.NDS.dbname) {
+            val legacy = legacySharedSram(game)
+            val base = legacy.nameWithoutExtension
+            require(!File(legacy.parentFile, "$base.dsv").exists() && !File(legacy.parentFile, "$base.sav").exists()) {
+                "Legacy Nintendo DS save conversion could override the import; resolve legacy saves first"
+            }
+        }
+        return sramFile(game, legacySharedSram(game), "shared").canonicalFile
+    }
+
+    /** Read-only preview for an installed GBA cartridge that has never created a binding. */
+    fun newGbaBatteryDestination(game: Game): File? {
+        require(game.systemId == SystemID.GBA.dbname)
+        return newSharedBatteryDestination(game)
+    }
+
     /** Caller must hold the save storage lease and verify the active owner. */
     suspend fun nativeGbaBatteryFile(game: Game): File {
         require(game.systemId == SystemID.GBA.dbname)
+        return nativeSharedBatteryDestination(game)
+    }
+
+    /** Read an already-authoritative SRAM slot; never activate legacy migration during an import preview. */
+    suspend fun nativeSharedBatteryFile(
+        game: Game,
+        allowedSystem: SystemID,
+    ): File {
+        require(game.systemId == allowedSystem.dbname)
+        requireInstalledCartridge(game)
+        if (allowedSystem == SystemID.NDS) {
+            val legacy = legacySharedSram(game)
+            val base = legacy.nameWithoutExtension
+            require(!File(legacy.parentFile, "$base.dsv").exists() && !File(legacy.parentFile, "$base.sav").exists()) {
+                "Legacy Nintendo DS save conversion could override the import; resolve legacy saves first"
+            }
+        }
+        val directory =
+            checkNotNull(
+                boundDirectory(id(game), "sram", "shared", directories.getSavesDirectory(), "sram/${key("shared")}"),
+            ) { "Start this cartridge and create an in-game save first" }
+        return checkNotNull(boundFile(directory, legacySharedSram(game).name, false)) {
+            "No previously written cartridge-bound save"
+        }
+    }
+
+    /** Resolve only an explicitly selected PCSX card, using the same scope as SavesManager. */
+    suspend fun nativePs1CardFile(
+        game: Game,
+        modern: Boolean,
+    ): File {
+        require(game.systemId == SystemID.PSX.dbname)
+        requireInstalledCartridge(game)
+        val root = directories.getSavesDirectory()
+        val scope = if (modern) "pcsx_rearmed_modern" else "shared"
+        val directory = if (modern) File(root, "engine-save-ram/$scope") else root
+        check(directory.isDirectory || directory.mkdirs())
+        val legacy = File(directory, legacySharedSram(game).name)
+        return sramFile(game, legacy, scope).canonicalFile
+    }
+
+    suspend fun requireInstalledCartridge(game: Game) {
         require(
             installedGames().any {
                 it.cartridgeId == game.cartridgeId && it.fileUri == game.fileUri && it.systemId == game.systemId
             },
         ) { "Cartridge changed" }
-        return sramFile(game, legacySharedSram(game), "shared").canonicalFile
     }
 
     suspend fun sramFile(

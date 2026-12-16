@@ -10,9 +10,6 @@
     <string name="controller_standard">標準</string>
     <string name="controller_landscape">橫向</string>
     <string name="controller_portrait">纵向</string>
-    <string name="controller_dos_auto">自動</string>
-    <string name="controller_dos_mouse_left">滑鼠左鍵</string>
-    <string name="controller_dos_mouse_right">滑鼠右鍵</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">電視效果</string>
     <string name="setting_stella_crop_hoverscan">裁剪水平過掃描</string>

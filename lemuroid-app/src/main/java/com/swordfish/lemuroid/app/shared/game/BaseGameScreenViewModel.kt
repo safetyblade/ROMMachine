@@ -382,11 +382,19 @@ class BaseGameScreenViewModel(
         systemCoreConfig: SystemCoreConfig,
         gameLoader: GameLoader,
         requestLoadSave: Boolean,
+        profileRuntime: com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves? = null,
     ) {
         pivotArcHeldInputGate.clear()
         Timber.i("Calling load game: $game")
         preparation.start(viewModelScope) {
-            retroGameView.initialize(applicationContext, game, systemCoreConfig, gameLoader, requestLoadSave)
+            retroGameView.initialize(
+                applicationContext,
+                game,
+                systemCoreConfig,
+                gameLoader,
+                requestLoadSave,
+                profileRuntime = profileRuntime,
+            )
         }?.join()
     }
 
@@ -480,18 +488,27 @@ class BaseGameScreenViewModel(
         }
     }
 
-    suspend fun reset() =
+    suspend fun reset(): Boolean {
+        var succeeded = false
         withLoading {
             pivotArcHeldInputGate.clear()
             try {
                 delay(appContext.longAnimationDuration().toLong())
                 retroGameView.retroGameViewFlow().reset()
+                succeeded = true
             } catch (e: Throwable) {
                 Timber.e(e, "Error in reset")
             }
         }
+        return succeeded
+    }
 
     /** Remote/Menu action uses the same existing side-effect path as a controller shortcut. */
+    fun releaseForMenu() {
+        pivotArcHeldInputGate.clear()
+        inputs.releasePhysicalInputs()
+    }
+
     fun requestGameMenuFromHardware(): Boolean {
         if (retroGameView.isPreparing()) {
             cancelLoading()

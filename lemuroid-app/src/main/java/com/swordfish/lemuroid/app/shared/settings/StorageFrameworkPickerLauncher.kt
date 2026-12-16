@@ -17,6 +17,9 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
     @Inject
     lateinit var directoriesManager: DirectoriesManager
 
+    private val writeAccessMode: Boolean
+        get() = intent.getBooleanExtra(EXTRA_WRITE_ACCESS, false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -24,6 +27,9 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
             val intent =
                 Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
                     this.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // PREP-10 Step 1: write is requested only in the deliberate
+                    // write-access mode, never bundled into the read picker.
+                    if (writeAccessMode) this.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     this.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     this.addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
                     this.putExtra(Intent.EXTRA_LOCAL_ONLY, true)
@@ -54,23 +60,46 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
             val preferences = SharedPreferencesHelper.getLegacySharedPreferences(this)
             val key = getString(com.swordfish.lemuroid.lib.R.string.pref_key_extenral_folder)
             val previous = preferences.getString(key, null)?.let(Uri::parse)
+            val save: (Uri) -> Unit = { preferences.edit().putString(key, it.toString()).apply() }
             val accepted =
-                acceptLibraryFolder(
-                    previous = previous,
-                    selected = newFolder,
-                    acquire = {
-                        contentResolver.takePersistableUriPermission(
-                            it,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                        )
-                    },
-                    save = { preferences.edit().putString(key, it.toString()).apply() },
-                )
+                if (writeAccessMode) {
+                    upgradeLibraryFolderWriteAccess(
+                        previous = previous,
+                        selected = newFolder,
+                        acquire = {
+                            contentResolver.takePersistableUriPermission(
+                                it,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                            )
+                        },
+                        save = save,
+                    )
+                } else {
+                    acceptLibraryFolder(
+                        previous = previous,
+                        selected = newFolder,
+                        acquire = {
+                            contentResolver.takePersistableUriPermission(
+                                it,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                            )
+                        },
+                        save = save,
+                    )
+                }
             if (accepted) {
                 startLibraryIndexWork()
             } else {
+                // Decline-safe: a refused write upgrade changes nothing — the previous
+                // folder, its read grant, browsing and launching continue exactly as before.
                 displayErrorDialog(
-                    "Read access to the selected folder could not be kept.",
+                    if (writeAccessMode) {
+                        "Write access to the selected folder could not be kept. " +
+                            "Browsing and launching are unchanged."
+                    } else {
+                        "Read access to the selected folder could not be kept."
+                    },
                     getString(R.string.ok),
                 ) { finish() }
                 return
@@ -85,9 +114,18 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
 
     companion object {
         private const val REQUEST_CODE_PICK_FOLDER = 1
+        private const val EXTRA_WRITE_ACCESS = "cartdeck.writeAccess"
 
         fun pickFolder(context: Context) {
             context.startActivity(Intent(context, StorageFrameworkPickerLauncher::class.java))
+        }
+
+        /** PREP-10 Step 1: deliberate write-access request for the library folder. */
+        fun pickFolderForWriteAccess(context: Context) {
+            context.startActivity(
+                Intent(context, StorageFrameworkPickerLauncher::class.java)
+                    .putExtra(EXTRA_WRITE_ACCESS, true),
+            )
         }
     }
 }
@@ -107,3 +145,16 @@ internal fun acceptLibraryFolder(
     if (selected != previous) save(selected)
     return true
 }
+
+/**
+ * PREP-10 Step 1: sibling seam for the deliberate read+write upgrade. The decline-safe
+ * contract is inherited from [acceptLibraryFolder]: when the provider refuses the
+ * write grant, nothing is saved and the previous folder and its read grant are
+ * preserved exactly, so browsing and launching continue unchanged.
+ */
+internal fun upgradeLibraryFolderWriteAccess(
+    previous: Uri?,
+    selected: Uri,
+    acquire: (Uri) -> Unit,
+    save: (Uri) -> Unit,
+): Boolean = acceptLibraryFolder(previous, selected, acquire, save)

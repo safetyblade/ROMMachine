@@ -1,0 +1,72 @@
+[
+  {
+    "id": "HAPPY",
+    "label": "Happy",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "CALM",
+    "label": "Calm",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "EXCITED",
+    "label": "Excited",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "SLEEPY",
+    "label": "Sleepy",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "BRAVE",
+    "label": "Brave",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "CHEEKY",
+    "label": "Cheeky",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "CURIOUS",
+    "label": "Curious",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "FOCUSED",
+    "label": "Focused",
+    "symbol": "expression-focused",
+    "viewBox": "0 0 100 100",
+    "source": "expressions/expression-focused.svg"
+  },
+  {
+    "id": "PROUD",
+    "label": "Proud",
+    "symbol": "expression-proud",
+    "viewBox": "0 0 100 100",
+    "source": "expressions/expression-proud.svg"
+  },
+  {
+    "id": "DETERMINED",
+    "label": "Determined",
+    "symbol": "expression-determined",
+    "viewBox": "0 0 100 100",
+    "source": "expressions/expression-determined.svg"
+  },
+  {
+    "id": "MISCHIEVOUS",
+    "label": "Mischievous",
+    "symbol": "expression-mischievous",
+    "viewBox": "0 0 100 100",
+    "source": "expressions/expression-mischievous.svg"
+  },
+  {
+    "id": "WONDER",
+    "label": "Wonder",
+    "symbol": "expression-wonder",
+    "viewBox": "0 0 100 100",
+    "source": "expressions/expression-wonder.svg"
+  }
+]

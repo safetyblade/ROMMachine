@@ -23,13 +23,15 @@ internal class ControllerPressAssignment {
 
     fun capture(event: KeyEvent): Boolean {
         if (!waiting) return false
+        val gamepadBack = event.deviceId == deviceId && ControllerHardwareProfile.isGamepadBack(event)
         if (event.keyCode == KeyEvent.KEYCODE_MENU || event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE ||
-            event.keyCode == KeyEvent.KEYCODE_BACK
+            (event.keyCode == KeyEvent.KEYCODE_BACK && !gamepadBack)
         ) {
             return false
         }
-        if (event.deviceId == deviceId && ControllerHardwareProfile.bindable(event.keyCode) && edge.handle(event)) {
-            complete(event.keyCode)
+        val normalizedCode = ControllerHardwareProfile.normalizeBindableKey(event)
+        if (event.deviceId == deviceId && ControllerHardwareProfile.bindable(normalizedCode) && edge.handle(event)) {
+            complete(normalizedCode)
         }
         return true
     }

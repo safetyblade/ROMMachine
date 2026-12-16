@@ -10,9 +10,6 @@
     <string name="controller_standard">Standaard</string>
     <string name="controller_landscape">Landschap</string>
     <string name="controller_portrait">Portret</string>
-    <string name="controller_dos_auto">Automatisch</string>
-    <string name="controller_dos_mouse_left">Muis met linkerstick</string>
-    <string name="controller_dos_mouse_right">Muis met rechterstick</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">TV effect</string>
     <string name="setting_stella_crop_hoverscan">Horizontale overscan bijsnijden</string>

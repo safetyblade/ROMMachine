@@ -1,0 +1,2824 @@
+package com.swordfish.lemuroid.app.mobile.feature.shelf
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePreview
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.profile.CartBuilderCategory
+import com.swordfish.lemuroid.app.shared.profile.CartIconPicker
+import com.swordfish.lemuroid.app.shared.profile.CartOptionPicker
+import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
+import com.swordfish.lemuroid.app.shared.profile.JuniorCartPreset
+import com.swordfish.lemuroid.app.shared.profile.MiniatureCartIdentity
+import com.swordfish.lemuroid.app.shared.profile.ProfileIdentityArtwork
+import com.swordfish.lemuroid.app.shared.profile.ProfileKind
+import com.swordfish.lemuroid.app.shared.profile.QuickPickPresetCard
+import com.swordfish.lemuroid.app.shared.profile.StandardCartPreset
+import com.swordfish.lemuroid.app.shared.profile.StandardQuickPickPresetCard
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+enum class StudioDestination(val code: String, val title: String) {
+    HOME("CS-01", "Customisation Studio"),
+    QUICK("CS-02", "Quick editions"),
+    DESIGNER("CS-03", "Designer collections"),
+    DESIGN_DETAILS("CS-04", "Design details"),
+    CREATOR("CS-05", "Creator workshop"),
+    FULL_PREVIEW("CS-06", "Full preview"),
+    MY_DESIGNS("CS-07", "My designs"),
+    MY_CARTY("CS-08", "My CARTY"),
+    PLAYER_BANNERS("CS-09", "Player banners"),
+    ACCESSIBILITY("CS-10", "Accessibility"),
+}
+
+enum class CreatorDomain(val title: String) {
+    HARDWARE("Hardware"),
+    CARTRIDGES("Cartridges"),
+    SHELF("Shelf"),
+    DECORATION("Decoration"),
+    LIGHTING("Lighting"),
+    INTERFACE("Interface"),
+}
+
+enum class StudioPreviewMode(val title: String) {
+    SHELF("Shelf"),
+    HANDHELD("Handheld"),
+    APPLICATION("Application"),
+}
+
+data class CartdeckPlayerBanner(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val startArgb: Long,
+    val endArgb: Long,
+    val accentArgb: Long,
+    val patternId: String,
+)
+
+object CartdeckBannerCatalogue {
+    val banners: List<CartdeckPlayerBanner> =
+        listOf(
+            CartdeckPlayerBanner(
+                "signature",
+                "Signature Midnight",
+                "Midnight enamel with neon pink and cyan highlights",
+                0xFF13131AL,
+                0xFF282132L,
+                0xFF19F5DAL,
+                CartdeckSurfaceDesign.PATTERN_NONE,
+            ),
+            CartdeckPlayerBanner(
+                "thunder-circuit",
+                "Thunder Circuit",
+                "Dark charcoal carbon with electric-yellow traces",
+                0xFF151617L,
+                0xFF343020L,
+                0xFFFFDA24L,
+                CartdeckSurfaceDesign.PATTERN_ENERGY_TRACES,
+            ),
+            CartdeckPlayerBanner(
+                "tidal-pearl",
+                "Tidal Pearl",
+                "Deep sea slate with sea-glass current lines",
+                0xFF12252FL,
+                0xFF286A79L,
+                0xFF83DCD5L,
+                CartdeckSurfaceDesign.PATTERN_OCEAN_CURRENTS,
+            ),
+            CartdeckPlayerBanner(
+                "ember-carbon",
+                "Ember Carbon",
+                "Heated carbon weave and forged amber highlights",
+                0xFF1D1918L,
+                0xFF46312BL,
+                0xFFF38D4AL,
+                CartdeckSurfaceDesign.PATTERN_HEAT_WEAVE,
+            ),
+            CartdeckPlayerBanner(
+                "glacier-chrome",
+                "Glacier Chrome",
+                "Frosted alloy and crisp cyan speed facets",
+                0xFF14242DL,
+                0xFF2F4956L,
+                0xFFA6ECFFL,
+                CartdeckSurfaceDesign.PATTERN_ICE_FACETS,
+            ),
+            CartdeckPlayerBanner(
+                "retro-1989",
+                "Retro 1989",
+                "Classic handheld grid with burgundy accent",
+                0xFFDAD5C6L,
+                0xFFF1EDE1L,
+                0xFF8A3152L,
+                CartdeckSurfaceDesign.PATTERN_PIXEL_GRID,
+            ),
+            CartdeckPlayerBanner(
+                "orbital-vanguard",
+                "Orbital Vanguard",
+                "Armour composite olive with gold orbital bearings",
+                0xFF111916L,
+                0xFF29372BL,
+                0xFFF0B447L,
+                CartdeckSurfaceDesign.PATTERN_ORBITAL_BEARINGS,
+            ),
+            CartdeckPlayerBanner(
+                "relic-kingdom",
+                "Relic Kingdom",
+                "Forest enamel and aged temple masonry",
+                0xFF172218L,
+                0xFF304532L,
+                0xFFE0C27AL,
+                CartdeckSurfaceDesign.PATTERN_TEMPLE_MASONRY,
+            ),
+            CartdeckPlayerBanner(
+                "velocity-cobalt",
+                "Velocity Cobalt",
+                "High-speed cobalt lanes and arcade gold trim",
+                0xFF101B35L,
+                0xFF2257B5L,
+                0xFFFFD255L,
+                CartdeckSurfaceDesign.PATTERN_VELOCITY_LANES,
+            ),
+            CartdeckPlayerBanner(
+                "fusion-sentinel",
+                "Fusion Sentinel",
+                "Burnished armour plating and emerald telemetry",
+                0xFF261818L,
+                0xFF47282AL,
+                0xFF8BE6A0L,
+                CartdeckSurfaceDesign.PATTERN_SENTINEL_PANELS,
+            ),
+            CartdeckPlayerBanner(
+                "crystal-eternity",
+                "Crystal Eternity",
+                "Starlit indigo with silver crystal filigree",
+                0xFF14192DL,
+                0xFF384C7BL,
+                0xFFB5B2FFL,
+                CartdeckSurfaceDesign.PATTERN_CRYSTAL_FILIGREE,
+            ),
+            CartdeckPlayerBanner(
+                "circuit-grand-prix",
+                "Circuit Grand Prix",
+                "Racing crimson and checkered apex geometry",
+                0xFF20191DL,
+                0xFF472A30L,
+                0xFFF4DA73L,
+                CartdeckSurfaceDesign.PATTERN_GRID_AND_APEX,
+            ),
+        )
+
+    fun byId(id: String?): CartdeckPlayerBanner = banners.firstOrNull { it.id == id } ?: banners.first()
+}
+
+@Composable
+internal fun PlayerBannerCard(
+    banner: CartdeckPlayerBanner,
+    playerName: String,
+    identity: CartProfileIdentity,
+    subtitle: String,
+    highContrast: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val start = if (highContrast) Color.Black else Color(banner.startArgb)
+    val end = if (highContrast) Color(0xFF141414) else Color(banner.endArgb)
+    val accent = if (highContrast) Color.White else Color(banner.accentArgb)
+    val ink = readableColor(Color.White, listOf(start, end), 4.5f)
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 104.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.horizontalGradient(listOf(start, end)))
+                .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(18.dp)),
+    ) {
+        if (!highContrast && banner.patternId != CartdeckSurfaceDesign.PATTERN_NONE) {
+            Canvas(Modifier.matchParentSize()) {
+                drawCartdeckSurfaceDesign(
+                    patternId = banner.patternId,
+                    stampId = CartdeckSurfaceDesign.STAMP_NONE,
+                    frame = Rect(0f, 0f, size.width, size.height),
+                    exclusions = emptyList(),
+                    lineColour = accent,
+                    stampColour = accent,
+                    cellSize = 36.dp.toPx(),
+                    clearance = 0f,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ProfileIdentityArtwork(identity, "Player CARTY for $playerName", Modifier.size(68.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    playerName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ink.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    banner.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = readableColor(accent, listOf(start, end), 3f),
+                )
+            }
+        }
+    }
+}
+
+private val creatorDomainRoles: Map<CreatorDomain, List<Pair<String, String>>> =
+    mapOf(
+        CreatorDomain.HARDWARE to
+            listOf(
+                "chassis" to "Chassis",
+                "secondary" to "Side rails",
+                "bezel" to "Bezel",
+                "glass" to "Screen surround",
+                "button" to "Buttons",
+                "accent" to "Hardware accent",
+                "onChassis" to "Shell lettering",
+                "onButton" to "Button lettering",
+                "focus" to "Hardware focus",
+            ),
+        CreatorDomain.CARTRIDGES to
+            listOf(
+                "chassis" to "Cartridge body tint",
+                "accent" to "Cartridge highlight",
+                "focus" to "Selected cartridge ring",
+            ),
+        CreatorDomain.SHELF to
+            listOf(
+                "roomBackdrop" to "Room backdrop",
+                "shelfBackboard" to "Shelf backboard",
+                "shelfDeck" to "Shelf deck",
+                "shelfLip" to "Shelf rail lip",
+                "shelfGroove" to "Shelf groove",
+                "edgeHighlight" to "Machined edge",
+                "shelfShadow" to "Shelf shadow",
+                "sectionDivider" to "Section divider",
+                "vacantCell" to "Empty slot",
+                "sectionText" to "Section lettering",
+                "focusOutline" to "Shelf focus outline",
+                "interactionAccent" to "Interaction accent",
+            ),
+        CreatorDomain.INTERFACE to
+            listOf(
+                "appBackground" to "App background",
+                "appSurface" to "App surface",
+                "appSurfaceVariant" to "Card surface",
+                "appOnBackground" to "Background text",
+                "appOnSurface" to "Surface text",
+                "appPrimary" to "Primary action",
+                "appOnPrimary" to "Primary action text",
+                "appOutline" to "Outline & border",
+            ),
+    )
+
+@Composable
+internal fun CartdeckApplicationUiPreview(
+    appearance: ShelfAppearance,
+    modifier: Modifier = Modifier,
+    height: Dp = 152.dp,
+    landscape: Boolean = false,
+) {
+    CartridgeLibraryTheme(appearance = appearance) {
+        val scheme = MaterialTheme.colorScheme
+        Surface(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, scheme.outline, RoundedCornerShape(12.dp)),
+            color = scheme.background,
+            contentColor = scheme.onBackground,
+        ) {
+            if (landscape) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // Production landscape side navigation rail
+                    Surface(
+                        modifier = Modifier.width(84.dp).fillMaxHeight(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = scheme.surface,
+                        border = BorderStroke(1.dp, scheme.outlineVariant),
+                    ) {
+                        Column(
+                            Modifier.padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(7.dp),
+                                color = scheme.primary,
+                                contentColor = scheme.onPrimary,
+                            ) {
+                                Text(
+                                    "Shelf",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            }
+                            listOf("GEM", "Vault", "CARTLINK").forEach { nav ->
+                                Text(
+                                    nav,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    // Landscape content pane
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "CARTDECK · Landscape",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onBackground,
+                                maxLines = 1,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = scheme.primary,
+                                contentColor = scheme.onPrimary,
+                            ) {
+                                Text(
+                                    "Continue",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = scheme.surface,
+                            contentColor = scheme.onSurface,
+                            border = BorderStroke(1.dp, scheme.outline),
+                        ) {
+                            Column(
+                                Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    "Settings, Profiles & Shelf",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    "Coordinated dark or light UI surfaces stay crisp across all destinations.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "CARTDECK",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onBackground,
+                            maxLines = 1,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        ) {
+                            Text(
+                                "Continue",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        border = BorderStroke(1.dp, scheme.outline),
+                    ) {
+                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Settings & Profiles",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Text(
+                                "Coordinated app palette stays readable independently of hardware colour.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.surfaceVariant,
+                            border = BorderStroke(1.5.dp, scheme.primary),
+                        ) {
+                            Text(
+                                "Focused",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.surfaceVariant.copy(alpha = 0.55f),
+                        ) {
+                            Text(
+                                "Disabled",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurface.copy(alpha = 0.5f),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CoordinatedLivePreview(
+    appearance: ShelfAppearance,
+    mode: StudioPreviewMode,
+    onModeChange: (StudioPreviewMode) -> Unit,
+    onFullPreview: (() -> Unit)? = null,
+    compactHeight: Dp = 136.dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StudioPreviewMode.values().forEach { tab ->
+                    FilterChip(
+                        selected = mode == tab,
+                        onClick = { onModeChange(tab) },
+                        label = { Text(tab.title, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+            if (onFullPreview != null) {
+                TextButton(onClick = onFullPreview) {
+                    Text("Full preview", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        when (mode) {
+            StudioPreviewMode.SHELF -> CartdeckAppearancePreview(appearance, height = compactHeight)
+            StudioPreviewMode.HANDHELD -> CartdeckConsoleHardwarePreview(appearance, height = compactHeight)
+            StudioPreviewMode.APPLICATION -> CartdeckApplicationUiPreview(appearance, height = compactHeight)
+        }
+    }
+}
+
+/**
+ * Unified CARTDECK Customisation Studio implementing CS-01 through CS-10 over the
+ * existing ShelfAppearance / ShelfStore / CartdeckAppearanceResolver / CARTY authority.
+ */
+@Composable
+internal fun CustomisationStudioDialog(
+    appearance: ShelfAppearance,
+    onDismiss: () -> Unit,
+    onSave: (ShelfAppearance) -> Unit,
+    initialDestination: StudioDestination = StudioDestination.HOME,
+    initialCreatorDomain: CreatorDomain = CreatorDomain.HARDWARE,
+    playerName: String = "Owner",
+    playerKind: ProfileKind = ProfileKind.MANAGER,
+    playerIdentity: CartProfileIdentity = CartProfileIdentity(),
+    canEditIdentity: Boolean = true,
+    onSaveIdentity: ((CartProfileIdentity) -> Unit)? = null,
+    onSwitchPlayer: (() -> Unit)? = null,
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        CustomisationStudioScreen(
+            appearance = appearance,
+            onDismiss = onDismiss,
+            onSave = onSave,
+            initialDestination = initialDestination,
+            initialCreatorDomain = initialCreatorDomain,
+            playerName = playerName,
+            playerKind = playerKind,
+            playerIdentity = playerIdentity,
+            canEditIdentity = canEditIdentity,
+            onSaveIdentity = onSaveIdentity,
+            onSwitchPlayer = onSwitchPlayer,
+        )
+    }
+}
+
+@Composable
+internal fun CustomisationStudioScreen(
+    appearance: ShelfAppearance,
+    onDismiss: () -> Unit,
+    onSave: (ShelfAppearance) -> Unit,
+    initialDestination: StudioDestination = StudioDestination.HOME,
+    initialCreatorDomain: CreatorDomain = CreatorDomain.HARDWARE,
+    playerName: String = "Owner",
+    playerKind: ProfileKind = ProfileKind.MANAGER,
+    playerIdentity: CartProfileIdentity = CartProfileIdentity(),
+    canEditIdentity: Boolean = true,
+    onSaveIdentity: ((CartProfileIdentity) -> Unit)? = null,
+    onSwitchPlayer: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    var destination by remember(initialDestination) { mutableStateOf(initialDestination) }
+    var previousBeforeFullPreview by remember { mutableStateOf(initialDestination) }
+    var previewMode by remember { mutableStateOf(StudioPreviewMode.SHELF) }
+    var fullPreviewLandscape by remember { mutableStateOf(false) }
+
+    // Saved baseline tracked inside Studio so Apply keeps Studio open with an accurate baseline.
+    var appliedBaseline by remember { mutableStateOf(appearance) }
+    var appliedIdentityBaseline by remember { mutableStateOf(playerIdentity) }
+
+    // Draft appearance state (strictly local until Apply).
+    var edition by remember { mutableStateOf(appearance.edition) }
+    var highContrast by remember { mutableStateOf(appearance.highContrast) }
+    var reducedMotion by remember { mutableStateOf(appearance.reducedMotion) }
+    val overrides = remember { mutableStateMapOf<String, Long>().apply { putAll(appearance.custom) } }
+    val named = remember { mutableStateListOf<NamedAppearance>().apply { addAll(appearance.profiles) } }
+    var selectedProfileId by remember { mutableStateOf(appearance.activeProfileId) }
+    var selectedDesignId by remember { mutableStateOf(appearance.curatedDesignId) }
+    var patternId by remember { mutableStateOf(appearance.patternId) }
+    var stampId by remember { mutableStateOf(appearance.stampId) }
+    var finishId by remember { mutableStateOf(appearance.finishId) }
+    var bannerId by remember { mutableStateOf(appearance.bannerId) }
+    var decal by remember { mutableStateOf(appearance.decal) }
+    var lighting by remember { mutableStateOf(appearance.lighting) }
+    var modified by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    // Designer collection inspection + filtering
+    var designerSearch by remember { mutableStateOf("") }
+    var designerFilter by remember { mutableStateOf("All") }
+    var inspectedDesignId by remember { mutableStateOf(CartdeckCuratedDesigns.designerCollections.first().id) }
+
+    // Creator workshop state
+    var creatorDomain by remember(initialCreatorDomain) { mutableStateOf(initialCreatorDomain) }
+    var pickerRole by remember { mutableStateOf<String?>(null) }
+    var lightingPicker by remember { mutableStateOf(false) }
+
+    // My Designs dialogs
+    var nameAction by remember { mutableStateOf<String?>(null) }
+    var typedName by remember { mutableStateOf("") }
+    var renameTargetId by remember { mutableStateOf<String?>(null) }
+    var deleteConfirmTarget by remember { mutableStateOf<NamedAppearance?>(null) }
+    var confirmDirtyAction by remember { mutableStateOf<String?>(null) }
+    var warning by remember { mutableStateOf<String?>(null) }
+
+    // My CARTY local draft (CS-08)
+    var cartyDraft by remember { mutableStateOf(playerIdentity) }
+    var cartyTab by remember { mutableStateOf(if (playerKind == ProfileKind.JUNIOR) "Presets" else "Build") }
+    var cartyCategory by remember { mutableStateOf(CartBuilderCategory.BODY) }
+    var cartySavedNotice by remember { mutableStateOf<String?>(null) }
+
+    // Personal decal staging
+    val context = LocalContext.current
+    val decalStore = remember(context) { CartdeckDecalStore(context) }
+    val coroutineScope = rememberCoroutineScope()
+    val stagedAssets = remember { mutableStateListOf<String>() }
+    var appliedAssets by remember { mutableStateOf(emptySet<String>()) }
+    DisposableEffect(decalStore) {
+        onDispose {
+            stagedAssets.filterNot { it in appliedAssets }.forEach(decalStore::discard)
+        }
+    }
+    val imagePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                coroutineScope.launch {
+                    runCatching { decalStore.importImage(uri) }
+                        .onSuccess { id ->
+                            stagedAssets.add(id)
+                            decal = CartdeckPersonalDecal(assetId = id)
+                            modified = true
+                            warning = null
+                            statusMessage = null
+                        }.onFailure { warning = it.message ?: "Could not import artwork" }
+                }
+            }
+        }
+
+    val baseRoles = studioPresetRoles(edition)
+    val originalRoles = studioPresetRoles("original")
+    val pinkRoles = studioPresetRoles("pink")
+    val greenRoles = studioPresetRoles("green")
+
+    val draft =
+        ShelfAppearance(
+            edition = edition,
+            custom = overrides.toMap(),
+            highContrast = highContrast,
+            reducedMotion = reducedMotion,
+            profiles = named.toList(),
+            activeProfileId = if (modified) null else selectedProfileId,
+            curatedDesignId = if (modified) null else selectedDesignId,
+            patternId = patternId,
+            stampId = stampId,
+            decal = decal,
+            lighting = lighting,
+            finishId = finishId,
+            bannerId = bannerId,
+        )
+    val isDirty = draft != appliedBaseline || cartyDraft != appliedIdentityBaseline
+
+    fun discardUnapplied() {
+        edition = appliedBaseline.edition
+        highContrast = appliedBaseline.highContrast
+        reducedMotion = appliedBaseline.reducedMotion
+        overrides.clear()
+        overrides.putAll(appliedBaseline.custom)
+        named.clear()
+        named.addAll(appliedBaseline.profiles)
+        selectedProfileId = appliedBaseline.activeProfileId
+        selectedDesignId = appliedBaseline.curatedDesignId
+        patternId = appliedBaseline.patternId
+        stampId = appliedBaseline.stampId
+        finishId = appliedBaseline.finishId
+        bannerId = appliedBaseline.bannerId
+        decal = appliedBaseline.decal
+        lighting = appliedBaseline.lighting
+        modified = false
+        cartyDraft = appliedIdentityBaseline
+        warning = null
+        cartySavedNotice = null
+        statusMessage = "Unapplied changes discarded."
+    }
+
+    fun selectFactoryQuick(id: String) {
+        if (id in listOf("original", "pink", "green")) {
+            edition = id
+            overrides.clear()
+            selectedProfileId = null
+            selectedDesignId = null
+            patternId = CartdeckSurfaceDesign.PATTERN_NONE
+            stampId = CartdeckSurfaceDesign.STAMP_NONE
+            finishId = CartdeckSurfaceDesign.FINISH_NONE
+            decal = null
+            lighting = CartdeckLighting()
+        } else {
+            val applied = CartdeckCuratedDesigns.apply(draft, id)
+            edition = applied.edition
+            overrides.clear()
+            overrides.putAll(applied.custom)
+            selectedProfileId = null
+            selectedDesignId = applied.curatedDesignId
+            patternId = applied.patternId
+            stampId = applied.stampId
+            finishId = applied.finishId
+            decal = null
+            lighting = applied.lighting
+        }
+        modified = false
+        warning = null
+        statusMessage = null
+    }
+
+    fun selectCuratedDesign(design: CartdeckCuratedDesign) {
+        selectFactoryQuick(design.id)
+    }
+
+    fun selectPersonalDesign(item: NamedAppearance) {
+        edition = item.baseEdition
+        overrides.clear()
+        overrides.putAll(item.custom)
+        selectedProfileId = item.id
+        selectedDesignId = null
+        patternId = item.patternId
+        stampId = item.stampId
+        finishId = item.finishId
+        decal = item.decal
+        lighting = item.lighting
+        modified = false
+        warning = null
+        statusMessage = null
+    }
+
+    fun changeRoleColour(
+        role: String,
+        value: Color,
+    ) {
+        val proposed = overrides.toMap() + (role to studioLongColour(value))
+        val surface = shelfMaterials(ShelfAppearance(edition, proposed, highContrast, reducedMotion))
+        val appBg = proposed["appBackground"]?.let { Color(it.toInt()) } ?: surface.roomBackdrop
+        val appSurf = proposed["appSurface"]?.let { Color(it.toInt()) } ?: surface.shelfBackboard
+        val appPrim = proposed["appPrimary"]?.let { Color(it.toInt()) } ?: surface.interactionAccent
+        val unsafe =
+            when (role) {
+                "sectionText" -> colorContrast(value, surface.shelfBackboard) < 4.5f
+                "focusOutline" ->
+                    colorContrast(value, surface.shelfBackboard) < 3f ||
+                        colorContrast(value, surface.vacantCell) < 3f
+                "onChassis" ->
+                    colorContrast(
+                        value,
+                        Color(proposed["chassis"]?.toInt() ?: baseRoles.getValue("chassis").toArgb()),
+                    ) < 4.5f
+                "onButton" ->
+                    colorContrast(
+                        value,
+                        Color(proposed["button"]?.toInt() ?: baseRoles.getValue("button").toArgb()),
+                    ) < 4.5f
+                "appOnBackground" -> colorContrast(value, appBg) < 4.5f
+                "appOnSurface" -> colorContrast(value, appSurf) < 4.5f
+                "appOnPrimary" -> colorContrast(value, appPrim) < 4.5f
+                else -> false
+            }
+        if (unsafe) {
+            warning = "This colour has insufficient contrast on that surface."
+            return
+        }
+        overrides[role] = studioLongColour(value)
+        modified = true
+        warning = null
+        statusMessage = null
+        pickerRole = null
+    }
+
+    fun commitDraft(closeAfter: Boolean = false): Boolean {
+        val saved =
+            if (selectedProfileId != null && modified) {
+                val selected = selectedProfileId
+                val updated =
+                    named.map { item ->
+                        if (item.id == selected) {
+                            item.copy(
+                                baseEdition = edition,
+                                custom = overrides.toMap(),
+                                patternId = patternId,
+                                stampId = stampId,
+                                finishId = finishId,
+                                decal = decal,
+                                lighting = lighting,
+                                updatedAt = System.currentTimeMillis(),
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                named.clear()
+                named.addAll(updated)
+                draft.copy(profiles = updated, activeProfileId = selected)
+            } else {
+                draft
+            }
+        val toKeep =
+            stagedAssets.filter { asset ->
+                saved.decal?.assetId == asset ||
+                    saved.profiles.any { it.decal?.assetId == asset }
+            }.toSet()
+        val promoted = runCatching { toKeep.forEach(decalStore::promote) }
+        if (promoted.isFailure) {
+            warning = promoted.exceptionOrNull()?.message ?: "Could not save artwork"
+            return false
+        }
+        onSave(saved)
+        appliedBaseline = saved
+        if (cartyDraft != appliedIdentityBaseline && canEditIdentity) {
+            onSaveIdentity?.invoke(cartyDraft)
+            appliedIdentityBaseline = cartyDraft
+        }
+        modified = false
+        appliedAssets = toKeep
+        warning = null
+        statusMessage = "Applied ${CartdeckCuratedDesigns.displayTitle(saved)} for $playerName."
+        if (closeAfter) onDismiss()
+        return true
+    }
+
+    fun requestClose() {
+        if (isDirty) {
+            confirmDirtyAction = "exit"
+        } else {
+            onDismiss()
+        }
+    }
+
+    fun requestBack() {
+        if (destination == StudioDestination.FULL_PREVIEW) {
+            destination = previousBeforeFullPreview
+            return
+        }
+        if (destination == StudioDestination.DESIGN_DETAILS) {
+            destination = StudioDestination.DESIGNER
+            return
+        }
+        if (destination != StudioDestination.HOME && initialDestination == StudioDestination.HOME) {
+            destination = StudioDestination.HOME
+            return
+        }
+        requestClose()
+    }
+
+    BackHandler { requestBack() }
+
+    val primaryActionLabel =
+        when (destination) {
+            StudioDestination.HOME -> "Apply"
+            StudioDestination.QUICK -> "Apply edition"
+            StudioDestination.DESIGNER -> "Apply"
+            StudioDestination.DESIGN_DETAILS -> "Apply design"
+            StudioDestination.CREATOR -> "Apply draft"
+            StudioDestination.FULL_PREVIEW -> "Return to editor"
+            StudioDestination.MY_DESIGNS -> "Apply"
+            StudioDestination.MY_CARTY -> "Save identity"
+            StudioDestination.PLAYER_BANNERS -> "Apply banner"
+            StudioDestination.ACCESSIBILITY -> "Save preferences"
+        }
+
+    CartridgeLibraryTheme(appearance = draft) {
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                val isExpanded = maxWidth >= 840.dp
+                val isMedium = maxWidth >= 600.dp && maxWidth < 840.dp
+                val isShortLandscape = maxWidth > maxHeight && maxHeight < 480.dp
+                val twoPane = isMedium || isExpanded || isShortLandscape
+                val tileColumns =
+                    when {
+                        maxWidth >= 960.dp -> 4
+                        maxWidth >= 640.dp -> 3
+                        maxWidth >= 340.dp -> 2
+                        else -> 1
+                    }
+
+                val workspaceContent: @Composable () -> Unit = {
+                    when (destination) {
+                        StudioDestination.HOME ->
+                            StudioHomeContent(
+                                playerName = playerName,
+                                playerKind = playerKind,
+                                playerIdentity = cartyDraft,
+                                appliedAppearance = appliedBaseline,
+                                draftAppearance = draft,
+                                banner = CartdeckBannerCatalogue.byId(bannerId),
+                                tileColumns = tileColumns,
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
+                                onFullPreview = {
+                                    previousBeforeFullPreview = destination
+                                    destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onOpen = { destination = it },
+                                onSwitchPlayer =
+                                    onSwitchPlayer?.let {
+                                        {
+                                            if (isDirty) confirmDirtyAction = "switch" else it()
+                                        }
+                                    },
+                            )
+
+                        StudioDestination.QUICK ->
+                            StudioQuickEditionsContent(
+                                appliedAppearance = appliedBaseline,
+                                draftAppearance = draft,
+                                tileColumns = tileColumns,
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
+                                onFullPreview = {
+                                    previousBeforeFullPreview = destination
+                                    destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onSelectQuick = ::selectFactoryQuick,
+                            )
+
+                        StudioDestination.DESIGNER ->
+                            StudioDesignerCollectionsContent(
+                                appliedAppearance = appliedBaseline,
+                                draftAppearance = draft,
+                                search = designerSearch,
+                                onSearch = { designerSearch = it },
+                                filter = designerFilter,
+                                onFilter = { designerFilter = it },
+                                tileColumns = tileColumns,
+                                onInspect = { design ->
+                                    inspectedDesignId = design.id
+                                    selectCuratedDesign(design)
+                                    destination = StudioDestination.DESIGN_DETAILS
+                                },
+                                onQuickApply = ::selectCuratedDesign,
+                            )
+
+                        StudioDestination.DESIGN_DETAILS -> {
+                            val design =
+                                CartdeckCuratedDesigns.byId(inspectedDesignId)
+                                    ?: CartdeckCuratedDesigns.designerCollections.first()
+                            StudioDesignDetailsContent(
+                                design = design,
+                                applied =
+                                    appliedBaseline.curatedDesignId == design.id &&
+                                        appliedBaseline.activeProfileId == null,
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
+                                onFullPreview = {
+                                    previousBeforeFullPreview = destination
+                                    destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onPersonaliseInCreator = {
+                                    selectCuratedDesign(design)
+                                    modified = true
+                                    creatorDomain = CreatorDomain.HARDWARE
+                                    destination = StudioDestination.CREATOR
+                                },
+                                onApplyNow = {
+                                    selectCuratedDesign(design)
+                                    commitDraft(closeAfter = false)
+                                },
+                            )
+                        }
+
+                        StudioDestination.CREATOR ->
+                            StudioCreatorWorkshopContent(
+                                draft = draft,
+                                edition = edition,
+                                baseRoles = baseRoles,
+                                overrides = overrides,
+                                domain = creatorDomain,
+                                onDomain = { creatorDomain = it },
+                                showInlinePreview = !twoPane,
+                                previewMode = previewMode,
+                                onPreviewMode = { previewMode = it },
+                                onFullPreview = {
+                                    previousBeforeFullPreview = destination
+                                    destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onSelectBaseEdition = { baseEd ->
+                                    edition = baseEd
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onPickColour = { pickerRole = it },
+                                onResetRole = { role ->
+                                    overrides.remove(role)
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onResetWorkspace = {
+                                    overrides.clear()
+                                    patternId = CartdeckSurfaceDesign.PATTERN_NONE
+                                    stampId = CartdeckSurfaceDesign.STAMP_NONE
+                                    finishId = CartdeckSurfaceDesign.FINISH_NONE
+                                    decal = null
+                                    lighting = CartdeckLighting()
+                                    selectedProfileId = null
+                                    selectedDesignId = null
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onSelectFinish = { id ->
+                                    finishId = id
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onSelectPattern = { id ->
+                                    patternId = id
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onSelectStamp = { id ->
+                                    stampId = id
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onUpdateLighting = { updated ->
+                                    lighting = updated
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onPickLightingColour = { lightingPicker = true },
+                                canImportDecal = selectedProfileId != null,
+                                onImportDecal = {
+                                    imagePicker.launch(arrayOf("image/png", "image/webp", "image/jpeg"))
+                                },
+                                onUpdateDecal = { updated ->
+                                    decal = updated
+                                    modified = true
+                                    statusMessage = null
+                                },
+                                onSaveAsNew = {
+                                    typedName = ""
+                                    nameAction = "create"
+                                },
+                            )
+
+                        StudioDestination.FULL_PREVIEW ->
+                            StudioFullPreviewContent(
+                                draft = draft,
+                                mode = previewMode,
+                                onMode = { previewMode = it },
+                                landscape = fullPreviewLandscape,
+                                onSelectLandscape = { fullPreviewLandscape = it },
+                            )
+
+                        StudioDestination.MY_DESIGNS ->
+                            StudioMyDesignsContent(
+                                appliedAppearance = appliedBaseline,
+                                draftAppearance = draft,
+                                designs = named,
+                                selectedProfileId = selectedProfileId,
+                                modified = modified,
+                                onSelect = ::selectPersonalDesign,
+                                onCreate = {
+                                    typedName = ""
+                                    nameAction = "create"
+                                },
+                                onEditInCreator = { item ->
+                                    selectPersonalDesign(item)
+                                    destination = StudioDestination.CREATOR
+                                },
+                                onDuplicate = { item ->
+                                    val copy =
+                                        item.copy(
+                                            id = UUID.randomUUID().toString(),
+                                            name = item.name.take(50) + " Copy",
+                                            createdAt = System.currentTimeMillis(),
+                                            updatedAt = System.currentTimeMillis(),
+                                        )
+                                    named.add(copy)
+                                    selectPersonalDesign(copy)
+                                },
+                                onRename = { item ->
+                                    renameTargetId = item.id
+                                    typedName = item.name
+                                    nameAction = "rename"
+                                },
+                                onDeleteRequest = { deleteConfirmTarget = it },
+                                onUpdateSelected = {
+                                    val index = named.indexOfFirst { it.id == selectedProfileId }
+                                    if (index >= 0) {
+                                        named[index] =
+                                            named[index].copy(
+                                                baseEdition = edition,
+                                                custom = overrides.toMap(),
+                                                patternId = patternId,
+                                                stampId = stampId,
+                                                finishId = finishId,
+                                                decal = decal,
+                                                lighting = lighting,
+                                                updatedAt = System.currentTimeMillis(),
+                                            )
+                                        modified = false
+                                    }
+                                },
+                                onResetDefault = {
+                                    selectFactoryQuick(CartdeckCuratedDesigns.SIGNATURE_ID)
+                                },
+                            )
+
+                        StudioDestination.MY_CARTY ->
+                            StudioMyCartyContent(
+                                playerName = playerName,
+                                playerKind = playerKind,
+                                identity = cartyDraft,
+                                canEdit = canEditIdentity,
+                                selectedTab = cartyTab,
+                                onTab = { cartyTab = it },
+                                selectedCategory = cartyCategory,
+                                onCategory = { cartyCategory = it },
+                                notice = cartySavedNotice,
+                                onUpdate = {
+                                    cartyDraft = it
+                                    cartySavedNotice = null
+                                    statusMessage = null
+                                },
+                                onReset = {
+                                    cartyDraft = appliedIdentityBaseline
+                                    cartySavedNotice = null
+                                },
+                            )
+
+                        StudioDestination.PLAYER_BANNERS ->
+                            StudioPlayerBannersContent(
+                                playerName = playerName,
+                                playerIdentity = cartyDraft,
+                                selectedBannerId = bannerId,
+                                appliedBannerId = appliedBaseline.bannerId,
+                                highContrast = highContrast,
+                                tileColumns = tileColumns,
+                                onSelectBanner = {
+                                    bannerId = it
+                                    statusMessage = null
+                                },
+                            )
+
+                        StudioDestination.ACCESSIBILITY ->
+                            StudioAccessibilityContent(
+                                draft = draft,
+                                highContrast = highContrast,
+                                reducedMotion = reducedMotion,
+                                onHighContrast = {
+                                    highContrast = it
+                                    statusMessage = null
+                                },
+                                onReducedMotion = {
+                                    reducedMotion = it
+                                    statusMessage = null
+                                },
+                            )
+                    }
+                }
+
+                Column(Modifier.fillMaxSize()) {
+                    // Header bar
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (destination != StudioDestination.HOME) {
+                            TextButton(
+                                onClick = { requestBack() },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("‹ Back", maxLines = 1, softWrap = false) }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                destination.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val stateSuffix =
+                                when {
+                                    modified && isDirty -> "Modified"
+                                    isDirty -> "Unapplied"
+                                    else -> "Applied"
+                                }
+                            Text(
+                                "$playerName · ${CartdeckCuratedDesigns.displayTitle(draft)} · $stateSuffix",
+                                style = MaterialTheme.typography.labelSmall,
+                                color =
+                                    if (isDirty) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
+                                        context = context,
+                                        articleId = "customisation_levels",
+                                    ),
+                                )
+                            },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Help", maxLines = 1, softWrap = false)
+                        }
+                        TextButton(
+                            onClick = { requestClose() },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Close", maxLines = 1, softWrap = false)
+                        }
+                    }
+                    HorizontalDivider()
+
+                    // Body area: Expanded (3-col rail + editor + preview), Medium/ShortLandscape (2-col), Compact (1-col)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    ) {
+                        if (isExpanded && destination != StudioDestination.FULL_PREVIEW) {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .width(204.dp)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(
+                                    StudioDestination.HOME,
+                                    StudioDestination.QUICK,
+                                    StudioDestination.DESIGNER,
+                                    StudioDestination.CREATOR,
+                                    StudioDestination.MY_CARTY,
+                                    StudioDestination.PLAYER_BANNERS,
+                                    StudioDestination.MY_DESIGNS,
+                                    StudioDestination.ACCESSIBILITY,
+                                ).forEach { nav ->
+                                    val active =
+                                        destination == nav ||
+                                            (
+                                                nav == StudioDestination.DESIGNER &&
+                                                    destination == StudioDestination.DESIGN_DETAILS
+                                            )
+                                    FilterChip(
+                                        selected = active,
+                                        onClick = { destination = nav },
+                                        label = { Text(nav.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    )
+                                }
+                            }
+                            Box(
+                                Modifier.width(
+                                    1.dp,
+                                ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
+                            )
+                        }
+
+                        Column(
+                            modifier =
+                                Modifier
+                                    .weight(1.25f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            statusMessage?.let { msg ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                                ) {
+                                    Text(
+                                        msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                            workspaceContent()
+                            warning?.let {
+                                Text(
+                                    it,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+
+                        if (twoPane && destination != StudioDestination.FULL_PREVIEW &&
+                            destination != StudioDestination.MY_CARTY &&
+                            destination != StudioDestination.PLAYER_BANNERS
+                        ) {
+                            Box(
+                                Modifier.width(
+                                    1.dp,
+                                ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
+                            )
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .weight(0.85f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    "Live preview",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                CoordinatedLivePreview(
+                                    appearance = draft,
+                                    mode = previewMode,
+                                    onModeChange = { previewMode = it },
+                                    onFullPreview = {
+                                        previousBeforeFullPreview = destination
+                                        destination = StudioDestination.FULL_PREVIEW
+                                    },
+                                    compactHeight = if (isShortLandscape) 128.dp else 172.dp,
+                                )
+                                Text(
+                                    "Draft preview stays local until Apply. Library layout and saves are untouched.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+                    // Sticky bottom action bar above system & IME insets
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                when {
+                                    destination == StudioDestination.FULL_PREVIEW ->
+                                        destination = previousBeforeFullPreview
+                                    isDirty -> discardUnapplied()
+                                    else -> onDismiss()
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Cancel", maxLines = 1, softWrap = false) }
+                        Spacer(Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                when (destination) {
+                                    StudioDestination.FULL_PREVIEW -> destination = previousBeforeFullPreview
+                                    StudioDestination.MY_CARTY -> {
+                                        if (canEditIdentity) {
+                                            onSaveIdentity?.invoke(cartyDraft)
+                                            appliedIdentityBaseline = cartyDraft
+                                            cartySavedNotice = "CARTY identity saved for $playerName."
+                                            statusMessage = "Saved CARTY identity for $playerName."
+                                            if (draft != appliedBaseline) commitDraft(closeAfter = false)
+                                        }
+                                    }
+                                    else -> commitDraft(closeAfter = false)
+                                }
+                            },
+                            enabled = destination != StudioDestination.MY_CARTY || canEditIdentity,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(primaryActionLabel, maxLines = 1, softWrap = false) }
+                    }
+                }
+            }
+        }
+
+        // Colour picker modal (Creator roles)
+        pickerRole?.let { role ->
+            val curatedColours =
+                CartdeckCuratedDesigns.designs.mapNotNull { design ->
+                    design.colours[role]?.let { StudioNamedColour(design.title, Color(it.toInt())) }
+                }
+            val editionColours =
+                listOfNotNull(
+                    originalRoles[role]?.let { StudioNamedColour("Original", it) },
+                    pinkRoles[role]?.let { StudioNamedColour("Pink", it) },
+                    greenRoles[role]?.let { StudioNamedColour("Green", it) },
+                )
+            val current =
+                overrides[role]?.let { Color(it.toInt()) }
+                    ?: baseRoles[role]
+                    ?: MaterialTheme.colorScheme.surface
+            StudioColourPickerDialog(
+                role = role,
+                current = current,
+                defaults = editionColours + curatedColours,
+                onChoose = { changeRoleColour(role, it) },
+                onDismiss = { pickerRole = null },
+                warning = warning,
+            )
+        }
+
+        if (lightingPicker) {
+            StudioColourPickerDialog(
+                role = "light colour",
+                current = lighting.colour?.let { Color(it.toInt()) } ?: baseRoles.getValue("accent"),
+                defaults =
+                    listOf(
+                        StudioNamedColour("Edition accent", baseRoles.getValue("accent")),
+                        StudioNamedColour("Thunder yellow", Color(0xFFFFDA24)),
+                        StudioNamedColour("Electric cyan", Color(0xFF19F5DA)),
+                        StudioNamedColour("Acid green", Color(0xFF9BC74A)),
+                        StudioNamedColour("Amber", Color(0xFFFFC06A)),
+                        StudioNamedColour("Rose", Color(0xFFF2A9C9)),
+                    ),
+                onChoose = { chosen ->
+                    lighting = lighting.copy(colour = studioLongColour(chosen))
+                    modified = true
+                    lightingPicker = false
+                },
+                onDismiss = { lightingPicker = false },
+            )
+        }
+
+        if (nameAction != null) {
+            val collision =
+                named.any {
+                    it.name.equals(typedName.trim(), ignoreCase = true) &&
+                        (nameAction != "rename" || it.id != renameTargetId)
+                }
+            AlertDialog(
+                onDismissRequest = { nameAction = null },
+                title = { Text(if (nameAction == "rename") "Rename design" else "Save as personal design") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = typedName,
+                            onValueChange = { typedName = it.take(60) },
+                            label = { Text("Design name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (collision) {
+                            Text("Name already used", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = typedName.trim().isNotEmpty() && !collision,
+                        onClick = {
+                            if (nameAction == "rename") {
+                                val index = named.indexOfFirst { it.id == renameTargetId }
+                                if (index >= 0) {
+                                    named[index] =
+                                        named[index].copy(
+                                            name = typedName.trim(),
+                                            updatedAt = System.currentTimeMillis(),
+                                        )
+                                }
+                            } else {
+                                val item =
+                                    NamedAppearance(
+                                        name = typedName.trim(),
+                                        baseEdition = edition,
+                                        custom = overrides.toMap(),
+                                        patternId = patternId,
+                                        stampId = stampId,
+                                        finishId = finishId,
+                                        decal = decal,
+                                        lighting = lighting,
+                                    )
+                                named.add(item)
+                                selectedProfileId = item.id
+                                selectedDesignId = null
+                                modified = false
+                            }
+                            nameAction = null
+                        },
+                    ) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { nameAction = null }) { Text("Cancel") } },
+            )
+        }
+
+        deleteConfirmTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { deleteConfirmTarget = null },
+                title = { Text("Delete \"${target.name}\"?") },
+                text = {
+                    Text(
+                        "This removes the saved personal design from $playerName's list. " +
+                            "If it is currently applied, your active look remains as a custom snapshot.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        named.remove(target)
+                        if (selectedProfileId == target.id) {
+                            selectedProfileId = null
+                            modified = true
+                        }
+                        deleteConfirmTarget = null
+                    }) { Text("Delete") }
+                },
+                dismissButton = { TextButton(onClick = { deleteConfirmTarget = null }) { Text("Cancel") } },
+            )
+        }
+
+        confirmDirtyAction?.let { action ->
+            AlertDialog(
+                onDismissRequest = { confirmDirtyAction = null },
+                title = { Text("Unsaved customisation changes") },
+                text = {
+                    Text(
+                        if (action == "switch") {
+                            "Apply or discard your draft for $playerName before switching players. " +
+                                "Drafts never carry across profiles."
+                        } else {
+                            "Apply your draft to $playerName, or discard changes and restore the saved look?"
+                        },
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDirtyAction = null
+                        if (commitDraft(closeAfter = action != "switch") && action == "switch") {
+                            onSwitchPlayer?.invoke()
+                        }
+                    }) { Text("Apply") }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { confirmDirtyAction = null }) { Text("Keep editing") }
+                        TextButton(onClick = {
+                            confirmDirtyAction = null
+                            if (action == "switch") {
+                                onDismiss()
+                                onSwitchPlayer?.invoke()
+                            } else {
+                                onDismiss()
+                            }
+                        }) { Text("Discard") }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioHomeContent(
+    playerName: String,
+    playerKind: ProfileKind,
+    playerIdentity: CartProfileIdentity,
+    appliedAppearance: ShelfAppearance,
+    draftAppearance: ShelfAppearance,
+    banner: CartdeckPlayerBanner,
+    tileColumns: Int,
+    showInlinePreview: Boolean,
+    previewMode: StudioPreviewMode,
+    onPreviewMode: (StudioPreviewMode) -> Unit,
+    onFullPreview: () -> Unit,
+    onOpen: (StudioDestination) -> Unit,
+    onSwitchPlayer: (() -> Unit)?,
+) {
+    PlayerBannerCard(
+        banner = banner,
+        playerName = playerName,
+        identity = playerIdentity,
+        subtitle = "Applied design: ${CartdeckCuratedDesigns.displayTitle(appliedAppearance)}",
+        highContrast = draftAppearance.highContrast,
+    )
+    if (onSwitchPlayer != null && playerKind != ProfileKind.JUNIOR) {
+        TextButton(onClick = onSwitchPlayer, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Switch player profile")
+        }
+    }
+    if (showInlinePreview) {
+        CoordinatedLivePreview(
+            appearance = draftAppearance,
+            mode = previewMode,
+            onModeChange = onPreviewMode,
+            onFullPreview = onFullPreview,
+        )
+    }
+    Text("Workspaces", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    val cards =
+        listOf(
+            Triple(StudioDestination.QUICK, "Quick", "12 factory colour editions"),
+            Triple(StudioDestination.DESIGNER, "Designer", "15 themed & heritage collections"),
+            Triple(StudioDestination.CREATOR, "Creator", "Individual colours, materials & lighting"),
+            Triple(StudioDestination.MY_CARTY, "My CARTY", "Expanded character builder & presets"),
+            Triple(StudioDestination.PLAYER_BANNERS, "Player banners", "12 coordinated profile banners"),
+            Triple(
+                StudioDestination.MY_DESIGNS,
+                "My designs",
+                "${draftAppearance.profiles.size} personal saved designs",
+            ),
+            Triple(StudioDestination.ACCESSIBILITY, "Accessibility", "High contrast & reduced motion"),
+        )
+    cards.chunked(tileColumns).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { (dest, title, subtitle) ->
+                Surface(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 84.dp)
+                            .clickable { onOpen(dest) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun StudioQuickEditionsContent(
+    appliedAppearance: ShelfAppearance,
+    draftAppearance: ShelfAppearance,
+    tileColumns: Int,
+    showInlinePreview: Boolean,
+    previewMode: StudioPreviewMode,
+    onPreviewMode: (StudioPreviewMode) -> Unit,
+    onFullPreview: () -> Unit,
+    onSelectQuick: (String) -> Unit,
+) {
+    Text(
+        "Twelve factory colour editions. Thunder pairs electric-yellow hardware with a dark readable interface.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    if (showInlinePreview) {
+        CoordinatedLivePreview(
+            appearance = draftAppearance,
+            mode = previewMode,
+            onModeChange = onPreviewMode,
+            onFullPreview = onFullPreview,
+        )
+    }
+    CartdeckCuratedDesigns.quickEditionIds.chunked(tileColumns).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { id ->
+                val curated = CartdeckCuratedDesigns.byId(id)
+                val title = curated?.title ?: id.replaceFirstChar { it.uppercase() }
+                val preview =
+                    if (curated != null) {
+                        CartdeckCuratedDesigns.apply(ShelfAppearance(), curated.id)
+                    } else {
+                        ShelfAppearance(edition = id)
+                    }
+                val isSelected =
+                    if (curated != null) {
+                        draftAppearance.curatedDesignId == curated.id && draftAppearance.activeProfileId == null
+                    } else {
+                        draftAppearance.edition == id &&
+                            draftAppearance.curatedDesignId == null &&
+                            draftAppearance.activeProfileId == null &&
+                            draftAppearance.custom.isEmpty()
+                    }
+                val isApplied =
+                    if (curated != null) {
+                        appliedAppearance.curatedDesignId == curated.id && appliedAppearance.activeProfileId == null
+                    } else {
+                        appliedAppearance.edition == id &&
+                            appliedAppearance.curatedDesignId == null &&
+                            appliedAppearance.activeProfileId == null &&
+                            appliedAppearance.custom.isEmpty()
+                    }
+                val swatches =
+                    if (curated != null) {
+                        listOf("chassis", "appBackground", "appSurface", "accent").mapNotNull { key ->
+                            curated.colours[key]?.let { Color(it.toInt()) }
+                        }
+                    } else {
+                        val map = studioPresetRoles(id)
+                        listOf("chassis", "roomBackdrop", "shelfDeck", "accent").map { map.getValue(it) }
+                    }
+                Surface(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .border(
+                                if (isSelected) 2.dp else 1.dp,
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                RoundedCornerShape(14.dp),
+                            ).clickable { onSelectQuick(id) }
+                            .semantics {
+                                selected = isSelected
+                                contentDescription = "$title edition"
+                            },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CartdeckAppearancePreview(preview, height = 74.dp)
+                        Text(
+                            if (isSelected) "✓ $title" else title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            swatches.forEach { swatch ->
+                                Box(
+                                    Modifier
+                                        .size(14.dp)
+                                        .background(swatch, CircleShape)
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                )
+                            }
+                        }
+                        when {
+                            isApplied ->
+                                Text(
+                                    "Applied",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            isSelected ->
+                                Text(
+                                    "Selected",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                        }
+                    }
+                }
+            }
+            repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun StudioDesignerCollectionsContent(
+    appliedAppearance: ShelfAppearance,
+    draftAppearance: ShelfAppearance,
+    search: String,
+    onSearch: (String) -> Unit,
+    filter: String,
+    onFilter: (String) -> Unit,
+    tileColumns: Int,
+    onInspect: (CartdeckCuratedDesign) -> Unit,
+    onQuickApply: (CartdeckCuratedDesign) -> Unit,
+) {
+    Text(
+        "Fifteen original CARTDECK Designer collections with coordinated materials, patterns and engravings.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    OutlinedTextField(
+        value = search,
+        onValueChange = onSearch,
+        label = { Text("Search by collection name or genre") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf("All", "Classic", "Gaming Worlds", "Heritage").forEach { tab ->
+            FilterChip(
+                selected = filter == tab,
+                onClick = { onFilter(tab) },
+                label = { Text(tab) },
+            )
+        }
+    }
+    val query = search.trim().lowercase()
+    val filtered =
+        CartdeckCuratedDesigns.designerCollections.filter { design ->
+            val matchesFilter =
+                when (filter) {
+                    "Classic" ->
+                        design.id in
+                            listOf(
+                                CartdeckCuratedDesigns.SIGNATURE_ID,
+                                CartdeckCuratedDesigns.STEALTH_ACID_ID,
+                                CartdeckCuratedDesigns.ARCANA_GILDED_ID,
+                                CartdeckCuratedDesigns.WILDBOUND_FORGE_ID,
+                            )
+                    "Heritage" -> design.heritage
+                    "Gaming Worlds" ->
+                        !design.heritage &&
+                            design.id !in
+                            listOf(
+                                CartdeckCuratedDesigns.SIGNATURE_ID,
+                                CartdeckCuratedDesigns.STEALTH_ACID_ID,
+                                CartdeckCuratedDesigns.ARCANA_GILDED_ID,
+                                CartdeckCuratedDesigns.WILDBOUND_FORGE_ID,
+                            )
+                    else -> true
+                }
+            val matchesQuery =
+                query.isEmpty() ||
+                    design.title.lowercase().contains(query) ||
+                    design.description.lowercase().contains(query) ||
+                    design.materialSummary.lowercase().contains(query)
+            matchesFilter && matchesQuery
+        }
+    Text(
+        "Showing ${filtered.size} of ${CartdeckCuratedDesigns.designerCollections.size} collections",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    filtered.chunked(tileColumns).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { design ->
+                val preview = CartdeckCuratedDesigns.apply(ShelfAppearance(), design.id)
+                val isSelected = draftAppearance.curatedDesignId == design.id && draftAppearance.activeProfileId == null
+                val isApplied =
+                    appliedAppearance.curatedDesignId == design.id && appliedAppearance.activeProfileId == null
+                Surface(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .border(
+                                if (isSelected) 2.dp else 1.dp,
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                RoundedCornerShape(14.dp),
+                            ).clickable { onInspect(design) }
+                            .semantics {
+                                selected = isSelected
+                                contentDescription = "${design.title} designer collection"
+                            },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CartdeckConsoleHardwarePreview(preview, height = 74.dp, modifier = Modifier.weight(1f))
+                            CartdeckAppearancePreview(preview, height = 74.dp, modifier = Modifier.weight(1f))
+                        }
+                        Text(
+                            if (isSelected) "✓ ${design.title}" else design.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            design.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (isApplied) {
+                                    "Applied"
+                                } else if (design.heritage) {
+                                    "Heritage"
+                                } else {
+                                    "Designer"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color =
+                                    if (isApplied) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                            )
+                            TextButton(onClick = { onQuickApply(design) }) { Text("Select") }
+                        }
+                    }
+                }
+            }
+            repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun StudioDesignDetailsContent(
+    design: CartdeckCuratedDesign,
+    applied: Boolean,
+    showInlinePreview: Boolean,
+    previewMode: StudioPreviewMode,
+    onPreviewMode: (StudioPreviewMode) -> Unit,
+    onFullPreview: () -> Unit,
+    onPersonaliseInCreator: () -> Unit,
+    onApplyNow: () -> Unit,
+) {
+    val preview = CartdeckCuratedDesigns.apply(ShelfAppearance(), design.id)
+    Text(design.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Text(design.description, style = MaterialTheme.typography.bodyMedium)
+    if (showInlinePreview) {
+        CoordinatedLivePreview(
+            appearance = preview,
+            mode = previewMode,
+            onModeChange = onPreviewMode,
+            onFullPreview = onFullPreview,
+        )
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Material & finish", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(design.materialSummary, style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Pattern: ${CartdeckSurfaceDesign.patterns[design.patternId] ?: "None"} · " +
+                    "Engraving: ${CartdeckSurfaceDesign.stamps[design.stampId] ?: "None"} · " +
+                    "Finish: ${CartdeckSurfaceDesign.finishes[design.finishId] ?: "Standard matte"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("chassis", "secondary", "accent", "appBackground", "appSurface", "focus").forEach { key ->
+                    design.colours[key]?.let { argb ->
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .background(Color(argb.toInt()), CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        )
+                    }
+                }
+            }
+            Text(
+                if (design.id == CartdeckCuratedDesigns.SIGNATURE_ID) {
+                    "Includes subtle Signature neon static lighting."
+                } else {
+                    "Lighting defaults off; enable anytime in Creator."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (applied) {
+                Text(
+                    "Currently applied to this player.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(
+            onClick = onPersonaliseInCreator,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) { Text("Personalise in Creator") }
+        Button(
+            onClick = onApplyNow,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) { Text("Apply design") }
+    }
+}
+
+@Composable
+private fun StudioCreatorWorkshopContent(
+    draft: ShelfAppearance,
+    edition: String,
+    baseRoles: Map<String, Color>,
+    overrides: Map<String, Long>,
+    domain: CreatorDomain,
+    onDomain: (CreatorDomain) -> Unit,
+    showInlinePreview: Boolean,
+    previewMode: StudioPreviewMode,
+    onPreviewMode: (StudioPreviewMode) -> Unit,
+    onFullPreview: () -> Unit,
+    onSelectBaseEdition: (String) -> Unit,
+    onPickColour: (String) -> Unit,
+    onResetRole: (String) -> Unit,
+    onResetWorkspace: () -> Unit,
+    onSelectFinish: (String) -> Unit,
+    onSelectPattern: (String) -> Unit,
+    onSelectStamp: (String) -> Unit,
+    onUpdateLighting: (CartdeckLighting) -> Unit,
+    onPickLightingColour: () -> Unit,
+    canImportDecal: Boolean,
+    onImportDecal: () -> Unit,
+    onUpdateDecal: (CartdeckPersonalDecal?) -> Unit,
+    onSaveAsNew: () -> Unit,
+) {
+    if (showInlinePreview) {
+        CoordinatedLivePreview(
+            appearance = draft,
+            mode = previewMode,
+            onModeChange = onPreviewMode,
+            onFullPreview = onFullPreview,
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        CreatorDomain.values().forEach { tab ->
+            FilterChip(
+                selected = domain == tab,
+                onClick = { onDomain(tab) },
+                label = { Text(tab.title) },
+            )
+        }
+    }
+
+    when (domain) {
+        CreatorDomain.HARDWARE,
+        CreatorDomain.CARTRIDGES,
+        CreatorDomain.SHELF,
+        CreatorDomain.INTERFACE,
+        -> {
+            if (domain == CreatorDomain.CARTRIDGES) {
+                Text("Base cartridge shell geometry", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("original", "pink", "green").forEach { baseId ->
+                        FilterChip(
+                            selected = edition == baseId,
+                            onClick = { onSelectBaseEdition(baseId) },
+                            label = { Text(baseId.replaceFirstChar { it.uppercase() }) },
+                        )
+                    }
+                }
+            }
+            if (domain == CreatorDomain.HARDWARE) {
+                Text("Material finish", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CartdeckSurfaceDesign.finishes.forEach { (id, label) ->
+                        FilterChip(
+                            selected = draft.finishId == id,
+                            onClick = { onSelectFinish(id) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+            if (domain == CreatorDomain.INTERFACE) {
+                Text(
+                    "Application colours stay independent of hardware colours " +
+                        "(for example, Thunder pairs electric-yellow hardware with a dark interface).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            creatorDomainRoles[domain].orEmpty().forEach { (key, label) ->
+                val color =
+                    overrides[key]?.let { Color(it.toInt()) }
+                        ?: baseRoles[key]
+                        ?: MaterialTheme.colorScheme.surface
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clickable { onPickColour(key) }
+                            .semantics {
+                                contentDescription = "$label, ${studioColourName(color)}, change colour"
+                            }.padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .background(color, RoundedCornerShape(8.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
+                        )
+                        Column {
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "${studioColourName(color)} · ${studioColourHex(color)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (overrides.containsKey(key)) {
+                        TextButton(onClick = { onResetRole(key) }) { Text("Reset") }
+                    }
+                }
+            }
+        }
+
+        CreatorDomain.DECORATION -> {
+            Text(
+                "Surface pattern (${CartdeckSurfaceDesign.patterns.size})",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            CartdeckSurfaceDesign.patterns.entries.toList().chunked(2).forEach { chunk ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    chunk.forEach { (id, title) ->
+                        FilterChip(
+                            selected = draft.patternId == id,
+                            onClick = { onSelectPattern(id) },
+                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (chunk.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            HorizontalDivider()
+            Text(
+                "Surface engraving (${CartdeckSurfaceDesign.stamps.size})",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            CartdeckSurfaceDesign.stamps.entries.toList().chunked(2).forEach { chunk ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    chunk.forEach { (id, title) ->
+                        FilterChip(
+                            selected = draft.stampId == id,
+                            onClick = { onSelectStamp(id) },
+                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (chunk.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            HorizontalDivider()
+            Text("Personal image decal", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Personal artwork stays on this device and belongs to a saved personal design.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                enabled = canImportDecal,
+                onClick = onImportDecal,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(if (draft.decal == null) "Import image" else "Replace image") }
+            if (!canImportDecal) {
+                Text(
+                    "Save as a personal design first to attach a custom image decal.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            draft.decal?.let { current ->
+                Text("Scale: ${(current.scale * 100).toInt()}%")
+                Slider(
+                    value = current.scale,
+                    onValueChange = { onUpdateDecal(current.copy(scale = it)) },
+                    valueRange = 0.25f..1f,
+                )
+                Text("Rotation: ${current.rotation.toInt()}°")
+                Slider(
+                    value = current.rotation,
+                    onValueChange = { onUpdateDecal(current.copy(rotation = it)) },
+                    valueRange = -90f..90f,
+                )
+                Text("Opacity: ${(current.opacity * 100).toInt()}%")
+                Slider(
+                    value = current.opacity,
+                    onValueChange = { onUpdateDecal(current.copy(opacity = it)) },
+                    valueRange = 0.10f..1f,
+                )
+                TextButton(onClick = { onUpdateDecal(null) }) { Text("Remove decal") }
+            }
+        }
+
+        CreatorDomain.LIGHTING -> {
+            val lighting = draft.lighting
+            Text(
+                "Hardware-style shell and shelf lighting; never modifies game pixels.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    CartdeckLighting.MODE_OFF to "Off",
+                    CartdeckLighting.MODE_STATIC to "Static",
+                    CartdeckLighting.MODE_FEEDBACK to "Game feedback",
+                    CartdeckLighting.MODE_CONTROLLER to "Controller activity",
+                ).forEach { (modeId, label) ->
+                    FilterChip(
+                        selected = lighting.mode == modeId,
+                        onClick = { onUpdateLighting(lighting.copy(mode = modeId)) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            if (lighting.mode != CartdeckLighting.MODE_OFF) {
+                Text("Finish", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CartdeckLighting.finishes.forEach { (id, title) ->
+                        FilterChip(
+                            selected = lighting.finish == id,
+                            onClick = { onUpdateLighting(lighting.copy(finish = id)) },
+                            label = { Text(title) },
+                        )
+                    }
+                }
+                Text("Intensity: ${lighting.intensity}%")
+                Slider(
+                    value = lighting.intensity.toFloat(),
+                    onValueChange = { onUpdateLighting(lighting.copy(intensity = it.toInt().coerceIn(0, 100))) },
+                    valueRange = 0f..100f,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = lighting.colour == null,
+                        onClick = { onUpdateLighting(lighting.copy(colour = null)) },
+                        label = { Text("Follow accent") },
+                    )
+                    OutlinedButton(onClick = onPickLightingColour) { Text("Light colour") }
+                }
+                Text("Lighting zones", style = MaterialTheme.typography.titleSmall)
+                CartdeckLighting.availableZones.forEach { (id, title) ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = id in lighting.zones,
+                            onCheckedChange = { checked ->
+                                onUpdateLighting(
+                                    lighting.copy(
+                                        zones = if (checked) lighting.zones + id else lighting.zones - id,
+                                    ),
+                                )
+                            },
+                        )
+                        Text(title)
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onSaveAsNew, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text("Save as new")
+        }
+        TextButton(onClick = onResetWorkspace, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Reset workspace")
+        }
+    }
+}
+
+@Composable
+private fun StudioFullPreviewContent(
+    draft: ShelfAppearance,
+    mode: StudioPreviewMode,
+    onMode: (StudioPreviewMode) -> Unit,
+    landscape: Boolean,
+    onSelectLandscape: (Boolean) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Surface selector row (separated cleanly from orientation to prevent wrapping)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioPreviewMode.values().forEach { tab ->
+                FilterChip(
+                    selected = mode == tab,
+                    onClick = { onMode(tab) },
+                    label = { Text(tab.title, maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        // Dedicated orientation selector row (horizontally scrollable for compact screens & large font scale)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Orientation",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+            FilterChip(
+                selected = !landscape,
+                onClick = { onSelectLandscape(false) },
+                label = { Text("Portrait", maxLines = 1, softWrap = false) },
+            )
+            FilterChip(
+                selected = landscape,
+                onClick = { onSelectLandscape(true) },
+                label = { Text("Landscape", maxLines = 1, softWrap = false) },
+            )
+        }
+        val previewHeight =
+            when (mode) {
+                StudioPreviewMode.HANDHELD -> if (landscape) 216.dp else 360.dp
+                StudioPreviewMode.SHELF -> if (landscape) 220.dp else 284.dp
+                StudioPreviewMode.APPLICATION -> if (landscape) 210.dp else 280.dp
+            }
+        when (mode) {
+            StudioPreviewMode.SHELF ->
+                CartdeckAppearancePreview(draft, height = previewHeight, landscape = landscape)
+            StudioPreviewMode.HANDHELD ->
+                CartdeckConsoleHardwarePreview(draft, height = previewHeight, landscape = landscape)
+            StudioPreviewMode.APPLICATION ->
+                CartdeckApplicationUiPreview(draft, height = previewHeight, landscape = landscape)
+        }
+        Text(
+            "${if (landscape) "Landscape" else "Portrait"} preview · " +
+                "${CartdeckCuratedDesigns.displayTitle(draft)} · " +
+                "High contrast: ${if (draft.highContrast) "On" else "Off"} · " +
+                "Reduced motion: ${if (draft.reducedMotion) "On" else "Off"}.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StudioMyDesignsContent(
+    appliedAppearance: ShelfAppearance,
+    draftAppearance: ShelfAppearance,
+    designs: List<NamedAppearance>,
+    selectedProfileId: String?,
+    modified: Boolean,
+    onSelect: (NamedAppearance) -> Unit,
+    onCreate: () -> Unit,
+    onEditInCreator: (NamedAppearance) -> Unit,
+    onDuplicate: (NamedAppearance) -> Unit,
+    onRename: (NamedAppearance) -> Unit,
+    onDeleteRequest: (NamedAppearance) -> Unit,
+    onUpdateSelected: () -> Unit,
+    onResetDefault: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "Applied design",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                CartdeckCuratedDesigns.displayTitle(appliedAppearance),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "Personal designs belong only to the active player profile. Factory editions are immutable.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onCreate, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text("Create design")
+        }
+        OutlinedButton(onClick = onResetDefault, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Reset to Signature")
+        }
+    }
+    if (selectedProfileId != null && modified) {
+        OutlinedButton(onClick = onUpdateSelected, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Save changes to selected design")
+        }
+    }
+    if (designs.isEmpty()) {
+        Text(
+            "No saved personal designs yet. Pick any Quick or Designer look or " +
+                "customise in Creator, then tap Create design.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    designs.forEach { item ->
+        val selected = selectedProfileId == item.id && !modified
+        Surface(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .border(
+                        if (selected) 2.dp else 1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        RoundedCornerShape(14.dp),
+                    ),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (selected) "✓ ${item.name}" else item.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(onClick = { onSelect(item) }) { Text("Select") }
+                    TextButton(onClick = { onEditInCreator(item) }) { Text("Edit") }
+                    TextButton(onClick = { onDuplicate(item) }) { Text("Duplicate") }
+                    TextButton(onClick = { onRename(item) }) { Text("Rename") }
+                    TextButton(onClick = { onDeleteRequest(item) }) { Text("Delete") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioMyCartyContent(
+    playerName: String,
+    playerKind: ProfileKind,
+    identity: CartProfileIdentity,
+    canEdit: Boolean,
+    selectedTab: String,
+    onTab: (String) -> Unit,
+    selectedCategory: CartBuilderCategory,
+    onCategory: (CartBuilderCategory) -> Unit,
+    notice: String?,
+    onUpdate: (CartProfileIdentity) -> Unit,
+    onReset: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ProfileIdentityArtwork(identity, "Live CARTY preview for $playerName", Modifier.size(168.dp))
+        Text(playerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (!canEdit) {
+            Text(
+                "Manager verification is required to edit this profile's CARTY.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        notice?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Presets", "Build", "Icons").forEach { tab ->
+            FilterChip(
+                selected = selectedTab == tab,
+                onClick = { onTab(tab) },
+                label = { Text(tab) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    when (selectedTab) {
+        "Presets" -> {
+            if (playerKind != ProfileKind.JUNIOR) {
+                Text(
+                    "Standard presets (${StandardCartPreset.values().size})",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                StandardCartPreset.values().toList().chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { preset ->
+                            StandardQuickPickPresetCard(
+                                preset = preset,
+                                selected = identity.icon == null && identity.cart == preset.identity,
+                                onSelect = { if (canEdit) onUpdate(CartProfileIdentity(preset.identity)) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Text("JUNIOR presets (${JuniorCartPreset.values().size})", style = MaterialTheme.typography.titleMedium)
+            }
+            JuniorCartPreset.values().toList().chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { preset ->
+                        QuickPickPresetCard(
+                            preset = preset,
+                            selected = identity.icon == null && identity.cart == preset.identity,
+                            onSelect = { if (canEdit) onUpdate(CartProfileIdentity(preset.identity)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        "Build" -> {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CartBuilderCategory.values().forEach { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = { onCategory(cat) },
+                        label = { Text(cat.title) },
+                    )
+                }
+            }
+            CartOptionPicker(
+                category = selectedCategory,
+                current = identity.cart,
+                onSelect = { if (canEdit) onUpdate(CartProfileIdentity(it)) },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    enabled = canEdit,
+                    onClick = { onUpdate(CartProfileIdentity(MiniatureCartIdentity.randomise())) },
+                ) { Text("Randomise") }
+                TextButton(enabled = canEdit, onClick = onReset) { Text("Reset") }
+            }
+        }
+        "Icons" -> {
+            CartIconPicker(
+                selected = identity.icon,
+                onSelect = { if (canEdit) onUpdate(identity.copy(icon = it)) },
+                colourway = identity.cart.colours,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioPlayerBannersContent(
+    playerName: String,
+    playerIdentity: CartProfileIdentity,
+    selectedBannerId: String,
+    appliedBannerId: String,
+    highContrast: Boolean,
+    tileColumns: Int,
+    onSelectBanner: (String) -> Unit,
+) {
+    val active = CartdeckBannerCatalogue.byId(selectedBannerId)
+    PlayerBannerCard(
+        banner = active,
+        playerName = playerName,
+        identity = playerIdentity,
+        subtitle = active.subtitle,
+        highContrast = highContrast,
+    )
+    Text(
+        "Approved banner library (${CartdeckBannerCatalogue.banners.size})",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+    CartdeckBannerCatalogue.banners.chunked(tileColumns).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { banner ->
+                val isSelected = banner.id == selectedBannerId
+                val isApplied = banner.id == appliedBannerId
+                Surface(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .border(
+                                if (isSelected) 2.dp else 1.dp,
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                RoundedCornerShape(14.dp),
+                            ).clickable { onSelectBanner(banner.id) }
+                            .semantics {
+                                selected = isSelected
+                                contentDescription = "${banner.title} player banner"
+                            },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(banner.startArgb), Color(banner.endArgb)),
+                                    ),
+                                ).border(1.dp, Color(banner.accentArgb), RoundedCornerShape(10.dp)),
+                        )
+                        Text(
+                            if (isSelected) "✓ ${banner.title}" else banner.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (isApplied) {
+                            Text(
+                                "Applied",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+            repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun StudioAccessibilityContent(
+    draft: ShelfAppearance,
+    highContrast: Boolean,
+    reducedMotion: Boolean,
+    onHighContrast: (Boolean) -> Unit,
+    onReducedMotion: (Boolean) -> Unit,
+) {
+    Text(
+        "Accessibility preferences stay independent of factory editions and always take precedence " +
+            "over decorative patterns, engravings, finishes and lighting.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("High contrast", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Maximises text and focus outline contrast and disables decorative overlays.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = highContrast, onCheckedChange = onHighContrast)
+            }
+            HorizontalDivider()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Reduced motion",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Keeps lighting static and avoids unnecessary visual motion.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = reducedMotion, onCheckedChange = onReducedMotion)
+            }
+        }
+    }
+    Text("Text & focus preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    CartdeckApplicationUiPreview(draft, height = 148.dp)
+}

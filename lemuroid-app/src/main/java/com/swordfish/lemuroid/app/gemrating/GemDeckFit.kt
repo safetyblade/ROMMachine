@@ -105,7 +105,6 @@ object GemDeckFit {
             "3ds" to 8,
             "fbneo" to 7,
             "mame2003plus" to 6,
-            "dos" to 4,
             "dc" to 6,
             "gc" to 6,
             "ps2" to 6,
@@ -114,6 +113,7 @@ object GemDeckFit {
             "xbox360" to 5,
             "wiiu" to 5,
             "ps3" to 4,
+            "vita" to 4,
         )
 
     /** Exact release IDs only, not title aliases or controller-based assessments. */

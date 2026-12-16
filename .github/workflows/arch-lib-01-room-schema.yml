@@ -39,7 +39,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$GRADLE_BIN" :retrograde-app-shared:kaptDebugKotlin --no-daemon --no-configuration-cache --max-workers=2
+          bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" :retrograde-app-shared:kaptDebugKotlin \
+            --no-daemon --no-configuration-cache --max-workers=2
       - name: Require generated Room v14 schema and preserve historical v13
         shell: bash
         run: |

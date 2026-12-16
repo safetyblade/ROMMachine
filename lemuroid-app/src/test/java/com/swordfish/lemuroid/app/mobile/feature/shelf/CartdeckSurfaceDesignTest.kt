@@ -10,6 +10,17 @@ import org.junit.Test
 /** Defensive proof that decorative art cannot occupy measured game or control pixels. */
 class CartdeckSurfaceDesignTest {
     @Test
+    fun newShelfStartsWithSignatureWithoutReplacingOtherPresets() {
+        val initial = ShelfLayout().appearance
+        assertEquals(CartdeckCuratedDesigns.SIGNATURE_ID, initial.curatedDesignId)
+        assertEquals(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.SIGNATURE_ID)?.colours, initial.custom)
+        val original = initial.choosePreset("original")
+        assertEquals("original", original.edition)
+        assertTrue(original.custom.isEmpty())
+        assertEquals(null, original.curatedDesignId)
+    }
+
+    @Test
     fun specialEditionsPreserveCompleteMaterialRolesAndSafeDefaults() {
         val baseline = requireNotNull(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.STEALTH_ACID_ID))
         val ids =
@@ -21,9 +32,10 @@ class CartdeckSurfaceDesignTest {
             )
         for (id in ids) {
             val design = requireNotNull(CartdeckCuratedDesigns.byId(id))
-            assertEquals(baseline.colours.keys, design.colours.keys)
+            assertTrue(design.colours.keys.containsAll(baseline.colours.keys))
             assertTrue(CartdeckSurfaceDesign.validPattern(design.patternId))
             assertTrue(CartdeckSurfaceDesign.validStamp(design.stampId))
+            assertTrue(CartdeckSurfaceDesign.validFinish(design.finishId))
             val applied = CartdeckCuratedDesigns.apply(ShelfAppearance(), id)
             assertEquals(id, applied.curatedDesignId)
             assertEquals(design.colours, applied.custom)
@@ -39,7 +51,18 @@ class CartdeckSurfaceDesignTest {
                 }
             assertEquals(expectedLighting, applied.lighting)
         }
-        assertEquals(5, CartdeckCuratedDesigns.designs.map { it.id }.distinct().size)
+        assertEquals(5, CartdeckCuratedDesigns.legacyDesigns.map { it.id }.distinct().size)
+        assertEquals(12, CartdeckCuratedDesigns.quickEditionIds.distinct().size)
+        assertEquals(15, CartdeckCuratedDesigns.designerCollections.map { it.id }.distinct().size)
+        assertEquals(24, CartdeckCuratedDesigns.designs.map { it.id }.distinct().size)
+        val thunder = requireNotNull(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.THUNDER_ID))
+        assertEquals(0xFFFFDA24L, thunder.colours["chassis"])
+        assertEquals(0xFF211E16L, thunder.colours["appBackground"])
+        for (design in CartdeckCuratedDesigns.designs) {
+            assertTrue("Pattern invalid for ${design.id}", CartdeckSurfaceDesign.validPattern(design.patternId))
+            assertTrue("Stamp invalid for ${design.id}", CartdeckSurfaceDesign.validStamp(design.stampId))
+            assertTrue("Finish invalid for ${design.id}", CartdeckSurfaceDesign.validFinish(design.finishId))
+        }
     }
 
     @Test

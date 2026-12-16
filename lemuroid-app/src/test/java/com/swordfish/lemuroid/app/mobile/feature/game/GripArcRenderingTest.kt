@@ -603,7 +603,6 @@ class GripArcRenderingTest {
             SystemID.XBOX360 to TouchControllerID.XBOX360,
             SystemID.PLAYSTATION_2 to TouchControllerID.PSX_DUALSHOCK,
             SystemID.PLAYSTATION_3 to TouchControllerID.PSX_DUALSHOCK,
-            SystemID.DOS to TouchControllerID.DOS,
             SystemID.WII_U to TouchControllerID.WII_CLASSIC,
             SystemID.WII to TouchControllerID.WII_SIDEWAYS,
             SystemID.WII to TouchControllerID.WII_CLASSIC,
@@ -796,8 +795,8 @@ class GripArcRenderingTest {
                         system.optJSONArray("variants")?.entries()?.map { it.getString("id") } ?: listOf("base")
                     variants.map { id to it }
                 }.toSet()
-        assertEquals(53, declared.size)
-        assertEquals(33, declared.map { it.first }.toSet().size)
+        assertEquals(50, declared.size)
+        assertEquals(32, declared.map { it.first }.toSet().size)
 
         val fixtures =
             standaloneModes.associateBy { (system, controller, alternate) ->
@@ -806,7 +805,6 @@ class GripArcRenderingTest {
                         TouchControllerID.PCE -> "digital2"
                         TouchControllerID.PSX -> "digital"
                         TouchControllerID.PSX_DUALSHOCK -> if (system == SystemID.PSX) "dualshock" else "base"
-                        TouchControllerID.DOS -> "gamepad"
                         TouchControllerID.WII_CLASSIC ->
                             if (system == SystemID.WII) {
                                 "classic"

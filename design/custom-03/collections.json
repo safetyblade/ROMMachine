@@ -1,0 +1,437 @@
+{
+  "schemaVersion": 1,
+  "commission": "CUSTOM-03",
+  "existingRetain": [
+    "signature-005",
+    "stealth-acid-001",
+    "arcana-gilded-002",
+    "wildbound-forge-003",
+    "light-004"
+  ],
+  "collections": [
+    {
+      "id": "thunder-circuit",
+      "title": "Thunder / Circuit",
+      "lore": "Creature-collecting quests and electric elemental powers",
+      "material": "Carbon inlay with yellow enamel",
+      "baseEdition": "original",
+      "patternId": "energy-traces",
+      "stampId": "energy-node",
+      "patternSource": "patterns/energy-traces.svg",
+      "stampSource": "engravings/energy-node.svg",
+      "finishId": "enamel-carbon",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#FFDA24",
+        "secondary": "#A48A35",
+        "bezel": "#0E0E0F",
+        "glass": "#080909",
+        "button": "#24262B",
+        "accent": "#FFDA24",
+        "onChassis": "#111111",
+        "onButton": "#FFFFFF",
+        "focus": "#FFDA24"
+      },
+      "shelf": {
+        "roomBackdrop": "#151617",
+        "shelfBackboard": "#201F1A",
+        "shelfDeck": "#343020",
+        "shelfLip": "#A48A35",
+        "shelfGroove": "#111213",
+        "edgeHighlight": "#A48A35",
+        "shelfShadow": "#0D0D0E",
+        "sectionDivider": "#A48A35",
+        "vacantCell": "#343020",
+        "sectionText": "#FFF3BC",
+        "focusOutline": "#FFDA24",
+        "interactionAccent": "#FFDA24"
+      },
+      "application": {
+        "background": "#151617",
+        "surface": "#343020",
+        "surfaceVariant": "#2B281D",
+        "onBackground": "#FFF3BC",
+        "onSurface": "#FFF3BC",
+        "primary": "#FFDA24",
+        "onPrimary": "#111111",
+        "outline": "#A48A35"
+      },
+      "contrast": {
+        "textOnBackground": 16.22,
+        "textOnSurface": 11.83,
+        "primaryText": 13.76,
+        "hardwareText": 13.76,
+        "buttonText": 15.14
+      }
+    },
+    {
+      "id": "tidal-pearl",
+      "title": "Tidal / Pearl",
+      "lore": "Submerged kingdoms, maritime adventures and exploration",
+      "material": "Pearlescent enamel and sea-glass trim",
+      "baseEdition": "original",
+      "patternId": "ocean-currents",
+      "stampId": "sonar-shell",
+      "patternSource": "patterns/ocean-currents.svg",
+      "stampSource": "engravings/sonar-shell.svg",
+      "finishId": "pearl",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#286A79",
+        "secondary": "#A6D1CF",
+        "bezel": "#0C181F",
+        "glass": "#070F13",
+        "button": "#183E4B",
+        "accent": "#83DCD5",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#83DCD5"
+      },
+      "shelf": {
+        "roomBackdrop": "#12252F",
+        "shelfBackboard": "#18303A",
+        "shelfDeck": "#23434D",
+        "shelfLip": "#A6D1CF",
+        "shelfGroove": "#0F1E27",
+        "edgeHighlight": "#A6D1CF",
+        "shelfShadow": "#0B161C",
+        "sectionDivider": "#A6D1CF",
+        "vacantCell": "#23434D",
+        "sectionText": "#EDF6EE",
+        "focusOutline": "#83DCD5",
+        "interactionAccent": "#83DCD5"
+      },
+      "application": {
+        "background": "#12252F",
+        "surface": "#23434D",
+        "surfaceVariant": "#1E3A44",
+        "onBackground": "#EDF6EE",
+        "onSurface": "#EDF6EE",
+        "primary": "#83DCD5",
+        "onPrimary": "#111111",
+        "outline": "#A6D1CF"
+      },
+      "contrast": {
+        "textOnBackground": 14.28,
+        "textOnSurface": 9.6,
+        "primaryText": 11.84,
+        "hardwareText": 6.13,
+        "buttonText": 11.48
+      }
+    },
+    {
+      "id": "ember-carbon",
+      "title": "Ember / Carbon",
+      "lore": "Underground racing, industrial combat and volcanic worlds",
+      "material": "Dark carbon weave and heated metal channels",
+      "baseEdition": "original",
+      "patternId": "heat-weave",
+      "stampId": "forge-channel",
+      "patternSource": "patterns/heat-weave.svg",
+      "stampSource": "engravings/forge-channel.svg",
+      "finishId": "carbon-weave",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#29272A",
+        "secondary": "#8B5742",
+        "bezel": "#131010",
+        "glass": "#0C0A0A",
+        "button": "#383033",
+        "accent": "#F38D4A",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#F38D4A"
+      },
+      "shelf": {
+        "roomBackdrop": "#1D1918",
+        "shelfBackboard": "#2B211F",
+        "shelfDeck": "#46312B",
+        "shelfLip": "#8B5742",
+        "shelfGroove": "#181514",
+        "edgeHighlight": "#8B5742",
+        "shelfShadow": "#110F0E",
+        "sectionDivider": "#8B5742",
+        "vacantCell": "#46312B",
+        "sectionText": "#F9E1CC",
+        "focusOutline": "#F38D4A",
+        "interactionAccent": "#F38D4A"
+      },
+      "application": {
+        "background": "#1D1918",
+        "surface": "#46312B",
+        "surfaceVariant": "#3A2A25",
+        "onBackground": "#F9E1CC",
+        "onSurface": "#F9E1CC",
+        "primary": "#F38D4A",
+        "onPrimary": "#111111",
+        "outline": "#8B5742"
+      },
+      "contrast": {
+        "textOnBackground": 13.84,
+        "textOnSurface": 9.61,
+        "primaryText": 7.84,
+        "hardwareText": 14.81,
+        "buttonText": 12.81
+      }
+    },
+    {
+      "id": "glacier-chrome",
+      "title": "Glacier / Chrome",
+      "lore": "Futuristic racing, frozen planets and science-fiction machinery",
+      "material": "Frosted alloy with polished chrome edges",
+      "baseEdition": "original",
+      "patternId": "ice-facets",
+      "stampId": "crystal-speed",
+      "patternSource": "patterns/ice-facets.svg",
+      "stampSource": "engravings/crystal-speed.svg",
+      "finishId": "frosted-chrome",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#557782",
+        "secondary": "#B9D4DD",
+        "bezel": "#0D171D",
+        "glass": "#080E12",
+        "button": "#243B47",
+        "accent": "#A6ECFF",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#A6ECFF"
+      },
+      "shelf": {
+        "roomBackdrop": "#14242D",
+        "shelfBackboard": "#1D313B",
+        "shelfDeck": "#2F4956",
+        "shelfLip": "#B9D4DD",
+        "shelfGroove": "#101E25",
+        "edgeHighlight": "#B9D4DD",
+        "shelfShadow": "#0C161B",
+        "sectionDivider": "#B9D4DD",
+        "vacantCell": "#2F4956",
+        "sectionText": "#E7F0F5",
+        "focusOutline": "#A6ECFF",
+        "interactionAccent": "#A6ECFF"
+      },
+      "application": {
+        "background": "#14242D",
+        "surface": "#2F4956",
+        "surfaceVariant": "#273E4A",
+        "onBackground": "#E7F0F5",
+        "onSurface": "#E7F0F5",
+        "primary": "#A6ECFF",
+        "onPrimary": "#111111",
+        "outline": "#B9D4DD"
+      },
+      "contrast": {
+        "textOnBackground": 13.77,
+        "textOnSurface": 8.23,
+        "primaryText": 14.44,
+        "hardwareText": 4.83,
+        "buttonText": 11.72
+      }
+    },
+    {
+      "id": "retro-1989",
+      "title": "Retro / 1989",
+      "lore": "Early cartridge-era handheld games and portable adventures",
+      "material": "Warm vintage plastic and restrained burgundy detailing",
+      "baseEdition": "original",
+      "patternId": "pixel-grid",
+      "stampId": "pixel-cartridge",
+      "patternSource": "patterns/pixel-grid.svg",
+      "stampSource": "engravings/pixel-cartridge.svg",
+      "finishId": "vintage-plastic",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#DAD5C6",
+        "secondary": "#8D8D8F",
+        "bezel": "#51495A",
+        "glass": "#26342E",
+        "button": "#51495A",
+        "accent": "#8A3152",
+        "onChassis": "#111111",
+        "onButton": "#FFFFFF",
+        "focus": "#8A3152"
+      },
+      "shelf": {
+        "roomBackdrop": "#DAD5C6",
+        "shelfBackboard": "#E2DDCF",
+        "shelfDeck": "#F1EDE1",
+        "shelfLip": "#8D8D8F",
+        "shelfGroove": "#B3AFA2",
+        "edgeHighlight": "#8D8D8F",
+        "shelfShadow": "#838077",
+        "sectionDivider": "#8D8D8F",
+        "vacantCell": "#F1EDE1",
+        "sectionText": "#39343C",
+        "focusOutline": "#8A3152",
+        "interactionAccent": "#8A3152"
+      },
+      "application": {
+        "background": "#DAD5C6",
+        "surface": "#F1EDE1",
+        "surfaceVariant": "#EAE6D9",
+        "onBackground": "#39343C",
+        "onSurface": "#39343C",
+        "primary": "#8A3152",
+        "onPrimary": "#FFFFFF",
+        "outline": "#8D8D8F"
+      },
+      "contrast": {
+        "textOnBackground": 8.27,
+        "textOnSurface": 10.37,
+        "primaryText": 7.95,
+        "hardwareText": 12.87,
+        "buttonText": 8.57
+      }
+    }
+  ],
+  "materialTreatments": [
+    {
+      "id": "enamel-carbon",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.25
+        ],
+        [
+          0.35,
+          "#FFFFFF",
+          0.03
+        ],
+        [
+          1,
+          "#000000",
+          0.22
+        ]
+      ],
+      "texture": "heat-weave",
+      "textureOpacity": 0.08
+    },
+    {
+      "id": "pearl",
+      "stops": [
+        [
+          0,
+          "#F4FFFF",
+          0.36
+        ],
+        [
+          0.35,
+          "#C9E7FF",
+          0.1
+        ],
+        [
+          0.65,
+          "#F9DFFF",
+          0.12
+        ],
+        [
+          1,
+          "#FFFFFF",
+          0.26
+        ]
+      ],
+      "texture": null,
+      "textureOpacity": 0
+    },
+    {
+      "id": "carbon-weave",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.1
+        ],
+        [
+          1,
+          "#000000",
+          0.26
+        ]
+      ],
+      "texture": "heat-weave",
+      "textureOpacity": 0.22
+    },
+    {
+      "id": "frosted-chrome",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.48
+        ],
+        [
+          0.32,
+          "#FFFFFF",
+          0.1
+        ],
+        [
+          0.48,
+          "#000000",
+          0.2
+        ],
+        [
+          0.7,
+          "#FFFFFF",
+          0.22
+        ],
+        [
+          1,
+          "#000000",
+          0.18
+        ]
+      ],
+      "texture": null,
+      "textureOpacity": 0
+    },
+    {
+      "id": "vintage-plastic",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.12
+        ],
+        [
+          1,
+          "#000000",
+          0.12
+        ]
+      ],
+      "texture": null,
+      "textureOpacity": 0
+    }
+  ],
+  "renderRules": {
+    "static": true,
+    "lightingDefault": "off",
+    "patternTileDp": 64,
+    "patternTint": "interactionAccent",
+    "engravingTint": "edgeHighlight",
+    "highContrast": "disable decorative pattern, engraving and finish overlay",
+    "reducedMotion": "no animation",
+    "layerOrder": [
+      "base hardware or shelf color",
+      "material gradient",
+      "pattern",
+      "engraving",
+      "labels and controls"
+    ],
+    "avoid": [
+      "game pixels",
+      "text",
+      "input hit areas",
+      "external assets"
+    ]
+  }
+}

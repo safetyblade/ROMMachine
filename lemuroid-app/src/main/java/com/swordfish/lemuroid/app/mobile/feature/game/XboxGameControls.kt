@@ -99,6 +99,7 @@ internal fun XboxGameControls(
                 border != DisplaySettingsStore.Border.OFF,
                 lighting = resolved.lighting,
                 highContrast = appearance.highContrast,
+                surroundArt = display.effective.surroundArt,
             )
             return@BoxWithConstraints
         }
@@ -404,6 +405,9 @@ internal fun XboxGameControls(
                     minimal = !hardwareBorder,
                     mountedPivotDeck = activePivot,
                 )
+            }
+            if (border != DisplaySettingsStore.Border.OFF) {
+                SmartVisualSurround(display.effective.surroundArt, video.value, root.value)
             }
             if (standalone && hardwareBorder && placement != null) {
                 StandaloneGripArcHardware(placement, tokens, landscape, showGrip = gripChassis)

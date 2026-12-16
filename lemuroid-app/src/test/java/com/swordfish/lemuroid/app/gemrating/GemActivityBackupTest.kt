@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +36,29 @@ class GemActivityBackupTest {
         val ledger = GemAchievementLedger(target, PLAYER).snapshot()
         assertEquals(setOf(milestone.id), ledger.earned.keys)
         assertEquals(setOf(milestone.id), ledger.notified)
+    }
+
+    @Test
+    fun restoredReceiptsCannotClaimLocalHardwareEvidence() {
+        val target = sandbox("local-attribution")
+        val receipt =
+            GemActivityStats.Receipt(
+                session = "92e3f54f-555f-4584-9652-1821dbaa9e45",
+                cartridge = "78bb531a-8ef3-4390-9713-3e6dfb7852e1",
+                system = "wiiu",
+                millis = 1000L,
+                end = 1100L,
+                lastPlayed = 1200L,
+                localEngine = "Cemu",
+                localVersion = "fixture",
+                localBuild = GemActivityStats.currentLocalBuild(),
+            )
+        assertEquals(1, GemActivityStats(target).restoreMissing(PLAYER, listOf(receipt)))
+        val restored = GemActivityStats(target).receipts(PLAYER).single()
+        assertEquals("wiiu", restored.system)
+        assertNull(restored.localEngine)
+        assertNull(restored.localVersion)
+        assertNull(restored.localBuild)
     }
 
     private fun sandbox(name: String): Context {

@@ -34,8 +34,7 @@
     "ATARI7800",
     "LYNX",
     "WII",
-    "WII_U",
-    "DOS"
+    "WII_U"
   ],
   "standalone": "complete programmable power-user pad",
   "joint": "separate L-shaped attachment around immutable PivotARC; deferred",
@@ -718,39 +717,6 @@
         }
       ],
       "note": "Owner approved GamePad and Pro, both orientations; native device/screen state, touch gating and measured fit pending."
-    },
-    {
-      "id": "DOS",
-      "batch": "E",
-      "family": "Specialist",
-      "design": "owner_layout_locked",
-      "preset": "owner_layout_locked",
-      "source": "not_started",
-      "visual": "pending",
-      "input": "pending",
-      "joint": "deferred",
-      "portrait": "owner_layout_locked",
-      "landscape": "owner_layout_locked",
-      "landscapeVisual": "pending",
-      "landscapeInput": "pending",
-      "variants": [
-        {
-          "id": "gamepad",
-          "design": "owner_layout_locked",
-          "runtime": "pending; existing DOS_AUTO gamepad and keyboard access"
-        },
-        {
-          "id": "keyboard_action",
-          "design": "owner_layout_locked",
-          "runtime": "conditional; verify actual guest keyboard bridge and per-game binding"
-        },
-        {
-          "id": "mouse",
-          "design": "owner_layout_locked",
-          "runtime": "conditional; verify actual guest pointer and mouse button bridge"
-        }
-      ],
-      "note": "Final owner direction to prepare full implementation handoff treated as DOS design approval; all layouts locked, keyboard/mouse dispatch conditional."
     }
   ],
   "designGate": {

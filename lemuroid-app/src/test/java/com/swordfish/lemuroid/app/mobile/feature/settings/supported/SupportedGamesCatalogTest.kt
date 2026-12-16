@@ -31,7 +31,12 @@ class SupportedGamesCatalogTest {
     fun extensionsAreTakenFromTheActualScannerConfiguration() {
         all.forEach { entry ->
             assertEquals(entry.system.supportedExtensions.distinct().sorted(), entry.extensions)
-            assertFalse(entry.extensions.isEmpty())
+            if (entry.system.id == SystemID.PLAYSTATION_VITA) {
+                assertEquals("vita3k", entry.system.nativeBackend)
+                assertTrue("Vita launches installed titles only", entry.extensions.isEmpty())
+            } else {
+                assertFalse(entry.extensions.isEmpty())
+            }
         }
         assertEquals(
             listOf("chd", "cue", "iso", "m3u", "pbp"),

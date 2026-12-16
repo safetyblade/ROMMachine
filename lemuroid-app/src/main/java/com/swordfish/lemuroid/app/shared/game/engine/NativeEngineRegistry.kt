@@ -16,7 +16,16 @@ import java.util.Properties
 
 /** Describes actual integrated implementations. Unbuilt upstream projects are never selectable engines. */
 object NativeEngineRegistry {
-    enum class Host { LIBRETRO, HAKUX_SDL3, XENIA_ANDROID, CEMU_VULKAN, ARMSX2_ANDROID, ARMSX3_ANDROID, RPCS3_LIBRETRO }
+    enum class Host {
+        LIBRETRO,
+        HAKUX_SDL3,
+        XENIA_ANDROID,
+        CEMU_VULKAN,
+        ARMSX2_ANDROID,
+        ARMSX3_ANDROID,
+        RPCS3_LIBRETRO,
+        VITA3K_ANDROID,
+    }
 
     data class Engine(
         val id: String,
@@ -53,6 +62,18 @@ object NativeEngineRegistry {
     data class Eligibility(val eligible: Boolean, val reason: String? = null)
 
     fun engines(system: GameSystem): List<Engine> {
+        if (system.id == SystemID.PLAYSTATION_VITA) {
+            return listOf(
+                Engine(
+                    "vita3k", "Vita3K", system.id, Host.VITA3K_ANDROID, null,
+                    emptySet(), 28, setOf("arm64-v8a"), 0, 0x00401000,
+                    listOf("Vita firmware and fonts"), "User-supplied firmware",
+                    "native/vita", "Shared native saves; no isolated profiles or save states",
+                    "Dual analog, shoulder buttons and touch; CARTDECK mapping pending",
+                    "Installed titles only; physical gameplay not verified.",
+                ),
+            )
+        }
         if (system.id == SystemID.PLAYSTATION_3) {
             return listOf("armsx3" to Host.ARMSX3_ANDROID, "rpcs3-libretro" to Host.RPCS3_LIBRETRO).map { (id, host) ->
                 Engine(
@@ -232,6 +253,10 @@ object NativeEngineRegistry {
         }
         val hardware = hardwareEligibility(engine, hardware(context))
         if (!hardware.eligible) return hardware
+        if (engine.host == Host.VITA3K_ANDROID) {
+            val reason = com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness.runtimeUnavailable(context)
+            return Eligibility(reason == null, reason)
+        }
         // The Xenia staging path verifies the package header and any required companion data
         // before handing the file to the native runtime, including for extensionless imports.
         if (extension != null && !acceptsMedia(engine, extension)) {

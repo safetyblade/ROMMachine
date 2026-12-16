@@ -37,6 +37,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
+import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -61,6 +63,8 @@ import gg.padkit.inputevents.InputEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -71,8 +75,67 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var game: Game? = null
 
     @Volatile private var runActive = false
+
+    @Volatile private var firmwareInstalling = false
     private var loaded = false
     private var ready = false
+    private val lifecycleCommands = Mutex()
+    private var commandGeneration = 0L
+    private var surfaceGeneration = 0
+    private var awaitingNewSurface = false
+    private var probingSurface = false
+    private var frameEvidence = "NOT_OBSERVED"
+    private var lastState = "NOT_SAMPLED"
+
+    @Volatile private var hostPhase = "NOT_STARTED"
+
+    @Volatile private var rawBootResult = "NOT_RETURNED"
+
+    @Volatile private var mediaKind = "UNKNOWN"
+
+    private val launchMachine by lazy {
+        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStateMachine(engine)
+    }
+    private var launchStage by mutableStateOf(
+        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.LAUNCH_REQUESTED,
+    )
+
+    private fun advanceLaunchStage(stage: com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage) {
+        launchMachine.advanceTo(stage)
+        val current = launchMachine.stage
+        runOnUiThread { launchStage = current }
+    }
+
+    private fun recordHostPhase(phase: String) {
+        hostPhase = phase
+        if (!::storage.isInitialized) return
+        // A durable breadcrumb before each risky JNI call, including calls that never return.
+        runCatching {
+            val evidence =
+                java.util.Properties().apply {
+                    setProperty("engine", engine)
+                    setProperty("revision", activeRevision)
+                    setProperty("core.sha256", activeSha)
+                    setProperty("host.phase", phase)
+                    setProperty("launch.stage", launchMachine.stage.diagnosticCode)
+                    setProperty("boot.result", rawBootResult)
+                    setProperty("media.kind", mediaKind)
+                    setProperty("timestamp", System.currentTimeMillis().toString())
+                    setProperty("gameplay", "UNVERIFIED")
+                }
+            val stageFile = File(storage.root, "host-stage.properties")
+            com.swordfish.lemuroid.lib.storage.FirmwareEvidence.write(stageFile, evidence)
+        }
+    }
+
+    private var operational by mutableStateOf(false)
+    private var viewportWidth = 0
+    private var viewportHeight = 0
+
+    @Volatile private var bootAccepted = false
+    private var surfaceAttached by mutableStateOf(false)
+    private var activeSha = ""
+    private var retryEngine: String? = null
     private var booting = false
     private val preparation = com.swordfish.lemuroid.app.shared.game.LaunchPreparation()
     private var leaving = false
@@ -81,10 +144,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var menu by mutableStateOf(false)
     private var loading by mutableStateOf(true)
     private var connected by mutableStateOf(false)
-    private var message by mutableStateOf("Preparing PlayStation 3")
+    private var message by mutableStateOf("Opening game")
     private var coreLibrary: File? = null
     private var activeRevision = ""
-    private var report = "PS3_PREPARING; gameplay=UNVERIFIED"
+    private var report by mutableStateOf("PS3_PREPARING; gameplay=UNVERIFIED")
     private val reportCheckpoint = NativeReportCheckpoint()
     private val touchKeys = mutableSetOf<Int>()
     private val pivotGate =
@@ -120,61 +183,105 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
     private val firmware =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null && loaded && !booting) {
+            if (uri != null && loaded && !booting && !firmwareInstalling && game == null) {
                 lifecycleScope.launch {
+                    firmwareInstalling = true
                     loading = true
                     menu = false
                     message = "Validating and installing PS3 firmware"
+                    var companionStatus = ""
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            if (retro) {
-                                check(storage.guest.mkdirs() || storage.guest.isDirectory)
-                                val pending = File(storage.guest, ".firmware.pending")
-                                contentResolver.openInputStream(uri)?.use { input ->
-                                    pending.outputStream().use { output ->
-                                        val buffer = ByteArray(65536)
-                                        var total = 0L
-                                        while (true) {
-                                            val count = input.read(buffer)
-                                            if (count < 0) break
-                                            total += count
-                                            require(total <= 1073741824) { "Firmware exceeds 1 GiB" }
-                                            output.write(buffer, 0, count)
-                                        }
+                            requireNotNull(contentResolver.openInputStream(uri)).use(storage::queueFirmware)
+                            val other = if (retro) "armsx3" else "rpcs3-libretro"
+                            val sibling = Ps3Storage(filesDir.canonicalFile, other)
+                            companionStatus =
+                                runCatching {
+                                    if (sibling.firmwareInstalled() || sibling.hasPendingFirmwareReplacement() ||
+                                        sibling.stagedFirmware() != null || sibling.queuedFirmware.exists()
+                                    ) {
+                                        "$other kept its existing firmware."
+                                    } else {
+                                        storage.queuedFirmware.inputStream().use(sibling::queueFirmware)
+                                        "$other has a selected PUP. Open its BIOS setup to install."
                                     }
-                                } ?: error("Firmware cannot be opened")
-                                val header = pending.inputStream().use { it.readNBytesCompat(8) }
-                                require(
-                                    header.size == 8 && header.copyOfRange(0, 5).toString(Charsets.US_ASCII) == "SCEUF",
-                                ) {
-                                    "Not a PS3 PUP firmware file"
-                                }
-                                if (!storage.hasPendingFirmwareReplacement()) storage.beginFirmwareReplacement()
-                                check(pending.renameTo(File(storage.guest, "PS3UPDAT.PUP")))
-                            } else {
-                                val fd =
-                                    contentResolver.openFileDescriptor(uri, "r")
-                                        ?: error("Firmware cannot be opened")
-                                storage.beginFirmwareReplacement()
-                                storage.markFirmwareInstallStarted()
-                                var installed = false
-                                try {
-                                    installed = Ps3Native.install(fd.detachFd(), true)
-                                    check(installed) { "PS3 firmware validation or installation failed" }
-                                } finally {
-                                    storage.finishFirmwareReplacement(installed)
-                                }
-                            }
+                                }.getOrElse { "$other could not stage firmware. Retry from BIOS." }
+                            installSelectedFirmware()
                         }
-                    }.onSuccess {
-                        message = "Firmware accepted. Return to Shelf and reopen to complete native validation."
+                    }.onSuccess { receipt ->
+                        ready = storage.firmwareReady()
+                        message = "$engine · Firmware installed. $companionStatus"
+                        report = receipt + "\n" + message
                     }
                         .onFailure { fail(it) }
+                    firmwareInstalling = false
                     loading = false
                     menu = true
                 }
             }
         }
+
+    /** Run only in setup, with the exclusive native process lease held. */
+    private fun installSelectedFirmware(): String {
+        val queued = storage.queuedFirmware
+        val selected = if (queued.isFile) queued else storage.stagedFirmware()
+        val pup = requireNotNull(selected) { "Select the official PS3UPDAT.PUP first." }
+        storage.beginFirmwareEvidence(pup, activeRevision, activeSha)
+        if (!storage.hasPendingFirmwareReplacement()) storage.beginFirmwareReplacement()
+        var accepted = false
+        var outcome = "PS3_FIRMWARE_NATIVE_NOT_RUN"
+        var nativeInput = pup
+        try {
+            if (retro && pup == queued) {
+                nativeInput = File(storage.guest, "PS3UPDAT.PUP")
+                val backupPup = File(storage.backups, "staged-PUP-${java.util.UUID.randomUUID()}.pup")
+                check(!nativeInput.exists() || nativeInput.renameTo(backupPup)) {
+                    "Could not preserve the previous staged PUP."
+                }
+                check(pup.renameTo(nativeInput)) { "Could not stage PS3UPDAT.PUP." }
+            }
+            storage.markFirmwareInstallStarted()
+            if (retro) {
+                runActive = true
+                outcome =
+                    Ps3Libretro.nativeInstallFirmware(
+                        storage.root.path,
+                        nativeInput.path,
+                        requireNotNull(coreLibrary).path,
+                    )
+                check(outcome == "PS3_FIRMWARE_NATIVE_ACCEPTED") { outcome }
+            } else {
+                val result = Ps3Native.install(nativeInput.inputStream().fdCompat(), true)
+                outcome = if (result) "PS3_FIRMWARE_NATIVE_ACCEPTED" else "PS3_FIRMWARE_NATIVE_REJECTED"
+                check(result) { outcome }
+            }
+            check(storage.firmwareInstalled()) {
+                "Native installer returned success but required liblv2.sprx is missing."
+            }
+            accepted = true
+        } finally {
+            try {
+                storage.finishFirmwareReplacement(accepted)
+                storage.finishFirmwareEvidence(outcome, accepted)
+                if (nativeInput != queued && nativeInput.isFile) {
+                    val archive = File(storage.backups, "firmware-PUP-${java.util.UUID.randomUUID()}.pup")
+                    check(nativeInput.renameTo(archive)) { "Could not archive staged firmware; source retained." }
+                } else if (accepted) {
+                    queued.delete()
+                }
+            } finally {
+                runActive = false
+            }
+        }
+        return buildString {
+            append("engine=$engine\n")
+            append("revision=$activeRevision\n")
+            append("core.sha256=$activeSha\n")
+            append("$outcome\n")
+            append("firmware=${storage.firmwareStatus()}\n")
+            append("gameplay=UNVERIFIED")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -187,111 +294,222 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         game = intent.getSerializableExtra("cartdeck.game") as? Game
         engine = intent.getStringExtra("cartdeck.engine") ?: "armsx3"
-        storage = Ps3Storage(filesDir, engine)
-        surface = SurfaceView(this).also { it.holder.addCallback(this) }
+        storage = Ps3Storage(filesDir.canonicalFile, engine)
+        surface =
+            SurfaceView(this).also {
+                it.holder.addCallback(this)
+                it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> boot() }
+            }
         val root = FrameLayout(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1))
         root.addView(
             ComposeView(this).apply {
                 setContent {
-                    Box(Modifier.fillMaxSize()) {
-                        XboxGameControls(
-                            ::touch,
-                            settings,
-                            Ps3Engine.CONTROLLER,
-                            connected,
-                            game,
-                            presentationAspect = NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.PS3),
-                            pivotSystem = SystemID.PLAYSTATION_3,
-                            pivotGate = pivotGate,
-                            onTogglePivotHold = { code ->
-                                if (loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving) {
-                                    pivotGate.toggleHold(code)
-                                }
-                            },
-                            canUseGrip = {
-                                loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving
-                            },
-                            onGripMenu = ::openMenu,
-                        ) { viewport ->
-                            if (viewport.width() > 0 && viewport.height() > 0) {
-                                surface.layoutParams =
-                                    FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                        leftMargin = viewport.left
-                                        topMargin = viewport.top
-                                    }
-                            }
-                        }
-                        if (loading && !menu) {
-                            CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
-                                leave()
-                            }, cancelling = preparation.cancelling.collectAsState().value)
-                        }
-                        if (!menu && (loading || connected)) {
-                            androidx.compose.material3.TextButton(
-                                onClick = ::openMenu,
-                                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd),
-                            ) { androidx.compose.material3.Text("Menu") }
-                        }
-                        if (menu) {
-                            XboxGameMenu(
-                                game = game,
-                                title = game?.displayName() ?: "PlayStation 3 setup", engineInfo = "$engine · $report",
-                                capabilities =
-                                    XboxMenuCapabilities(
-                                        false,
-                                        false,
-                                        Ps3Engine.store(filesDir, engine).canRollback(),
-                                        resume = game != null && !failure,
+                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                            this@Ps3RuntimeActivity,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            XboxGameControls(
+                                ::touch,
+                                settings,
+                                Ps3Engine.CONTROLLER,
+                                connected,
+                                game,
+                                presentationAspect =
+                                    NativeViewportPolicy.presentationAspect(
+                                        NativeViewportPolicy.Host.PS3,
                                     ),
-                                pauseFeedback = menuPauseFeedback,
-                                canResume = game != null && !failure && !leaving,
-                                onResume = ::closeMenu,
-                                onReturnToShelf = ::leave,
-                                supportDiagnostic = { report },
-                                onCopyReport = {
-                                    (
-                                        getSystemService(
-                                            CLIPBOARD_SERVICE,
-                                        ) as ClipboardManager
-                                    ).setPrimaryClip(ClipData.newPlainText("PS3 engine report", report))
-                                }, onProbe = {}, onPreviousEngine = {
-                                    if (Ps3Engine.store(filesDir, engine).rollback()) {
-                                        message = "Previous engine selected. Reopen from Shelf; saves retained."
-                                    }
-                                }, console = "PlayStation 3",
-                                storageHelp =
-                                    "PS3 saves use the selected virtual user's HDD. " +
-                                        "Save states are unavailable. $message",
-                                recovery = {
-                                    GameMenuLink("PS3 setup, profiles and save management") {
-                                        // The same in-app setup screen used by main settings.
-                                        startActivity(
-                                            Intent(
-                                                this@Ps3RuntimeActivity,
-                                                Ps3ManagementActivity::class.java,
-                                            ).putExtra("engine", engine),
-                                        )
-                                    }
-                                    if (!booting) {
-                                        GameMenuLink(
-                                            "Import PS3 firmware",
-                                        ) { firmware.launch(arrayOf("*/*")) }
+                                pivotSystem = SystemID.PLAYSTATION_3,
+                                pivotGate = pivotGate,
+                                onTogglePivotHold = { code ->
+                                    if (loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving) {
+                                        pivotGate.toggleHold(code)
                                     }
                                 },
-                            ) {
-                                XboxMenuControls(
-                                    settings,
-                                    Ps3Engine.CONTROLLER,
-                                    physicalMapping = { physicalMapping.Panel() },
-                                    game = game,
-                                ) { orientation, edit ->
-                                    lifecycleScope.launch {
-                                        settings.storeSettings(
+                                canUseGrip = {
+                                    loaded && booting && !menu && this@Ps3RuntimeActivity.foreground && !leaving
+                                },
+                                onGripMenu = ::openMenu,
+                            ) { viewport ->
+                                if (viewport.width() > 0 && viewport.height() > 0) {
+                                    viewportWidth = viewport.width()
+                                    viewportHeight = viewport.height()
+                                    if (surface.width == viewportWidth && surface.height == viewportHeight) {
+                                        surface.post { boot() }
+                                    }
+                                    surface.layoutParams =
+                                        FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                            leftMargin = viewport.left
+                                            topMargin = viewport.top
+                                        }
+                                }
+                            }
+                            if (loading && !menu) {
+                                val isSetupLaunch = intent.getBooleanExtra("cartdeck.setup", false) && game == null
+                                CartdeckLoadingScreen(
+                                    message = message,
+                                    title = game?.displayName() ?: "PlayStation 3 setup",
+                                    operationKind = if (isSetupLaunch) "Firmware setup" else "PlayStation 3",
+                                    stageLabel = launchStage.playerLabel,
+                                    onCancel = { leave() },
+                                    cancelling = preparation.cancelling.collectAsState().value,
+                                )
+                            }
+                            if (!menu && operational && connected) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = ::openMenu,
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd),
+                                ) { androidx.compose.material3.Text("Menu") }
+                            }
+                            if (menu) {
+                                val engineName =
+                                    com.swordfish.lemuroid.app.mobile.feature.console.ps3EngineDisplayName(engine)
+                                val engineSummary = "PS3 · $engineName"
+                                val hasOperationalGameplay = operational && surfaceAttached && !failure && game != null
+                                val isSetupMode =
+                                    game == null || intent.getBooleanExtra("cartdeck.setup", false)
+                                if (!hasOperationalGameplay) {
+                                    val alternateId =
+                                        com.swordfish.lemuroid.app.mobile.feature.console.ps3AlternateEngineId(engine)
+                                    val alternateAvailable =
+                                        Ps3Engine.readiness(this@Ps3RuntimeActivity, alternateId) == null
+                                    val cause =
+                                        com.swordfish.lemuroid.app.mobile.feature.console.Ps3RecoveryClassifier
+                                            .classify(
+                                                isSetupMode = isSetupMode,
+                                                setupSucceeded = isSetupMode && !failure && storage.firmwareReady(),
+                                                firmwareReady = storage.firmwareReady(),
+                                                message = message,
+                                                report = report,
+                                            )
+                                    com.swordfish.lemuroid.app.mobile.feature.console.Ps3SetupAndRecoveryScreen(
+                                        title = game?.displayName() ?: "PlayStation 3 setup",
+                                        engineId = engine,
+                                        isSetupMode = isSetupMode,
+                                        cause = cause,
+                                        message = message,
+                                        diagnosticReport = report,
+                                        canRetry = game != null && !leaving,
+                                        canTryAlternateEngine = game != null && alternateAvailable && !leaving,
+                                        canImportFirmware = loaded && !booting && game == null && !firmwareInstalling,
+                                        onRetry = {
+                                            retryEngine = engine
+                                            leave(true)
+                                        },
+                                        onTryAlternateEngine = {
+                                            retryEngine = alternateId
+                                            leave(true)
+                                        },
+                                        onOpenSetup = {
+                                            startActivity(
+                                                Intent(
+                                                    this@Ps3RuntimeActivity,
+                                                    Ps3ManagementActivity::class.java,
+                                                ).putExtra("engine", engine),
+                                            )
+                                        },
+                                        onImportFirmware = { firmware.launch(arrayOf("*/*")) },
+                                        onCopyReport = {
+                                            (
+                                                getSystemService(
+                                                    CLIPBOARD_SERVICE,
+                                                ) as ClipboardManager
+                                            ).setPrimaryClip(ClipData.newPlainText("PS3 engine report", report))
+                                        },
+                                        onReportProblem = {
+                                            checkpointSession()
+                                            val supportReport =
+                                                com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.report(
+                                                    this@Ps3RuntimeActivity,
+                                                    game?.displayName() ?: "PS3 setup",
+                                                    "PlayStation 3",
+                                                    engineName,
+                                                    report,
+                                                    game,
+                                                )
+                                            startActivity(
+                                                com.swordfish.lemuroid.app.shared.support.SupportActivity.intent(
+                                                    this@Ps3RuntimeActivity,
+                                                    report = supportReport,
+                                                    game = game,
+                                                ),
+                                            )
+                                        },
+                                        onReturnToShelf = ::leave,
+                                    )
+                                } else {
+                                    XboxGameMenu(
+                                        game = game,
+                                        title = game?.displayName() ?: "PlayStation 3",
+                                        engineInfo = engineSummary,
+                                        capabilities =
+                                            XboxMenuCapabilities(
+                                                false,
+                                                false,
+                                                Ps3Engine.store(filesDir, engine).canRollback(),
+                                                resume = true,
+                                            ),
+                                        pauseFeedback = menuPauseFeedback,
+                                        canResume = !leaving,
+                                        onResume = ::closeMenu,
+                                        onRestart = { leave(reopen = true) },
+                                        onReturnToShelf = ::leave,
+                                        supportDiagnostic = { report },
+                                        supportReportFactory = {
+                                            checkpointSession()
+                                            com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.report(
+                                                this@Ps3RuntimeActivity,
+                                                game?.displayName() ?: "PS3 gameplay",
+                                                "PlayStation 3",
+                                                engineName,
+                                                report,
+                                                game,
+                                            )
+                                        },
+                                        onCopyReport = {
+                                            (
+                                                getSystemService(
+                                                    CLIPBOARD_SERVICE,
+                                                ) as ClipboardManager
+                                            ).setPrimaryClip(ClipData.newPlainText("PS3 engine report", report))
+                                        },
+                                        onProbe = {},
+                                        onPreviousEngine = {
+                                            if (Ps3Engine.store(filesDir, engine).rollback()) {
+                                                message = "Previous engine selected. Reopen from Shelf; saves retained."
+                                            }
+                                        },
+                                        console = "PlayStation 3",
+                                        storageHelp =
+                                            "PS3 saves use the selected virtual user's HDD. " +
+                                                "Save states are unavailable. $message",
+                                        recovery = {
+                                            GameMenuLink("PS3 setup, profiles and save management") {
+                                                startActivity(
+                                                    Intent(
+                                                        this@Ps3RuntimeActivity,
+                                                        Ps3ManagementActivity::class.java,
+                                                    ).putExtra("engine", engine),
+                                                )
+                                            }
+                                        },
+                                    ) {
+                                        XboxMenuControls(
+                                            settings,
                                             Ps3Engine.CONTROLLER,
-                                            orientation,
-                                            edit,
-                                        )
+                                            physicalMapping = { physicalMapping.Panel() },
+                                            game = game,
+                                        ) { orientation, edit ->
+                                            lifecycleScope.launch {
+                                                settings.storeSettings(
+                                                    Ps3Engine.CONTROLLER,
+                                                    orientation,
+                                                    edit,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -305,94 +523,320 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() = openMenu()
+                override fun handleOnBackPressed() {
+                    when {
+                        !menu -> openMenu()
+                        operational && surfaceAttached && !failure -> closeMenu()
+                        else -> leave()
+                    }
+                }
             },
         )
         preparation.start(lifecycleScope) launch@{
             runCatching {
                 withContext(Dispatchers.IO) {
                     GameProcessLock.acquireExclusive(this@Ps3RuntimeActivity)
+                    advanceLaunchStage(
+                        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.STORAGE_ACCESS_ACQUIRED,
+                    )
+                    if (intent.getBooleanExtra("cartdeck.package-only", false) ||
+                        intent.getBooleanExtra("cartdeck.package-recover", false)
+                    ) {
+                        LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
+                        require(engine in setOf("armsx3", "rpcs3-libretro"))
+                    }
+                    if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
+                        Ps3PackageInstall.recover(storage)
+                        return@withContext
+                    }
+                    check(!Ps3PackageInstall.pending(storage)) {
+                        "Recover the interrupted PS3 package installation from CARTVAULT first."
+                    }
+                    NativeSessionJournal.begin(this@Ps3RuntimeActivity, "PS3", storage.root)
+                    recordHostPhase("ENGINE_READINESS")
                     Ps3Engine.readiness(this@Ps3RuntimeActivity, engine)?.let { error(it) }
+                    recordHostPhase("ENGINE_INSTALL_AND_HASH")
                     val selected = Ps3Engine.install(this@Ps3RuntimeActivity, engine)
                     coreLibrary = selected.core
+                    activeSha = selected.properties.getProperty("core.sha256")
                     activeRevision = selected.properties.getProperty("revision")
                     if (storage.profiles().isEmpty()) storage.create("Player 1")
                     val profile = storage.profiles().first { it.selected }
                     check(storage.guest.mkdirs() || storage.guest.isDirectory)
                     if (storage.firmwareInstallInterrupted()) {
                         storage.finishFirmwareReplacement(false)
+                        storage.finishFirmwareEvidence("PS3_FIRMWARE_INTERRUPTED_ROLLED_BACK", false)
                         val pup = File(storage.guest, "PS3UPDAT.PUP")
-                        if (pup.exists()) check(pup.renameTo(File(storage.root, "interrupted-PS3UPDAT.PUP")))
+                        if (pup.exists()) {
+                            val backup = File(storage.backups, "interrupted-PUP-${java.util.UUID.randomUUID()}.pup")
+                            check(pup.renameTo(backup))
+                        }
                     }
                     val config = File(storage.guest, "config").apply { mkdirs() }
                     val path = storage.guest.canonicalPath.replace("'", "''") + "/"
                     File(config, "vfs.yml").writeText("\"$(EmulatorDir)\": '$path'\n")
-                    NativeSessionJournal.begin(this@Ps3RuntimeActivity, "PS3", storage.root)
+                    recordHostPhase("NATIVE_LIBRARY_LOAD")
                     if (retro) {
                         File(storage.guest, "cartdeck-user.txt").writeText(profile.id)
                         Ps3Libretro.load()
+                        recordHostPhase("LIBRETRO_HOST_PREPARE")
                         Ps3Libretro.nativePrepare()
                     } else {
                         Ps3Native.loadBridge()
                         check(Ps3Native.load(requireNotNull(coreLibrary).path))
+                        recordHostPhase("ARMSX3_NATIVE_INITIALIZE")
                         check(Ps3Native.initialize(storage.guest.path, profile.id)) { "PS3 initialization failed" }
+                        recordHostPhase("ARMSX3_PROCESSOR_THREADS_START")
                         Thread({ Ps3Native.process(false) }, "cartdeck-ps3-main-processor").start()
                         Thread({ Ps3Native.process(true) }, "cartdeck-ps3-compiler").start()
                     }
                     loaded = true
+                    advanceLaunchStage(
+                        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.NATIVE_ENGINE_INITIALIZED,
+                    )
                 }
-                ready = storage.firmwareInstalled() || (retro && File(storage.guest, "PS3UPDAT.PUP").isFile)
+                ready = storage.firmwareReady()
+                if (ready) {
+                    advanceLaunchStage(com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.FIRMWARE_READY)
+                }
+                if (loaded) recordHostPhase(if (ready) "WAITING_FOR_GAME_SURFACE" else "FIRMWARE_NOT_READY")
+                if (intent.getBooleanExtra("cartdeck.package-recover", false)) {
+                    report = "Interrupted title installation recovered. Retained files were verified."
+                    message = report
+                    loading = false
+                    menu = true
+                    return@launch
+                }
+                if (intent.getBooleanExtra("cartdeck.package-only", false)) {
+                    check(ready && storage.firmwareInstalled()) { "Installed PS3 firmware is required." }
+                    val source = requireNotNull(intent.data)
+                    val title = requireNotNull(intent.getStringExtra("cartdeck.package-title"))
+                    message = "Installing PS3 game package"
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            LegacySafeSaveAccess.requireOwner(this@Ps3RuntimeActivity)
+                            Ps3PackageInstall.install(this@Ps3RuntimeActivity, storage, source, title) { staged ->
+                                if (retro) {
+                                    runActive = true
+                                    try {
+                                        Ps3Libretro.nativeRun(
+                                            surface.holder.surface,
+                                            storage.root.path,
+                                            staged.path,
+                                            0,
+                                            requireNotNull(coreLibrary).path,
+                                            staged.parentFile!!.path,
+                                        )
+                                        Regex("(?m)^package_installed=1$").containsMatchIn(Ps3Libretro.nativeReport())
+                                    } finally {
+                                        runActive = false
+                                    }
+                                } else {
+                                    Ps3Native.install(staged.inputStream().fdCompat(), false)
+                                }
+                            }
+                        }
+                    report = "Installed ${result.titleId}. Game metadata confirmed."
+                    message = report
+                    loading = false
+                    menu = true
+                    return@launch
+                }
+                if (intent.getBooleanExtra("cartdeck.setup", false) && game == null) {
+                    if (storage.queuedFirmware.isFile || (!ready && storage.stagedFirmware() != null)) {
+                        firmwareInstalling = true
+                        message = "Installing PlayStation 3 firmware"
+                        try {
+                            report = withContext(Dispatchers.IO) { installSelectedFirmware() }
+                            ready = storage.firmwareReady()
+                            message =
+                                "${com.swordfish.lemuroid.app.mobile.feature.console.ps3EngineDisplayName(engine)} · " +
+                                "Firmware installed."
+                        } finally {
+                            firmwareInstalling = false
+                        }
+                    } else {
+                        firmware.launch(arrayOf("*/*"))
+                    }
+                    loading = false
+                    menu = true
+                    return@launch
+                }
                 if (!ready) {
                     loading = false
-                    message = "PS3 firmware is missing. Import firmware in the game menu or PlayStation 3 setup."
+                    message =
+                        "${com.swordfish.lemuroid.app.mobile.feature.console.ps3EngineDisplayName(engine)} · " +
+                        "${storage.firmwareStatus()}. Open PS3 Setup to install firmware."
+                    report = message
                     menu = true
+                    checkpointSession()
+                    return@launch
                 } else if (game != null) {
                     boot()
                 } else {
                     loading = false
                     menu = true
                 }
+                val playInterval = com.swordfish.lemuroid.app.gemrating.GemPlayInterval()
+                val checkpoint = GameSessionCheckpoint(applicationContext)
+                var ps3TickCount = 0L
                 while (!leaving && loaded && !failure) {
                     delay(500)
                     if (leaving || failure) break
+                    val generation = surfaceGeneration
+                    val acceptedAtSample = bootAccepted
                     val (state, framePeriod) =
                         withContext(Dispatchers.IO) {
                             if (retro) -1 to 0L else Ps3Native.state() to Ps3Native.framePeriod()
                         }
+                    lastState =
+                        if (retro) {
+                            if (runActive) "RUN_ACTIVE" else "RUN_INACTIVE"
+                        } else {
+                            "${Ps3Engine.armsx3StateName(state)} ($state)"
+                        }
+                    val thermal =
+                        withContext(Dispatchers.IO) {
+                            com.swordfish.lemuroid.app.shared.game.ThermalStatusMonitor.read(applicationContext)
+                        }
                     report =
                         buildString {
                             appendLine("engine=$engine")
-                            appendLine("source=$activeRevision")
+                            appendLine("engine_revision=$activeRevision")
+                            appendLine("selectedEngineVersion=$activeRevision")
+                            appendLine("selectedEngineSHA256=$activeSha")
+                            appendLine("viewport=${surface.width}x${surface.height}")
+                            appendLine("surface_attached=$surfaceAttached")
                             appendLine("frame_period_ns=$framePeriod")
-                            appendLine("native_state=$state")
+                            appendLine("native_state=$lastState")
+                            appendLine("launch_stage=${launchMachine.stage.diagnosticCode}")
+                            appendLine("host_phase=$hostPhase")
+                            appendLine("boot_result=$rawBootResult")
+                            appendLine("media_kind=$mediaKind")
+                            appendLine("device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                            appendLine("android_api=${android.os.Build.VERSION.SDK_INT}")
+                            appendLine("first_frame=$frameEvidence")
                             appendLine("firmware=${storage.firmwareInstalled()}")
                             appendLine("profile=${storage.profiles().firstOrNull { it.selected }?.id}")
+                            appendLine("thermal=${thermal?.summary() ?: "UNAVAILABLE"}")
                             appendLine("gameplay=UNVERIFIED")
                         }
                     if (retro) {
                         report += withContext(Dispatchers.IO) { Ps3Libretro.nativeReport() }
                         withContext(Dispatchers.IO) { completeFirmwareInstall(report) }
                     }
-                    message = com.armsx3.core.ProgressRepository.message.ifBlank { "Compiling PS3 modules" }
+                    val rawProgress = com.armsx3.core.ProgressRepository.message
                     val presented = retro && Regex("presented_image_callbacks=[1-9][0-9]*").containsMatchIn(report)
-                    val stage = "$state:${framePeriod > 0 || presented}"
-                    if (reportCheckpoint.due(android.os.SystemClock.elapsedRealtime(), stage)) {
+                    val activeFrame: Boolean
+                    if (retro) {
+                        activeFrame = presented && runActive
+                        if (!operational && runActive) {
+                            val retroStage =
+                                if (Regex("(?m)^host_stage=3$").containsMatchIn(report)) {
+                                    com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.GUEST_RUNNING
+                                } else {
+                                    com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.GUEST_INITIALIZATION
+                                }
+                            advanceLaunchStage(retroStage)
+                            message = retroStage.playerLabel
+                        }
+                    } else if (booting && acceptedAtSample && !leaving) {
+                        when (
+                            val decision =
+                                launchMachine.evaluateArmsx3Sample(
+                                    state = state,
+                                    framePeriodNs = framePeriod,
+                                    progressMessage = rawProgress,
+                                    nowMs = android.os.SystemClock.elapsedRealtime(),
+                                )
+                        ) {
+                            is com.swordfish.lemuroid.app.shared.game.ps3.Armsx3SampleDecision.ConfirmedFailure ->
+                                error(decision.reason)
+                            is com.swordfish.lemuroid.app.shared.game.ps3.Armsx3SampleDecision.Continue -> {
+                                launchStage = decision.stage
+                                if (!operational) {
+                                    message =
+                                        if (!surfaceAttached) {
+                                            "Preparing display"
+                                        } else {
+                                            decision.playerStatus
+                                        }
+                                }
+                                activeFrame = decision.hasFrameTiming
+                            }
+                        }
+                    } else {
+                        activeFrame = Ps3Engine.hasFrameTiming(acceptedAtSample, state, framePeriod)
+                        if (!operational && booting) {
+                            message = rawProgress.ifBlank { launchStage.playerLabel }
+                        }
+                    }
+                    if (generation != surfaceGeneration) continue
+                    if (activeFrame && surfaceAttached && !operational && foreground && !leaving && !failure) {
+                        if (retro && !awaitingNewSurface) {
+                            frameEvidence = "NATIVE_PRESENT"
+                        } else if (frameEvidence != "SURFACE_BUFFER") {
+                            probeFirstBuffer()
+                        }
+                        operational = frameEvidence == "NATIVE_PRESENT" || frameEvidence == "SURFACE_BUFFER"
+                        if (operational) {
+                            awaitingNewSurface = false
+                            launchMachine.onFirstFramePresented()
+                            launchStage = launchMachine.stage
+                            recordHostPhase("FIRST_PRESENTATION_EVIDENCE")
+                        }
+                    }
+                    if (activeFrame && surfaceAttached && foreground && !menu && booting) {
+                        ps3TickCount++
+                    }
+                    val stage = "$state:$activeFrame"
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (reportCheckpoint.due(now, stage)) {
+                        val interval =
+                            playInterval.sample(
+                                now,
+                                ps3TickCount,
+                                foreground && !menu && booting && activeFrame,
+                            )
                         val snapshot = report.take(16384)
                         withContext(Dispatchers.IO) {
                             File(storage.root, "last-report.txt").writeText(snapshot)
-                            GameSessionCheckpoint(applicationContext).observe(
-                                if (presented) "PRESENTED" else "NATIVE_HOST_OBSERVED",
-                                mapOf(
-                                    "actualEngine" to engine,
-                                    "selectedEngineVersion" to (activeRevision ?: "UNKNOWN"),
-                                    "nativeState" to state.toString(),
-                                    "lastNativeSampleAt" to System.currentTimeMillis().toString(),
-                                ),
+                            val checkpointRecord = checkpoint.current()
+                            val checkpointSession = checkpointRecord?.getProperty("session")
+                            val statsPlayer = checkpointRecord?.getProperty("statsPlayer")
+                            val statsCartridge = checkpointRecord?.getProperty("cartridgeId") ?: game?.cartridgeId
+                            val statsOrigin =
+                                checkpointRecord?.getProperty("gemOrigin")
+                                    ?: intent.getStringExtra("cartdeck.gemOrigin")
+                            if (interval != null && checkpointSession != null &&
+                                statsPlayer != null && !statsCartridge.isNullOrBlank()
+                            ) {
+                                runCatching {
+                                    com.swordfish.lemuroid.app.gemrating.GemActivityStats(applicationContext).record(
+                                        statsPlayer,
+                                        statsCartridge,
+                                        SystemID.PLAYSTATION_3.dbname,
+                                        checkpointSession,
+                                        interval,
+                                        statsOrigin,
+                                    )
+                                }
+                            }
+                            val fields =
+                                buildMap {
+                                    putAll(sessionFields())
+                                    put("selectedEngineVersion", activeRevision ?: "UNKNOWN")
+                                    put("nativeState", lastState)
+                                    put("lastNativeSampleAt", System.currentTimeMillis().toString())
+                                    thermal?.let { put("thermalStatus", it.summary()) }
+                                }
+                            checkpoint.observe(
+                                if (presented) "PRESENTED" else stageName(),
+                                fields,
                             )
                         }
                     }
-                    if (framePeriod > 0 || presented) loading = false
-                    if (booting && state == 5) error("PS3 guest entered a frozen state")
+                    if (operational) loading = false
                 }
             }.onFailure(::fail)
         }
@@ -404,8 +848,9 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             Regex("(?m)^firmware_install_status=(-?[0-9]+)$")
                 .find(nativeReport)?.groupValues?.get(1)?.toIntOrNull() ?: return
         if (status == 0) return
-        storage.finishFirmwareReplacement(status == 1)
-        if (status < 0) {
+        val verified = status == 1 && storage.firmwareInstalled()
+        storage.finishFirmwareReplacement(verified)
+        if (!verified) {
             val pup = File(storage.guest, "PS3UPDAT.PUP")
             if (pup.exists()) check(pup.renameTo(File(storage.root, "rejected-PS3UPDAT.PUP")))
             error("Native PS3 firmware installation failed; previous firmware was restored")
@@ -413,7 +858,9 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun boot() {
-        if (game == null || !loaded || !ready || booting || !foreground ||
+        if (game == null || !loaded || !ready || booting || !foreground || leaving || failure ||
+            viewportWidth <= 0 || viewportHeight <= 0 ||
+            surface.width != viewportWidth || surface.height != viewportHeight ||
             !surface.holder.surface.isValid || menu
         ) {
             return
@@ -422,9 +869,26 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    if (!retro) check(Ps3Native.surface(surface.holder.surface, 0, surface.width, surface.height))
+                    if (!retro) {
+                        recordHostPhase("ARMSX3_SURFACE_ATTACH")
+                        if (!surfaceAttached) {
+                            check(Ps3Native.surface(surface.holder.surface, 0, surface.width, surface.height)) {
+                                "Could not attach the PS3 display surface. Retry or try the other engine."
+                            }
+                            surfaceAttached = true
+                        }
+                    }
+                    advanceLaunchStage(
+                        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.RENDERING_SURFACE_PREPARED,
+                    )
+                    runOnUiThread { message = "Preparing game files" }
+                    checkpointSession()
                     val current = game ?: error("Open a PS3 cartridge from Shelf")
+                    recordHostPhase("MEDIA_STAGING")
                     var media = Ps3Content.stage(this@Ps3RuntimeActivity, current, storage.root)
+                    mediaKind = if (media.isDirectory) "FOLDER" else media.extension.uppercase(java.util.Locale.ROOT)
+                    recordHostPhase("MEDIA_STAGED")
+                    advanceLaunchStage(com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.GAME_MEDIA_STAGED)
                     var packageTitle: String? = null
                     var packageReceipt: File? = null
                     if (media.extension.equals("pkg", true)) {
@@ -456,7 +920,13 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         }
                         check(media.isFile) { "PS3 executable metadata is missing" }
                         if (storage.hasPendingFirmwareReplacement()) storage.markFirmwareInstallStarted()
+                        surfaceAttached = surface.holder.surface.isValid
                         runActive = true
+                        advanceLaunchStage(
+                            com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.NATIVE_BOOT_REQUESTED,
+                        )
+                        runOnUiThread { message = "Starting game" }
+                        recordHostPhase("LIBRETRO_NATIVE_RUN")
                         val result =
                             try {
                                 Ps3Libretro.nativeRun(
@@ -474,22 +944,36 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     runActive = false
                                 }
                             }
-                        if (!leaving && packageTitle != null &&
-                            Regex("(?m)^package_installed=1$").containsMatchIn(Ps3Libretro.nativeReport())
+                        rawBootResult = result
+                        recordHostPhase("LIBRETRO_NATIVE_RETURN")
+                        val pkgInstalled =
+                            packageTitle != null &&
+                                Regex("(?m)^package_installed=1$").containsMatchIn(Ps3Libretro.nativeReport())
+                        when (
+                            val decision =
+                                launchMachine.evaluateLibretroReturn(
+                                    result = result,
+                                    leaving = leaving,
+                                    packageInstalled = pkgInstalled,
+                                )
                         ) {
-                            val installed = File(storage.guest, "dev_hdd0/game/$packageTitle/PARAM.SFO")
-                            check(installed.isFile && File(installed.parentFile, "USRDIR/EBOOT.BIN").isFile) {
-                                "Package installed additional content; open its base game cartridge."
+                            com.swordfish.lemuroid.app.shared.game.ps3.LibretroReturnDecision.ControlledExit ->
+                                return@withContext
+                            com.swordfish.lemuroid.app.shared.game.ps3.LibretroReturnDecision.PackageInstalled -> {
+                                val installed = File(storage.guest, "dev_hdd0/game/$packageTitle/PARAM.SFO")
+                                check(installed.isFile && File(installed.parentFile, "USRDIR/EBOOT.BIN").isFile) {
+                                    "Package installed additional content; open its base game cartridge."
+                                }
+                                packageReceipt?.let {
+                                    check(it.parentFile!!.mkdirs() || it.parentFile!!.isDirectory)
+                                    it.writeText("native_package_install=SUCCESS")
+                                }
+                                withContext(Dispatchers.Main) { leave(reopen = true) }
+                                return@withContext
                             }
-                            packageReceipt?.let {
-                                check(it.parentFile!!.mkdirs() || it.parentFile!!.isDirectory)
-                                it.writeText("native_package_install=SUCCESS")
-                            }
-                            withContext(Dispatchers.Main) { leave(reopen = true) }
-                            return@withContext
+                            is com.swordfish.lemuroid.app.shared.game.ps3.LibretroReturnDecision.ConfirmedFailure ->
+                                error(decision.reason)
                         }
-                        if (!leaving) error(result)
-                        return@withContext
                     }
                     if (media.extension.equals("pkg", true)) {
                         check(
@@ -508,23 +992,168 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             ) ?: error("Invalid PS3 package")
                         media = File(storage.guest, "dev_hdd0/game/$id/USRDIR/EBOOT.BIN")
                     }
+                    media =
+                        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStateMachine.validateArmsx3BootTarget(media)
+                    advanceLaunchStage(
+                        com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.NATIVE_BOOT_REQUESTED,
+                    )
+                    runOnUiThread { message = "Starting game" }
+                    recordHostPhase("ARMSX3_NATIVE_BOOT")
                     val result = Ps3Native.boot(media.path)
+                    rawBootResult = "${Ps3Engine.armsx3BootResultName(result)} ($result)"
+                    bootAccepted = result == 0
+                    recordHostPhase(if (bootAccepted) "ARMSX3_BOOT_ACCEPTED" else "ARMSX3_BOOT_REJECTED")
                     check(result == 0) {
-                        "PS3 boot failed (native result $result). " +
-                            "Check firmware, media decryption and required user licences."
+                        "Could not start PS3 game ($rawBootResult). " +
+                            "Check firmware, disc files and required user licences."
+                    }
+                    launchMachine.onBootAccepted(android.os.SystemClock.elapsedRealtime())
+                    runOnUiThread {
+                        launchStage = launchMachine.stage
+                        message = launchStage.playerLabel
                     }
                 }
             }.onFailure(::fail)
         }
     }
 
+    // RSX timing alone can advance without any image reaching the Android window.
+    // Sample only the game SurfaceView. Never retain or report pixel data.
+    private fun probeFirstBuffer() {
+        if (probingSurface || !surface.holder.surface.isValid) return
+        if (android.os.Build.VERSION.SDK_INT < 24) {
+            error("PS3 display verification requires Android 7 or later.")
+        }
+        val generation = surfaceGeneration
+        val pixel = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        probingSurface = true
+        try {
+            android.view.PixelCopy.request(surface, pixel, { result ->
+                pixel.recycle()
+                probingSurface = false
+                if (generation == surfaceGeneration && surfaceAttached && foreground && !leaving && !failure) {
+                    when (result) {
+                        android.view.PixelCopy.SUCCESS -> frameEvidence = "SURFACE_BUFFER"
+                        android.view.PixelCopy.ERROR_SOURCE_NO_DATA -> frameEvidence = "AWAITING_BUFFER"
+                        else -> {
+                            frameEvidence = "DISPLAY_CHECK_FAILED_$result"
+                            fail(
+                                IllegalStateException(
+                                    "Cannot verify the PS3 display ($result). Retry or switch engines.",
+                                ),
+                            )
+                        }
+                    }
+                }
+            }, android.os.Handler(mainLooper))
+        } catch (error: IllegalArgumentException) {
+            probingSurface = false
+            pixel.recycle()
+            if (surface.holder.surface.isValid) throw error
+        }
+    }
+
+    private fun stageName() =
+        when {
+            failure -> "FAILED"
+            !ready -> "FIRMWARE_REQUIRED"
+            !surfaceAttached -> "WAITING_FOR_SURFACE"
+            operational -> if (frameEvidence == "NATIVE_PRESENT") "PRESENTED" else "SURFACE_BUFFER_OBSERVED"
+            bootAccepted || runActive -> "WAITING_FOR_FRAME"
+            else -> "PREPARING_MEDIA"
+        }
+
+    private fun sessionFields() =
+        mapOf(
+            "actualEngine" to engine,
+            "selectedEngineVersion" to activeRevision,
+            "selectedEngineSHA256" to activeSha,
+            "host" to if (retro) "RPCS3 Libretro" else "ARMSX3 Android",
+            "renderer" to if (surfaceAttached) "Vulkan surface attached" else "Surface unavailable",
+            "nativePresentation" to stageName(),
+            "nativeState" to lastState,
+            "frameProgress" to frameEvidence,
+            "runtimeReceipt" to "firmware=${storage.firmwareStatus()} | boot=${bootAccepted || runActive}",
+        )
+
+    private fun checkpointSession() {
+        val checkpoint = GameSessionCheckpoint(applicationContext)
+        val record = checkpoint.current() ?: return
+        if (game?.cartridgeId != record.getProperty("cartridgeId")) return
+        checkpoint.observe(stageName(), sessionFields(), record.getProperty("session"))
+    }
+
     private fun fail(error: Throwable) {
         if (error is kotlinx.coroutines.CancellationException) throw error
+        launchMachine.onConfirmedFailure()
+        launchStage = launchMachine.stage
         failure = true
         loading = false
-        message = error.message?.take(1024) ?: "PS3 engine failed; saves were retained."
-        report = message
+        message = error.message?.take(1024) ?: "PS3 engine stopped; saves were kept."
+        val nativeLogTail =
+            if (::storage.isInitialized) {
+                runCatching {
+                    val logFile = File(storage.root, "native-core.log")
+                    if (logFile.isFile) {
+                        logFile.readLines().takeLast(20).joinToString("\n").take(2048)
+                    } else {
+                        ""
+                    }
+                }.getOrDefault("")
+            } else {
+                ""
+            }
+        report =
+            buildString {
+                appendLine(message)
+                appendLine("launch_stage=${launchMachine.stage.diagnosticCode}")
+                appendLine("host_phase=$hostPhase")
+                appendLine("boot_result=$rawBootResult")
+                append(report)
+                if (nativeLogTail.isNotBlank()) {
+                    appendLine()
+                    appendLine("native_core_log_tail:")
+                    append(nativeLogTail)
+                }
+            }
+        if (::storage.isInitialized) {
+            runCatching { File(storage.root, "last-report.txt").writeText(report.take(16384)) }
+        }
+        operational = false
+        if (::storage.isInitialized) checkpointSession()
         menu = true
+        val errorSummary = "${error.javaClass.simpleName}: ${message.take(200)}"
+        val failureGame = game
+        val failureEngine = engine
+        val failureStage = launchMachine.stage.diagnosticCode
+        val failureMessage = message
+        val failureReportText = report
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.persistFailureReport(
+                    applicationContext,
+                    com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.failureReport(
+                        context = applicationContext,
+                        title = failureGame?.displayName() ?: "PlayStation 3",
+                        system = "PlayStation 3",
+                        requestedEngine = failureEngine,
+                        failureReason = failureMessage,
+                        launchStage = failureStage,
+                        diagnostic = failureReportText,
+                        game = failureGame,
+                    ),
+                )
+            }
+            runCatching {
+                GameSessionCheckpoint(applicationContext).observe(
+                    "FAILED",
+                    mapOf(
+                        "actualEngine" to failureEngine,
+                        "nativeError" to errorSummary,
+                    ),
+                )
+            }
+        }
     }
 
     private fun openMenu() {
@@ -539,10 +1168,14 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun closeMenu() {
         physicalMapping.discard()
-        if (!menu || failure || game == null || leaving) return
+        if (!operational || !surfaceAttached || !menu || failure || game == null || leaving) return
         release()
         pause(false) {
             menu = false
+            if (awaitingNewSurface) {
+                operational = false
+                loading = true
+            }
             boot()
         }
     }
@@ -555,11 +1188,17 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             after?.invoke()
             return
         }
+        val request = ++commandGeneration
         lifecycleScope.launch {
             val result =
-                withContext(Dispatchers.IO) {
-                    menuHost.dispatch(if (value) GameplayMenuCommand.PAUSE else GameplayMenuCommand.RESUME)
+                lifecycleCommands.withLock {
+                    if (request != commandGeneration || leaving || failure) return@launch
+                    if (!value && (!foreground || !surfaceAttached)) return@launch
+                    withContext(Dispatchers.IO) {
+                        menuHost.dispatch(if (value) GameplayMenuCommand.PAUSE else GameplayMenuCommand.RESUME)
+                    }
                 }
+            if (request != commandGeneration || leaving || failure) return@launch
             if (value) {
                 menuPauseFeedback = result.menuFeedback()
             } else {
@@ -784,7 +1423,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 }
             }
         }
-        pause(menu)
+        if (surfaceAttached) pause(menu)
         boot()
     }
 
@@ -802,10 +1441,12 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (loaded) {
             if (retro) {
                 Ps3Libretro.nativeSurface(holder.surface)
+                surfaceAttached = holder.surface.isValid
             } else {
-                Ps3Native.surface(holder.surface, 0, surface.width, surface.height)
+                surfaceAttached = Ps3Native.surface(holder.surface, 0, surface.width, surface.height)
             }
         }
+        if (foreground && surfaceAttached && !menu) pause(false)
         boot()
     }
 
@@ -815,17 +1456,30 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         width: Int,
         height: Int,
     ) {
+        val wasAttached = surfaceAttached
         if (loaded) {
             if (retro) {
                 Ps3Libretro.nativeSurface(holder.surface)
+                surfaceAttached = holder.surface.isValid
             } else {
-                Ps3Native.surface(holder.surface, 1, width, height)
+                surfaceAttached = Ps3Native.surface(holder.surface, 1, width, height)
             }
         }
+        if (!wasAttached && foreground && surfaceAttached && !menu) pause(false)
         boot()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surfaceGeneration++
+        // The old swapchain's callbacks cannot establish presentation on a replacement surface.
+        awaitingNewSurface = booting
+        frameEvidence = "NOT_OBSERVED"
+        surfaceAttached = false
+        if (!menu && operational) {
+            operational = false
+            loading = true
+        }
+        if (foreground) pause(true)
         release()
         if (loaded) {
             if (retro) {
@@ -837,7 +1491,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun leave(reopen: Boolean = false) {
-        if (leaving) return
+        if (leaving || firmwareInstalling) return
         leaving = true
         EngineShutdownDeadline.arm(applicationContext)
         preparation.requestCancellation()
@@ -861,7 +1515,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             while (!stopped.get() && android.os.SystemClock.elapsedRealtime() < deadline) delay(50)
             if (stopped.get()) {
                 if (::storage.isInitialized) {
-                    val snapshot = report.take(16384)
+                    val snapshot = "shutdown=HOST_STOPPED\n$report".take(16384)
+                    com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.shutdown(
+                        applicationContext,
+                        if (reopen) "RELAUNCH" else "PS3_STOPPED",
+                    )
                     withContext(Dispatchers.IO) {
                         runCatching { File(storage.root, "last-report.txt").writeText(snapshot) }
                     }
@@ -871,17 +1529,26 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 failure = true
                 message =
                     "PS3 native shutdown timed out. Existing in-game saves were retained; check the engine report."
-                report = "PS3_SHUTDOWN_TIMEOUT; native_save_flush=UNVERIFIED"
+                report = "PS3_SHUTDOWN_TIMEOUT; native_save_flush=UNVERIFIED\n$report"
                 withContext(Dispatchers.IO) { File(storage.root, "last-report.txt").writeText(report) }
             }
-            setResult(
-                if (failure) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
+            if (retryEngine != null && stopped.get()) failure = false
+            val resultIntent =
                 Intent().putExtra(
                     BaseGameActivity.PLAY_GAME_RESULT_GAME,
                     game,
                 ).putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, if (failure) message else null)
+                    .putExtra(
+                        BaseGameActivity.PLAY_GAME_RESULT_LEANBACK,
+                        intent.getBooleanExtra("cartdeck.leanback", false),
+                    )
                     .putExtra("cartdeck.reopen", reopen && !failure)
-                    .putExtra("cartdeck.reopen.engine", engine),
+            if (retryEngine != null) {
+                resultIntent.putExtra("cartdeck.reopen.engine", retryEngine)
+            }
+            setResult(
+                if (failure) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
+                resultIntent,
             )
             finish()
         }

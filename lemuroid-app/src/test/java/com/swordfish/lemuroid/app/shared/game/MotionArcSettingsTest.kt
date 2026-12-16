@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.shared.game
 
 import android.view.KeyEvent
 import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
+import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -12,6 +13,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionArcSettingsTest {
+    @Test
+    fun settingsNativeHostMatchesVerifiedGameplayRoutes() {
+        val host = MotionArcCapabilityRegistry::nativeHost
+        assertEquals(MotionArcCapabilityRegistry.Host.HAKUX, host(NativeEngineRegistry.Host.HAKUX_SDL3, false))
+        assertEquals(MotionArcCapabilityRegistry.Host.ARMSX2, host(NativeEngineRegistry.Host.ARMSX2_ANDROID, false))
+        assertEquals(MotionArcCapabilityRegistry.Host.XENIA, host(NativeEngineRegistry.Host.XENIA_ANDROID, false))
+        assertEquals(MotionArcCapabilityRegistry.Host.CEMU_GAMEPAD, host(NativeEngineRegistry.Host.CEMU_VULKAN, false))
+        assertEquals(MotionArcCapabilityRegistry.Host.CEMU_PRO, host(NativeEngineRegistry.Host.CEMU_VULKAN, true))
+        assertEquals(null, host(NativeEngineRegistry.Host.ARMSX3_ANDROID, false))
+        assertEquals(null, host(null, false))
+    }
+
     @Test
     fun solutionIsExplicitlyOptInAndScopedToNunchuk() {
         val standard = MotionArcSettings.Selection()

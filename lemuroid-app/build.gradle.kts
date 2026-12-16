@@ -18,28 +18,32 @@ if (providers.gradleProperty("cartdeckNativeSystems").orNull?.isNotBlank() == tr
     }
 }
 
-val pcIntegration = providers.gradleProperty("cartdeckPcIntegrationDir").orNull
-val pcWine = providers.gradleProperty("cartdeckPcWineDir").orNull
-require(pcWine == null || pcIntegration != null) { "Wine requires the isolated CARTDECK PC integration build" }
+val vitaHost = providers.gradleProperty("cartdeckVitaHostDir").orNull
+val vitaComponent = providers.gradleProperty("cartdeckVitaComponentDir").orNull
+require(vitaComponent == null || vitaHost != null) { "Vita requires its isolated Android host" }
+if (vitaComponent != null) {
+    require(file("$vitaComponent/component.json").isFile)
+    require(file("$vitaComponent/source-patches/isolation.json").isFile)
+    require(file("$vitaComponent/jniLibs/arm64-v8a/libVita3K.so").isFile)
+}
 
 val supportSourceRevision =
-    providers.exec {
-        workingDir(rootProject.projectDir)
-        commandLine("git", "rev-parse", "--verify", "HEAD")
-        isIgnoreExitValue = true
-    }.standardOutput.asText.map { result ->
-        val revision = result.trim()
-        if (revision.matches(Regex("[a-f0-9]{40}"))) revision else "UNKNOWN"
-    }
+    providers.gradleProperty("cartdeck.appSourceRevision")
+        .orElse(
+            providers.exec {
+                workingDir(rootProject.projectDir)
+                commandLine("git", "rev-parse", "--verify", "HEAD")
+                isIgnoreExitValue = true
+            }.standardOutput.asText.map { it.trim() },
+        ).map { revision ->
+            val trimmed = revision.trim()
+            if (trimmed.matches(Regex("[a-f0-9]{40}"))) trimmed else "UNKNOWN"
+        }
 
 android {
     defaultConfig {
         buildConfigField("String", "SUPPORT_SOURCE_REVISION", "\"${supportSourceRevision.get()}\"")
-        buildConfigField("boolean", "PC_INTEGRATION_ENABLED", (pcIntegration != null).toString())
-        buildConfigField("boolean", "PC_WINE_NATIVE_ENABLED", (pcWine != null).toString())
-        if (pcIntegration != null) {
-            require(providers.gradleProperty("cartdeck.pc.integrationLab").orNull == "true")
-        }
+        buildConfigField("boolean", "VITA_HOST_ENABLED", (vitaHost != null && vitaComponent != null).toString())
         buildConfigField(
             "boolean",
             "P1_EMU_ENABLED",
@@ -55,17 +59,6 @@ android {
         // or permission to reuse inherited debug signing for production.
         if (providers.gradleProperty("cartdeck.dev.standaloneId").orNull == "true") {
             applicationId = "dev.prestwich.cartdeck"
-        }
-
-        if (providers.gradleProperty("cartdeck.ps2next.labId").orNull == "true") {
-            applicationId = "dev.prestwich.cartdeck.ps2lab"
-        }
-        if (providers.gradleProperty("cartdeck.wiiu.labId").orNull == "true") {
-            applicationId = "dev.prestwich.cartdeck.wiiulab"
-        }
-
-        if (pcIntegration != null) {
-            applicationId = "dev.prestwich.cartdeck.pclab"
         }
 
         // P0 test-only overrides. No override means the original production configuration.
@@ -90,7 +83,6 @@ android {
         dynamicFeatures.addAll(
             setOf(
                 ":lemuroid_core_desmume",
-                ":lemuroid_core_dosbox_pure",
                 ":lemuroid_core_fbneo",
                 ":lemuroid_core_fceumm",
                 ":lemuroid_core_gambatte",
@@ -143,50 +135,38 @@ android {
         }
     }
 
-    if (pcIntegration != null) {
+    if (vitaHost != null) {
         sourceSets.getByName("debug") {
-            java.srcDir("src/pcIntegration/java")
-            manifest.srcFile(
-                if (pcWine == null) "src/pcIntegration/AndroidManifest.xml" else "src/pcWine/AndroidManifest.xml",
-            )
-            if (pcWine != null) {
-                java.srcDir("src/pcWine/java")
-                java.srcDir("$pcWine/java")
-                assets.srcDir("$pcWine/assets")
-                jniLibs.srcDir("$pcWine/jniLibs")
+            java.srcDir("src/vitaIntegration/java")
+            if (vitaComponent != null) {
+                jniLibs.srcDir("$vitaComponent/jniLibs")
+                assets.srcDir("$vitaComponent/assets")
             }
-            jniLibs.srcDir("$pcIntegration/jniLibs")
         }
     }
 
     packagingOptions {
         jniLibs {
+            // The pinned upstream core bundle still ships DOSBox for every ABI.
+            excludes += "**/libdosbox_pure_libretro_android.so"
             // Stripping created some issues with some libretro cores such as ppsspp
             keepDebugSymbols +=
                 setOf(
                     "*/*/*_libretro_android.so", "**/liblibretrodroid.so",
                     "**/libhakuxcore.so", "**/libSDL3.so", "**/*hook*.so",
                 )
-            if (providers.gradleProperty("cartdeck.wiiu.labId").orNull == "true") {
+            if (providers.gradleProperty("cartdeck.wiiu.preserveNativeSymbols").orNull == "true") {
                 keepDebugSymbols += setOf("**/libcemu_libretro_android.so", "**/libcartdeckwiiuvulkanhost.so")
             }
             if (providers.gradleProperty("cartdeck.p1emu.enabled").orNull == "true") {
                 // The connected bundle is already stripped and hash-bound to retained native symbols.
                 keepDebugSymbols += "**/*.so"
             }
-            if (pcIntegration != null) {
-                keepDebugSymbols +=
-                    setOf(
-                        "**/libcartdeckpcruntime.so",
-                        "**/libcartdeckpc_dosbox.so",
-                        "**/liblibretrodroid.so",
-                    )
-            }
-            if (pcWine != null) {
-                keepDebugSymbols += "**/libcartdeckwine_*.so"
+            if (vitaComponent != null) {
+                keepDebugSymbols += "**/libVita3K.so"
             }
             useLegacyPackaging = true
-            if (providers.gradleProperty("cartdeck.ps2next.labId").orNull == "true") {
+            if (providers.gradleProperty("cartdeck.ps2.preserveNativeSymbols").orNull == "true") {
                 // Private ARMSX2 APK verification binds every packaged ELF byte
                 // to its source-build receipt, including crash symbols.
                 keepDebugSymbols += "**/*.so"
@@ -219,10 +199,11 @@ android {
             resValue("string", "cartdeck_name", "CARTDECK")
         }
         getByName("debug") {
+            // Retain the installed package and signing identity for in-place upgrades.
+            // The owner-facing app name and version no longer carry debug branding.
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-DEBUG"
-            resValue("string", "lemuroid_name", "CARTDECK Debug")
-            resValue("string", "cartdeck_name", "CARTDECK Debug")
+            resValue("string", "lemuroid_name", "CARTDECK")
+            resValue("string", "cartdeck_name", "CARTDECK")
         }
     }
 
@@ -283,6 +264,10 @@ abstract class GenerateCartdeckNativeAssets : Exec() {
 
 androidComponents.onVariants { variant ->
     val capitalizedVariant = variant.name.replaceFirstChar { it.uppercase() }
+    if (vitaHost != null && variant.buildType == "debug") {
+        variant.sources.manifests.addStaticManifestFile("src/vitaIntegration/AndroidManifest.xml")
+    }
+
     val generator =
         tasks.register<GenerateCartdeckNativeAssets>("generate${capitalizedVariant}CartdeckNativeAssets") {
             group = "cartdeck"
@@ -316,13 +301,14 @@ androidComponents.onVariants { variant ->
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("me.zhanghai.android.libarchive:library:1.1.6")
     testImplementation(platform(deps.libs.androidx.compose.composeBom))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.test:core:1.6.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
-    if (pcIntegration != null) {
-        debugImplementation(files("$pcIntegration/PcLibretroHost.aar"))
+    if (vitaHost != null) {
+        debugImplementation(project(":vita-host"))
     }
     implementation(project(":retrograde-util"))
     implementation(project(":retrograde-app-shared"))

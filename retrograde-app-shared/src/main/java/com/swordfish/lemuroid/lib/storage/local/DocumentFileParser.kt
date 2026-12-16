@@ -15,6 +15,10 @@ import com.swordfish.lemuroid.lib.storage.scanner.Xbox360ContentIdentity
 import com.swordfish.lemuroid.lib.storage.scanner.XboxDiscIdentity
 import timber.log.Timber
 import java.io.FileInputStream
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.util.zip.CRC32
+import java.util.zip.CheckedInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -32,17 +36,136 @@ object DocumentFileParser {
             "sfo", "pkg", "zar", "xcp", "xex", "wua", "wud", "wux", "rpx", "elf", "tmd",
         )
 
+    private val ARCHIVE_DESCRIPTOR_EXTENSIONS = setOf("cue", "gdi", "m3u")
+    private val ARCHIVE_EXCLUDED_EXTENSIONS =
+        setOf(
+            "iso", "xiso", "ciso", "chd", "cdi", "gcm", "rvz", "gcz", "cso", "isz", "tgc", "wbfs",
+            "sfo", "pkg", "zar", "xcp", "xex", "wua", "wud", "wux", "rpx", "elf", "tmd",
+        )
+
+    fun expandArchiveEntries(
+        context: Context,
+        baseStorageFile: BaseStorageFile,
+    ): List<BaseStorageFile> {
+        if (!ArchiveReader.isArchiveName(baseStorageFile.name)) return listOf(baseStorageFile)
+
+        val supportedExtensions =
+            (
+                GameSystem.all().flatMap { it.supportedExtensions } +
+                    ARCHIVE_DESCRIPTOR_EXTENSIONS
+            ).map { it.lowercase(java.util.Locale.US) }.toSet() -
+                ARCHIVE_EXCLUDED_EXTENSIONS
+
+        val scanned =
+            ArchiveReader.scanArchive(context, baseStorageFile, supportedExtensions) { member, input ->
+                parseArchiveMemberMetadata(member, input)
+            }
+        if (scanned.isEmpty()) return listOf(baseStorageFile)
+
+        val totalSize = scanned.sumOf { it.size }
+        val legacyPrimary =
+            if (baseStorageFile.extension == "zip" && scanned.size > 1 && totalSize > 0L) {
+                scanned.singleOrNull { it.size.toDouble() / totalSize.toDouble() > SINGLE_ARCHIVE_THRESHOLD }
+            } else {
+                null
+            }
+
+        return scanned.map { member ->
+            val keepSourceIdentity = scanned.size == 1 || member == legacyPrimary
+            val memberUri = ArchiveReader.memberUri(baseStorageFile.uri, member.name, keepSourceIdentity)
+            val parsed = member.parsedStorageFile?.copy(uri = memberUri, path = baseStorageFile.path)
+            BaseStorageFile(member.name, member.size, memberUri, baseStorageFile.path, parsed)
+        }
+    }
+
     fun parseDocumentFile(
         context: Context,
         baseStorageFile: BaseStorageFile,
     ): StorageFile {
-        return if (baseStorageFile.extension == "zip") {
+        baseStorageFile.parsedStorageFile?.let { return it }
+        return if (ArchiveReader.entryName(baseStorageFile.uri, baseStorageFile.name) != null) {
+            Timber.d("Detected archive member. ${baseStorageFile.name}")
+            parseStandardFile(context, baseStorageFile)
+        } else if (baseStorageFile.extension == "zip") {
             Timber.d("Detected zip file. ${baseStorageFile.name}")
             parseZipFile(context, baseStorageFile)
         } else {
             Timber.d("Detected standard file. ${baseStorageFile.name}")
             parseStandardFile(context, baseStorageFile)
         }
+    }
+
+    private fun parseArchiveMemberMetadata(
+        baseStorageFile: BaseStorageFile,
+        inputStream: InputStream,
+    ): StorageFile? {
+        if (baseStorageFile.extension in ARCHIVE_DESCRIPTOR_EXTENSIONS) return null
+
+        val checksum = CRC32()
+        val checkedInput = CheckedInputStream(inputStream, checksum)
+        val diskInfo =
+            SerialScanner.extractInfo(
+                baseStorageFile.name,
+                NonClosingInputStream(checkedInput),
+            )
+        val uniqueNativeSystem =
+            if (diskInfo.systemID == null) {
+                GameSystem.findByUniqueFileExtension(baseStorageFile.extension)
+                    ?.id?.takeIf {
+                        it == SystemID.DREAMCAST ||
+                            it == SystemID.GAMECUBE ||
+                            it == SystemID.PLAYSTATION_2 ||
+                            it == SystemID.WII_U
+                    }
+            } else {
+                null
+            }
+        val system =
+            NativeDiscFolderIdentity.resolve(
+                baseStorageFile.name,
+                baseStorageFile.path,
+                GameSystem.all().map { it.id }.toSet(),
+                verified = uniqueNativeSystem,
+                legacy = diskInfo.systemID,
+            )
+        val needsCrc =
+            baseStorageFile.size < MAX_SIZE_CRC32 &&
+                diskInfo.serial == null &&
+                system == null &&
+                baseStorageFile.extension !in NO_FULL_FILE_CRC_DISC_EXTENSIONS
+        if (needsCrc) {
+            val buffer = ByteArray(64 * 1024)
+            while (checkedInput.read(buffer) != -1) {
+                // Drain the member while computing its full-file checksum.
+            }
+        }
+        val crc32 = if (needsCrc) checksum.value.toStringCRC32() else null
+
+        return StorageFile(
+            baseStorageFile.name,
+            baseStorageFile.size,
+            crc32,
+            diskInfo.serial,
+            baseStorageFile.uri,
+            baseStorageFile.path,
+            system,
+        )
+    }
+
+    private fun openInputStream(
+        context: Context,
+        baseStorageFile: BaseStorageFile,
+    ): InputStream? {
+        val entryName = ArchiveReader.entryName(baseStorageFile.uri, baseStorageFile.name)
+        return if (entryName != null) {
+            ArchiveReader.openEntry(context, baseStorageFile.uri, entryName)
+        } else {
+            context.contentResolver.openInputStream(baseStorageFile.uri)
+        }
+    }
+
+    private class NonClosingInputStream(input: InputStream) : FilterInputStream(input) {
+        override fun close() = Unit
     }
 
     private fun parseZipFile(
@@ -116,7 +239,7 @@ object DocumentFileParser {
                 else -> null
             }
         val diskInfo =
-            context.contentResolver.openInputStream(baseStorageFile.uri)
+            openInputStream(context, baseStorageFile)
                 ?.let { inputStream -> SerialScanner.extractInfo(baseStorageFile.name, inputStream) }
 
         // Positive signatures and old PS1/PSP serials always take priority.
@@ -163,7 +286,7 @@ object DocumentFileParser {
                 system == null &&
                 baseStorageFile.extension.lowercase(java.util.Locale.US) !in NO_FULL_FILE_CRC_DISC_EXTENSIONS
             ) {
-                context.contentResolver.openInputStream(baseStorageFile.uri)?.calculateCrc32()
+                openInputStream(context, baseStorageFile)?.calculateCrc32()
             } else {
                 null
             }
@@ -238,7 +361,7 @@ object DocumentFileParser {
         return runCatching {
             when (file.extension.lowercase(java.util.Locale.US)) {
                 "gdi", "cue" ->
-                    context.contentResolver.openInputStream(file.uri)?.use {
+                    openInputStream(context, file)?.use {
                         val text = it.takeIf { file.size in 1..65536 }?.bufferedReader()?.readText()
                         if (file.extension.equals("cue", true)) {
                             text?.let(NextGenDiscIdentity::probeDreamcastCue)

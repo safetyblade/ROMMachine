@@ -223,8 +223,25 @@ class ProfileSaveStorage(
 
     companion object {
         private val candidateCoreNames =
-            setOf(CoreID.GAMBATTE, CoreID.MGBA, CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN, CoreID.MELONDS)
-                .map { it.coreName }.toSet()
+            setOf(
+                CoreID.GAMBATTE,
+                CoreID.MGBA,
+                CoreID.PCSX_REARMED,
+                CoreID.PCSX_REARMED_MODERN,
+                CoreID.MELONDS,
+                CoreID.FCEUMM,
+                CoreID.SNES9X,
+                CoreID.GENESIS_PLUS_GX,
+                CoreID.MUPEN64_PLUS_NEXT,
+                CoreID.MEDNAFEN_PCE_FAST,
+                CoreID.STELLA,
+                CoreID.PROSYSTEM,
+                CoreID.HANDY,
+                CoreID.MEDNAFEN_NGP,
+                CoreID.MEDNAFEN_WSWAN,
+                CoreID.FBNEO,
+                CoreID.MAME2003PLUS,
+            ).map { it.coreName }.toSet()
 
         private fun canonicalUuid(value: String): Boolean =
             runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
@@ -238,6 +255,18 @@ class ProfileSaveStorage(
                 SystemID.GBA -> core == CoreID.MGBA
                 SystemID.PSX -> core == CoreID.PCSX_REARMED || core == CoreID.PCSX_REARMED_MODERN
                 SystemID.NDS -> core == CoreID.MELONDS
+                SystemID.NES -> core == CoreID.FCEUMM
+                SystemID.SNES -> core == CoreID.SNES9X
+                SystemID.GENESIS, SystemID.SEGACD, SystemID.SMS, SystemID.GG -> core == CoreID.GENESIS_PLUS_GX
+                SystemID.N64 -> core == CoreID.MUPEN64_PLUS_NEXT
+                SystemID.PC_ENGINE -> core == CoreID.MEDNAFEN_PCE_FAST
+                SystemID.ATARI2600 -> core == CoreID.STELLA
+                SystemID.ATARI7800 -> core == CoreID.PROSYSTEM
+                SystemID.LYNX -> core == CoreID.HANDY
+                SystemID.NGP, SystemID.NGC -> core == CoreID.MEDNAFEN_NGP
+                SystemID.WS, SystemID.WSC -> core == CoreID.MEDNAFEN_WSWAN
+                SystemID.FBNEO -> core == CoreID.FBNEO
+                SystemID.MAME2003PLUS -> core == CoreID.MAME2003PLUS
                 else -> false
             }
 

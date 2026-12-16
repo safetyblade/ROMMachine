@@ -49,9 +49,9 @@ class ProductNavigationTest {
                                 }
                             }
                         }
-                        composable(MainRoute.CARTMOD_INSTALLATION) {
+                        composable(MainRoute.CARTVAULT_CONSOLES) {
                             TextButton(onClick = nav::returnToShelf) {
-                                Text("Return from installation")
+                                Text("Return from console management")
                             }
                         }
                     }
@@ -94,10 +94,10 @@ class ProductNavigationTest {
     }
 
     @Test
-    fun directGemEntryCanReturnFromInstallationWithoutPriorShelf() {
+    fun directGemEntryCanReturnFromConsoleManagementWithoutPriorShelf() {
         mount(MainRoute.GEM)
-        compose.runOnIdle { controller.navigate("cartmod/install/test-cartridge") }
-        compose.onNodeWithText("Return from installation").performClick()
+        compose.runOnIdle { controller.navigate("cartvault/consoles") }
+        compose.onNodeWithText("Return from console management").performClick()
         expect(MainRoute.HOME)
     }
 }

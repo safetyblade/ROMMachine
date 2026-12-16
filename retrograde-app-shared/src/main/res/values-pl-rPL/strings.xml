@@ -10,9 +10,6 @@
     <string name="controller_standard">Standardowe</string>
     <string name="controller_landscape">Poziomo</string>
     <string name="controller_portrait">Pionowo</string>
-    <string name="controller_dos_auto">Automatyczne</string>
-    <string name="controller_dos_mouse_left">Mysz z lewą gałką</string>
-    <string name="controller_dos_mouse_right">Mysz z prawą gałką</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Efekt TV</string>
     <string name="setting_stella_crop_hoverscan">Przytnij poziomy overscan</string>

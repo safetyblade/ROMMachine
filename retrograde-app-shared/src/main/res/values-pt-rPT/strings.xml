@@ -10,9 +10,6 @@
     <string name="controller_standard">Padrão</string>
     <string name="controller_landscape">Paisagem</string>
     <string name="controller_portrait">Retrato</string>
-    <string name="controller_dos_auto">Automático</string>
-    <string name="controller_dos_mouse_left">Rato com o Stick Esquerdo</string>
-    <string name="controller_dos_mouse_right">Rato com o Stick Direito</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Efeito de TV</string>
     <string name="setting_stella_crop_hoverscan">Cortar overscan horizontal</string>

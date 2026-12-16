@@ -10,9 +10,6 @@
     <string name="controller_standard">Standard</string>
     <string name="controller_landscape">Liggende</string>
     <string name="controller_portrait">Stående</string>
-    <string name="controller_dos_auto">Automatisk</string>
-    <string name="controller_dos_mouse_left">Mus med venstre spak</string>
-    <string name="controller_dos_mouse_right">Mus med høyre spak</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">TV effekt</string>
     <string name="setting_stella_crop_hoverscan">Beskjær horisontalt overskann</string>

@@ -138,9 +138,16 @@ internal class CartdeckDecalStore(private val context: Context) {
     }
 
     /** Safe after ShelfStore has successfully committed the new metadata. */
-    fun pruneUnused(saved: ShelfAppearance) {
+    fun pruneUnused(
+        saved: ShelfAppearance,
+        others: List<ShelfAppearance> = emptyList(),
+    ) {
         val retained =
             buildSet {
+                others.forEach { other ->
+                    other.decal?.assetId?.let(::add)
+                    other.profiles.mapNotNull { it.decal?.assetId }.forEach(::add)
+                }
                 saved.decal?.assetId?.let(::add)
                 saved.profiles.mapNotNull { it.decal?.assetId }.forEach(::add)
             }

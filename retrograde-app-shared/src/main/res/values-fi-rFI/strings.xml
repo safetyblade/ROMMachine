@@ -10,9 +10,6 @@
     <string name="controller_standard">Normaali</string>
     <string name="controller_landscape">Vaaka</string>
     <string name="controller_portrait">Pysty</string>
-    <string name="controller_dos_auto">Automaattinen</string>
-    <string name="controller_dos_mouse_left">Hiiri vasen kiinnikkeellä</string>
-    <string name="controller_dos_mouse_right">Hiiri oikealla kiinnikkeellä</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">TV efekti</string>
     <string name="setting_stella_crop_hoverscan">Rajaa vaakasuuntainen yliviivaus</string>

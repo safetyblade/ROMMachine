@@ -66,6 +66,7 @@ internal fun GemLibraryScreen(
     achievementGames: List<Game> = games,
     onCartridgeIdConsumed: () -> Unit = {},
     onBackToShelf: () -> Unit = {},
+    onOpenPlayerActivity: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val corrections = remember(context) { GemLocalCorrections(context) }
@@ -348,6 +349,14 @@ internal fun GemLibraryScreen(
                                 }
                             },
                         )
+                    }
+                    if (onOpenPlayerActivity != null) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            CartdeckMenuRow(
+                                title = { Text("Player Activity") },
+                                onClick = onOpenPlayerActivity,
+                            )
+                        }
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         TextButton(onClick = onBackToShelf, modifier = Modifier.gemFocusTarget()) {

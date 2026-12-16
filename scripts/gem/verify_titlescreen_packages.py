@@ -52,7 +52,7 @@ def verify():
     assert not seen.intersection(r["releaseId"] for r in rejected)
     assert all(QUARANTINE.search(r["title"]) for r in rejected)
     assert sum(counts.values()) == 14216
-    assert covered | set(counts) == systems - {"dos", "fbneo", "mame2003plus"}
+    assert covered | set(counts) == systems - {"vita", "fbneo", "mame2003plus"}
     print("PASS: 74,030 pinned Title Screen + 14,216 immutable VDG records; 88,246 across 30 systems; 1,365 quarantined")
 
 if __name__ == "__main__":

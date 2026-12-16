@@ -7,19 +7,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,7 +44,7 @@ internal fun UnifiedShelfChrome(
     modifier: Modifier,
     games: List<Game>,
     arrange: Boolean,
-    content: @Composable (ShelfQuery, Modifier) -> Unit,
+    content: @Composable (ShelfQuery, Modifier, () -> Unit) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var favourites by rememberSaveable { mutableStateOf(false) }
@@ -74,83 +73,93 @@ internal fun UnifiedShelfChrome(
         filters = false
     }
     if (filters && !arrange) {
-        Column(
-            modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            Text("Library filters", style = MaterialTheme.typography.titleLarge)
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("Search collection") },
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.cartdeck_action_search), contentDescription = null)
-                    },
-                    trailingIcon = {
-                        if (text.isNotEmpty()) {
-                            IconButton(onClick = { text = "" }) {
-                                Icon(
-                                    painterResource(R.drawable.cartdeck_action_close),
-                                    contentDescription = "Clear search",
-                                )
+                Text("Library filters", style = MaterialTheme.typography.titleLarge)
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Search collection") },
+                        leadingIcon = {
+                            Icon(painterResource(R.drawable.cartdeck_action_search), contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (text.isNotEmpty()) {
+                                IconButton(onClick = { text = "" }) {
+                                    Icon(
+                                        painterResource(R.drawable.cartdeck_action_close),
+                                        contentDescription = "Clear search",
+                                    )
+                                }
                             }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = favourites, onCheckedChange = { favourites = it })
+                        Text("Favourites only")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = recent, onCheckedChange = { recent = it })
+                        Text("Previously played")
+                    }
+                    Text("Consoles")
+                    games.groupingBy { it.systemId }.eachCount().toSortedMap().forEach { (id, count) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = id in systems,
+                                onCheckedChange = { checked ->
+                                    systems = ArrayList(if (checked) systems + id else systems - id)
+                                },
+                            )
+                            Text("${cartridgeSystemLabel(id)} ($count)")
                         }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = favourites, onCheckedChange = { favourites = it })
-                    Text("Favourites only")
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = recent, onCheckedChange = { recent = it })
-                    Text("Previously played")
-                }
-                Text("Consoles")
-                games.groupingBy { it.systemId }.eachCount().toSortedMap().forEach { (id, count) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = id in systems,
-                            onCheckedChange = { checked ->
-                                systems = ArrayList(if (checked) systems + id else systems - id)
-                            },
-                        )
-                        Text("${cartridgeSystemLabel(id)} ($count)")
+                    }
+                    Text("Sort by")
+                    ShelfSort.values().forEach { sort ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = sortName == sort.name, onClick = { sortName = sort.name })
+                            Text(sortLabel(sort))
+                        }
                     }
                 }
-                Text("Sort by")
-                ShelfSort.values().forEach { sort ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = sortName == sort.name, onClick = { sortName = sort.name })
-                        Text(sortLabel(sort))
-                    }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = ::clear) { Text("Clear all") }
+                    TextButton(onClick = {
+                        focus.clearFocus()
+                        filters = false
+                    }) { Text("Done") }
                 }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = ::clear) { Text("Clear all") }
-                TextButton(onClick = {
-                    focus.clearFocus()
-                    filters = false
-                }) { Text("Done") }
             }
         }
     } else {
         shelfState.SaveableStateProvider("shelf") {
             Column(modifier.fillMaxSize()) {
-                if (!arrange) {
-                    if (query.active) {
+                if (!arrange && query.active) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -162,6 +171,7 @@ internal fun UnifiedShelfChrome(
                                     if (text.isNotBlank()) add("Search")
                                 }.joinToString(" · "),
                                 modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
                             )
                             TextButton(onClick = ::clear) { Text("Clear") }
@@ -169,19 +179,9 @@ internal fun UnifiedShelfChrome(
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    content(query, Modifier.fillMaxSize())
-                    if (!arrange) {
-                        FilledTonalButton(
-                            onClick = {
-                                focus.clearFocus()
-                                filters = true
-                            },
-                            modifier =
-                                Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp, vertical = 6.dp)
-                                    .heightIn(min = 48.dp),
-                        ) {
-                            Text(if (query.active) "Filters •" else "Filters")
-                        }
+                    content(query, Modifier.fillMaxSize()) {
+                        focus.clearFocus()
+                        filters = true
                     }
                 }
             }

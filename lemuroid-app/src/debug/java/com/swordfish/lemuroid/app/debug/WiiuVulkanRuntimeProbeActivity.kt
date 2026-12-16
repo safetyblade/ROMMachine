@@ -45,6 +45,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.shared.cartvault.CemuBaseEvidence
+import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -160,9 +162,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     }
 
     private val hardware = XboxPadState()
+    private val secondPad = XboxPadState()
     private val grip = XboxPadState()
     private val gripSlots = mutableMapOf<Int, Set<Int>>()
-    private val presence by lazy { GameplayControllerPresence(this) }
+    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 2) }
 
     // Reuse the established Nintendo Classic controls without changing Wii preferences.
     private val settings by lazy {
@@ -179,6 +182,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     ): String
 
     private external fun nativeSurface(surface: Surface?)
+
+    private external fun nativeResolution(choice: Int)
 
     private external fun nativePrepare()
 
@@ -330,123 +335,135 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
-                    Box(Modifier.fillMaxSize()) {
-                        XboxGameControls(
-                            ::touchInput,
-                            settings,
-                            TouchControllerID.WII_CLASSIC,
-                            pivotSystem = SystemID.WII_U,
-                            pivotGate = pivotGate,
-                            onTogglePivotHold = { code ->
-                                if (loaded && started && !menuOpen && hostForeground && !leaving) {
-                                    pivotGate.toggleHold(code)
-                                }
-                            },
-                            physicalControllerConnected = physicalConnected,
-                            presentationAspect =
-                                NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.CEMU),
-                            game = game,
-                            canUseGrip = { loaded && started && !menuOpen && hostForeground && !leaving },
-                            onGripMenu = ::openMenu,
-                            wiiuPro = proController,
-                            nativeMotionArc = motionArc,
-                            nativeMotionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
-                        ) { viewport ->
-                            viewportAudit.request(viewport.width(), viewport.height())
-                            if (viewport.width() > 0 && viewport.height() > 0) {
-                                val old = renderSurface.layoutParams as FrameLayout.LayoutParams
-                                if (old.width != viewport.width() || old.height != viewport.height() ||
-                                    old.leftMargin != viewport.left || old.topMargin != viewport.top
-                                ) {
-                                    renderSurface.layoutParams =
-                                        FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                            leftMargin = viewport.left
-                                            topMargin = viewport.top
-                                        }
+                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                            this@WiiuVulkanRuntimeProbeActivity,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            XboxGameControls(
+                                ::touchInput,
+                                settings,
+                                TouchControllerID.WII_CLASSIC,
+                                pivotSystem = SystemID.WII_U,
+                                pivotGate = pivotGate,
+                                onTogglePivotHold = { code ->
+                                    if (loaded && started && !menuOpen && hostForeground && !leaving) {
+                                        pivotGate.toggleHold(code)
+                                    }
+                                },
+                                physicalControllerConnected = physicalConnected,
+                                presentationAspect =
+                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.CEMU),
+                                game = game,
+                                canUseGrip = { loaded && started && !menuOpen && hostForeground && !leaving },
+                                onGripMenu = ::openMenu,
+                                wiiuPro = proController,
+                                nativeMotionArc = motionArc,
+                                nativeMotionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
+                            ) { viewport ->
+                                viewportAudit.request(viewport.width(), viewport.height())
+                                if (viewport.width() > 0 && viewport.height() > 0) {
+                                    val old = renderSurface.layoutParams as FrameLayout.LayoutParams
+                                    if (old.width != viewport.width() || old.height != viewport.height() ||
+                                        old.leftMargin != viewport.left || old.topMargin != viewport.top
+                                    ) {
+                                        renderSurface.layoutParams =
+                                            FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                                leftMargin = viewport.left
+                                                topMargin = viewport.top
+                                            }
+                                    }
                                 }
                             }
-                        }
-                        if (!menuOpen && showLoadingScreen && !failed) {
-                            CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
-                                leave()
-                            }, cancelling = preparation.cancelling.collectAsState().value)
-                        }
-                        if (menuOpen) {
-                            XboxGameMenu(
-                                game = game,
-                                title = game?.displayName() ?: "Wii U",
-                                engineInfo = selection?.id ?: "Engine unavailable",
-                                capabilities =
-                                    XboxMenuCapabilities(
-                                        false,
-                                        false,
-                                        selection != null && WiiuEngine.store(filesDir).canRollback(),
-                                    ),
-                                pauseFeedback = menuPauseFeedback,
-                                canResume = !failed && !leaving,
-                                onResume = ::closeMenu,
-                                onReturnToShelf = ::leave,
-                                supportDiagnostic = {
-                                    if (loaded && started) report = engineReport(nativeReport())
-                                    report + "\n" + viewportAudit.summary()
-                                },
-                                onCopyReport = ::copyReport,
-                                onProbe = {},
-                                onPreviousEngine = { if (WiiuEngine.store(filesDir).rollback()) leave() },
-                                console = "Wii U",
-                                audio =
-                                    if (audioControlAvailable && game != null && !failed && !leaving) {
-                                        {
-                                            GameplayAudioPanel(
-                                                gameplayAudio,
-                                                system = SystemID.WII_U,
-                                                onChange = ::updateGameplayAudio,
-                                                onReset = { updateGameplayAudio(null) },
+                            if (!menuOpen && showLoadingScreen && !failed) {
+                                CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
+                                    leave()
+                                }, cancelling = preparation.cancelling.collectAsState().value)
+                            }
+                            if (menuOpen) {
+                                XboxGameMenu(
+                                    game = game,
+                                    title = game?.displayName() ?: "Wii U",
+                                    engineInfo = selection?.id ?: "Engine unavailable",
+                                    capabilities =
+                                        XboxMenuCapabilities(
+                                            false,
+                                            false,
+                                            selection != null && WiiuEngine.store(filesDir).canRollback(),
+                                        ),
+                                    pauseFeedback = menuPauseFeedback,
+                                    canResume = !failed && !leaving,
+                                    onResume = ::closeMenu,
+                                    onRestart = {
+                                        restartRequested = true
+                                        leave()
+                                    },
+                                    onReturnToShelf = ::leave,
+                                    supportDiagnostic = {
+                                        if (loaded && started) report = engineReport(nativeReport())
+                                        report + "\n" + viewportAudit.summary()
+                                    },
+                                    onCopyReport = ::copyReport,
+                                    onProbe = {},
+                                    onPreviousEngine = { if (WiiuEngine.store(filesDir).rollback()) leave() },
+                                    console = "Wii U",
+                                    audio =
+                                        if (audioControlAvailable && game != null && !failed && !leaving) {
+                                            {
+                                                GameplayAudioPanel(
+                                                    gameplayAudio,
+                                                    system = SystemID.WII_U,
+                                                    onChange = ::updateGameplayAudio,
+                                                    onReset = { updateGameplayAudio(null) },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    storageHelp =
+                                        message.ifEmpty {
+                                            "Saves persist in this cartridge's NAND. " +
+                                                "Resume uses in-game saves; save states are unavailable."
+                                        },
+                                ) {
+                                    GameMenuLink(
+                                        "Screen: ${presentedScreenLabel()} · switch on resume",
+                                    ) {
+                                        switchScreen()
+                                    }
+                                    val controllerLabel =
+                                        if (proController) "Pro Controller" else "GamePad"
+                                    GameMenuLink("Controller: $controllerLabel (next frame)") {
+                                        releaseInput()
+                                        clearGamePadPointer()
+                                        proController = !proController
+                                        getSharedPreferences(
+                                            "wiiu-runtime",
+                                            MODE_PRIVATE,
+                                        ).edit().putBoolean("pro.${game?.cartridgeId}", proController).apply()
+                                        if (loaded) nativeController(proController)
+                                    }
+                                    GameMenuLink(
+                                        "Import user-owned Cemu resources folder",
+                                    ) { importResources.launch(null) }
+                                    GameMenuLink(
+                                        "Import user-owned keys.txt for next launch",
+                                    ) { importKeys.launch(arrayOf("*/*")) }
+                                    XboxMenuControls(
+                                        settings,
+                                        TouchControllerID.WII_CLASSIC,
+                                        physicalMapping = { physicalMapping.Panel() },
+                                        motionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
+                                        game = game,
+                                    ) { orientation, edited ->
+                                        lifecycleScope.launch {
+                                            settings.storeSettings(
+                                                TouchControllerID.WII_CLASSIC,
+                                                orientation,
+                                                edited,
                                             )
                                         }
-                                    } else {
-                                        null
-                                    },
-                                storageHelp =
-                                    message.ifEmpty {
-                                        "Saves persist in this cartridge's NAND. " +
-                                            "Resume uses in-game saves; save states are unavailable."
-                                    },
-                            ) {
-                                GameMenuLink(
-                                    "Screen: ${presentedScreenLabel()} · switch on resume",
-                                ) {
-                                    switchScreen()
-                                }
-                                GameMenuLink(
-                                    "Controller: ${if (proController) "Pro Controller" else "GamePad"} (next frame)",
-                                ) {
-                                    releaseInput()
-                                    clearGamePadPointer()
-                                    proController = !proController
-                                    getSharedPreferences(
-                                        "wiiu-runtime",
-                                        MODE_PRIVATE,
-                                    ).edit().putBoolean("pro.${game?.cartridgeId}", proController).apply()
-                                    if (loaded) nativeController(proController)
-                                }
-                                GameMenuLink("Import user-owned Cemu resources folder") { importResources.launch(null) }
-                                GameMenuLink(
-                                    "Import user-owned keys.txt for next launch",
-                                ) { importKeys.launch(arrayOf("*/*")) }
-                                XboxMenuControls(
-                                    settings,
-                                    TouchControllerID.WII_CLASSIC,
-                                    physicalMapping = { physicalMapping.Panel() },
-                                    motionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
-                                    game = game,
-                                ) { orientation, edited ->
-                                    lifecycleScope.launch {
-                                        settings.storeSettings(
-                                            TouchControllerID.WII_CLASSIC,
-                                            orientation,
-                                            edited,
-                                        )
                                     }
                                 }
                             }
@@ -476,6 +493,9 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         preparation.start(lifecycleScope) launch@{
             try {
                 GameProcessLock.acquireExclusive(this@WiiuVulkanRuntimeProbeActivity)
+                check(!NativeAddonStore(applicationContext).pending("cemu")) {
+                    "Recover interrupted Cemu content management from CARTVAULT first."
+                }
                 val current = requireNotNull(game) { "Open a Wii U cartridge from the shelf" }
                 val job = coroutineContext
                 val prepared =
@@ -525,6 +545,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                 System.load(File(prepared.first.directory, WiiuEngine.HOST).absolutePath)
                 loaded = true
                 startIfReady()
+                var recordedBaseIdentity = false
                 while (!leaving) {
                     if (loaded && started) {
                         report = engineReport(nativeReport())
@@ -567,6 +588,19 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         if (status.error.isNotEmpty() && !failed) {
                             failed = true
                             message = "Wii U graphics/startup failed: ${status.error}. Saves were retained."
+                            SessionDiagnostics.persistFailureReport(
+                                applicationContext,
+                                SessionDiagnostics.failureReport(
+                                    context = applicationContext,
+                                    title = current.displayName(),
+                                    system = "Wii U",
+                                    requestedEngine = selection?.id ?: "Cemu",
+                                    failureReason = message,
+                                    launchStage = "ERROR:${status.error}",
+                                    diagnostic = report,
+                                    game = current,
+                                ),
+                            )
                             openMenu()
                         }
                         if (frames > 0 && !failed) {
@@ -592,6 +626,31 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             val dataRoot = requireNotNull(sandbox)
                             withContext(Dispatchers.IO) {
                                 File(dataRoot, "last-report.txt").writeText(snapshot)
+                                val current = game
+                                val image = media
+                                val title =
+                                    snapshot.lineSequence()
+                                        .firstOrNull { it.startsWith("foreground_title_id=") }
+                                        ?.substringAfter('=')?.toLongOrNull()
+                                if (!recordedBaseIdentity &&
+                                    frames > 0 &&
+                                    current != null &&
+                                    image != null &&
+                                    image.extension.lowercase() in CemuBaseEvidence.formats &&
+                                    title != null &&
+                                    title > 0
+                                ) {
+                                    recordedBaseIdentity = true
+                                    runCatching {
+                                        CemuBaseEvidence.record(
+                                            applicationContext,
+                                            current,
+                                            image,
+                                            title,
+                                            loadedCoreSha256,
+                                        )
+                                    }
+                                }
                                 GameSessionCheckpoint(applicationContext).observe(
                                     if (frames > 0) "IMAGE_CALLBACK" else "NATIVE_HOST_START",
                                     NativeRuntimeEvidence.cemu(snapshot) +
@@ -623,6 +682,19 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                     "Check media, resources and storage. Saves were retained."
                 report = "$message\n${error.stackTraceToString()}"
                 SessionDiagnostics.hostFailure(applicationContext, "CEMU_STARTUP_${error.javaClass.simpleName}")
+                SessionDiagnostics.persistFailureReport(
+                    applicationContext,
+                    SessionDiagnostics.failureReport(
+                        context = applicationContext,
+                        title = game?.displayName() ?: "Wii U",
+                        system = "Wii U",
+                        requestedEngine = selection?.id ?: "Cemu",
+                        failureReason = message,
+                        launchStage = "CEMU_STARTUP",
+                        diagnostic = report,
+                        game = game,
+                    ),
+                )
                 openMenu()
             }
         }
@@ -647,6 +719,17 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         gameplayAudio = audioSettings.read(SystemID.WII_U, game?.cartridgeId)
         nativePrepare()
+        val resolution =
+            com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.saved(
+                this,
+                game?.cartridgeId,
+                com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.cemuResolution,
+            )
+        val resolutionChoice = listOf("native", "0.75x", "1.5x", "2x").indexOf(resolution).coerceAtLeast(0)
+        if (resolutionChoice != 0) {
+            // Older rollback hosts may lack this additive JNI entry point.
+            runCatching { nativeResolution(resolutionChoice) }
+        }
         audioControlAvailable =
             try {
                 nativeGameplayAudio(audioSession, 0, begin = true)
@@ -733,6 +816,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         sendInput()
     }
 
+    private fun physicalPad(deviceId: Int): XboxPadState? =
+        when (presence.port(deviceId)) {
+            0 -> hardware
+            1 -> secondPad
+            else -> null
+        }
+
     private fun sendInput() {
         if (!loaded || !started) return
         val base = Xbox360Pad.merged(hardware, touch)
@@ -741,14 +831,28 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             IntArray(
                 24,
             ) { if (kotlin.math.abs(base[it]) >= kotlin.math.abs(accessory[it])) base[it] else accessory[it] }
-        WiiuPad.retroToXenia.forEachIndexed { retro, source -> nativeButton(retro, merged[source] != 0) }
-        WiiuPad.analog(merged).forEachIndexed { index, value -> nativeAxis(index, value.coerceIn(-32767, 32767)) }
+        sendPort(0, merged)
+        sendPort(1, Xbox360Pad.values(secondPad))
+    }
+
+    private fun sendPort(
+        port: Int,
+        merged: IntArray,
+    ) {
+        WiiuPad.retroToXenia.forEachIndexed { retro, source -> nativeButton(port * 16 + retro, merged[source] != 0) }
+        WiiuPad.analog(merged).forEachIndexed {
+                index,
+                value,
+            ->
+            nativeAxis(port * 4 + index, value.coerceIn(-32767, 32767))
+        }
     }
 
     private fun releaseInput() {
         pivotGate.clear()
         touch.clear()
         hardware.clear()
+        secondPad.clear()
         grip.clear()
         gripSlots.clear()
         clearGamePadPointer()
@@ -830,9 +934,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             lifecycleScope,
             TouchControllerID.WII_CLASSIC,
             cartridge = game?.cartridgeId,
+            portCapacity = 2,
         ) { device ->
             presence.port(device.id)?.takeIf {
-                it == 0
+                it in 0..1
             }
         }
     }
@@ -871,7 +976,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         if (menuOpen && physicalMapping.captureKey(event)) return true
         if (!menuOpen && !physicalMapping.acceptsGameplay(event)) return true
         if (!menuOpen && hostForeground && event.action in setOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) &&
-            hardware.key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
+            physicalPad(event.deviceId)?.key(mappedKey, event.action == KeyEvent.ACTION_DOWN) == true
         ) {
             sendInput()
             return true
@@ -886,7 +991,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menuOpen && hostForeground && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            hardware.motion({ physicalMapping.axis(event, it) }, event.device)
+            physicalPad(event.deviceId)?.motion({ physicalMapping.axis(event, it) }, event.device)
             sendInput()
             return true
         }
@@ -958,6 +1063,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         )
     }
 
+    private var restartRequested = false
+
     private fun leave() {
         if (leaving) return
         leaving = true
@@ -989,6 +1096,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             setResult(
                 if (failed) BaseGameActivity.RESULT_ERROR else Activity.RESULT_OK,
                 Intent().putExtra(BaseGameActivity.PLAY_GAME_RESULT_ERROR, report)
+                    .putExtra("cartdeck.reopen", restartRequested && !failed)
                     .putExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME, game)
                     .putExtra(
                         BaseGameActivity.PLAY_GAME_RESULT_LEANBACK,

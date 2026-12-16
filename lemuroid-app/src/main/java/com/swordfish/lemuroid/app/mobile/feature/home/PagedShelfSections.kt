@@ -33,12 +33,16 @@ internal fun PagedShelfSections(
     layout: ShelfLayout,
     modifier: Modifier,
     enabled: Boolean,
+    subHeader: @Composable () -> Unit = {},
     content: @Composable (ShelfLayout, Modifier, String) -> Unit,
 ) {
     val sections = layout.sections
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     if (!enabled || sections.size <= 1) {
-        content(layout, modifier, "all")
+        Column(modifier.fillMaxSize()) {
+            subHeader()
+            content(layout, Modifier.weight(1f).fillMaxWidth(), "all")
+        }
         return
     }
     val initialPage = sections.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
@@ -64,6 +68,7 @@ internal fun PagedShelfSections(
                 }
             }
         }
+        subHeader()
         HorizontalPager(
             state = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),

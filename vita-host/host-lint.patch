@@ -1,0 +1,619 @@
+diff --git a/android/app/src/main/java/org/vita3k/emulator/InputDeviceUtils.kt b/android/app/src/main/java/org/vita3k/emulator/InputDeviceUtils.kt
+index 0ee1448..c65aa49 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/InputDeviceUtils.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/InputDeviceUtils.kt
+@@ -55,5 +55,6 @@ object InputDeviceUtils {
+         return when {
+             normalized.contains("xbox") || normalized.contains("x-input") -> ControllerFamily.Xbox
+-            normalized.contains("switch") || normalized.contains("joy-con") || normalized.contains("nintendo") -> ControllerFamily.Nintendo
++            normalized.contains("switch") ||
++    normalized.contains("joy-con") || normalized.contains("nintendo") -> ControllerFamily.Nintendo
+             else -> ControllerFamily.Standard
+         }
+diff --git a/android/app/src/main/java/org/vita3k/emulator/overlay/OverlayStore.kt b/android/app/src/main/java/org/vita3k/emulator/overlay/OverlayStore.kt
+index 470c501..031e8a5 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/overlay/OverlayStore.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/overlay/OverlayStore.kt
+@@ -347,6 +347,14 @@ object OverlayStore {
+             val rawY = legacyPrefs.getFloat(legacyPositionKey(entry.buttonType, "-Y"), fallbackPosition.normalizedY * height)
+             entry.buttonType to OverlayPosition(
+-                normalizedX = if (width > 0f) (rawX / width).coerceNormalizedCoordinate() else fallbackPosition.normalizedX,
+-                normalizedY = if (height > 0f) (rawY / height).coerceNormalizedCoordinate() else fallbackPosition.normalizedY
++                normalizedX = if (width > 0f) {
++ (rawX / width).coerceNormalizedCoordinate()
++ } else {
++ fallbackPosition.normalizedX
++ },
++                normalizedY = if (height > 0f) {
++ (rawY / height).coerceNormalizedCoordinate()
++ } else {
++ fallbackPosition.normalizedY
++ }
+             )
+         }
+@@ -375,6 +383,8 @@ object OverlayStore {
+             editor.remove(positionKey(scopeId, entry.buttonType, KEY_POSITION_X_SUFFIX))
+             editor.remove(positionKey(scopeId, entry.buttonType, KEY_POSITION_Y_SUFFIX))
+-            editor.remove(scopePrefix(scopeId) + ":" + KEY_LAYOUT_PREFIX + ":portrait:" + entry.buttonType + KEY_POSITION_X_SUFFIX)
+-            editor.remove(scopePrefix(scopeId) + ":" + KEY_LAYOUT_PREFIX + ":portrait:" + entry.buttonType + KEY_POSITION_Y_SUFFIX)
++            editor.remove(scopePrefix(scopeId) +
++    ":" + KEY_LAYOUT_PREFIX + ":portrait:" + entry.buttonType + KEY_POSITION_X_SUFFIX)
++            editor.remove(scopePrefix(scopeId) +
++    ":" + KEY_LAYOUT_PREFIX + ":portrait:" + entry.buttonType + KEY_POSITION_Y_SUFFIX)
+         }
+     }
+diff --git a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyAppPane.kt b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyAppPane.kt
+index 4af3770..856f119 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyAppPane.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyAppPane.kt
+@@ -37,8 +37,8 @@ import org.vita3k.emulator.trophies.ui.theme.TrophyColors
+ import org.vita3k.emulator.trophies.ui.theme.TrophyDimensions
+
+-private const val TrophyBrowserAppOverscrollDragRatio = 0.34f
+-private const val TrophyBrowserAppOverscrollResistance = 0.012f
+-private const val TrophyBrowserAppOverscrollStretchStrength = 1.3f
+-private const val TrophyBrowserAppOverscrollStretchDecay = 0.7f
++private const val TROPHY_BROWSER_APP_OVERSCROLL_DRAG_RATIO = 0.34f
++private const val TROPHY_BROWSER_APP_OVERSCROLL_RESISTANCE = 0.012f
++private const val TROPHY_BROWSER_APP_OVERSCROLL_STRETCH_STRENGTH = 1.3f
++private const val TROPHY_BROWSER_APP_OVERSCROLL_STRETCH_DECAY = 0.7f
+
+ @Composable
+@@ -56,8 +56,8 @@ internal fun TrophyAppPane(
+         TrophyOverscrollConfig(
+             max = maxOverscrollPx,
+-            dragRatio = TrophyBrowserAppOverscrollDragRatio,
+-            resistance = TrophyBrowserAppOverscrollResistance,
+-            stretchStrength = TrophyBrowserAppOverscrollStretchStrength,
+-            stretchDecay = TrophyBrowserAppOverscrollStretchDecay
++            dragRatio = TROPHY_BROWSER_APP_OVERSCROLL_DRAG_RATIO,
++            resistance = TROPHY_BROWSER_APP_OVERSCROLL_RESISTANCE,
++            stretchStrength = TROPHY_BROWSER_APP_OVERSCROLL_STRETCH_STRENGTH,
++            stretchDecay = TROPHY_BROWSER_APP_OVERSCROLL_STRETCH_DECAY
+         )
+     }
+diff --git a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserPrimitives.kt b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserPrimitives.kt
+index 4669b3a..c4b6831 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserPrimitives.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserPrimitives.kt
+@@ -53,7 +53,7 @@ import org.vita3k.emulator.trophies.ui.theme.TrophyDimensions
+ import org.vita3k.emulator.trophies.ui.theme.TrophyShapes
+
+-private const val TrophyBandFadeFraction = 0.15f
+-private const val TrophyBandSheenSplitFraction = 0.42f
+-private const val TrophyProgressSheenSplitFraction = 0.42f
++private const val TROPHY_BAND_FADE_FRACTION = 0.15f
++private const val TROPHY_BAND_SHEEN_SPLIT_FRACTION = 0.42f
++private const val TROPHY_PROGRESS_SHEEN_SPLIT_FRACTION = 0.42f
+ private val CollectionCountSlotWidth = 34.dp
+ private val CollectionProgressMaxWidth = 190.dp
+@@ -64,5 +64,5 @@ private val CollectionArtworkMaxWidth = 220.dp
+ private val CollectionLegendIconSize = 15.dp
+ private val CollectionLegendReflectionHeight = 12.dp
+-private const val CollectionProgressWidthFraction = 0.42f
++private const val COLLECTION_PROGRESS_WIDTH_FRACTION = 0.42f
+ private val CollectionBandStartInset = TrophyDimensions.ScreenPadding + 28.dp
+ private val CollectionBandEndInset = TrophyDimensions.ScreenPadding + 10.dp
+@@ -204,10 +204,10 @@ internal fun TrophyGlassBand(
+             .drawWithCache {
+                 val edgeLineHeight = 1.dp.toPx()
+-                val sheenHeight = size.height * TrophyBandSheenSplitFraction
++                val sheenHeight = size.height * TROPHY_BAND_SHEEN_SPLIT_FRACTION
+                 val bandFill = Brush.verticalGradient(
+                     colorStops = arrayOf(
+                         0f to TrophyColors.PanelStrong.copy(alpha = 0.25f),
+                         0.2f to TrophyColors.Panel.copy(alpha = 0.19f),
+-                        TrophyBandSheenSplitFraction to TrophyColors.Panel.copy(alpha = 0.11f),
++                        TROPHY_BAND_SHEEN_SPLIT_FRACTION to TrophyColors.Panel.copy(alpha = 0.11f),
+                         1f to TrophyColors.Panel.copy(alpha = 0.05f)
+                     )
+@@ -223,6 +223,6 @@ internal fun TrophyGlassBand(
+                     colorStops = arrayOf(
+                         0f to Color.Transparent,
+-                        TrophyBandFadeFraction to Color.White,
+-                        1f - TrophyBandFadeFraction to Color.White,
++                        TROPHY_BAND_FADE_FRACTION to Color.White,
++                        1f - TROPHY_BAND_FADE_FRACTION to Color.White,
+                         1f to Color.Transparent
+                     ),
+@@ -309,5 +309,5 @@ internal fun TrophyCollectionRow(
+                         Row(
+                             modifier = Modifier
+-                                .fillMaxWidth(CollectionProgressWidthFraction)
++                                .fillMaxWidth(COLLECTION_PROGRESS_WIDTH_FRACTION)
+                                 .widthIn(max = CollectionProgressClusterMaxWidth),
+                             verticalAlignment = Alignment.CenterVertically,
+diff --git a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserRoute.kt b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserRoute.kt
+index 6c15cc5..2914539 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserRoute.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyBrowserRoute.kt
+@@ -37,9 +37,9 @@ import org.vita3k.emulator.trophies.ui.theme.TrophyDimensions
+ import org.vita3k.emulator.trophies.ui.viewmodel.TrophyViewerViewModel
+
+-private const val TrophyBrowserCollectionsExitRotationY = 92f
+-private const val TrophyBrowserCollectionsExitAlphaFloor = 0.24f
+-private const val TrophyBrowserAppExitRotationY = 92f
+-private const val TrophyBrowserAppExitAlphaFloor = 0.24f
+-private const val TrophyBrowserDetailFadeStartFraction = 0.68f
++private const val TROPHY_BROWSER_COLLECTIONS_EXIT_ROTATION_Y = 92f
++private const val TROPHY_BROWSER_COLLECTIONS_EXIT_ALPHA_FLOOR = 0.24f
++private const val TROPHY_BROWSER_APP_EXIT_ROTATION_Y = 92f
++private const val TROPHY_BROWSER_APP_EXIT_ALPHA_FLOOR = 0.24f
++private const val DETAIL_FADE_START_FRACTION = 0.68f
+
+ @Composable
+@@ -124,6 +124,6 @@ internal fun TrophyBrowserRoute(
+                         state = uiState.collectionsState,
+                         exitProgress = browserStateHolder.collectionsExitProgress.value,
+-                        exitRotationY = TrophyBrowserCollectionsExitRotationY,
+-                        exitAlphaFloor = TrophyBrowserCollectionsExitAlphaFloor,
++                        exitRotationY = TROPHY_BROWSER_COLLECTIONS_EXIT_ROTATION_Y,
++                        exitAlphaFloor = TROPHY_BROWSER_COLLECTIONS_EXIT_ALPHA_FLOOR,
+                         onOpenCollection = ::openCollection
+                     )
+@@ -137,5 +137,6 @@ internal fun TrophyBrowserRoute(
+                                 .fillMaxSize()
+                                 .graphicsLayer {
+-                                    translationX = contentWidthPx * (1f - browserStateHolder.appRevealProgress.value)
++                                    translationX =
++    contentWidthPx * (1f - browserStateHolder.appRevealProgress.value)
+                                 }
+                         ) {
+@@ -145,6 +146,6 @@ internal fun TrophyBrowserRoute(
+                                     .graphicsLayer {
+                                         val progress = browserStateHolder.detailRevealProgress.value
+-                                        alpha = 1f - (1f - TrophyBrowserAppExitAlphaFloor) * progress
+-                                        rotationY = TrophyBrowserAppExitRotationY * progress
++                                        alpha = 1f - (1f - TROPHY_BROWSER_APP_EXIT_ALPHA_FLOOR) * progress
++                                        rotationY = TROPHY_BROWSER_APP_EXIT_ROTATION_Y * progress
+                                         transformOrigin = TransformOrigin(0f, 0.5f)
+                                         cameraDistance = 18f * density
+@@ -245,5 +246,5 @@ private fun TrophyBrowserHeader(
+
+ private fun trophyBrowserDetailOverlayAlpha(progress: Float): Float {
+-    val normalized = (progress - TrophyBrowserDetailFadeStartFraction) / (1f - TrophyBrowserDetailFadeStartFraction)
++    val normalized = (progress - DETAIL_FADE_START_FRACTION) / (1f - DETAIL_FADE_START_FRACTION)
+     return normalized.coerceIn(0f, 1f)
+ }
+diff --git a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyCollectionsPane.kt b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyCollectionsPane.kt
+index 5a2494f..6a87d08 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyCollectionsPane.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/screen/TrophyCollectionsPane.kt
+@@ -25,8 +25,8 @@ import org.vita3k.emulator.trophies.ui.state.rememberTrophyOverscrollState
+ import org.vita3k.emulator.trophies.ui.theme.TrophyDimensions
+
+-private const val TrophyBrowserCollectionsOverscrollDragRatio = 0.34f
+-private const val TrophyBrowserCollectionsOverscrollResistance = 0.012f
+-private const val TrophyBrowserCollectionsOverscrollStretchStrength = 1.3f
+-private const val TrophyBrowserCollectionsOverscrollStretchDecay = 0.7f
++private const val TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_DRAG_RATIO = 0.34f
++private const val TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_RESISTANCE = 0.012f
++private const val TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_STRETCH_STRENGTH = 1.3f
++private const val TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_STRETCH_DECAY = 0.7f
+
+ @Composable
+@@ -43,8 +43,8 @@ internal fun TrophyCollectionsPane(
+         TrophyOverscrollConfig(
+             max = maxOverscrollPx,
+-            dragRatio = TrophyBrowserCollectionsOverscrollDragRatio,
+-            resistance = TrophyBrowserCollectionsOverscrollResistance,
+-            stretchStrength = TrophyBrowserCollectionsOverscrollStretchStrength,
+-            stretchDecay = TrophyBrowserCollectionsOverscrollStretchDecay
++            dragRatio = TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_DRAG_RATIO,
++            resistance = TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_RESISTANCE,
++            stretchStrength = TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_STRETCH_STRENGTH,
++            stretchDecay = TROPHY_BROWSER_COLLECTIONS_OVERSCROLL_STRETCH_DECAY
+         )
+     }
+diff --git a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/state/TrophyBrowserStateHolder.kt b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/state/TrophyBrowserStateHolder.kt
+index 0efca25..697190c 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/trophies/ui/state/TrophyBrowserStateHolder.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/trophies/ui/state/TrophyBrowserStateHolder.kt
+@@ -23,10 +23,10 @@ import org.vita3k.emulator.trophies.ui.model.TrophyViewerPane
+ import kotlin.math.abs
+
+-private const val HeaderFadeDurationMillis = 180
+-private const val AppExitDurationMillis = 260
+-private const val CollectionsExitDurationMillis = 280
+-private const val AppRevealDurationMillis = 320
+-private const val DetailHideDurationMillis = 280
+-private const val DetailRevealDurationMillis = 320
++private const val HEADER_FADE_DURATION_MILLIS = 180
++private const val APP_EXIT_DURATION_MILLIS = 260
++private const val COLLECTIONS_EXIT_DURATION_MILLIS = 280
++private const val APP_REVEAL_DURATION_MILLIS = 320
++private const val DETAIL_HIDE_DURATION_MILLIS = 280
++private const val DETAIL_REVEAL_DURATION_MILLIS = 320
+
+ internal data class TrophyOverscrollConfig(
+@@ -99,5 +99,5 @@ internal class TrophyBrowserStateHolder(
+                     detailRevealProgress.animateTo(
+                         targetValue = 0f,
+-                        animationSpec = tween(durationMillis = DetailHideDurationMillis, easing = FastOutSlowInEasing)
++                        animationSpec = tween(durationMillis = DETAIL_HIDE_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                     )
+                     renderedDetailTrophyId = null
+@@ -109,5 +109,5 @@ internal class TrophyBrowserStateHolder(
+                     appRevealProgress.animateTo(
+                         targetValue = 0f,
+-                        animationSpec = tween(durationMillis = AppExitDurationMillis, easing = FastOutSlowInEasing)
++                        animationSpec = tween(durationMillis = APP_EXIT_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                     )
+                     renderedCollectionId = null
+@@ -115,5 +115,5 @@ internal class TrophyBrowserStateHolder(
+                     collectionsExitProgress.animateTo(
+                         targetValue = 0f,
+-                        animationSpec = tween(durationMillis = AppExitDurationMillis, easing = FastOutSlowInEasing)
++                        animationSpec = tween(durationMillis = APP_EXIT_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                     )
+                 } else {
+@@ -129,5 +129,5 @@ internal class TrophyBrowserStateHolder(
+                     collectionsExitProgress.animateTo(
+                         targetValue = 1f,
+-                        animationSpec = tween(durationMillis = CollectionsExitDurationMillis, easing = FastOutSlowInEasing)
++                        animationSpec = tween(durationMillis = COLLECTIONS_EXIT_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                     )
+                     renderedCollectionId = pane.npComId
+@@ -135,5 +135,5 @@ internal class TrophyBrowserStateHolder(
+                     appRevealProgress.animateTo(
+                         targetValue = 1f,
+-                        animationSpec = tween(durationMillis = AppRevealDurationMillis, easing = FastOutSlowInEasing)
++                        animationSpec = tween(durationMillis = APP_REVEAL_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                     )
+                 } else if (renderedCollectionId != pane.npComId) {
+@@ -152,5 +152,5 @@ internal class TrophyBrowserStateHolder(
+                         detailRevealProgress.animateTo(
+                             targetValue = 1f,
+-                            animationSpec = tween(durationMillis = DetailRevealDurationMillis, easing = FastOutSlowInEasing)
++                            animationSpec = tween(durationMillis = DETAIL_REVEAL_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                         )
+                     }
+@@ -159,5 +159,5 @@ internal class TrophyBrowserStateHolder(
+                         detailRevealProgress.animateTo(
+                             targetValue = 0f,
+-                            animationSpec = tween(durationMillis = DetailHideDurationMillis, easing = FastOutSlowInEasing)
++                            animationSpec = tween(durationMillis = DETAIL_HIDE_DURATION_MILLIS, easing = FastOutSlowInEasing)
+                         )
+                         renderedDetailTrophyId = null
+@@ -178,5 +178,5 @@ internal class TrophyBrowserStateHolder(
+             headerLegendAlpha.animateTo(
+                 targetValue = targetValue,
+-                animationSpec = tween(durationMillis = HeaderFadeDurationMillis, easing = FastOutSlowInEasing)
++                animationSpec = tween(durationMillis = HEADER_FADE_DURATION_MILLIS, easing = FastOutSlowInEasing)
+             )
+         }
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/AppsListScreen.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/AppsListScreen.kt
+index 1eab3c2..59d2038 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/screens/AppsListScreen.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/screens/AppsListScreen.kt
+@@ -9,5 +9,19 @@ import androidx.compose.foundation.background
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.ExperimentalFoundationApi
+-import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ColumnScope
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.layout.wrapContentHeight
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.lazy.LazyColumn
+@@ -37,6 +51,34 @@ import androidx.compose.material.icons.filled.Settings
+ import androidx.compose.material.icons.filled.SystemUpdate
+ import androidx.compose.material3.ButtonDefaults
+-import androidx.compose.material3.*
+-import androidx.compose.runtime.*
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Card
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.DropdownMenu
++import androidx.compose.material3.DropdownMenuItem
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.FilledTonalButton
++import androidx.compose.material3.FloatingActionButton
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.ListItem
++import androidx.compose.material3.ListItemDefaults
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.ModalBottomSheet
++import androidx.compose.material3.Scaffold
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.TextField
++import androidx.compose.material3.TextFieldDefaults
++import androidx.compose.material3.TopAppBar
++import androidx.compose.material3.TopAppBarDefaults
++import androidx.compose.material3.rememberModalBottomSheetState
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -484,5 +526,9 @@ private data class ParsedAppVersion(
+
+ private const val ABOUT_DESCRIPTION_HTML =
+-    """Vita3K is the world's first functional PS Vita and PS TV emulator, open source and written in C++ for Windows, Linux, macOS, and Android. Visit <a href="https://vita3k.org/quickstart">vita3k.org</a> for more info, browse the project on <a href="https://github.com/Vita3K/Vita3K">GitHub</a> if you want to contribute, or support us on <a href="https://ko-fi.com/vita3k">Ko-fi</a>."""
++"Vita3K is the world's first functional PS Vita and PS TV emulator, open source and " +
++        "written in C++ for Windows, Linux, macOS, and Android. Visit <a " +
++        "href=\"https://vita3k.org/quickstart\">vita3k.org</a> for more info, browse the project" +
++        " on <a href=\"https://github.com/Vita3K/Vita3K\">GitHub</a> if you want to contribute, " +
++        "or support us on <a href=\"https://ko-fi.com/vita3k\">Ko-fi</a>."
+
+ private const val ABOUT_CREDIT_HTML =
+@@ -490,5 +536,7 @@ private const val ABOUT_CREDIT_HTML =
+
+ private const val ABOUT_FOOTER_HTML =
+-    """<a href="https://vita3k.org">Website</a> | <a href="https://github.com/Vita3K/Vita3K">GitHub</a> | <a href="https://ko-fi.com/vita3k">Ko-fi</a> | <a href="https://discord.com/invite/6aGwQzh">Discord</a>"""
++"<a href=\"https://vita3k.org\">Website</a> | <a " +
++        "href=\"https://github.com/Vita3K/Vita3K\">GitHub</a> | <a href=\"https://ko-" +
++        "fi.com/vita3k\">Ko-fi</a> | <a href=\"https://discord.com/invite/6aGwQzh\">Discord</a>"
+
+ @Composable
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/FilterSheet.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/FilterSheet.kt
+index 4c86391..c2319e6 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/screens/FilterSheet.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/screens/FilterSheet.kt
+@@ -1,9 +1,23 @@
+ package org.vita3k.emulator.ui.screens
+
+-import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.List
+ import androidx.compose.material.icons.filled.GridView
+-import androidx.compose.material3.*
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.ModalBottomSheet
++import androidx.compose.material3.RadioButton
++import androidx.compose.material3.Text
++import androidx.compose.material3.rememberModalBottomSheetState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/InitialSetupScreen.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/InitialSetupScreen.kt
+index 335813a..4edf599 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/screens/InitialSetupScreen.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/screens/InitialSetupScreen.kt
+@@ -69,5 +69,12 @@ import org.vita3k.emulator.ui.components.HtmlText
+
+ private const val INITIAL_SETUP_INFO_HTML =
+-    """<div align="center">To get started, please install all PS Vita firmware files.<br><br>A comprehensive guide is available on the <a href="https://vita3k.org/quickstart">Quickstart</a> page.<br>Check the <a href="https://vita3k.org/compatibility">commercial</a> and <a href="https://github.com/Vita3K/homebrew-compatibility">homebrew</a> compatibility lists to see what currently runs.<br><br>Contributions are welcome on <a href="https://github.com/Vita3K/Vita3K">GitHub</a>, and additional help is available on <a href="https://discord.gg/6aGwQzh">Discord</a>.</div>"""
++"<div align=\"center\">To get started, please install all PS Vita firmware " +
++        "files.<br><br>A comprehensive guide is available on the <a " +
++        "href=\"https://vita3k.org/quickstart\">Quickstart</a> page.<br>Check the <a " +
++        "href=\"https://vita3k.org/compatibility\">commercial</a> and <a " +
++        "href=\"https://github.com/Vita3K/homebrew-compatibility\">homebrew</a> compatibility " +
++        "lists to see what currently runs.<br><br>Contributions are welcome on <a " +
++        "href=\"https://github.com/Vita3K/Vita3K\">GitHub</a>, and additional help is available " +
++        "on <a href=\"https://discord.gg/6aGwQzh\">Discord</a>.</div>"
+
+ private val setupPanelColor = Color(0xFF1F1D1C)
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/InstallSheet.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/InstallSheet.kt
+index e8b0a41..0c4ead6 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/screens/InstallSheet.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/screens/InstallSheet.kt
+@@ -2,5 +2,10 @@ package org.vita3k.emulator.ui.screens
+
+ import androidx.compose.foundation.clickable
+-import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.FolderZip
+@@ -8,5 +13,18 @@ import androidx.compose.material.icons.filled.Inventory2
+ import androidx.compose.material.icons.filled.Key
+ import androidx.compose.material.icons.filled.SystemUpdate
+-import androidx.compose.material3.*
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Checkbox
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.FilledTonalButton
++import androidx.compose.material3.Icon
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.ListItem
++import androidx.compose.material3.ListItemDefaults
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.ModalBottomSheet
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.rememberModalBottomSheetState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/EmulationPauseMenu.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/EmulationPauseMenuHost.kt
+similarity index 100%
+rename from android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/EmulationPauseMenu.kt
+rename to android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/EmulationPauseMenuHost.kt
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/NativeImeOverlay.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/NativeImeOverlayHost.kt
+similarity index 100%
+rename from android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/NativeImeOverlay.kt
+rename to android/app/src/main/java/org/vita3k/emulator/ui/screens/emulation/NativeImeOverlayHost.kt
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsComponents.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsComponents.kt
+index 176e86c..4dfb5ab 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsComponents.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsComponents.kt
+@@ -216,5 +216,9 @@ internal fun SettingsChoiceSelector(
+         modifier = modifier.fillMaxWidth(),
+         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.35f else 0.18f),
+-        contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
++        contentColor = if (enabled) {
++ MaterialTheme.colorScheme.onSurface
++ } else {
++ MaterialTheme.colorScheme.onSurfaceVariant
++ },
+         shape = TileShape
+     ) {
+@@ -229,5 +233,9 @@ internal fun SettingsChoiceSelector(
+                         text = title,
+                         style = MaterialTheme.typography.bodyLarge,
+-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
++                        color = if (enabled) {
++ MaterialTheme.colorScheme.onSurface
++ } else {
++ MaterialTheme.colorScheme.onSurfaceVariant
++ }
+                     )
+                     if (!summary.isNullOrBlank()) {
+@@ -273,5 +281,9 @@ internal fun SettingsScrollableChoiceSelector(
+         modifier = modifier.fillMaxWidth(),
+         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.35f else 0.18f),
+-        contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
++        contentColor = if (enabled) {
++ MaterialTheme.colorScheme.onSurface
++ } else {
++ MaterialTheme.colorScheme.onSurfaceVariant
++ },
+         shape = TileShape
+     ) {
+@@ -286,5 +298,9 @@ internal fun SettingsScrollableChoiceSelector(
+                         text = title,
+                         style = MaterialTheme.typography.bodyLarge,
+-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
++                        color = if (enabled) {
++ MaterialTheme.colorScheme.onSurface
++ } else {
++ MaterialTheme.colorScheme.onSurfaceVariant
++ }
+                     )
+                     if (!summary.isNullOrBlank()) {
+@@ -428,5 +444,9 @@ internal fun SettingsSliderRow(
+         modifier = modifier.fillMaxWidth(),
+         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.35f else 0.18f),
+-        contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
++        contentColor = if (enabled) {
++ MaterialTheme.colorScheme.onSurface
++ } else {
++ MaterialTheme.colorScheme.onSurfaceVariant
++ },
+         shape = TileShape
+     ) {
+@@ -441,5 +461,9 @@ internal fun SettingsSliderRow(
+                         text = title,
+                         style = MaterialTheme.typography.bodyLarge,
+-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
++                        color = if (enabled) {
++ MaterialTheme.colorScheme.onSurface
++ } else {
++ MaterialTheme.colorScheme.onSurfaceVariant
++ }
+                     )
+                     Text(
+@@ -626,5 +650,9 @@ private fun SettingsRowContainer(
+                     text = title,
+                     style = MaterialTheme.typography.bodyLarge,
+-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
++                    color = if (enabled) {
++ MaterialTheme.colorScheme.onSurface
++ } else {
++ MaterialTheme.colorScheme.onSurfaceVariant
++ }
+                 )
+                 if (!summary.isNullOrBlank()) {
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsSections.kt b/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsSections.kt
+index 77e0ff5..1e0cc49 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsSections.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/screens/settings/SettingsSections.kt
+@@ -546,5 +546,6 @@ private fun GpuSettingsSection(
+                     if ((supportedMemoryMappingMask and (1 shl 4)) != 0) add("Native Buffer" to "native-buffer")
+                 }
+-                val selectedIndex = memoryMappingOptions.indexOfFirst { it.second == cfg.memoryMapping }.takeIf { it >= 0 } ?: 0
++                val selectedIndex =
++    memoryMappingOptions.indexOfFirst { it.second == cfg.memoryMapping }.takeIf { it >= 0 } ?: 0
+                 SettingsChoiceField(
+                     title = memoryMappingTitle,
+@@ -572,5 +573,6 @@ private fun GpuSettingsSection(
+                 val customDriverHelp = helpEntry(customDriverTitle, stringResource(R.string.settings_gpu_custom_driver_desc))
+                 val defaultCustomDriverLabel = stringResource(R.string.settings_gpu_custom_driver_default)
+-                val selectedDriverMissing = cfg.customDriverName.isNotEmpty() && cfg.customDriverName !in installedCustomDrivers
++                val selectedDriverMissing =
++    cfg.customDriverName.isNotEmpty() && cfg.customDriverName !in installedCustomDrivers
+                 val options = buildList {
+                     add(defaultCustomDriverLabel)
+@@ -582,5 +584,6 @@ private fun GpuSettingsSection(
+                 val selectedIndex = when {
+                     cfg.customDriverName.isEmpty() -> 0
+-                    cfg.customDriverName in installedCustomDrivers -> installedCustomDrivers.indexOf(cfg.customDriverName) + 1
++                    cfg.customDriverName in installedCustomDrivers ->
++    installedCustomDrivers.indexOf(cfg.customDriverName) + 1
+                     selectedDriverMissing -> options.lastIndex
+                     else -> 0
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/theme/Theme.kt b/android/app/src/main/java/org/vita3k/emulator/ui/theme/Theme.kt
+index be0f548..250d6bf 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/theme/Theme.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/theme/Theme.kt
+@@ -3,5 +3,8 @@ package org.vita3k.emulator.ui.theme
+ import android.app.Activity
+ import android.os.Build
+-import androidx.compose.material3.*
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.ModalBottomSheet
++import androidx.compose.material3.darkColorScheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+diff --git a/android/app/src/main/java/org/vita3k/emulator/ui/viewmodel/AppsListViewModel.kt b/android/app/src/main/java/org/vita3k/emulator/ui/viewmodel/AppsListViewModel.kt
+index 8c62033..0c4e1dd 100644
+--- a/android/app/src/main/java/org/vita3k/emulator/ui/viewmodel/AppsListViewModel.kt
++++ b/android/app/src/main/java/org/vita3k/emulator/ui/viewmodel/AppsListViewModel.kt
+@@ -32,5 +32,5 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
+         getApplication<Application>().resources.getQuantityString(id, quantity, *args)
+
+-    private val _allApps = mutableListOf<AppInfo>()
++    private val allApps = mutableListOf<AppInfo>()
+     val apps = mutableStateListOf<AppInfo>()
+     private val _selectedAppIds = mutableStateListOf<String>()
+@@ -247,5 +247,6 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
+                     officialBuild = NativeLib.isOfficialBuild()
+                 )
+-                if (manual || result.status == UpdateCheckStatus.UpdateAvailable || result.status == UpdateCheckStatus.CustomBuildCanUpdate) {
++                if (manual || result.status == UpdateCheckStatus.UpdateAvailable ||
++                        result.status == UpdateCheckStatus.CustomBuildCanUpdate) {
+                     updateCheckResult = result
+                 }
+@@ -283,6 +284,6 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
+     private suspend fun loadApps() {
+         val list = AppRepository.getAppList()
+-        _allApps.clear()
+-        _allApps.addAll(list)
++        allApps.clear()
++        allApps.addAll(list)
+         applyFilterAndSort()
+     }
+@@ -324,7 +325,7 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
+     private fun applyFilterAndSort() {
+         val filtered = if (searchQuery.isBlank()) {
+-            _allApps
++            allApps
+         } else {
+-            _allApps.filter {
++            allApps.filter {
+                 it.title.contains(searchQuery, ignoreCase = true) ||
+                     it.titleId.contains(searchQuery, ignoreCase = true)

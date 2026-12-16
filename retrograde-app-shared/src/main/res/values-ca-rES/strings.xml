@@ -4,7 +4,6 @@
     <string name="controller_default">Predeterminat</string>
     <string name="controller_dualshock">DualShock</string>
     <string name="controller_standard">Estàndard</string>
-    <string name="controller_dos_auto">Automàtic</string>
     <!-- Core settings titles -->
     <string name="setting_genesis_plus_gx_overscan">Vores</string>
     <string name="setting_mgba_color_correction">Correcció de color</string>

@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Relocate the pinned Vita SDL JNI/Java namespace without touching CARTDECK SDL."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+SDL_REVISION = "fa2c02bb6e21974a89ea9824bc53c9932abe5f9c"
+VITA_REVISION = "d9c2be18a3df779e0cd06301737251bd80edc99d"
+REPLACEMENTS = {
+    b"org_libsdl_app": b"dev_prestwich_cartdeck_vita_sdl",
+    b"org/libsdl/app": b"dev/prestwich/cartdeck/vita/sdl",
+    b"org.libsdl.app": b"dev.prestwich.cartdeck.vita.sdl",
+}
+
+
+def git(root, *args, allowed=(0,)):
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+    if result.returncode not in allowed:
+        raise RuntimeError(result.stderr.decode(errors="replace"))
+    return result.stdout
+
+
+def relocate(root, paths):
+    args = ["grep", "-I", "-l", "-z", "-F"]
+    for old in REPLACEMENTS:
+        args += ["-e", old.decode()]
+    names = git(root, *args, "--", *paths, allowed=(0, 1))
+    changed = []
+    for name in names.decode().split("\0"):
+        if not name:
+            continue
+        p = root / name
+        if p.is_symlink() or not p.is_file():
+            raise ValueError(f"Unsafe source: {name}")
+        original = p.read_bytes()
+        modified = original
+        for old, new in REPLACEMENTS.items():
+            modified = modified.replace(old, new)
+        if modified == original:
+            raise ValueError(f"No replacement in {name}")
+        p.write_bytes(modified)
+        changed.append(name)
+    return sorted(changed)
+
+
+def patch_rear_touch(root):
+    """Add an independent Android rear panel on the SDL event thread.
+
+    The reserved touch device ID marks normalized panel coordinates, not a
+    front-screen finger. Preserve the original upstream touch paths elsewhere.
+    """
+    changed = []
+
+    def edit(name, replacements):
+        target = root / name
+        source = target.read_text()
+        for old, new in replacements:
+            if source.count(old) != 1:
+                raise ValueError(f"Unexpected rear-touch patch anchor in {name}: {old[:80]}")
+            source = source.replace(old, new, 1)
+        target.write_text(source)
+        changed.append(name)
+
+    edit("vita3k/touch/include/touch/state.h", [
+        ("#include <atomic>", "#include <atomic>\n#include <mutex>"),
+        ("struct TouchState {", """// Reserved synthetic SDL touch device for CARTDECK's independently routed rear panel.
+constexpr SDL_TouchID CARTDECK_REAR_TOUCH_ID = static_cast<SDL_TouchID>(-42);
+
+struct TouchState {
+    std::mutex cartdeck_rear_mutex;
+    SDL_TouchFingerEvent cartdeck_rear_fingers[8] = {};
+    uint8_t cartdeck_rear_count = 0;
+    uint8_t cartdeck_rear_next_id = 1;"""),
+        ("        touch_mode[0] = SCE_TOUCH_SAMPLING_STATE_STOP;", """        {
+            std::lock_guard<std::mutex> lock(cartdeck_rear_mutex);
+            std::fill_n(cartdeck_rear_fingers, 8, SDL_TouchFingerEvent{});
+            cartdeck_rear_count = 0;
+            cartdeck_rear_next_id = 1;
+        }
+        touch_mode[0] = SCE_TOUCH_SAMPLING_STATE_STOP;"""),
+    ])
+    edit("vita3k/touch/src/touch.cpp", [
+        ("        buffers[touch.touchscreen_port] = touch_data;", """        buffers[touch.touchscreen_port] = touch_data;
+#ifdef __ANDROID__
+        {
+            std::lock_guard<std::mutex> guard(touch.cartdeck_rear_mutex);
+            auto &rear = buffers[SCE_TOUCH_PORT_BACK];
+            for (uint8_t i = 0; i < touch.cartdeck_rear_count && rear.reportNum < SCE_TOUCH_MAX_REPORT; ++i) {
+                const auto &finger = touch.cartdeck_rear_fingers[i];
+                auto &report = rear.report[rear.reportNum++];
+                report = {};
+                report.id = static_cast<uint8_t>(finger.touchID);
+                report.force = touch.force_touch_enabled[SCE_TOUCH_PORT_BACK] ? 128 : 0;
+                report.x = to_panel_units(finger.x, 1920.0f);
+                report.y = 108 + to_panel_units(finger.y, 781.0f);
+            }
+        }
+#endif"""),
+        ("int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {", """int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {
+#ifdef __ANDROID__
+    if (finger.touchID == CARTDECK_REAR_TOUCH_ID) {
+        std::lock_guard<std::mutex> guard(state.cartdeck_rear_mutex);
+        auto *first = state.cartdeck_rear_fingers;
+        auto *end = first + state.cartdeck_rear_count;
+        auto *found = std::find_if(first, end, [&](const auto &entry) {
+            return entry.fingerID == finger.fingerID;
+        });
+        if (finger.type == SDL_EVENT_FINGER_DOWN && found == end && state.cartdeck_rear_count < 8) {
+            *end = finger;
+            // Separate ID range from ordinary front contacts.
+            end->touchID = 64 + state.cartdeck_rear_next_id;
+            state.cartdeck_rear_next_id = (state.cartdeck_rear_next_id + 1) % 64;
+            ++state.cartdeck_rear_count;
+        } else if (found != end && finger.type == SDL_EVENT_FINGER_MOTION) {
+            auto id = found->touchID;
+            *found = finger;
+            found->touchID = id;
+        } else if (found != end && (finger.type == SDL_EVENT_FINGER_UP || finger.type == SDL_EVENT_FINGER_CANCELED)) {
+            std::move(found + 1, end, found);
+            --state.cartdeck_rear_count;
+        }
+        return 0;
+    }
+#endif"""),
+    ])
+    edit("vita3k/sdl-frontend/src/session.cpp", [
+        ("                    handle_touch_event(emuenv.touch, event.tfinger);\n                    auto &mouse", """                    handle_touch_event(emuenv.touch, event.tfinger);
+#ifdef __ANDROID__
+                    if (event.tfinger.touchID == CARTDECK_REAR_TOUCH_ID)
+                        break;
+#endif
+                    auto &mouse"""),
+    ])
+    edit("vita3k/android/jni/input_overlay.cpp", [
+        ("#include <touch/functions.h>", "#include <touch/functions.h>\n#include <touch/state.h>\n#include <SDL3/SDL_events.h>\n#include <algorithm>\n#include <cmath>"),
+        ('extern "C" {', """extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_org_vita3k_emulator_overlay_InputOverlay_cartdeckRearTouch(JNIEnv *, jobject, jint action, jint id, jfloat x, jfloat y) {
+    auto *controller = get_app_session_controller();
+    if (!controller || !controller->has_active_session() || id < 0 || id > 31 ||
+        !std::isfinite(x) || !std::isfinite(y))
+        return JNI_FALSE;
+    SDL_Event event{};
+    switch (action) {
+    case 0: event.type = SDL_EVENT_FINGER_DOWN; break;
+    case 1: event.type = SDL_EVENT_FINGER_MOTION; break;
+    case 2: event.type = SDL_EVENT_FINGER_UP; break;
+    case 3: event.type = SDL_EVENT_FINGER_CANCELED; break;
+    default: return JNI_FALSE;
+    }
+    event.tfinger.touchID = CARTDECK_REAR_TOUCH_ID;
+    event.tfinger.fingerID = static_cast<SDL_FingerID>(id + 1);
+    event.tfinger.x = std::clamp(x, 0.0f, 1.0f);
+    event.tfinger.y = std::clamp(y, 0.0f, 1.0f);
+    event.tfinger.pressure = action < 2 ? 1.0f : 0.0f;
+    return SDL_PushEvent(&event) ? JNI_TRUE : JNI_FALSE;
+}
+"""),
+    ])
+    edit("android/app/src/main/java/org/vita3k/emulator/overlay/InputOverlay.java", [
+        ("  public native void setTouchState(boolean is_back);", """  public native void setTouchState(boolean is_back);
+  public native boolean cartdeckRearTouch(int action, int id, float x, float y);"""),
+    ])
+    return changed
+
+
+def isolate(root, evidence):
+    root = root.resolve()
+    sdl = root / "external/sdl"
+    for directory, pin in ((root, VITA_REVISION), (sdl, SDL_REVISION)):
+        if git(directory, "rev-parse", "HEAD").decode().strip() != pin:
+            raise ValueError(f"Unexpected source revision: {directory}")
+        if git(directory, "diff", "--name-only", "--ignore-submodules=all"):
+            raise ValueError(f"Source must be pristine: {directory}")
+    if git(root, "diff", "--cached", "--name-only", "--ignore-submodules=all") or git(sdl, "diff", "--cached", "--name-only"):
+        raise ValueError("Unexpected staged changes")
+    activity = sdl / "android-project/app/src/main/java/org/libsdl/app/SDLActivity.java"
+    original = activity.read_text()
+    if not all(x in original for x in (
+        "SDL_MAJOR_VERSION = 3;", "SDL_MINOR_VERSION = 4;", "SDL_MICRO_VERSION = 16;",
+    )):
+        raise ValueError("Unexpected SDL Java version")
+    sdl_files = relocate(sdl, ["src", "android-project/app/src/main/java"])
+    vita_files = relocate(root, ["android/app/src/main/java", "vita3k"])
+    if "src/core/android/SDL_android.c" not in sdl_files or not vita_files:
+        raise ValueError("Required native/Java namespace references not relocated")
+    if b"dev_prestwich_cartdeck_vita_sdl" not in (sdl / "src/core/android/SDL_android.c").read_bytes():
+        raise ValueError("SDL JNI prefix missing")
+    if "package dev.prestwich.cartdeck.vita.sdl;" not in activity.read_text():
+        raise ValueError("SDL Java package missing")
+    vita_files = sorted(set(vita_files + patch_rear_touch(root)))
+    evidence.mkdir(parents=True, exist_ok=False)
+    for directory, name, files in ((sdl, "sdl.patch", sdl_files), (root, "vita.patch", vita_files)):
+        git(directory, "diff", "--check", "--", *files)
+        diff = git(directory, "diff", "--binary", "--", *files)
+        if not diff:
+            raise ValueError("Missing corresponding source patch")
+        (evidence / name).write_bytes(diff)
+    metadata = {
+        "vita_revision": VITA_REVISION,
+        "sdl_revision": SDL_REVISION,
+        "java_namespace": "dev.prestwich.cartdeck.vita.sdl",
+        "jni_prefix": "dev_prestwich_cartdeck_vita_sdl",
+        "sdl_files": sdl_files,
+        "vita_files": vita_files,
+        "patches": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(evidence.glob("*.patch"))},
+    }
+    (evidence / "isolation.json").write_text(json.dumps(metadata, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("upstream", type=Path)
+    parser.add_argument("evidence", type=Path)
+    args = parser.parse_args()
+    isolate(args.upstream, args.evidence)

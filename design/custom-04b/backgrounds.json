@@ -1,0 +1,78 @@
+[
+  {
+    "id": "MIDNIGHT",
+    "label": "Midnight",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "AMETHYST",
+    "label": "Amethyst",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "OCEAN",
+    "label": "Ocean",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "SUNSET",
+    "label": "Sunset",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "FOREST",
+    "label": "Forest",
+    "symbol": "background-forest",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-forest.svg"
+  },
+  {
+    "id": "CIRCUIT_GRID",
+    "label": "Circuit Grid",
+    "symbol": "background-circuit-grid",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-circuit-grid.svg"
+  },
+  {
+    "id": "ARENA_LIGHTS",
+    "label": "Arena Lights",
+    "symbol": "background-arena-lights",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-arena-lights.svg"
+  },
+  {
+    "id": "KINGDOM_HALL",
+    "label": "Kingdom Hall",
+    "symbol": "background-kingdom-hall",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-kingdom-hall.svg"
+  },
+  {
+    "id": "FROST",
+    "label": "Frost",
+    "symbol": "background-frost",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-frost.svg"
+  },
+  {
+    "id": "STARLANE",
+    "label": "Starlane",
+    "symbol": "background-starlane",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-starlane.svg"
+  },
+  {
+    "id": "RELIC_SAND",
+    "label": "Relic Sand",
+    "symbol": "background-relic-sand",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-relic-sand.svg"
+  },
+  {
+    "id": "NEON_TRACK",
+    "label": "Neon Track",
+    "symbol": "background-neon-track",
+    "viewBox": "0 0 100 100",
+    "source": "backgrounds/background-neon-track.svg"
+  }
+]

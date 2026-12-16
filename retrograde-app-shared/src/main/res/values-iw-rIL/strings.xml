@@ -10,7 +10,6 @@
     <string name="controller_standard">רגיל</string>
     <string name="controller_landscape">לרוחב</string>
     <string name="controller_portrait">לאורך</string>
-    <string name="controller_dos_auto">אוטומטי</string>
     <!-- Core settings titles -->
     <string name="setting_mgba_color_correction">תיקון צבעים</string>
     <string name="setting_mupen64plus_43screensize">גודל מסך 4:3</string>

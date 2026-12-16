@@ -5,9 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import androidx.leanback.preference.LeanbackPreferenceFragment
-import com.swordfish.lemuroid.common.kotlin.isZipped
 import com.swordfish.lemuroid.lib.R
-import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.DataFile
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
@@ -42,6 +40,9 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
     override fun getStorageFile(baseStorageFile: BaseStorageFile): StorageFile? {
         return DocumentFileParser.parseDocumentFile(context, baseStorageFile)
     }
+
+    override fun expandArchiveEntries(baseStorageFile: BaseStorageFile): List<BaseStorageFile> =
+        DocumentFileParser.expandArchiveEntries(context, baseStorageFile)
 
     private fun getExternalFolder(): String? {
         val prefString = context.getString(R.string.pref_key_extenral_folder)
@@ -129,35 +130,74 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
         dataFiles: List<DataFile>,
         allowVirtualFiles: Boolean,
     ): RomFiles {
-        val originalDocumentUri = Uri.parse(game.fileUri)
-        val originalDocument = DocumentFile.fromSingleUri(context, originalDocumentUri)!!
+        val originalUri = Uri.parse(game.fileUri)
+        val sourceUri = ArchiveEntryUri.source(originalUri)
+        val originalDocument =
+            DocumentFile.fromSingleUri(context, sourceUri)
+                ?: throw java.io.IOException("Cannot access selected game source")
+        val cacheFile = GameCacheUtils.getCacheFileForGame(SAF_CACHE_SUBFOLDER, context, game)
 
-        val isZipped = originalDocument.isZipped() && originalDocument.name != game.fileName
-
-        if (game.systemId == SystemID.DREAMCAST.dbname &&
-            game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in setOf("gdi", "cue", "m3u")
-        ) {
+        if (game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in setOf("gdi", "cue", "m3u")) {
             val members = listOf(game.fileName to game.fileUri) + dataFiles.map { it.fileName to it.fileUri }
+            val archiveMemberGroups =
+                members.mapNotNull { (name, uriText) ->
+                    val uri = Uri.parse(uriText)
+                    val entryName = ArchiveReader.entryName(uri, name)
+                    entryName?.let { Triple(name, uri, it) }
+                }.groupBy { ArchiveEntryUri.source(it.second) }
+            val archiveMemberSizes = mutableMapOf<String, Long>()
+            archiveMemberGroups.forEach { (sourceUri, group) ->
+                val sizes = ArchiveReader.memberSizes(context, sourceUri, group.map { it.third }.toSet())
+                group.forEach { (_, _, entryName) ->
+                    archiveMemberSizes["$sourceUri|$entryName"] = sizes[entryName] ?: 0L
+                }
+            }
             val sources =
                 members.associate { (name, uriText) ->
                     val uri = Uri.parse(uriText)
-                    val document = DocumentFile.fromSingleUri(context, uri)
-                    name to
-                        DiscFamilyStager.Source(
-                            document?.length()?.coerceAtLeast(0) ?: 0,
-                            document?.lastModified()?.coerceAtLeast(0) ?: 0,
-                        ) {
-                            context.contentResolver.openInputStream(uri)
-                                ?: throw java.io.IOException("Disc unavailable; restore folder access and refresh")
-                        }
+                    val entryName = ArchiveReader.entryName(uri, name)
+                    if (entryName != null) {
+                        val metadata = ArchiveReader.sourceMetadata(context, uri)
+                        val expectedSize = archiveMemberSizes["${ArchiveEntryUri.source(uri)}|$entryName"] ?: 0L
+                        name to
+                            DiscFamilyStager.Source(
+                                size = expectedSize,
+                                modifiedAt = metadata.modifiedAt,
+                                sourceBytes = metadata.size,
+                            ) {
+                                ArchiveReader.openEntry(context, uri, entryName)
+                            }
+                    } else {
+                        val document =
+                            DocumentFile.fromSingleUri(context, ArchiveEntryUri.source(uri))
+                                ?: throw java.io.IOException("Cannot access disc companion")
+                        name to
+                            DiscFamilyStager.Source(
+                                size = document.length().coerceAtLeast(0),
+                                modifiedAt = document.lastModified().coerceAtLeast(0),
+                                sourceBytes = document.length().coerceAtLeast(0),
+                            ) {
+                                context.contentResolver.openInputStream(uri)
+                                    ?: throw java.io.IOException("Disc unavailable; restore folder access and refresh")
+                            }
+                    }
                 }
-            val target = GameCacheUtils.getCacheFileForGame(SAF_CACHE_SUBFOLDER, context, game).parentFile!!
-            return RomFiles.Standard(DiscFamilyStager.stage(game.fileName, sources, target))
+            return RomFiles.Standard(
+                DiscFamilyStager.stage(game.fileName, sources, cacheFile.parentFile!!),
+            )
         }
-        return when {
-            isZipped && dataFiles.isEmpty() -> getGameRomFilesZipped(game, originalDocument)
-            allowVirtualFiles -> getGameRomFilesVirtual(game, dataFiles)
-            else -> getGameRomFilesStandard(game, dataFiles, originalDocument)
+
+        val archiveEntry = ArchiveReader.entryName(originalUri, game.fileName)
+        if (archiveEntry != null) {
+            return RomFiles.Standard(
+                listOf(ArchiveReader.stageEntry(context, originalUri, archiveEntry, cacheFile)),
+            )
+        }
+
+        return if (allowVirtualFiles) {
+            getGameRomFilesVirtual(game, dataFiles)
+        } else {
+            getGameRomFilesStandard(game, dataFiles, originalDocument)
         }
     }
 
@@ -169,24 +209,6 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
         val gameEntry = getGameRomStandard(game, originalDocument)
         val dataEntries = dataFiles.map { getDataFileStandard(game, it) }
         return RomFiles.Standard(listOf(gameEntry) + dataEntries)
-    }
-
-    private fun getGameRomFilesZipped(
-        game: Game,
-        originalDocument: DocumentFile,
-    ): RomFiles {
-        val cacheFile = GameCacheUtils.getCacheFileForGame(SAF_CACHE_SUBFOLDER, context, game)
-        val staged =
-            CachedRomStager.stageZip(
-                cacheFile,
-                game.fileName,
-                originalDocument.length().coerceAtLeast(0),
-                originalDocument.lastModified().coerceAtLeast(0),
-            ) {
-                context.contentResolver.openInputStream(originalDocument.uri)
-                    ?: throw java.io.IOException("Cannot open selected ZIP archive")
-            }
-        return RomFiles.Standard(listOf(staged))
     }
 
     private fun getGameRomFilesVirtual(
@@ -218,7 +240,11 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
             )
 
         val uri = Uri.parse(dataFile.fileUri)
-        val document = DocumentFile.fromSingleUri(context, uri)
+        val entryName = ArchiveReader.entryName(uri, dataFile.fileName)
+        if (entryName != null) {
+            return ArchiveReader.stageEntry(context, uri, entryName, cacheFile)
+        }
+        val document = DocumentFile.fromSingleUri(context, ArchiveEntryUri.source(uri))
         val expectedBytes = document?.length()?.coerceAtLeast(0) ?: 0L
         val modifiedAt = document?.lastModified()?.coerceAtLeast(0) ?: 0L
         return CachedRomStager.stage(cacheFile, expectedBytes, modifiedAt) {
@@ -239,6 +265,9 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
         originalDocument: DocumentFile,
     ): File {
         val cacheFile = GameCacheUtils.getCacheFileForGame(SAF_CACHE_SUBFOLDER, context, game)
+        val uri = Uri.parse(game.fileUri)
+        val entryName = ArchiveReader.entryName(uri, game.fileName)
+        if (entryName != null) return ArchiveReader.stageEntry(context, uri, entryName, cacheFile)
 
         val expectedBytes = originalDocument.length().coerceAtLeast(0)
         return CachedRomStager.stage(cacheFile, expectedBytes, originalDocument.lastModified().coerceAtLeast(0)) {
@@ -248,7 +277,21 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
     }
 
     override fun getInputStream(uri: Uri): InputStream? {
-        return context.contentResolver.openInputStream(uri)
+        val entryName = ArchiveEntryUri.entry(uri)
+        return if (entryName != null) {
+            ArchiveReader.openEntry(context, uri, entryName)
+        } else {
+            context.contentResolver.openInputStream(ArchiveEntryUri.source(uri))
+        }
+    }
+
+    override fun getInputStream(baseStorageFile: BaseStorageFile): InputStream? {
+        val entryName = ArchiveReader.entryName(baseStorageFile.uri, baseStorageFile.name)
+        return if (entryName != null) {
+            ArchiveReader.openEntry(context, baseStorageFile.uri, entryName)
+        } else {
+            getInputStream(baseStorageFile.uri)
+        }
     }
 
     companion object {

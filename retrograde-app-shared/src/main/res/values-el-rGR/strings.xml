@@ -10,9 +10,6 @@
     <string name="controller_standard">Βασικό</string>
     <string name="controller_landscape">Οριζόντια</string>
     <string name="controller_portrait">Κατακόρυφα</string>
-    <string name="controller_dos_auto">Αυτόματο</string>
-    <string name="controller_dos_mouse_left">Ποντίκι με αριστερό stick</string>
-    <string name="controller_dos_mouse_right">Ποντίκι με αριστερό stick</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Εφέ τηλεόρασης</string>
     <string name="setting_stella_crop_hoverscan">Περικοπή οριζόντιου overscan</string>

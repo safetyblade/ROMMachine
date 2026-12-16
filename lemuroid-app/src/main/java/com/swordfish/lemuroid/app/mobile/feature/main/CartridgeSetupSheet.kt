@@ -39,7 +39,6 @@ import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
-import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -103,7 +102,7 @@ internal fun CartridgeSetupSheet(
                             game,
                             scrollable = false,
                         )
-                    "Controls" -> CartridgeControlChoices(game, system)
+                    "Controls" -> CartridgeControlChoices(game)
                     "Manage Saves / PS3 users" -> com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management()
                     "Cartridge artwork" -> {
                         if (onUseOnlineCover != null) {
@@ -144,32 +143,20 @@ internal fun CartridgeSetupSheet(
 }
 
 @Composable
-private fun CartridgeControlChoices(
-    game: Game,
-    system: GameSystem,
-) {
+private fun CartridgeControlChoices(game: Game) {
     val context = LocalContext.current
     val preferences = EngineSelectionPreferences(context)
-    val preferred = preferences.preferred(system.id, game)
-    val preferredEngine = NativeEngineRegistry.engines(system).firstOrNull { it.id == preferred }
-    val selected =
-        if (system.id in setOf(SystemID.XBOX, SystemID.XBOX360, SystemID.PLAYSTATION_2)) {
-            runCatching { preferences.select(game, null).engine }.getOrNull()
-        } else {
-            null
-        }
+    val selected = runCatching { preferences.select(game, null).engine }.getOrNull()
     val nativeMotionHost =
-        when (selected?.host) {
-            NativeEngineRegistry.Host.HAKUX_SDL3 -> MotionArcCapabilityRegistry.Host.HAKUX
-            NativeEngineRegistry.Host.ARMSX2_ANDROID -> MotionArcCapabilityRegistry.Host.ARMSX2
-            NativeEngineRegistry.Host.XENIA_ANDROID -> MotionArcCapabilityRegistry.Host.XENIA
-            else -> null
-        }
-    val playHost = system.id != SystemID.PLAYSTATION_2 || selected?.config?.coreID == CoreID.PLAY_MODERN
+        MotionArcCapabilityRegistry.nativeHost(
+            selected?.host,
+            context.getSharedPreferences("wiiu-runtime", android.content.Context.MODE_PRIVATE)
+                .getBoolean("pro.${game.cartridgeId}", false),
+        )
     UniversalControls(
         game,
-        core = preferredEngine?.config,
-        libretroMotionArc = playHost,
+        core = selected?.config,
+        libretroMotionArc = selected?.host == NativeEngineRegistry.Host.LIBRETRO,
         nativeMotionArcHost = nativeMotionHost,
         physical = {
             GameMenuLink("Open controller mapper") {

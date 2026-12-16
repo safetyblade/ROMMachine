@@ -32,6 +32,7 @@ ENGINE_LIBRARIES = {
     'libplay_modern_libretro_android.so',
 }
 LEGACY_LIBRARIES = {'libpcsx_rearmed_libretro_android.so', 'libppsspp_libretro_android.so'}
+ARCHIVE_READER_LIBRARIES = {'libarchive-jni.so'}
 
 
 def verify(apk, bundle, require_five_engines=False, host_aar=None, require_wii=False, require_xbox=False, require_xbox360=False):
@@ -41,6 +42,10 @@ def verify(apk, bundle, require_five_engines=False, host_aar=None, require_wii=F
               'native_library_count': 0, 'stored_native_count': 0}
     with zipfile.ZipFile(apk) as archive, apk.open('rb') as raw:
         libraries = {pathlib.PurePosixPath(n).name for n in archive.namelist() if n.startswith('lib/')}
+        missing_archive_reader = ARCHIVE_READER_LIBRARIES - libraries
+        if missing_archive_reader:
+            raise ValueError('Archive reader native library missing: ' + ', '.join(sorted(missing_archive_reader)))
+        result['archive_reader_bundled'] = True
         result['all_five_engines_bundled'] = ENGINE_LIBRARIES <= libraries
         if require_five_engines:
             missing = (ENGINE_LIBRARIES | LEGACY_LIBRARIES) - libraries

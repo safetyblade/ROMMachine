@@ -1,0 +1,141 @@
+[
+  {
+    "id": "NONE",
+    "label": "None",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "HEADPHONES",
+    "label": "Headphones",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "ANTENNA",
+    "label": "Antenna",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "CAPE",
+    "label": "Cape",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "EXPLORER_PACK",
+    "label": "Explorer Pack",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "RIBBON",
+    "label": "Ribbon",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "WHEELS",
+    "label": "Wheels",
+    "source": "approved-legacy"
+  },
+  {
+    "id": "VISOR",
+    "label": "Visor",
+    "symbol": "accessory-visor",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-visor.svg"
+  },
+  {
+    "id": "CROWN",
+    "label": "Crown",
+    "symbol": "accessory-crown",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-crown.svg"
+  },
+  {
+    "id": "KNIGHT_CREST",
+    "label": "Knight Crest",
+    "symbol": "accessory-knight-crest",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-knight-crest.svg"
+  },
+  {
+    "id": "ORBIT_RING",
+    "label": "Orbit Ring",
+    "symbol": "accessory-orbit-ring",
+    "plane": "rear",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-orbit-ring.svg"
+  },
+  {
+    "id": "RACER_SPOILER",
+    "label": "Racer Spoiler",
+    "symbol": "accessory-racer-spoiler",
+    "plane": "rear",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-racer-spoiler.svg"
+  },
+  {
+    "id": "HEADBAND",
+    "label": "Headband",
+    "symbol": "accessory-headband",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-headband.svg"
+  },
+  {
+    "id": "TOOL_BELT",
+    "label": "Tool Belt",
+    "symbol": "accessory-tool-belt",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-tool-belt.svg"
+  },
+  {
+    "id": "CRYSTAL_HALO",
+    "label": "Crystal Halo",
+    "symbol": "accessory-crystal-halo",
+    "plane": "rear",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-crystal-halo.svg"
+  },
+  {
+    "id": "PILOT_GOGGLES",
+    "label": "Pilot Goggles",
+    "symbol": "accessory-pilot-goggles",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-pilot-goggles.svg"
+  },
+  {
+    "id": "ARCADE_JOYSTICK_PACK",
+    "label": "Arcade Joystick Pack",
+    "symbol": "accessory-arcade-joystick-pack",
+    "plane": "rear",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-arcade-joystick-pack.svg"
+  },
+  {
+    "id": "TREASURE_KEY",
+    "label": "Treasure Key",
+    "symbol": "accessory-treasure-key",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-treasure-key.svg"
+  },
+  {
+    "id": "LAUREL",
+    "label": "Laurel",
+    "symbol": "accessory-laurel",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-laurel.svg"
+  },
+  {
+    "id": "ENERGY_BAND",
+    "label": "Energy Band",
+    "symbol": "accessory-energy-band",
+    "plane": "front",
+    "viewBox": "0 0 100 100",
+    "source": "accessories/accessory-energy-band.svg"
+  }
+]

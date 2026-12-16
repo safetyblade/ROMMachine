@@ -17,9 +17,6 @@
     <string name="controller_landscape">Landscape</string>
     <string name="controller_portrait">Portrait</string>
 
-    <string name="controller_dos_auto">Auto</string>
-    <string name="controller_dos_mouse_left">Mouse with Left Stick</string>
-    <string name="controller_dos_mouse_right">Mouse with Right Stick</string>
 
     <!-- Core settings titles -->
     <string name="setting_stella_filter">TV effect</string>
@@ -180,4 +177,6 @@
     <string name="game_system_abbr_xbox360">Xbox 360</string>
     <string name="game_system_title_ps3">PlayStation 3</string>
     <string name="game_system_abbr_ps3">PS3</string>
+    <string name="game_system_title_vita">PlayStation Vita</string>
+    <string name="game_system_abbr_vita">PS Vita</string>
 </resources>

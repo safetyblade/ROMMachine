@@ -14,14 +14,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.GameActivity
 import com.swordfish.lemuroid.app.mobile.feature.game.GameService
+import com.swordfish.lemuroid.app.mobile.feature.main.CONSULT
+import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
+import com.swordfish.lemuroid.app.mobile.feature.main.PIN_BODY
+import com.swordfish.lemuroid.app.mobile.feature.main.PIN_TITLE
+import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
+import com.swordfish.lemuroid.app.mobile.feature.main.eligible
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.AppTheme
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.ImmersiveActivity
 import com.swordfish.lemuroid.app.shared.coreoptions.CoreOption
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
-import com.swordfish.lemuroid.app.shared.game.pc.PcHardwareInput
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelSideEffects
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -31,7 +35,6 @@ import com.swordfish.lemuroid.app.tv.game.TVGameActivity
 import com.swordfish.lemuroid.common.animationDuration
 import com.swordfish.lemuroid.common.coroutines.launchOnState
 import com.swordfish.lemuroid.common.displayToast
-import com.swordfish.lemuroid.common.dump
 import com.swordfish.lemuroid.common.kotlin.serializable
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.game.GameLoader
@@ -55,6 +58,7 @@ import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
 abstract class BaseGameActivity : ImmersiveActivity() {
+    private val companionState = CompanionState()
     protected lateinit var game: Game
     private lateinit var system: GameSystem
     protected lateinit var systemCoreConfig: SystemCoreConfig
@@ -131,6 +135,46 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             PS2LaunchJournal(applicationContext).stage(PS2LaunchJournal.Stage.ACTIVITY_STARTED)
         }
 
+        val saveResolution =
+            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.resolveForLibretro(
+                applicationContext,
+                game,
+                systemCoreConfig,
+                prepareEngineBinding = true,
+            )
+        val activeProfileRuntime =
+            when (saveResolution) {
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseLegacyOwner,
+                -> null
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseSharedSave,
+                -> {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Using shared game saves",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    null
+                }
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.UseIsolatedProfile,
+                -> saveResolution.runtime
+                is com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
+                    .LaunchResolution.BlockedUnsupportedIsolation,
+                -> {
+                    setResult(
+                        RESULT_ERROR,
+                        Intent().putExtra(PLAY_GAME_RESULT_ERROR, saveResolution.reason),
+                    )
+                    finish()
+                    return
+                }
+            }
+        val effectiveSavesManager = activeProfileRuntime?.ram ?: savesManager
+        val effectiveStatesManager = activeProfileRuntime?.states ?: statesManager
+        val effectiveStatesPreviewManager = activeProfileRuntime?.previews ?: statesPreviewManager
+
         val viewModel by viewModels<BaseGameScreenViewModel> {
             BaseGameScreenViewModel.Factory(
                 applicationContext,
@@ -141,9 +185,9 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 system,
                 systemCoreConfig,
                 sharedPreferences.get(),
-                savesManager,
-                statesManager,
-                statesPreviewManager,
+                effectiveSavesManager,
+                effectiveStatesManager,
+                effectiveStatesPreviewManager,
                 coreVariablesManager,
                 rumbleManager,
             )
@@ -153,10 +197,40 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
         lifecycle.addObserver(baseGameScreenViewModel)
 
+        val supportsCompanion = eligible(this, game)
+        if (supportsCompanion) {
+            val prefs =
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
+            companionState.quick = prefs.effectiveShortcutVisible
+            savedInstanceState?.let { saved ->
+                val savedJson = saved.getString("cartlink.saved.ref.json")
+                val restored =
+                    com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference.fromJson(savedJson)
+                if (restored != null) {
+                    companionState.reference = restored
+                } else {
+                    val savedTitle = saved.getString("cartlink.saved.title")
+                    val savedBody = saved.getString("cartlink.saved.body")
+                    if (savedTitle != null && savedBody != null) {
+                        companionState.reference =
+                            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference(
+                                title = savedTitle,
+                                body = savedBody,
+                            )
+                    }
+                }
+                companionState.hidden = saved.getBoolean("cartlink.saved.hidden", false)
+                companionState.locked = saved.getBoolean("cartlink.saved.locked", false)
+            }
+        }
         setContent {
-            AppTheme {
-                BaseGameScreen(viewModel = baseGameScreenViewModel) {
-                    GameScreen(viewModel)
+            com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme {
+                ReferenceOverlay(game, companionState, supportsCompanion, play = {
+                    BaseGameScreen(viewModel = baseGameScreenViewModel) { GameScreen(viewModel) }
+                }) {
+                    if (!baseGameScreenViewModel.retroGameView.isPreparing()) {
+                        companionState.consult = requestGameMenuFromHardware()
+                    }
                 }
             }
         }
@@ -168,6 +242,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 systemCoreConfig,
                 gameLoader,
                 intent.getBooleanExtra(EXTRA_LOAD_SAVE, false),
+                profileRuntime = activeProfileRuntime,
             )
         }
 
@@ -225,6 +300,18 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             return
         }
 
+        val rawVariables = baseGameScreenViewModel.retroGameView.retroGameView?.getVariables() ?: emptyArray()
+        if (rawVariables.isNotEmpty()) {
+            val namespace =
+                com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+                    system.id.dbname,
+                    systemCoreConfig,
+                )
+            runCatching {
+                com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(applicationContext)
+                    .record(namespace, systemCoreConfig, rawVariables)
+            }
+        }
         val coreOptions = getCoreOptions()
 
         val options =
@@ -272,6 +359,11 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 // TODO PADS... Make sure to avoid passing this if a physical pad is connected.
                 this.putExtra(GameMenuContract.EXTRA_TILT_ALL_CONFIGS, tiltConfigurations.toTypedArray())
             }
+        baseGameScreenViewModel.releaseForMenu()
+        intent.putExtra(CONSULT, companionState.consult)
+        intent.putExtra("cartlink.quick", companionState.quick)
+        intent.putExtra("cartlink.pinned", companionState.reference != null)
+        companionState.consult = false
         startActivityForResult(intent, DIALOG_REQUEST)
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
@@ -320,40 +412,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         baseGameScreenViewModel.toggleFastForward()
     }
 
-    private val pcHardwareInput = PcHardwareInput()
-
-    private fun pcInputView() =
-        if (PcHardwareInput.NATIVE_PROTOCOL_AVAILABLE &&
-            ::baseGameScreenViewModel.isInitialized && ::systemCoreConfig.isInitialized &&
-            systemCoreConfig.coreID == CoreID.DOSBOX_PURE &&
-            !baseGameScreenViewModel.isPreparingLaunch() && hasWindowFocus()
-        ) {
-            baseGameScreenViewModel.retroGameView.retroGameView
-        } else {
-            null
-        }
-
-    private fun clearPcInput() {
-        if (PcHardwareInput.NATIVE_PROTOCOL_AVAILABLE &&
-            ::baseGameScreenViewModel.isInitialized && ::systemCoreConfig.isInitialized &&
-            systemCoreConfig.coreID == CoreID.DOSBOX_PURE
-        ) {
-            pcHardwareInput.release(baseGameScreenViewModel.retroGameView.retroGameView)
-        }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) clearPcInput()
-        super.onWindowFocusChanged(hasFocus)
-    }
-
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        pcInputView()?.let { if (pcHardwareInput.mouse(event, it)) return true }
-        return super.dispatchGenericMotionEvent(event)
-    }
-
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        pcInputView()?.let { if (pcHardwareInput.mouse(event, it)) return true }
         return super.dispatchTouchEvent(event)
     }
 
@@ -370,7 +429,6 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             if (loadingEscape.handle(event)) baseGameScreenViewModel.cancelLoading()
             return true
         }
-        pcInputView()?.let { if (pcHardwareInput.key(event, it)) return true }
         return super.dispatchKeyEvent(event)
     }
 
@@ -500,7 +558,6 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
     override fun onPause() {
         gameplayAudio?.background()
-        clearPcInput()
         super.onPause()
     }
 
@@ -526,10 +583,53 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DIALOG_REQUEST) {
-            Timber.i("Game menu dialog response: ${data?.extras.dump()}")
+            val refreshedPrefs =
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
+            if (data?.hasExtra("cartlink.quick") == true) {
+                val requestedQuick = data.getBooleanExtra("cartlink.quick", false)
+                val updated = refreshedPrefs.copy(shortcutVisible = requestedQuick && refreshedPrefs.isActive)
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(this, game, updated)
+                companionState.quick = updated.effectiveShortcutVisible
+            } else {
+                companionState.quick = refreshedPrefs.effectiveShortcutVisible
+            }
+            if (!refreshedPrefs.isActive || data?.hasExtra("cartlink.clear") == true) {
+                companionState.reference = null
+            }
+            val refJson = data?.getStringExtra(com.swordfish.lemuroid.app.mobile.feature.main.PIN_REF_JSON)
+            val parsedRef = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference.fromJson(refJson)
+            val title = data?.getStringExtra(PIN_TITLE)
+            val body = data?.getStringExtra(PIN_BODY)
+            if (parsedRef != null) {
+                companionState.reference = parsedRef
+            } else if (title != null && body != null) {
+                companionState.reference =
+                    com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference(
+                        title = title,
+                        body = body,
+                    )
+            }
+            if (parsedRef != null || title != null || data?.hasExtra("cartlink.unlock") == true) {
+                companionState.locked = false
+                companionState.hidden = false
+            }
             if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET, false) == true) {
                 GlobalScope.launch {
-                    baseGameScreenViewModel.reset()
+                    val resetOk = baseGameScreenViewModel.reset()
+                    if (!resetOk) {
+                        runOnUiThread {
+                            val resultIntent =
+                                Intent()
+                                    .putExtra(PLAY_GAME_RESULT_GAME, game)
+                                    .putExtra(
+                                        PLAY_GAME_RESULT_LEANBACK,
+                                        intent.getBooleanExtra(EXTRA_LEANBACK, false),
+                                    )
+                                    .putExtra("cartdeck.reopen", true)
+                            setResult(Activity.RESULT_OK, resultIntent)
+                            finish()
+                        }
+                    }
                 }
             }
             if (data?.hasExtra(GameMenuContract.RESULT_SAVE) == true) {
@@ -580,6 +680,17 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 baseGameScreenViewModel.changeTiltConfiguration(tiltConfig!!)
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        companionState.reference?.let { card ->
+            outState.putString("cartlink.saved.ref.json", card.toJson())
+            outState.putString("cartlink.saved.title", card.title)
+            outState.putString("cartlink.saved.body", card.body)
+        }
+        outState.putBoolean("cartlink.saved.hidden", companionState.hidden)
+        outState.putBoolean("cartlink.saved.locked", companionState.locked)
+        super.onSaveInstanceState(outState)
     }
 
     companion object {

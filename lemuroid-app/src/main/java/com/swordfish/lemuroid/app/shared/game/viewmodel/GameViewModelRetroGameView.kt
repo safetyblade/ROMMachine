@@ -109,12 +109,25 @@ class GameViewModelRetroGameView(
     @Volatile
     private var reportCoreFrameObserved = false
 
+    @Volatile
+    private var isViewResumed = false
+
+    @Volatile
     private var timingCount = 0
+
+    @Volatile
     private var timingFirst = 0L
+
+    @Volatile
     private var timingLast = 0L
+
+    @Volatile
     private var timingLongestGap = 0L
+
+    @Volatile
     private var resetTiming = true
     private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
+    private val perfProbe = com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe()
 
     /** Snapshot only on menu invocation. Counters describe host delivery, not guest speed or display presentation. */
     fun engineReportSession(options: List<CoreVariable>): LibretroReportSession? =
@@ -134,9 +147,10 @@ class GameViewModelRetroGameView(
 
     private fun audioPerformanceSnapshot(): String? {
         val view = retroGameView ?: return null
+        val method = audioCountersMethod(view.javaClass) ?: return null
         // An older isolated host may not expose the new diagnostics interface.
         val counters =
-            runCatching { view.javaClass.getMethod("audioPerformanceCounters").invoke(view) as? LongArray }
+            runCatching { method.invoke(view) as? LongArray }
                 .getOrNull() ?: return null
         if (counters.size != 4 || counters.any { it < 0L } || counters[3] == 0L) return null
         return "offered=${counters[0]}, accepted=${counters[1]}, FIFO missing stereo frames=${counters[2]}, " +
@@ -269,7 +283,11 @@ class GameViewModelRetroGameView(
         source: String,
         mappedKey: Int,
         action: Int,
+        eventTimeMs: Long? = null,
     ) {
+        if (eventTimeMs != null) {
+            perfProbe.recordInputDispatchLatency(android.os.SystemClock.uptimeMillis() - eventTimeMs)
+        }
         mappedButtonActivity.observe(source, mappedKey, action)
     }
 
@@ -277,7 +295,12 @@ class GameViewModelRetroGameView(
     var retroGameView: GLRetroView? by MutableStateProperty(retroGameViewFlow)
 
     fun getGameState(): Flow<GameState> {
-        return gameState.debounce(200)
+        return gameState.debounce { state ->
+            when (state) {
+                is GameState.Loading -> 120L
+                else -> 0L
+            }
+        }
     }
 
     fun isPreparing(): Boolean = gameState.value is GameState.Uninitialized || gameState.value is GameState.Loading
@@ -288,6 +311,7 @@ class GameViewModelRetroGameView(
         systemCoreConfig: SystemCoreConfig,
         gameLoader: GameLoader,
         requestLoadSave: Boolean,
+        profileRuntime: com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves? = null,
     ) {
         val currentState = gameState.value
         if (currentState != GameState.Uninitialized) return
@@ -328,6 +352,7 @@ class GameViewModelRetroGameView(
                         requestLoadSave && autoSaveEnabled,
                         systemCoreConfig,
                         directLoad,
+                        profileRuntime = profileRuntime,
                     ),
                 )
             }
@@ -366,7 +391,9 @@ class GameViewModelRetroGameView(
                 }
                 sideEffects.requestFailureFinish(message)
             }
-            .debounce(200)
+            .debounce { loadingState ->
+                if (loadingState is GameLoader.LoadingState.Ready) 0L else 120L
+            }
             .collect { loadingState ->
                 gameState.value =
                     if (loadingState is GameLoader.LoadingState.Ready) {
@@ -381,12 +408,27 @@ class GameViewModelRetroGameView(
                             } else {
                                 null
                             }
-                        val startupOverrides =
+                        val displayNamespace =
+                            com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+                                system.id.dbname,
+                                systemCoreConfig,
+                            )
+                        val smartVisualStartup =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(applicationContext)
+                                        .startupOverrides(displayNamespace, systemCoreConfig, display)
+                                }.getOrDefault(emptyList())
+                            }
+                        val priorityOverrides =
                             listOfNotNull(
                                 wiiPointerOverride(display, systemCoreConfig),
                                 controllerMode,
                                 CoreOptionRefresh.recoveryOverride(system.id),
                             )
+                        val priorityKeys = priorityOverrides.map { it.key }.toSet()
+                        val startupOverrides =
+                            smartVisualStartup.filterNot { it.key in priorityKeys } + priorityOverrides
                         val launchData =
                             if (startupOverrides.isEmpty()) {
                                 gameData
@@ -440,6 +482,7 @@ class GameViewModelRetroGameView(
         timingLast = 0L
         timingLongestGap = 0L
         resetTiming = true
+        perfProbe.markSessionCreated(android.os.SystemClock.elapsedRealtime())
         val checkpoint = GameSessionCheckpoint(appContext)
         val checkpointRecord = checkpoint.current()
         val checkpointSession = checkpointRecord?.getProperty("session")
@@ -591,6 +634,7 @@ class GameViewModelRetroGameView(
             object : DefaultLifecycleObserver {
                 override fun onPause(owner: LifecycleOwner) {
                     playInterval.reset()
+                    perfProbe.onPause()
                 }
             },
         )
@@ -605,7 +649,12 @@ class GameViewModelRetroGameView(
         scope.launch(Dispatchers.IO) {
             result.getGLRetroEvents()
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
-                .collect { progress.callback(System.currentTimeMillis()) }
+                .collect {
+                    progress.callback(System.currentTimeMillis())
+                    if (isViewResumed) {
+                        perfProbe.recordCoreFrame(android.os.SystemClock.elapsedRealtime())
+                    }
+                }
         }
         scope.launch(Dispatchers.Main.immediate) {
             while (lifecycle.lifecycle.currentState != androidx.lifecycle.Lifecycle.State.DESTROYED) {
@@ -635,6 +684,8 @@ class GameViewModelRetroGameView(
                         null
                     }
                 withContext(Dispatchers.IO) {
+                    val thermal =
+                        com.swordfish.lemuroid.app.shared.game.ThermalStatusMonitor.read(appContext)
                     if (interval != null && checkpointSession != null && statsPlayer != null &&
                         statsCartridge != null && checkpoint.current()?.getProperty("session") == checkpointSession
                     ) {
@@ -649,13 +700,18 @@ class GameViewModelRetroGameView(
                             )
                         }
                     }
+                    val perfSummary = perfProbe.snapshot().summary().takeIf { it.isNotBlank() }
                     val fields =
-                        mapOf(
-                            "coreFrameCount" to if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED",
-                            "lastCoreFrameAt" to (sample.lastAt?.toString() ?: "NOT_CAPTURED"),
-                            "frameProgress" to sample.status,
-                        )
-                    val tail = listOfNotNull(settings, audio).joinToString(" | ").take(400)
+                        buildMap {
+                            put("coreFrameCount", if (supportsCoreSignal) sample.count.toString() else "NOT_SUPPORTED")
+                            put("lastCoreFrameAt", sample.lastAt?.toString() ?: "NOT_CAPTURED")
+                            put("frameProgress", sample.status)
+                            perfSummary?.let { put("perfProbe", it) }
+                            thermal?.let { put("thermalStatus", it.summary()) }
+                        }
+                    val perfTail = perfSummary?.let { "perf=$it" }
+                    val thermalTail = thermal?.let { "thermal=${it.summary()}" }
+                    val tail = listOfNotNull(settings, audio, perfTail, thermalTail).joinToString(" | ").take(400)
                     val runtimeFields =
                         fields + if (tail.isNotBlank()) mapOf("diagnosticTail" to tail) else emptyMap()
                     checkpointSession?.let { checkpoint.observe(fields = runtimeFields, expectedSession = it) }
@@ -668,11 +724,12 @@ class GameViewModelRetroGameView(
         }
         if (observesPerformance) {
             // Existing host events are delivery observations, not guest speed or presentation timing.
-            scope.launch(Dispatchers.Main.immediate) {
+            // Collect off the main thread so 60Hz callbacks do not add UI-thread dispatch overhead.
+            scope.launch(Dispatchers.Default) {
                 result.getGLRetroEvents()
                     .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                     .collect {
-                        if (!lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                        if (!isViewResumed) {
                             return@collect
                         }
                         val now = android.os.SystemClock.elapsedRealtime()
@@ -776,10 +833,18 @@ class GameViewModelRetroGameView(
 
     private fun printRetroVariables(retroGameView: GLRetroView) {
         scope.launch {
-            // Some cores do not immediately call SET_VARIABLES so we might need to wait a little bit
-            delay(1.seconds)
-            retroGameView.getVariables().forEach {
+            // Some cores do not immediately call SET_VARIABLES so poll briefly before retrying.
+            delay(350)
+            var variables = retroGameView.getVariables()
+            if (variables.isEmpty()) {
+                delay(1.seconds)
+                variables = retroGameView.getVariables()
+            }
+            variables.forEach {
                 Timber.i("Libretro variable: $it")
+            }
+            if (variables.isNotEmpty()) {
+                applyCoreVariablesFromRuntime(variables)
             }
         }
     }
@@ -840,49 +905,54 @@ class GameViewModelRetroGameView(
     private suspend fun initializeCoreVariablesFlow() {
         try {
             waitRetroGameViewInitialized()
-            val options = coreVariablesManager.getOptionsForCore(system.id, systemCoreConfig)
-            val namespace =
-                com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
-                    system.id.dbname,
-                    systemCoreConfig,
-                )
             val variables = retroGameViewFlow().getVariables()
-            val reported =
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(appContext)
-                            .record(namespace, systemCoreConfig, variables)
-                    }.getOrDefault(emptyList())
-                }
-            val display =
-                withContext(Dispatchers.IO) {
-                    DisplaySettingsStore(appContext).readSafely(launchedGame?.cartridgeId).effective
-                }
-            val current =
-                variables.mapNotNull { variable ->
-                    variable.key?.let { key -> variable.value?.let { key to it } }
-                }.toMap()
-            val overrides =
-                reported.mapNotNull { option ->
-                    val existing = options.firstOrNull { it.key == option.key }?.value
-                    val chosen = display.engineOptions["$namespace:${option.key}"] ?: existing ?: current[option.key]
-                    chosen?.takeIf { it in option.values }?.let { CoreVariable(option.key, it) }
-                }
-            val keys = overrides.map { it.key }.toSet()
-            val pointerOverride = wiiPointerOverride(display, systemCoreConfig)
-            val desired =
-                options.filterNot { it.key in keys || it.key == pointerOverride?.key } +
-                    overrides.filterNot { it.key == pointerOverride?.key } + listOfNotNull(pointerOverride)
-            val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
-            updateCoreVariables(CoreOptionRefresh.changed(refresh, current))
-            if (system.id == SystemID.WII) {
-                wiiPointerMode.value =
-                    desired.firstOrNull {
-                        it.key == WII_POINTER_KEY
-                    }?.value ?: current[WII_POINTER_KEY] ?: "2"
-            }
+            applyCoreVariablesFromRuntime(variables)
         } catch (e: Exception) {
             Timber.e(e)
+        }
+    }
+
+    private suspend fun applyCoreVariablesFromRuntime(variables: Array<Variable>) {
+        val options = coreVariablesManager.getOptionsForCore(system.id, systemCoreConfig)
+        val namespace =
+            com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+                system.id.dbname,
+                systemCoreConfig,
+            )
+        val catalogue = com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(appContext)
+        val reported =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val recorded = catalogue.record(namespace, systemCoreConfig, variables)
+                    recorded.ifEmpty { catalogue.readEffective(namespace, systemCoreConfig) }
+                }.getOrDefault(emptyList())
+            }
+        val display =
+            withContext(Dispatchers.IO) {
+                DisplaySettingsStore(appContext).readSafely(launchedGame?.cartridgeId).effective
+            }
+        val current =
+            variables.mapNotNull { variable ->
+                variable.key?.let { key -> variable.value?.let { key to it } }
+            }.toMap()
+        val overrides =
+            reported.mapNotNull { option ->
+                val existing = options.firstOrNull { it.key == option.key }?.value
+                val chosen = display.engineOptions["$namespace:${option.key}"] ?: existing ?: current[option.key]
+                chosen?.takeIf { it in option.values }?.let { CoreVariable(option.key, it) }
+            }
+        val keys = overrides.map { it.key }.toSet()
+        val pointerOverride = wiiPointerOverride(display, systemCoreConfig)
+        val desired =
+            options.filterNot { it.key in keys || it.key == pointerOverride?.key } +
+                overrides.filterNot { it.key == pointerOverride?.key } + listOfNotNull(pointerOverride)
+        val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
+        updateCoreVariables(CoreOptionRefresh.changed(refresh, current))
+        if (system.id == SystemID.WII) {
+            wiiPointerMode.value =
+                desired.firstOrNull {
+                    it.key == WII_POINTER_KEY
+                }?.value ?: current[WII_POINTER_KEY] ?: "2"
         }
     }
 
@@ -896,13 +966,21 @@ class GameViewModelRetroGameView(
         }
     }
 
+    override fun onResume(owner: LifecycleOwner) {
+        isViewResumed = true
+        super.onResume(owner)
+    }
+
     override fun onPause(owner: LifecycleOwner) {
+        isViewResumed = false
         resetTiming = true
+        perfProbe.onPause()
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
         super.onPause(owner)
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
+        isViewResumed = false
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
         super.onDestroy(owner)
     }
@@ -990,5 +1068,23 @@ class GameViewModelRetroGameView(
             }
 
         return message
+    }
+
+    companion object {
+        @Volatile
+        private var cachedAudioCountersClass: Class<*>? = null
+
+        @Volatile
+        private var cachedAudioCountersMethod: java.lang.reflect.Method? = null
+
+        private fun audioCountersMethod(clazz: Class<*>): java.lang.reflect.Method? {
+            if (cachedAudioCountersClass === clazz) {
+                return cachedAudioCountersMethod
+            }
+            val resolved = runCatching { clazz.getMethod("audioPerformanceCounters") }.getOrNull()
+            cachedAudioCountersMethod = resolved
+            cachedAudioCountersClass = clazz
+            return resolved
+        }
     }
 }

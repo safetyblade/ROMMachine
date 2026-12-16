@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.lib.storage.ps3
 
+import com.swordfish.lemuroid.lib.storage.FirmwareEvidence
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -281,7 +282,7 @@ class Ps3Storage(files: File, engine: String) {
         p.setProperty("previous", previous.name)
         p.setProperty("had_previous", current.exists().toString())
         p.setProperty("started", "false")
-        record.outputStream().use { p.store(it, "Pending PS3 firmware replacement") }
+        FirmwareEvidence.write(record, p)
         if (current.exists()) check(current.renameTo(previous)) { "Could not preserve current PS3 firmware" }
     }
 
@@ -311,7 +312,7 @@ class Ps3Storage(files: File, engine: String) {
         val record = File(root, "firmware-recovery.properties")
         val p = Properties().also { record.inputStream().use(it::load) }
         p.setProperty("started", "true")
-        record.outputStream().use { p.store(it, "Native PS3 firmware installation started") }
+        FirmwareEvidence.write(record, p)
     }
 
     fun firmwareInstallInterrupted(): Boolean {
@@ -341,5 +342,130 @@ class Ps3Storage(files: File, engine: String) {
 
     fun hasPendingFirmwareReplacement(): Boolean = File(root, "firmware-recovery.properties").isFile
 
-    fun firmwareInstalled(): Boolean = File(guest, "dev_flash/sys/external/liblv2.sprx").isFile
+    fun firmwareInstalled(): Boolean =
+        File(guest, "dev_flash/sys/external/liblv2.sprx").let { it.isFile && it.canRead() && it.length() > 0 }
+
+    private val installReceipt get() = File(root, "firmware-install.properties")
+    private val verifiedReceipt get() = File(root, "firmware-verified.properties")
+
+    fun beginFirmwareEvidence(
+        pup: File,
+        revision: String,
+        coreSha: String,
+    ) {
+        val evidence = FirmwareEvidence.packageReceipt(pup, "PS3", revision, coreSha)
+        FirmwareEvidence.write(installReceipt, evidence)
+        archiveFirmwareEvidence(evidence)
+    }
+
+    fun finishFirmwareEvidence(
+        outcome: String,
+        accepted: Boolean,
+    ) {
+        val evidence = FirmwareEvidence.read(installReceipt) ?: return
+        evidence.setProperty("outcome", outcome)
+        evidence.setProperty("state", if (accepted) "ACCEPTED" else "FAILED")
+        evidence.setProperty("finished.epoch.ms", System.currentTimeMillis().toString())
+        val flash = File(guest, "dev_flash")
+        for (name in listOf("liblv2.sprx", "libsysmodule.sprx", "libgcm_sys.sprx")) {
+            val module = File(flash, "sys/external/$name")
+            val digest =
+                if (module.isFile && module.length() > 0) {
+                    FirmwareEvidence.sha256(module)
+                } else {
+                    "MISSING"
+                }
+            evidence.setProperty("module.$name", digest)
+        }
+        val version = File(flash, "vsh/etc/version.txt")
+        if (version.isFile && version.length() in 1L..4096L) {
+            evidence.setProperty("firmware.version", version.readText().take(4096).trim())
+        }
+        if (accepted) FirmwareEvidence.write(verifiedReceipt, evidence)
+        FirmwareEvidence.write(installReceipt, evidence)
+        archiveFirmwareEvidence(evidence)
+    }
+
+    private fun archiveFirmwareEvidence(evidence: Properties) {
+        val id = evidence.getProperty("attempt.id") ?: return
+        if (Regex("[0-9a-f-]{36}").matches(id)) {
+            FirmwareEvidence.write(File(root, "firmware-history/$id.properties"), evidence)
+        }
+    }
+
+    fun firmwareEvidence(): Properties? = FirmwareEvidence.read(installReceipt)
+
+    fun firmwareEvidenceSummary(): String {
+        val evidence = firmwareEvidence()
+        if (evidence == null) return "No installer receipt; legacy firmware uses a file-presence check."
+        val state = evidence.getProperty("state", "UNKNOWN")
+        val outcome = evidence.getProperty("outcome", "Native outcome not recorded")
+        val fingerprint = evidence.getProperty("package.sha256", "").take(12)
+        return "Last attempt: $state · $outcome · PUP SHA-256 $fingerprint"
+    }
+
+    /** A replacement journal and any changed previously verified marker exclude readiness. */
+    fun firmwareReady(): Boolean {
+        if (!firmwareInstalled() || queuedFirmware.isFile || hasPendingFirmwareReplacement()) return false
+        if (!verifiedReceipt.exists()) return true // Legacy install: marker only, not a verified receipt.
+        val evidence = FirmwareEvidence.read(verifiedReceipt) ?: return false
+        val required = evidence.getProperty("module.liblv2.sprx") ?: return false
+        if (required == "MISSING") return false
+        return runCatching {
+            listOf("liblv2.sprx", "libsysmodule.sprx", "libgcm_sys.sprx").all { name ->
+                val expected = evidence.getProperty("module.$name") ?: return@all false
+                // Optional markers absent at installation are recorded, not made mandatory.
+                val moduleFile = File(guest, "dev_flash/sys/external/$name")
+                expected == "MISSING" || expected == FirmwareEvidence.sha256(moduleFile)
+            }
+        }.getOrDefault(false)
+    }
+
+    // Match find_firmware_pup in the pinned libretro core. A staged update is not installed firmware.
+    fun stagedFirmware(): File? {
+        if (guest.name != "rpcs3") return null
+        return listOf(guest, File(root, "system"), File(guest, "firmware")).firstNotNullOfOrNull { directory ->
+            directory.listFiles()?.firstOrNull {
+                it.name.equals("PS3UPDAT.PUP", true) && it.isFile && it.canRead() && it.length() > 0
+            }
+        }
+    }
+
+    val queuedFirmware: File get() = File(root, "selected.PUP")
+
+    /** Copy into this engine only. The installer owns dev_flash and its recovery journal. */
+    fun queueFirmware(input: InputStream) {
+        check(root.mkdirs() || root.isDirectory)
+        val pending = File.createTempFile("firmware-", ".tmp", root)
+        try {
+            pending.outputStream().use { output ->
+                val buffer = ByteArray(65536)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 1073741824L) { "Firmware exceeds 1 GiB" }
+                    output.write(buffer, 0, count)
+                }
+                output.fd.sync()
+            }
+            val header = ByteArray(8)
+            java.io.DataInputStream(pending.inputStream()).use { it.readFully(header) }
+            require(String(header, 0, 5, Charsets.US_ASCII) == "SCEUF") { "Not a PS3 PUP firmware file" }
+            check(pending.renameTo(queuedFirmware)) { "Could not stage firmware" }
+        } finally {
+            pending.delete()
+        }
+    }
+
+    fun firmwareStatus(): String =
+        when {
+            queuedFirmware.isFile -> "Selected for native installation"
+            hasPendingFirmwareReplacement() -> "Pending native installation or recovery"
+            firmwareReady() -> "Installed"
+            stagedFirmware() != null -> "Update staged for native validation"
+            File(guest, "dev_flash").exists() -> "Incomplete or unreadable firmware"
+            else -> "Missing firmware"
+        }
 }

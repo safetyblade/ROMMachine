@@ -2,9 +2,10 @@
 """Offline, deterministic fail-closed tests for PS2-NEXT-A native verification."""
 import pathlib
 import struct
+import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import ps2_next_armsx2 as candidate
 
@@ -31,6 +32,34 @@ def dyn_symbols(missing=None):
 
 
 class NativeGuardTests(unittest.TestCase):
+
+    def test_foojay_dependency_failure_retries_pinned_command(self):
+        failed = Mock()
+        failed.stdout = iter([
+            "Could not resolve plugin artifact org.gradle.toolchains.foojay-resolver-convention\n",
+        ])
+        failed.wait.return_value = 1
+        successful = Mock()
+        successful.stdout = iter(["BUILD SUCCESSFUL\n"])
+        successful.wait.return_value = 0
+        with patch.object(candidate.subprocess, "Popen", side_effect=[failed, successful]) as launch:
+            with patch.object(candidate.time, "sleep") as sleep:
+                candidate.run_gradle("gradlew", ":app:cleanCxx")
+        self.assertEqual(2, launch.call_count)
+        self.assertEqual(launch.call_args_list[0], launch.call_args_list[1])
+        sleep.assert_called_once_with(45)
+
+    def test_real_native_compile_failure_is_not_retried(self):
+        failed = Mock()
+        failed.stdout = iter(["fatal error: invalid native source\n"])
+        failed.wait.return_value = 1
+        with patch.object(candidate.subprocess, "Popen", return_value=failed) as launch:
+            with patch.object(candidate.time, "sleep") as sleep:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    candidate.run_gradle("gradlew", ":app:externalNativeBuildGithubDebug")
+        self.assertEqual(1, launch.call_count)
+        sleep.assert_not_called()
+
     def test_exact_pinned_revision_is_full_sha(self):
         self.assertRegex(candidate.SOURCE_SHA, r"^[0-9a-f]{40}$")
         self.assertEqual("7a999782377e61fb96eca65e476b5ec0d182058e", candidate.SOURCE_SHA)

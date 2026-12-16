@@ -367,7 +367,7 @@ class NativeCoreActivity : SDLActivity() {
         arrayOf(
             disc, File(filesDir, "native/xbox/hdd").absolutePath,
             "aspect=auto", "scale=1", "pads=1", "asyncpipe=1",
-        ) +
+        ) + com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.hakuxArgs(this, registryGame()?.cartridgeId) +
             if (intent.getBooleanExtra("cartdeck.relaunch", false)) {
                 arrayOf("relaunch")
             } else {
@@ -469,102 +469,112 @@ class NativeCoreActivity : SDLActivity() {
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
-                    Box(Modifier.fillMaxSize()) {
-                        XboxGameControls(
-                            game = registryGame(),
-                            onInput = ::onTouchInput,
-                            nativeMotionArc = motionArc,
-                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
-                            canUseGrip = { ready && !leaving && !paused && !menuShowing },
-                            onGripMenu = ::showMenu,
-                            pivotGate = pivotGate,
-                            onTogglePivotHold = { code ->
-                                if (ready && !leaving && !paused && !menuShowing) pivotGate.toggleHold(code)
-                            },
-                            settingsManager = settingsManager,
-                            physicalControllerConnected = physicalPadConnected,
-                            presentationAspect =
-                                NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX),
-                            onViewport = { viewport ->
-                                viewportAudit.request(viewport.width(), viewport.height())
-                                val current = mSurface?.layoutParams as? RelativeLayout.LayoutParams
-                                if (
-                                    viewport.width() > 0 && viewport.height() > 0 &&
-                                    (
-                                        current == null || current.width != viewport.width() ||
-                                            current.height != viewport.height() ||
-                                            current.leftMargin != viewport.left || current.topMargin != viewport.top
-                                    )
-                                ) {
-                                    mSurface?.layoutParams =
-                                        RelativeLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                            leftMargin = viewport.left
-                                            topMargin = viewport.top
-                                        }
-                                }
-                            },
-                        )
-                        if (awaitingFirstFrame && !menuOpen && startupFailure == null) {
-                            com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen(
-                                "Starting Xbox game",
-                                title = registryGame()?.displayName(),
-                                onCancel = { leave() },
-                                cancelling = leaving,
-                            )
-                        }
-                        if (menuOpen) {
-                            XboxGameMenu(
+                    com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(
+                            this@NativeCoreActivity,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            XboxGameControls(
                                 game = registryGame(),
-                                title =
-                                    registryGame()?.displayName()
-                                        ?: intent.getStringExtra("cartdeck.gameTitle").orEmpty(),
-                                engineInfo = engine.id,
-                                capabilities =
-                                    XboxMenuCapabilities(
-                                        BuildConfig.DEBUG,
-                                        !pixelProbeRequested &&
-                                            engine.properties.getProperty("cartdeck.pixelProbe") ==
-                                            "async-edges-outer-inner-v1",
-                                        runCatching {
-                                            XboxEngineStore(File(filesDir, "native-engines/xbox")).canRollback()
-                                        }.getOrDefault(false),
-                                    ),
-                                pauseFeedback = menuPauseFeedback,
-                                onResume = ::closeMenu,
-                                onReturnToShelf = { leave() },
-                                onCopyReport = { copyDiagnosticSnapshot() },
-                                supportDiagnostic = { diagnosticReport("Manual diagnostic snapshot", null) },
-                                onProbe = ::requestPixelStageProbe,
-                                onPreviousEngine = ::rollbackEngine,
-                                audio =
-                                    if (gameplayAudio.available && registryGame() != null && !leaving) {
-                                        {
-                                            GameplayAudioPanel(
-                                                gameplayAudio.selection,
-                                                system = SystemID.XBOX,
-                                                onChange = { gameplayAudio.update(it) },
-                                                onReset = { gameplayAudio.update(null) },
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                            ) {
-                                XboxMenuControls(
-                                    manager = settingsManager,
-                                    motionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
-                                    onSave = { orientation, settings ->
-                                        lifecycleScope.launch {
-                                            settingsManager.storeSettings(
-                                                TouchControllerID.XBOX,
-                                                orientation,
-                                                settings,
-                                            )
-                                        }
-                                    },
-                                    physicalMapping = { physicalMapping.Panel() },
-                                    game = registryGame(),
+                                onInput = ::onTouchInput,
+                                nativeMotionArc = motionArc,
+                                nativeMotionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
+                                canUseGrip = { ready && !leaving && !paused && !menuShowing },
+                                onGripMenu = ::showMenu,
+                                pivotGate = pivotGate,
+                                onTogglePivotHold = { code ->
+                                    if (ready && !leaving && !paused && !menuShowing) pivotGate.toggleHold(code)
+                                },
+                                settingsManager = settingsManager,
+                                physicalControllerConnected = physicalPadConnected,
+                                presentationAspect =
+                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX),
+                                onViewport = { viewport ->
+                                    viewportAudit.request(viewport.width(), viewport.height())
+                                    val current = mSurface?.layoutParams as? RelativeLayout.LayoutParams
+                                    if (
+                                        viewport.width() > 0 && viewport.height() > 0 &&
+                                        (
+                                            current == null || current.width != viewport.width() ||
+                                                current.height != viewport.height() ||
+                                                current.leftMargin != viewport.left || current.topMargin != viewport.top
+                                        )
+                                    ) {
+                                        mSurface?.layoutParams =
+                                            RelativeLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                                leftMargin = viewport.left
+                                                topMargin = viewport.top
+                                            }
+                                    }
+                                },
+                            )
+                            if (awaitingFirstFrame && !menuOpen && startupFailure == null) {
+                                com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen(
+                                    "Starting Xbox game",
+                                    title = registryGame()?.displayName(),
+                                    onCancel = { leave() },
+                                    cancelling = leaving,
                                 )
+                            }
+                            if (menuOpen) {
+                                XboxGameMenu(
+                                    game = registryGame(),
+                                    title =
+                                        registryGame()?.displayName()
+                                            ?: intent.getStringExtra("cartdeck.gameTitle").orEmpty(),
+                                    engineInfo = engine.id,
+                                    capabilities =
+                                        XboxMenuCapabilities(
+                                            BuildConfig.DEBUG,
+                                            !pixelProbeRequested &&
+                                                engine.properties.getProperty("cartdeck.pixelProbe") ==
+                                                "async-edges-outer-inner-v1",
+                                            runCatching {
+                                                XboxEngineStore(File(filesDir, "native-engines/xbox")).canRollback()
+                                            }.getOrDefault(false),
+                                        ),
+                                    pauseFeedback = menuPauseFeedback,
+                                    onResume = ::closeMenu,
+                                    onRestart = {
+                                        restartRequested = true
+                                        leave()
+                                    },
+                                    onReturnToShelf = { leave() },
+                                    onCopyReport = { copyDiagnosticSnapshot() },
+                                    supportDiagnostic = { diagnosticReport("Manual diagnostic snapshot", null) },
+                                    onProbe = ::requestPixelStageProbe,
+                                    onPreviousEngine = ::rollbackEngine,
+                                    audio =
+                                        if (gameplayAudio.available && registryGame() != null && !leaving) {
+                                            {
+                                                GameplayAudioPanel(
+                                                    gameplayAudio.selection,
+                                                    system = SystemID.XBOX,
+                                                    onChange = { gameplayAudio.update(it) },
+                                                    onReset = { gameplayAudio.update(null) },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                ) {
+                                    XboxMenuControls(
+                                        manager = settingsManager,
+                                        motionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
+                                        onSave = { orientation, settings ->
+                                            lifecycleScope.launch {
+                                                settingsManager.storeSettings(
+                                                    TouchControllerID.XBOX,
+                                                    orientation,
+                                                    settings,
+                                                )
+                                            }
+                                        },
+                                        physicalMapping = { physicalMapping.Panel() },
+                                        game = registryGame(),
+                                    )
+                                }
                             }
                         }
                     }
@@ -740,17 +750,60 @@ class NativeCoreActivity : SDLActivity() {
 
     private fun showFailure(reason: String) {
         cancelPixelCapture()
-        registryGame()?.let { game ->
+        val failedGame = registryGame()
+        failedGame?.let { game ->
             runCatching { EngineSelectionPreferences(applicationContext).recordFailure(game, watchdog.stage) }
         }
         menuOpen = false
         val report = diagnosticReport(reason)
         runCatching { File(filesDir, "native/xbox/last-launch-report.txt").writeText(report) }
+        val supportReport =
+            SessionDiagnostics.persistFailureReport(
+                this,
+                SessionDiagnostics.failureReport(
+                    context = this,
+                    title = failedGame?.displayName() ?: "Xbox",
+                    system = "Xbox",
+                    requestedEngine = "Haku-X",
+                    failureReason = reason,
+                    launchStage = watchdog.stage,
+                    diagnostic = report,
+                    game = failedGame,
+                ),
+            )
         android.util.Log.e("CARTDECK-Xbox", report)
+        val canRollback =
+            runCatching { XboxEngineStore(File(filesDir, "native-engines/xbox")).canRollback() }.getOrDefault(false)
+        val actions =
+            android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                val pad = (16 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad / 2, pad, pad / 2)
+                addView(
+                    android.widget.TextView(context).apply {
+                        text = report
+                    },
+                )
+                addView(
+                    android.widget.Button(context).apply {
+                        text = "Report a Problem"
+                        setOnClickListener {
+                            startActivity(
+                                com.swordfish.lemuroid.app.shared.support.SupportActivity.intent(
+                                    this@NativeCoreActivity,
+                                    supportReport,
+                                    failedGame,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        val scroll = android.widget.ScrollView(this).apply { addView(actions) }
         recoveryDialog =
             AlertDialog.Builder(this)
                 .setTitle(if (watchdog.presented) "CARTDECK · Xbox stopped" else "CARTDECK · Xbox not launched")
-                .setMessage(report)
+                .setView(scroll)
                 .setCancelable(false)
                 .setNeutralButton("Copy report") { _, _ ->
                     getSystemService(ClipboardManager::class.java)
@@ -761,8 +814,7 @@ class NativeCoreActivity : SDLActivity() {
                 .setPositiveButton("Return to shelf") { _, _ -> leave(report) }
                 .show()
         syncPause()
-        recoveryDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled =
-            runCatching { XboxEngineStore(File(filesDir, "native-engines/xbox")).canRollback() }.getOrDefault(false)
+        recoveryDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = canRollback
     }
 
     private fun syncPause() {
@@ -1036,6 +1088,8 @@ class NativeCoreActivity : SDLActivity() {
             hardware.ry,
         )
 
+    private var restartRequested = false
+
     private fun leave(
         error: String? = null,
         forwarded: Boolean = false,
@@ -1062,7 +1116,7 @@ class NativeCoreActivity : SDLActivity() {
                             ),
                     )
             if (error == null) {
-                setResult(Activity.RESULT_OK, result)
+                setResult(Activity.RESULT_OK, result.putExtra("cartdeck.reopen", restartRequested))
             } else {
                 setResult(
                     BaseGameActivity.RESULT_ERROR,

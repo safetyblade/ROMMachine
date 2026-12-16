@@ -1,5 +1,10 @@
 package com.swordfish.lemuroid.app.mobile.feature.shelf
 
+enum class CartdeckDesignCategory {
+    QUICK_FACTORY,
+    DESIGNER_COLLECTION,
+}
+
 /**
  * First-party appearance collections use original colours and bounded surface art.
  * No copyrighted game artwork or game pixels belong to a design.
@@ -12,6 +17,11 @@ data class CartdeckCuratedDesign(
     val colours: Map<String, Long>,
     val patternId: String = CartdeckSurfaceDesign.PATTERN_NONE,
     val stampId: String = CartdeckSurfaceDesign.STAMP_NONE,
+    val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    val category: CartdeckDesignCategory = CartdeckDesignCategory.DESIGNER_COLLECTION,
+    val materialSummary: String = "Coordinated finish",
+    val registerId: String? = null,
+    val heritage: Boolean = false,
 )
 
 object CartdeckCuratedDesigns {
@@ -21,7 +31,16 @@ object CartdeckCuratedDesigns {
     const val ARCANA_GILDED_ID = "arcana-gilded-002"
     const val WILDBOUND_FORGE_ID = "wildbound-forge-003"
 
-    val designs: List<CartdeckCuratedDesign> =
+    const val THUNDER_ID = "thunder"
+    const val OCEAN_ID = "ocean"
+    const val CRIMSON_ID = "crimson"
+    const val VIOLET_ID = "violet"
+    const val ORANGE_ID = "orange"
+    const val ICE_ID = "ice"
+    const val CARBON_ID = "carbon"
+    const val ROSE_GOLD_ID = "rose-gold"
+
+    val legacyDesigns: List<CartdeckCuratedDesign> =
         listOf(
             CartdeckCuratedDesign(
                 id = SIGNATURE_ID,
@@ -30,6 +49,8 @@ object CartdeckCuratedDesigns {
                 baseEdition = "original",
                 patternId = CartdeckSurfaceDesign.PATTERN_NONE,
                 stampId = CartdeckSurfaceDesign.STAMP_NONE,
+                category = CartdeckDesignCategory.DESIGNER_COLLECTION,
+                materialSummary = "Midnight gloss enamel and cyan accents",
                 colours =
                     mapOf(
                         "chassis" to 0xFF13131AL,
@@ -60,6 +81,9 @@ object CartdeckCuratedDesigns {
                 title = "Light",
                 description = "Warm ivory, slate lettering and teal accents",
                 baseEdition = "original",
+                category = CartdeckDesignCategory.QUICK_FACTORY,
+                materialSummary = "Warm ivory matte finish",
+                registerId = "E04",
                 colours =
                     mapOf(
                         "chassis" to 0xFFF4F2EDL,
@@ -92,6 +116,8 @@ object CartdeckCuratedDesigns {
                 baseEdition = "original",
                 patternId = CartdeckSurfaceDesign.PATTERN_TACTICAL_GRID,
                 stampId = CartdeckSurfaceDesign.STAMP_CHEVRON,
+                category = CartdeckDesignCategory.DESIGNER_COLLECTION,
+                materialSummary = "Tactical graphite and matte olive",
                 colours =
                     mapOf(
                         "chassis" to 0xFF151C20L,
@@ -124,6 +150,8 @@ object CartdeckCuratedDesigns {
                 baseEdition = "original",
                 patternId = CartdeckSurfaceDesign.PATTERN_ARCANA,
                 stampId = CartdeckSurfaceDesign.STAMP_ARCANA,
+                category = CartdeckDesignCategory.DESIGNER_COLLECTION,
+                materialSummary = "Amethyst enamel and gilded trim",
                 colours =
                     mapOf(
                         "chassis" to 0xFF362347L,
@@ -156,6 +184,8 @@ object CartdeckCuratedDesigns {
                 baseEdition = "original",
                 patternId = CartdeckSurfaceDesign.PATTERN_CONTOUR,
                 stampId = CartdeckSurfaceDesign.STAMP_SUMMIT,
+                category = CartdeckDesignCategory.DESIGNER_COLLECTION,
+                materialSummary = "Midnight indigo and forged copper",
                 colours =
                     mapOf(
                         "chassis" to 0xFF263044L,
@@ -183,13 +213,38 @@ object CartdeckCuratedDesigns {
             ),
         )
 
-    fun byId(id: String?): CartdeckCuratedDesign? = designs.firstOrNull { it.id == id }
+    /** 9 curated Quick factory designs (Light + 8 CUSTOM-02); combine with original/pink/green for 12 Quick editions. */
+    val quickFactoryDesigns: List<CartdeckCuratedDesign> =
+        listOf(legacyDesigns.first { it.id == LIGHT_ID }) + CartdeckApprovedCatalogue.factoryEditionDesigns
+
+    /** All 15 Designer collections (4 existing + 5 CUSTOM-03 + 6 CUSTOM-03B Heritage). */
+    val designerCollections: List<CartdeckCuratedDesign> =
+        legacyDesigns.filter { it.id != LIGHT_ID } + CartdeckApprovedCatalogue.designerCollectionDesigns
+
+    /** All 24 immutable curated/factory designs addressable by curatedDesignId. */
+    val designs: List<CartdeckCuratedDesign> =
+        legacyDesigns +
+            CartdeckApprovedCatalogue.factoryEditionDesigns +
+            CartdeckApprovedCatalogue.designerCollectionDesigns
+
+    /** Ordered list of all 12 Quick edition IDs (3 legacy base editions + Light + 8 CUSTOM-02 editions). */
+    val quickEditionIds: List<String> =
+        listOf("original", "pink", "green", LIGHT_ID) +
+            CartdeckApprovedCatalogue.factoryEditionDesigns.map { it.id }
+
+    fun defaultAppearance(): ShelfAppearance = apply(ShelfAppearance(), SIGNATURE_ID)
+
+    fun byId(id: String?): CartdeckCuratedDesign? {
+        if (id == null) return null
+        val normalized = if (id == "light") LIGHT_ID else id
+        return designs.firstOrNull { it.id == normalized }
+    }
 
     fun apply(
         appearance: ShelfAppearance,
         designId: String,
     ): ShelfAppearance {
-        val design = requireNotNull(byId(designId)) { "Unknown CARTDECK curated design" }
+        val design = requireNotNull(byId(designId)) { "Unknown CARTDECK curated design: $designId" }
         return appearance.copy(
             edition = design.baseEdition,
             custom = design.colours,
@@ -197,6 +252,7 @@ object CartdeckCuratedDesigns {
             curatedDesignId = design.id,
             patternId = design.patternId,
             stampId = design.stampId,
+            finishId = design.finishId,
             decal = null,
             lighting =
                 if (design.id == SIGNATURE_ID) {
@@ -209,5 +265,21 @@ object CartdeckCuratedDesigns {
                     CartdeckLighting()
                 },
         )
+    }
+
+    fun displayTitle(appearance: ShelfAppearance): String {
+        appearance.activeProfileId?.let { activeId ->
+            appearance.profiles.firstOrNull { it.id == activeId }?.let { return it.name }
+        }
+        byId(appearance.curatedDesignId)?.let { return it.title }
+        return if (appearance.custom.isNotEmpty() ||
+            appearance.patternId != CartdeckSurfaceDesign.PATTERN_NONE ||
+            appearance.stampId != CartdeckSurfaceDesign.STAMP_NONE ||
+            appearance.finishId != CartdeckSurfaceDesign.FINISH_NONE
+        ) {
+            "Custom (${appearance.edition.replaceFirstChar { it.uppercase() }})"
+        } else {
+            appearance.edition.replaceFirstChar { it.uppercase() }
+        }
     }
 }

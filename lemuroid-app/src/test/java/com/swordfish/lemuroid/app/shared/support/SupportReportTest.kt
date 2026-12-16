@@ -25,6 +25,21 @@ import java.util.zip.ZipFile
 @Config(sdk = [28], application = Application::class)
 class SupportReportTest {
     @Test
+    fun sparseReportMatchesIntakeFieldLimits() {
+        val report =
+            SupportReport.create(
+                "settings",
+                "Game problem",
+                "",
+                gameTitle = "a".repeat(600),
+                selectedEngineSHA256 = "NOT_APPLICABLE",
+            )
+        assertEquals(SupportReport.NOT_CAPTURED, report["selectedEngineSHA256"])
+        assertEquals(SupportReport.NOT_CAPTURED, report["diagnostic"])
+        assertEquals(512, report["game"].length)
+    }
+
+    @Test
     fun sourceDiscEvidenceRetainsCartridgeAndOnlyExportsConfirmedId() {
         val cartridge = "78bb531a-8ef3-4390-9713-3e6dfb7852e1"
         val disc = GemDiscIdentity.SourceDisc("redump:123", "Source title", "verified", false)
@@ -104,7 +119,10 @@ class SupportReportTest {
         assertEquals("MATCHED", reopened["exitMatchStatus"])
         assertEquals(SupportReport.UNKNOWN, reopened["saveScope"])
         assertEquals(SupportReport.NOT_CAPTURED, reopened["saveWriteAt"])
-        assertEquals(SupportReport.NOT_CAPTURED, reopened["captureUnavailableReason"])
+        assertEquals(
+            "graphicsDriver=NOT_CAPTURED; nativeError=NOT_CAPTURED",
+            reopened["captureUnavailableReason"],
+        )
         assertEquals("PROCESS_EXIT", reopened.diagnosticValue("failure"))
         assertEquals("GUEST_BOOT", reopened.diagnosticValue("lastVerifiedStage"))
         assertEquals("false", reopened.diagnosticValue("startupRecovery"))
@@ -131,9 +149,23 @@ class SupportReportTest {
         assertEquals(SupportReport.NOT_CAPTURED, reopened["launchStage"])
         assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("failure"))
         assertEquals(SupportReport.NOT_CAPTURED, reopened.diagnosticValue("lastVerifiedStage"))
+        // HS-3: the sparse reason now also names missing graphics/native-error evidence.
+        assertEquals(
+            "engine=NOT_CAPTURED; failure=NOT_CAPTURED; lastVerifiedStage=NOT_CAPTURED; " +
+                "graphicsDriver=NOT_CAPTURED; nativeError=NOT_CAPTURED",
+            reopened["captureUnavailableReason"],
+        )
+        val withGraphicsEvidence =
+            SupportReport.create(
+                "failure recovery",
+                "Crash or freeze",
+                "graphicsDriver=vulkan-fixture; nativeError=0x2a",
+                gameTitle = "Conflict: Desert Storm II",
+                system = "PS2",
+            )
         assertEquals(
             "engine=NOT_CAPTURED; failure=NOT_CAPTURED; lastVerifiedStage=NOT_CAPTURED",
-            reopened["captureUnavailableReason"],
+            SupportReport.parse(withGraphicsEvidence.json)["captureUnavailableReason"],
         )
         val explained =
             SupportReport.create(

@@ -12,7 +12,7 @@ import java.util.UUID
 object ProfileNativeEnvironment {
     enum class Scope { PLAYER_ENGINE, PLAYER_CARTRIDGE }
 
-    enum class NativeIdentity { NONE, XUID, PS3_USER, CONSOLE_USER, PC_WORKSPACE }
+    enum class NativeIdentity { NONE, XUID, PS3_USER, CONSOLE_USER }
 
     enum class SaveType { DIRECTORY, CARD, VMU, MIXED_DISK, MIXED_NAND, UNKNOWN }
 
@@ -108,20 +108,6 @@ object ProfileNativeEnvironment {
             Scope.PLAYER_ENGINE,
             NativeIdentity.CONSOLE_USER,
             SaveType.UNKNOWN,
-        ),
-        DOSBOX(
-            "dosbox_pure",
-            setOf(SystemID.DOS),
-            Scope.PLAYER_CARTRIDGE,
-            NativeIdentity.PC_WORKSPACE,
-            SaveType.MIXED_DISK,
-        ),
-        WINE(
-            "wine",
-            setOf(SystemID.DOS),
-            Scope.PLAYER_CARTRIDGE,
-            NativeIdentity.PC_WORKSPACE,
-            SaveType.MIXED_DISK,
         ),
     }
 

@@ -33,7 +33,6 @@ import com.swordfish.lemuroid.lib.storage.RomFiles
 import com.swordfish.lemuroid.lib.storage.StorageFile
 import com.swordfish.lemuroid.lib.storage.StorageProvider
 import com.swordfish.lemuroid.lib.storage.StorageProviderRegistry
-import com.swordfish.lemuroid.lib.storage.local.LocalStorageProvider
 import com.swordfish.lemuroid.lib.storage.scanner.NextGenDiscIdentity
 import com.swordfish.lemuroid.lib.storage.scanner.SerialScanner
 import dagger.Lazy
@@ -69,6 +68,13 @@ class LemuroidLibrary(
     suspend fun indexLibrary(
         onProgress: (Int) -> Unit = {},
         onPhase: (String) -> Unit = {},
+    ): IndexSummary = indexLibraryWithAdmission({ true }, onProgress, onPhase)
+
+    /** Admission applies only to genuinely new automatic discoveries, never identity recovery. */
+    suspend fun indexLibraryWithAdmission(
+        automaticImportAllowed: (String) -> Boolean,
+        onProgress: (Int) -> Unit = {},
+        onPhase: (String) -> Unit = {},
     ): IndexSummary {
         onPhase("prepare")
         val previousGames = retrogradedb.gameDao().selectShelfGames().first()
@@ -81,8 +87,10 @@ class LemuroidLibrary(
         onPhase("permission_enumeration")
         for (provider in storageProviderRegistry.get().enabledProviders) {
             provider.listBaseStorageFiles().collect { files ->
+                onPhase("archive_expansion")
+                val expanded = files.flatMap(provider::expandArchiveEntries)
                 onPhase("disc_identification")
-                val grouped = StorageFilesMerger.mergeDataFiles(provider, files)
+                val grouped = StorageFilesMerger.mergeDataFiles(provider, expanded)
                 for (file in grouped) {
                     currentCoroutineContext().ensureActive()
                     // Bound metadata memory; overflow fails before touching Room.
@@ -122,6 +130,7 @@ class LemuroidLibrary(
         }
         currentCoroutineContext().ensureActive()
         onPhase("database")
+        var excludedDiscoveries = 0
         val relocations =
             retrogradedb.withTransaction {
                 // Re-read player metadata at commit time, so edits made during
@@ -138,11 +147,32 @@ class LemuroidLibrary(
                         .filterIsInstance<ScanEntry.GameFile>()
                 val existing = refreshed.filter { it.game.id != 0 }
                 val added = refreshed.filter { it.game.id == 0 }
+                val explicitUris = games.filter { it.explicitAdmission }.map { it.game.fileUri }.toSet()
+                val knownIds =
+                    current.map { it.cartridgeId }.toSet() +
+                        retrogradedb.retiredCartridgeDao().selectAll().map { it.cartridgeId }
+                val declinedCandidates =
+                    added.filter {
+                        it.game.fileUri !in explicitUris && it.game.cartridgeId !in knownIds &&
+                            !automaticImportAllowed(it.game.systemId)
+                    }.map { it.game.cartridgeId }.toSet()
                 handleExistingEntries(existing, startedAtMs)
                 handleNewGames(added, startedAtMs)
                 val moves = reconcileVerifiedSourceChanges(current, startedAtMs)
                 onPhase("retired_identity_recovery")
                 val recovered = reconcileVerifiedRetiredCartridges(current, startedAtMs)
+                // Reconciliation needs all arrivals to establish uniqueness. Discard only
+                // newly staged identities that still exist after verified relocation/recovery,
+                // inside this same transaction. No committed cartridge, source or save is deleted.
+                if (declinedCandidates.isNotEmpty()) {
+                    val recoveredIds = (moves + recovered).map { it.cartridgeId }.toSet()
+                    val declined =
+                        retrogradedb.gameDao().selectShelfGames().first().filter {
+                            it.cartridgeId in declinedCandidates && it.cartridgeId !in recoveredIds
+                        }
+                    retrogradedb.gameDao().delete(declined)
+                    excludedDiscoveries = declined.size
+                }
                 onPhase("database_cleanup")
                 retireAndRemoveDeletedGames(startedAtMs)
                 removeDeletedDataFiles(startedAtMs)
@@ -157,7 +187,7 @@ class LemuroidLibrary(
         return IndexSummary(
             added = (after - before).size,
             removed = (before - after).size,
-            skipped = skipped,
+            skipped = skipped + excludedDiscoveries,
             discProblems = discProblems,
             relocations = relocations,
         )
@@ -350,21 +380,6 @@ class LemuroidLibrary(
         onPhase: (String) -> Unit,
     ): ScanEntry {
         onPhase("disc_identification")
-        val managedPc = (provider as? LocalStorageProvider)?.managedPcCartridge(groupedStorageFile.primaryFile)
-        if (managedPc != null) {
-            val game =
-                Game(
-                    fileName = managedPc.content.name,
-                    fileUri = groupedStorageFile.primaryFile.uri.toString(),
-                    title = managedPc.title,
-                    systemId = SystemID.DOS.dbname,
-                    developer = null,
-                    coverFrontUrl = null,
-                    lastIndexedAt = startedAtMs,
-                    cartridgeId = managedPc.id.toString(),
-                )
-            return buildScanEntry(groupedStorageFile, game)
-        }
         // New imports must retain the full GDI family. Existing entries use the
         // existing-record branch and survive a temporarily missing companion.
         val names = groupedStorageFile.allFiles().map { it.name }.toSet()
@@ -526,7 +541,12 @@ class LemuroidLibrary(
     }
 
     private fun retireAndRemoveDeletedGames(startedAtMs: Long) {
-        val games = retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
+        val games =
+            retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
+                .filterNot {
+                    it.systemId == SystemID.PLAYSTATION_VITA.dbname &&
+                        it.fileUri.startsWith("cartdeck-vita://title/")
+                }
         if (games.isEmpty()) return
         // This happens inside the same Room transaction as scan cleanup.
         // Lost ROM access never makes player identity or frozen aliases vanish.
@@ -547,7 +567,11 @@ class LemuroidLibrary(
     }
 
     private sealed class ScanEntry {
-        data class GameFile(val file: GroupedStorageFiles, val game: Game) : ScanEntry()
+        data class GameFile(
+            val file: GroupedStorageFiles,
+            val game: Game,
+            val explicitAdmission: Boolean = false,
+        ) : ScanEntry()
 
         data class File(val file: GroupedStorageFiles) : ScanEntry()
     }

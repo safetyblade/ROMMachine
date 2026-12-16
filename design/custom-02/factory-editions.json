@@ -1,0 +1,444 @@
+{
+  "schemaVersion": 1,
+  "commission": "CUSTOM-02",
+  "status": "approved direction; production token masters prepared; runtime integration pending",
+  "sourceBaseline": "e1827e17cfb1993931c06ac9f3d99f1a1e793c9a",
+  "existingFactory": [
+    {
+      "id": "original",
+      "registerId": "E01",
+      "source": "canonical existing edition"
+    },
+    {
+      "id": "pink",
+      "registerId": "E02",
+      "source": "canonical existing edition"
+    },
+    {
+      "id": "green",
+      "registerId": "E03",
+      "source": "canonical existing edition"
+    },
+    {
+      "id": "light",
+      "registerId": "E04",
+      "source": "existing light-004 curated design; preserve stable ID"
+    }
+  ],
+  "editions": [
+    {
+      "id": "thunder",
+      "title": "Thunder",
+      "registerId": "E05",
+      "inspiration": "Electric elemental powers",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#FFDA24",
+        "secondary": "#D5A900",
+        "bezel": "#15140E",
+        "glass": "#0F0D0A",
+        "button": "#25272B",
+        "accent": "#FFDA24",
+        "onChassis": "#111111",
+        "onButton": "#FFFFFF",
+        "focus": "#FFDA24"
+      },
+      "shelf": {
+        "roomBackdrop": "#211E16",
+        "shelfBackboard": "#2A261B",
+        "shelfDeck": "#3B3524",
+        "shelfLip": "#A48A35",
+        "shelfGroove": "#17150F",
+        "edgeHighlight": "#A48A35",
+        "shelfShadow": "#0C0B08",
+        "sectionDivider": "#A48A35",
+        "vacantCell": "#3B3524",
+        "sectionText": "#FFF4BD",
+        "focusOutline": "#FFDA24",
+        "interactionAccent": "#FFDA24"
+      },
+      "application": {
+        "background": "#211E16",
+        "surface": "#3B3524",
+        "surfaceVariant": "#332E20",
+        "onBackground": "#FFF4BD",
+        "onSurface": "#FFF4BD",
+        "primary": "#FFDA24",
+        "onPrimary": "#111111",
+        "outline": "#A48A35"
+      },
+      "checks": {
+        "textOnSurface": 11,
+        "accentOnBackground": 12.13,
+        "buttonText": 14.96,
+        "chassisText": 13.76,
+        "primaryText": 13.76
+      }
+    },
+    {
+      "id": "ocean",
+      "title": "Ocean",
+      "registerId": "E06",
+      "inspiration": "Ocean exploration",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#243D58",
+        "secondary": "#426988",
+        "bezel": "#0A1321",
+        "glass": "#070D17",
+        "button": "#152B42",
+        "accent": "#63BFFF",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#63BFFF"
+      },
+      "shelf": {
+        "roomBackdrop": "#101D33",
+        "shelfBackboard": "#172840",
+        "shelfDeck": "#243D58",
+        "shelfLip": "#426988",
+        "shelfGroove": "#0B1424",
+        "edgeHighlight": "#426988",
+        "shelfShadow": "#060A12",
+        "sectionDivider": "#426988",
+        "vacantCell": "#243D58",
+        "sectionText": "#E5F4FF",
+        "focusOutline": "#63BFFF",
+        "interactionAccent": "#63BFFF"
+      },
+      "application": {
+        "background": "#101D33",
+        "surface": "#243D58",
+        "surfaceVariant": "#1E334D",
+        "onBackground": "#E5F4FF",
+        "onSurface": "#E5F4FF",
+        "primary": "#63BFFF",
+        "onPrimary": "#111111",
+        "outline": "#426988"
+      },
+      "checks": {
+        "textOnSurface": 9.94,
+        "accentOnBackground": 8.37,
+        "buttonText": 14.42,
+        "chassisText": 11.15,
+        "primaryText": 9.38
+      }
+    },
+    {
+      "id": "crimson",
+      "title": "Crimson",
+      "registerId": "E07",
+      "inspiration": "Action adventures",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#49252B",
+        "secondary": "#8C444B",
+        "bezel": "#170E10",
+        "glass": "#10090B",
+        "button": "#31191E",
+        "accent": "#F15D64",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#F15D64"
+      },
+      "shelf": {
+        "roomBackdrop": "#241519",
+        "shelfBackboard": "#311B1F",
+        "shelfDeck": "#49252B",
+        "shelfLip": "#8C444B",
+        "shelfGroove": "#190F12",
+        "edgeHighlight": "#8C444B",
+        "shelfShadow": "#0D0709",
+        "sectionDivider": "#8C444B",
+        "vacantCell": "#49252B",
+        "sectionText": "#FFE5DF",
+        "focusOutline": "#F15D64",
+        "interactionAccent": "#F15D64"
+      },
+      "application": {
+        "background": "#241519",
+        "surface": "#49252B",
+        "surfaceVariant": "#3E2026",
+        "onBackground": "#FFE5DF",
+        "onSurface": "#FFE5DF",
+        "primary": "#F15D64",
+        "onPrimary": "#111111",
+        "outline": "#8C444B"
+      },
+      "checks": {
+        "textOnSurface": 11.07,
+        "accentOnBackground": 5.42,
+        "buttonText": 16.3,
+        "chassisText": 13.27,
+        "primaryText": 5.84
+      }
+    },
+    {
+      "id": "violet",
+      "title": "Violet",
+      "registerId": "E08",
+      "inspiration": "Arcane worlds",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#392C50",
+        "secondary": "#756199",
+        "bezel": "#15101E",
+        "glass": "#0E0B15",
+        "button": "#2B2040",
+        "accent": "#BBA0FF",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#BBA0FF"
+      },
+      "shelf": {
+        "roomBackdrop": "#20182E",
+        "shelfBackboard": "#291F3A",
+        "shelfDeck": "#392C50",
+        "shelfLip": "#756199",
+        "shelfGroove": "#161120",
+        "edgeHighlight": "#756199",
+        "shelfShadow": "#0B0810",
+        "sectionDivider": "#756199",
+        "vacantCell": "#392C50",
+        "sectionText": "#EEE6FF",
+        "focusOutline": "#BBA0FF",
+        "interactionAccent": "#BBA0FF"
+      },
+      "application": {
+        "background": "#20182E",
+        "surface": "#392C50",
+        "surfaceVariant": "#322646",
+        "onBackground": "#EEE6FF",
+        "onSurface": "#EEE6FF",
+        "primary": "#BBA0FF",
+        "onPrimary": "#111111",
+        "outline": "#756199"
+      },
+      "checks": {
+        "textOnSurface": 10.54,
+        "accentOnBackground": 7.78,
+        "buttonText": 15.18,
+        "chassisText": 12.73,
+        "primaryText": 8.62
+      }
+    },
+    {
+      "id": "orange",
+      "title": "Orange",
+      "registerId": "E09",
+      "inspiration": "Industrial adventures",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#493022",
+        "secondary": "#95643A",
+        "bezel": "#18110D",
+        "glass": "#110C09",
+        "button": "#34231A",
+        "accent": "#FF993B",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#FF993B"
+      },
+      "shelf": {
+        "roomBackdrop": "#251A14",
+        "shelfBackboard": "#322219",
+        "shelfDeck": "#493022",
+        "shelfLip": "#95643A",
+        "shelfGroove": "#1A120E",
+        "edgeHighlight": "#95643A",
+        "shelfShadow": "#0D0907",
+        "sectionDivider": "#95643A",
+        "vacantCell": "#493022",
+        "sectionText": "#FFF0D9",
+        "focusOutline": "#FF993B",
+        "interactionAccent": "#FF993B"
+      },
+      "application": {
+        "background": "#251A14",
+        "surface": "#493022",
+        "surfaceVariant": "#3E291E",
+        "onBackground": "#FFF0D9",
+        "onSurface": "#FFF0D9",
+        "primary": "#FF993B",
+        "onPrimary": "#111111",
+        "outline": "#95643A"
+      },
+      "checks": {
+        "textOnSurface": 10.82,
+        "accentOnBackground": 7.98,
+        "buttonText": 14.99,
+        "chassisText": 12.14,
+        "primaryText": 8.88
+      }
+    },
+    {
+      "id": "ice",
+      "title": "Ice",
+      "registerId": "E10",
+      "inspiration": "Frozen worlds",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#2C434D",
+        "secondary": "#608894",
+        "bezel": "#0D1A1F",
+        "glass": "#091215",
+        "button": "#1B343D",
+        "accent": "#A6EDF5",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#A6EDF5"
+      },
+      "shelf": {
+        "roomBackdrop": "#14282F",
+        "shelfBackboard": "#1C313A",
+        "shelfDeck": "#2C434D",
+        "shelfLip": "#608894",
+        "shelfGroove": "#0E1C21",
+        "edgeHighlight": "#608894",
+        "shelfShadow": "#070E10",
+        "sectionDivider": "#608894",
+        "vacantCell": "#2C434D",
+        "sectionText": "#EAFBFF",
+        "focusOutline": "#A6EDF5",
+        "interactionAccent": "#A6EDF5"
+      },
+      "application": {
+        "background": "#14282F",
+        "surface": "#2C434D",
+        "surfaceVariant": "#253B44",
+        "onBackground": "#EAFBFF",
+        "onSurface": "#EAFBFF",
+        "primary": "#A6EDF5",
+        "onPrimary": "#111111",
+        "outline": "#608894"
+      },
+      "checks": {
+        "textOnSurface": 9.79,
+        "accentOnBackground": 11.68,
+        "buttonText": 13.08,
+        "chassisText": 10.41,
+        "primaryText": 14.44
+      }
+    },
+    {
+      "id": "carbon",
+      "title": "Carbon",
+      "registerId": "E11",
+      "inspiration": "Precision machinery",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#292B30",
+        "secondary": "#646971",
+        "bezel": "#0C0C0E",
+        "glass": "#080909",
+        "button": "#1C1E22",
+        "accent": "#C9CDD3",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#C9CDD3"
+      },
+      "shelf": {
+        "roomBackdrop": "#121315",
+        "shelfBackboard": "#1A1B1E",
+        "shelfDeck": "#292B30",
+        "shelfLip": "#646971",
+        "shelfGroove": "#0D0D0F",
+        "edgeHighlight": "#646971",
+        "shelfShadow": "#060707",
+        "sectionDivider": "#646971",
+        "vacantCell": "#292B30",
+        "sectionText": "#F1F2F3",
+        "focusOutline": "#C9CDD3",
+        "interactionAccent": "#C9CDD3"
+      },
+      "application": {
+        "background": "#121315",
+        "surface": "#292B30",
+        "surfaceVariant": "#222428",
+        "onBackground": "#F1F2F3",
+        "onSurface": "#F1F2F3",
+        "primary": "#C9CDD3",
+        "onPrimary": "#111111",
+        "outline": "#646971"
+      },
+      "checks": {
+        "textOnSurface": 12.64,
+        "accentOnBackground": 11.65,
+        "buttonText": 16.69,
+        "chassisText": 14.17,
+        "primaryText": 11.83
+      }
+    },
+    {
+      "id": "rose-gold",
+      "title": "Rose Gold",
+      "registerId": "E12",
+      "inspiration": "Collectible relics",
+      "baseEdition": "original",
+      "lightingDefault": "off",
+      "material": "matte",
+      "hardware": {
+        "chassis": "#513C38",
+        "secondary": "#98766C",
+        "bezel": "#1F1717",
+        "glass": "#161010",
+        "button": "#3A2C29",
+        "accent": "#E6AC91",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#E6AC91"
+      },
+      "shelf": {
+        "roomBackdrop": "#302323",
+        "shelfBackboard": "#3C2C2A",
+        "shelfDeck": "#513C38",
+        "shelfLip": "#98766C",
+        "shelfGroove": "#221919",
+        "edgeHighlight": "#98766C",
+        "shelfShadow": "#110C0C",
+        "sectionDivider": "#98766C",
+        "vacantCell": "#513C38",
+        "sectionText": "#FDEBE1",
+        "focusOutline": "#E6AC91",
+        "interactionAccent": "#E6AC91"
+      },
+      "application": {
+        "background": "#302323",
+        "surface": "#513C38",
+        "surfaceVariant": "#473532",
+        "onBackground": "#FDEBE1",
+        "onSurface": "#FDEBE1",
+        "primary": "#E6AC91",
+        "onPrimary": "#111111",
+        "outline": "#98766C"
+      },
+      "checks": {
+        "textOnSurface": 8.84,
+        "accentOnBackground": 7.68,
+        "buttonText": 13.36,
+        "chassisText": 10.23,
+        "primaryText": 9.6
+      }
+    }
+  ],
+  "notes": [
+    "All colors are opaque sRGB hex. Existing geometry and renderer must be reused.",
+    "Application palette must not be inferred from chassis color; Thunder has yellow hardware with a dark readable UI.",
+    "Do not change existing default appearance or saved IDs. Factory identifiers are distinct from player and named-design IDs.",
+    "Verify resolved colors, focus, disabled states, game host rendering and accessibility in actual app. Contrast checks are selected static pairs only."
+  ]
+}

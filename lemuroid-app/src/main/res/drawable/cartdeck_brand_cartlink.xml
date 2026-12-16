@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Left miniature chamfered CART silhouette with inner link port -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M4.2,4 H10.5 V9.2 M10.5,14.8 V16.5 H2 V6.2 Z M4.6,7.2 H8" />
+    <!-- Right interlocking miniature chamfered CART silhouette with inner link port -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M13.5,9.2 V7.5 H19.8 L22,9.7 V20 H13.5 V14.8 M16,16.8 H19.4" />
+    <!-- Central interlocking connection bridge linking the two CART silhouettes -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9.4,10.4 H14.6 A1.6,1.6 0 0,1 14.6,13.6 H9.4 A1.6,1.6 0 0,1 9.4,10.4 Z" />
+</vector>

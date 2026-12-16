@@ -10,9 +10,6 @@
     <string name="controller_standard">Estándar</string>
     <string name="controller_landscape">Horizontal</string>
     <string name="controller_portrait">Vertical</string>
-    <string name="controller_dos_auto">Automático</string>
-    <string name="controller_dos_mouse_left">Ratón con análogo izquierdo</string>
-    <string name="controller_dos_mouse_right">Ratón con análogo derecho</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Efecto de TV</string>
     <string name="setting_stella_crop_hoverscan">Recortar excedente horizontal</string>

@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * SAVE-A01: separately versioned SafeSave metadata database.
@@ -36,6 +38,26 @@ data class SafeSaveSnapshotEntity(
     val verificationState: String,
     val totalBytes: Long,
     val fileCount: Int,
+    // B3-10 persistence extension (database v2). All nullable: rows written by
+    // v1 have no recorded origin, source import or aggregate hash, and the
+    // migration adds the columns without back-filling invented values.
+    val origin: String? = null,
+    val sourceImportId: String? = null,
+    val aggregateSha256: String? = null,
+)
+
+/** One completed import run (B3-10), recorded by the host import service at a terminal stage. */
+@Entity(tableName = "safesave_imports", indices = [Index("cartridgeUuid")])
+data class SafeSaveImportEntity(
+    @androidx.room.PrimaryKey val importId: String,
+    val cartridgeUuid: String,
+    val fileName: String,
+    val formatId: String?,
+    val outcome: String,
+    val completedAt: Long,
+    val safetySnapshotId: String?,
+    val candidateSha256: String,
+    val targetProfileId: String,
 )
 
 @Entity(
@@ -103,13 +125,27 @@ interface SafeSaveDao {
     @Query("SELECT * FROM safesave_snapshots WHERE groupName = :groupName ORDER BY captureTime")
     fun snapshotsForGroup(groupName: String): List<SafeSaveSnapshotEntity>
 
+    @Query("SELECT * FROM safesave_snapshots ORDER BY captureTime")
+    fun allSnapshots(): List<SafeSaveSnapshotEntity>
+
     @Query("SELECT * FROM safesave_journal ORDER BY timestamp")
     fun journal(): List<SafeSaveJournalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insertImport(entity: SafeSaveImportEntity)
+
+    @Query("SELECT * FROM safesave_imports ORDER BY completedAt")
+    fun imports(): List<SafeSaveImportEntity>
 }
 
 @Database(
-    entities = [SafeSaveSnapshotEntity::class, SafeSaveFileEntity::class, SafeSaveJournalEntity::class],
-    version = 1,
+    entities = [
+        SafeSaveSnapshotEntity::class,
+        SafeSaveFileEntity::class,
+        SafeSaveJournalEntity::class,
+        SafeSaveImportEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class SafeSaveDatabase : RoomDatabase() {
@@ -118,13 +154,44 @@ abstract class SafeSaveDatabase : RoomDatabase() {
     companion object {
         const val DB_NAME = "safesave"
 
+        /**
+         * v1 → v2 (B3-10): additive only. The three snapshot columns are
+         * nullable and stay NULL on pre-extension rows — no origin, source
+         * import or aggregate hash is invented for them — and the imports
+         * table starts empty.
+         */
+        val MIGRATION_1_2 =
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE safesave_snapshots ADD COLUMN origin TEXT")
+                    db.execSQL("ALTER TABLE safesave_snapshots ADD COLUMN sourceImportId TEXT")
+                    db.execSQL("ALTER TABLE safesave_snapshots ADD COLUMN aggregateSha256 TEXT")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `safesave_imports` (`importId` TEXT NOT NULL, " +
+                            "`cartridgeUuid` TEXT NOT NULL, `fileName` TEXT NOT NULL, `formatId` TEXT, " +
+                            "`outcome` TEXT NOT NULL, `completedAt` INTEGER NOT NULL, " +
+                            "`safetySnapshotId` TEXT, `candidateSha256` TEXT NOT NULL, " +
+                            "`targetProfileId` TEXT NOT NULL, PRIMARY KEY(`importId`))",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_safesave_imports_cartridgeUuid` " +
+                            "ON `safesave_imports` (`cartridgeUuid`)",
+                    )
+                }
+            }
+
         fun create(context: Context): SafeSaveDatabase =
-            Room.databaseBuilder(context, SafeSaveDatabase::class.java, DB_NAME).build()
+            Room
+                .databaseBuilder(context, SafeSaveDatabase::class.java, DB_NAME)
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }
 
 /** Room-backed [SafeSaveIndex]. Stores metadata only; save bytes stay on disk. */
-class RoomSafeSaveIndex(private val dao: SafeSaveDao) : SafeSaveIndex {
+class RoomSafeSaveIndex(
+    private val dao: SafeSaveDao,
+) : SafeSaveIndex {
     override fun registerCapture(
         snapshot: SafeSaveSnapshotRecord,
         completion: SafeSaveJournalRecord,
@@ -143,6 +210,9 @@ class RoomSafeSaveIndex(private val dao: SafeSaveDao) : SafeSaveIndex {
                 verificationState = snapshot.verificationState.name,
                 totalBytes = snapshot.totalBytes,
                 fileCount = snapshot.fileCount,
+                origin = snapshot.origin?.name,
+                sourceImportId = snapshot.sourceImportId,
+                aggregateSha256 = snapshot.aggregateSha256,
             ),
             snapshot.files.map {
                 SafeSaveFileEntity(snapshot.snapshotId, it.relativePath, it.sizeBytes, it.sha256)
@@ -166,6 +236,40 @@ class RoomSafeSaveIndex(private val dao: SafeSaveDao) : SafeSaveIndex {
         dao.insertJournal(record.toEntity())
     }
 
+    override fun allSnapshots(): List<SafeSaveSnapshotRecord> =
+        dao.allSnapshots().map { it.toRecord(dao.files(it.snapshotId)) }
+
+    override fun registerImport(record: SafeSaveImportRecord) {
+        dao.insertImport(
+            SafeSaveImportEntity(
+                importId = record.importId,
+                cartridgeUuid = record.cartridgeUuid,
+                fileName = record.fileName,
+                formatId = record.formatId,
+                outcome = record.outcome,
+                completedAt = record.completedAt,
+                safetySnapshotId = record.safetySnapshotId,
+                candidateSha256 = record.candidateSha256,
+                targetProfileId = record.targetProfileId,
+            ),
+        )
+    }
+
+    override fun imports(): List<SafeSaveImportRecord> =
+        dao.imports().map {
+            SafeSaveImportRecord(
+                importId = it.importId,
+                cartridgeUuid = it.cartridgeUuid,
+                fileName = it.fileName,
+                formatId = it.formatId,
+                outcome = it.outcome,
+                completedAt = it.completedAt,
+                safetySnapshotId = it.safetySnapshotId,
+                candidateSha256 = it.candidateSha256,
+                targetProfileId = it.targetProfileId,
+            )
+        }
+
     private fun SafeSaveJournalRecord.toEntity() =
         SafeSaveJournalEntity(opId, kind, snapshotId, stage, result, timestamp)
 
@@ -187,5 +291,11 @@ class RoomSafeSaveIndex(private val dao: SafeSaveDao) : SafeSaveIndex {
             totalBytes = totalBytes,
             fileCount = fileCount,
             files = files.map { SafeSaveFileRecord(it.relativePath, it.sizeBytes, it.sha256) },
+            // Migration-safe decode: v1 rows carry NULLs here, and an
+            // unrecognised stored origin decodes to null (unrecorded) rather
+            // than crashing the read or being guessed into a real origin.
+            origin = decodeCaptureOrigin(origin),
+            sourceImportId = sourceImportId,
+            aggregateSha256 = aggregateSha256,
         )
 }

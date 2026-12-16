@@ -35,7 +35,6 @@ import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.pc.PcCartridgeStore
 import com.swordfish.lemuroid.lib.migration.DesmumeMigrationHandler
 import com.swordfish.lemuroid.lib.saves.EmulatorMigrationBackup
 import com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves
@@ -208,24 +207,9 @@ class GameLoader(
                     coreVariablesManager.getOptionsForCore(system.id, systemCoreConfig)
                         .toTypedArray()
 
-                // Only explicitly imported private PC cartridges use the new guest directories.
-                // Existing DOS and every other console retain their original paths.
-                val pcWorkspace =
-                    if (systemCoreConfig.coreID == CoreID.DOSBOX_PURE && gameFiles is RomFiles.Standard) {
-                        val store = PcCartridgeStore(appContext.filesDir)
-                        val entry = gameFiles.files.singleOrNull()?.let(store::resolve)
-                        entry?.let {
-                            check(it.id.toString() == game.cartridgeId) { "PC cartridge identity mismatch" }
-                            store.workspace(it).apply { prepareWritableDirectories() }
-                        }
-                    } else {
-                        null
-                    }
                 var systemDirectory =
                     if (profileRuntime != null) {
                         profileRuntime.storage.nativeDirectory("system")
-                    } else if (pcWorkspace != null) {
-                        pcWorkspace.guest
                     } else if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
                         // Modern PPSSPP assets are version-matched and isolated from 1.15.
                         File(appContext.filesDir, "system-engines/ppsspp_modern").apply { mkdirs() }
@@ -234,6 +218,29 @@ class GameLoader(
                     } else {
                         directoriesManager.getSystemDirectory()
                     }
+                if (systemCoreConfig.coreID == CoreID.CITRA) {
+                    val transactions = File(directoriesManager.getSavesDirectory(), "cartdeck/native-addons")
+                    check(
+                        transactions.listFiles().orEmpty().none { directory ->
+                            val record = File(directory, "record.properties")
+                            if (!record.exists() && !File(record.path + ".bak").exists()) {
+                                false
+                            } else {
+                                runCatching {
+                                    val properties = java.util.Properties()
+                                    android.util.AtomicFile(record).openRead().use(properties::load)
+                                    properties.getProperty("phase") !in setOf("INSTALLED", "ARCHIVED")
+                                }.getOrDefault(true)
+                            }
+                        },
+                    ) { "Recover interrupted Citra content operations in CARTVAULT first." }
+                }
+                if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN && system.id.dbname == "wii") {
+                    val pending = File(directoriesManager.getSavesDirectory(), "native/wii/User/.cartdeck-wad/pending")
+                    check(!pending.exists()) {
+                        "Recover the interrupted Wii channel operation in CARTVAULT before launching."
+                    }
+                }
                 if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
                     systemDirectory = DolphinAssetsProvisioner.install(appContext, systemDirectory, File(coreLibrary))
                 }
@@ -243,8 +250,6 @@ class GameLoader(
                 val savesDirectory =
                     if (profileRuntime != null) {
                         profileRuntime.storage.nativeDirectory("save")
-                    } else if (pcWorkspace != null) {
-                        pcWorkspace.progress
                     } else if (isIsolatedCandidate(systemCoreConfig.coreID)) {
                         File(directoriesManager.getSavesDirectory(), "engines/${systemCoreConfig.coreID.coreName}")
                             .apply { mkdirs() }

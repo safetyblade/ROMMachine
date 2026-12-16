@@ -72,7 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swordfish.lemuroid.app.gemrating.GemShelfPresentation
-import com.swordfish.lemuroid.app.mobile.feature.game.rememberGripArcProfile
+import com.swordfish.lemuroid.app.mobile.feature.game.rememberShelfGripArcBadges
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCartridgeGeometry
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -159,8 +159,11 @@ fun ShelfBoard(
                 }
             }
     }
+    val gripArcBadges = rememberShelfGripArcBadges(games).value
     val systemReduced =
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        remember(context) {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }
     val currentLayout by rememberUpdatedState(layout)
     val turn = remember { Animatable(0f) }
     var turning by remember { mutableStateOf<String?>(null) }
@@ -279,7 +282,12 @@ fun ShelfBoard(
             items(items.size, key = { items[it].key }) { index ->
                 val item = items[index]
                 if (item.row == null) {
-                    DropSurface("header:${item.section.id}", DropPosition(item.section.id, null), positions) {
+                    DropSurface(
+                        "header:${item.section.id}",
+                        DropPosition(item.section.id, null),
+                        positions,
+                        enabled = arrange,
+                    ) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .padding(vertical = 12.dp),
@@ -311,12 +319,16 @@ fun ShelfBoard(
                                 } else {
                                     row.cells + List(columns - row.cells.sumOf { it.span(columns) }) { null }
                                 }
-                            cells.forEachIndexed { column, cell ->
-                                val next =
-                                    row.cells.lastOrNull()?.let {
-                                            last ->
+                            val nextAfterRow =
+                                if (arrange && cells.any { it == null }) {
+                                    row.cells.lastOrNull()?.let { last ->
                                         item.section.cells.dropWhile { it.id != last.id }.drop(1).firstOrNull()?.id
                                     }
+                                } else {
+                                    null
+                                }
+                            cells.forEachIndexed { column, cell ->
+                                val next = nextAfterRow
                                 val cellKey =
                                     if (row.intentionalEmpty) {
                                         "${row.key}:$column"
@@ -381,7 +393,7 @@ fun ShelfBoard(
                                             if (focusRequests[cellKey] === focusRequester) focusRequests.remove(cellKey)
                                         }
                                     }
-                                    DropSurface(cellKey, target, positions) {
+                                    DropSurface(cellKey, target, positions, enabled = arrange) {
                                         Box(
                                             Modifier.width(footprint).height(width * (340f / 94f))
                                                 .border(
@@ -514,7 +526,7 @@ fun ShelfBoard(
                                                             tint = colors.interactionAccent,
                                                         )
                                                     }
-                                                    if (rememberGripArcProfile(game).value.mode.hasGrip) {
+                                                    if (game.cartridgeId in gripArcBadges) {
                                                         Text(
                                                             "ARC",
                                                             modifier =
@@ -674,8 +686,13 @@ private fun DropSurface(
     key: String,
     target: DropPosition,
     positions: MutableMap<String, Pair<Rect, DropPosition>>,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    if (!enabled) {
+        Column { content() }
+        return
+    }
     DisposableEffect(key) { onDispose { positions.remove(key) } }
     Column(Modifier.onGloballyPositioned { positions[key] = it.boundsInRoot() to target }) { content() }
 }

@@ -178,7 +178,6 @@ internal object SupportedGamesCatalog {
             SystemID.LYNX -> R.string.cartdeck_formats_note_lynx
             SystemID.NDS -> R.string.cartdeck_formats_note_nds
             SystemID.FBNEO, SystemID.MAME2003PLUS -> R.string.cartdeck_formats_note_arcade
-            SystemID.DOS -> R.string.cartdeck_formats_note_dos
             SystemID.ATARI7800, SystemID.PC_ENGINE -> R.string.cartdeck_formats_note_bin
             else -> null
         }

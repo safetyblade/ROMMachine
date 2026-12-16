@@ -1,0 +1,130 @@
+[
+  {
+    "id": "GILDED",
+    "label": "Gilded",
+    "source": "approved-legacy",
+    "shell": "#D9B477",
+    "accent": "#8B643D"
+  },
+  {
+    "id": "AMETHYST",
+    "label": "Amethyst",
+    "source": "approved-legacy",
+    "shell": "#B38EE7",
+    "accent": "#7454A5"
+  },
+  {
+    "id": "OCEAN",
+    "label": "Ocean",
+    "source": "approved-legacy",
+    "shell": "#79D8D2",
+    "accent": "#397D88"
+  },
+  {
+    "id": "BERRY",
+    "label": "Berry",
+    "source": "approved-legacy",
+    "shell": "#ED9AB7",
+    "accent": "#B85B88"
+  },
+  {
+    "id": "SKY",
+    "label": "Sky",
+    "source": "approved-legacy",
+    "shell": "#91BDF6",
+    "accent": "#4A76C4"
+  },
+  {
+    "id": "EMBER",
+    "label": "Ember",
+    "source": "approved-legacy",
+    "shell": "#F5A477",
+    "accent": "#B96243"
+  },
+  {
+    "id": "DINO",
+    "label": "Dino",
+    "source": "approved-legacy",
+    "shell": "#A3D687",
+    "accent": "#548F60"
+  },
+  {
+    "id": "MOON",
+    "label": "Moon",
+    "source": "approved-legacy",
+    "shell": "#D7D1F2",
+    "accent": "#8177B3"
+  },
+  {
+    "id": "THUNDER",
+    "label": "Thunder",
+    "shell": "#FFDA24",
+    "accent": "#34302A"
+  },
+  {
+    "id": "CIRCUIT",
+    "label": "Circuit",
+    "shell": "#39434B",
+    "accent": "#FFDA24"
+  },
+  {
+    "id": "PEARL",
+    "label": "Pearl",
+    "shell": "#EAF4E9",
+    "accent": "#549B9F"
+  },
+  {
+    "id": "CARBON",
+    "label": "Carbon",
+    "shell": "#4B515D",
+    "accent": "#B7C5D6"
+  },
+  {
+    "id": "GLACIER",
+    "label": "Glacier",
+    "shell": "#A6EDF5",
+    "accent": "#5683A3"
+  },
+  {
+    "id": "CHROME",
+    "label": "Chrome",
+    "shell": "#CCD7E2",
+    "accent": "#6C7E90"
+  },
+  {
+    "id": "ORBITAL",
+    "label": "Orbital",
+    "shell": "#233F74",
+    "accent": "#E1AD64"
+  },
+  {
+    "id": "VANGUARD",
+    "label": "Vanguard",
+    "shell": "#68834D",
+    "accent": "#CFBA75"
+  },
+  {
+    "id": "KINGDOM",
+    "label": "Kingdom",
+    "shell": "#9A5266",
+    "accent": "#E8C881"
+  },
+  {
+    "id": "COBALT",
+    "label": "Cobalt",
+    "shell": "#397BDC",
+    "accent": "#D7E8FC"
+  },
+  {
+    "id": "SENTINEL",
+    "label": "Sentinel",
+    "shell": "#C97435",
+    "accent": "#E7CC65"
+  },
+  {
+    "id": "ETERNITY",
+    "label": "Eternity",
+    "shell": "#9D87DB",
+    "accent": "#75E3E9"
+  }
+]

@@ -1,0 +1,452 @@
+package com.swordfish.lemuroid.app.mobile.feature.main
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.navigation.compose.rememberNavController
+import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FinishQa01CartlinkVerificationTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun game(
+        id: Int,
+        title: String,
+        fileName: String,
+        systemId: String = "gba",
+    ) = Game(
+        id = id,
+        fileName = fileName,
+        fileUri = "file:///roms/$systemId/$fileName",
+        title = title,
+        systemId = systemId,
+        developer = null,
+        coverFrontUrl = null,
+        lastIndexedAt = 1L,
+        cartridgeId = "cart-$systemId-$id",
+    )
+
+    private fun savePng(name: String) {
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        compose.runOnIdle {
+            val bitmap =
+                Bitmap.createBitmap(
+                    view.width.coerceAtLeast(1),
+                    view.height.coerceAtLeast(1),
+                    Bitmap.Config.ARGB_8888,
+                )
+            view.draw(Canvas(bitmap))
+            val outDir = File("build/reports/finish-qa-01").apply { mkdirs() }
+            File(outDir, "$name.png").outputStream().use {
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun brandIdentityUsesInterlockingCartMarkAndRendersCleanlyInNavigation() {
+        assertEquals(R.drawable.cartdeck_brand_cartlink, ProductDestination.CARTLINK.mark)
+        assertTrue(ProductDestination.CARTLINK.mark != R.drawable.cartdeck_action_controller)
+        val velocity = CartdeckCuratedDesigns.apply(ShelfAppearance(), "velocity-cobalt")
+        compose.setContent {
+            CartridgeLibraryTheme(velocity) {
+                Column(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    CartlinkManagement(authorise = { true }, modifier = Modifier.weight(1f))
+                    MainNavigationBar(
+                        currentRoute = MainRoute.CARTLINK,
+                        navController = rememberNavController(),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Gameplay companions").assertIsDisplayed()
+        compose.onNodeWithText("PokeDeck").assertIsDisplayed()
+        savePng("after-cartlink-brand-dock")
+    }
+
+    @Test
+    fun universalDiscoveryRecommendationsManualAssignmentAndLegacyMigration() {
+        val ctx = compose.activity
+        setCompanionEnabled(ctx, true)
+
+        val recognised = game(10, "Pokémon Emerald Version", "emerald.gba", "gba")
+        val renamed = game(11, "Custom Adventure Edition", "custom-rom.gba", "gba")
+        val unknownMeta = game(12, "Untitled Cartridge 001", "001.bin", "md")
+        val nonMatching = game(13, "Apex Rally Racer", "rally.psx", "psx")
+
+        // Universal discovery: EVERY cartridge is eligible for authorised profiles, never gated by title.
+        listOf(recognised, renamed, unknownMeta, nonMatching).forEach { g ->
+            assertTrue("Expected universal CARTLINK eligibility for ${g.title}", eligible(ctx, g))
+        }
+
+        // Title matching recommends rather than gating access.
+        val recognisedRec = CartlinkRegistry.recommendationsFor(recognised).first()
+        assertEquals(CartlinkMatchKind.RECOMMENDED, recognisedRec.second.kind)
+        assertEquals(3, recognisedRec.second.suggestedGeneration)
+
+        val renamedRec = CartlinkRegistry.recommendationsFor(renamed).first()
+        assertEquals(CartlinkMatchKind.AVAILABLE, renamedRec.second.kind)
+
+        // Explicit opt-in (QA03-D): newly added cartridges start inactive with shortcut hidden.
+        val defaultPrefs = CartlinkPreferencesStore.load(ctx, renamed)
+        assertNull("New cartridges must start with no active companion", defaultPrefs.assignedCompanionId)
+        assertFalse("Gameplay shortcut must stay hidden until explicit opt-in", defaultPrefs.effectiveShortcutVisible)
+
+        // Manual assignment activates the companion and enables shortcut; manual generation & ruleset persist.
+        val assigned =
+            defaultPrefs
+                .withAssignedCompanion(CartlinkRegistry.POKEDECK_ID)
+                .withSetting(CartlinkRegistry.POKEDECK_ID, "generation", "4")
+                .withSetting(CartlinkRegistry.POKEDECK_ID, "ruleset", "modern")
+        CartlinkPreferencesStore.save(ctx, renamed, assigned)
+        val reloaded = CartlinkPreferencesStore.load(ctx, renamed)
+        assertEquals(CartlinkRegistry.POKEDECK_ID, reloaded.assignedCompanionId)
+        assertTrue("Shortcut becomes available after explicit opt-in", reloaded.effectiveShortcutVisible)
+        assertEquals("4", reloaded.setting(CartlinkRegistry.POKEDECK_ID, "generation"))
+        assertEquals("modern", reloaded.setting(CartlinkRegistry.POKEDECK_ID, "ruleset"))
+
+        // Removing assignment clears active companion and removes shortcut.
+        CartlinkPreferencesStore.save(ctx, renamed, reloaded.withoutAssignment())
+        val cleared = CartlinkPreferencesStore.load(ctx, renamed)
+        assertNull(cleared.assignedCompanionId)
+        assertFalse("Removing assignment must hide shortcut", cleared.effectiveShortcutVisible)
+
+        // Legacy generation file migrates seamlessly without losing preferences.
+        val legacyGame = game(99, "Legacy Cartridge", "legacy.gbc", "gbc")
+        val legacyFile = settings(ctx, legacyGame)
+        legacyFile.parentFile?.mkdirs()
+        legacyFile.writeText("2")
+        val migrated = CartlinkPreferencesStore.load(ctx, legacyGame)
+        assertEquals(CartlinkRegistry.POKEDECK_ID, migrated.assignedCompanionId)
+        assertEquals("2", migrated.setting(CartlinkRegistry.POKEDECK_ID, "generation"))
+        assertEquals(2, generation(ctx, legacyGame))
+    }
+
+    @Test
+    fun boundedVersionedProtocolValidatesV1V2AndRejectsUnsafePayloads() {
+        val spec = CartlinkRegistry.pokedeck
+        val nonce = "session-nonce-1234"
+
+        // Valid v1 PokeDeck pin upgrades cleanly into structured reference.
+        val v1Raw =
+            """{"v":1,"type":"pin","nonce":"$nonce","title":"Pikachu",""" +
+                """"body":"Type: Electric\nWeak: Ground\nQuick summary note"}"""
+        val v1 = CartlinkProtocol.parseMessage(v1Raw, nonce, spec, profileAllowed = true)
+        assertNotNull(v1)
+        assertEquals("Pikachu", v1!!.title)
+        assertEquals(listOf("Type" to "Electric", "Weak" to "Ground"), v1.attributes)
+
+        // Valid v2 generic structured reference (attributes, items, table, sequences, tags).
+        val v2Raw =
+            """
+            {
+              "v": 2,
+              "type": "reference",
+              "nonce": "$nonce",
+              "companionId": "pokedeck",
+              "title": "Match-up Sheet",
+              "subtitle": "Gen 3 · Emerald",
+              "tags": ["Electric", "2x Ground"],
+              "attributes": [{"k": "Ability", "v": "Static"}, {"k": "Speed", "v": "90"}],
+              "items": ["Learns Thunderbolt at Lv. 26"],
+              "sequences": [{"name": "Combo", "input": "↓ ↘ → + A"}],
+              "table": {"headers": ["Move", "Pwr"], "rows": [["Thunderbolt", "95"], ["Quick Attack", "40"]]}
+            }
+            """.trimIndent()
+        val v2 = CartlinkProtocol.parseMessage(v2Raw, nonce, spec, profileAllowed = true)
+        assertNotNull(v2)
+        assertEquals("Match-up Sheet", v2!!.title)
+        assertEquals(2, v2.tags.size)
+        assertEquals(2, v2.attributes.size)
+        assertEquals(1, v2.sequences.size)
+        assertEquals(2, v2.tableRows.size)
+
+        // JSON round-trip preserves full structured content across rotation/recreation.
+        val roundTripped = CartlinkReference.fromJson(v2.toJson())
+        assertEquals(v2, roundTripped)
+
+        // Security rejections: wrong nonce, oversized payload, unsupported version, BiDi control, disallowed profile.
+        assertNull(CartlinkProtocol.parseMessage(v1Raw, "wrong-nonce", spec, profileAllowed = true))
+        assertNull(CartlinkProtocol.parseMessage(v1Raw, nonce, spec, profileAllowed = false))
+        assertNull(
+            CartlinkProtocol.parseMessage(
+                """{"v":99,"type":"pin","nonce":"$nonce","title":"Bad","body":"Bad"}""",
+                nonce,
+                spec,
+            ),
+        )
+        assertNull(
+            CartlinkProtocol.parseMessage(
+                """{"v":1,"type":"eval","nonce":"$nonce","title":"Bad","body":"Bad"}""",
+                nonce,
+                spec,
+            ),
+        )
+        assertNull(
+            CartlinkProtocol.parseMessage(
+                """{"v":1,"type":"pin","nonce":"$nonce","title":"Bad\u202e","body":"Text"}""",
+                nonce,
+                spec,
+            ),
+        )
+        val hugeBody = "x".repeat(5000)
+        assertNull(
+            CartlinkProtocol.parseMessage(
+                """{"v":2,"type":"reference","nonce":"$nonce","title":"Huge","body":"$hugeBody"}""",
+                nonce,
+                spec,
+            ),
+        )
+
+        // Strict origin & subresource allowlist verification.
+        assertTrue(
+            CartlinkRegistry.isPermittedResource(
+                spec,
+                Uri.parse("https://pokecartdex.vercel.app/?cartlink=1"),
+                "GET",
+                isMainFrame = true,
+            ),
+        )
+        assertTrue(
+            CartlinkRegistry.isPermittedResource(
+                spec,
+                Uri.parse("https://pokeapi.co/api/v2/pokemon/25"),
+                "GET",
+                isMainFrame = false,
+            ),
+        )
+        assertFalse(
+            CartlinkRegistry.isPermittedResource(
+                spec,
+                Uri.parse("http://pokecartdex.vercel.app/"),
+                "GET",
+                isMainFrame = true,
+            ),
+        )
+        assertFalse(
+            CartlinkRegistry.isPermittedResource(
+                spec,
+                Uri.parse("https://evil.example/script.js"),
+                "GET",
+                isMainFrame = false,
+            ),
+        )
+        assertFalse(
+            CartlinkRegistry.isPermittedResource(
+                spec,
+                Uri.parse("https://pokecartdex.vercel.app/"),
+                "POST",
+                isMainFrame = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun gameplayShortcutAndPinnedStructuredReferenceWorkInPortrait() {
+        val velocity = CartdeckCuratedDesigns.apply(ShelfAppearance(), "velocity-cobalt")
+        val targetGame = game(20, "Custom Adventure Build", "adventure.gba", "gba")
+        val state = CompanionState().apply { quick = true }
+        var opened = 0
+        compose.setContent {
+            CartridgeLibraryTheme(velocity) {
+                ReferenceOverlay(
+                    game = targetGame,
+                    state = state,
+                    enabled = true,
+                    play = {
+                        Box(
+                            Modifier.fillMaxSize().background(Color(0xFF0A1222)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Active Gameplay Viewport", color = Color.White)
+                        }
+                    },
+                    open = { opened++ },
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Open CARTLINK companion").assertIsDisplayed().performClick()
+        assertEquals(1, opened)
+        savePng("after-cartlink-gameplay-shortcut-portrait")
+
+        // Pin structured native reference card and verify controls (Hide / Restore / Lock / Unlock / Unpin).
+        compose.runOnIdle {
+            state.reference =
+                CartlinkReference(
+                    title = "Pikachu · Gen 3",
+                    subtitle = "PokeDeck · Electric",
+                    body = "Fast special attacker with paralysis support.",
+                    tags = listOf("Electric", "2x Ground", "½x Flying"),
+                    attributes = listOf("Ability" to "Static", "Base Speed" to "90"),
+                    tableHeaders = listOf("Move", "Power", "Acc"),
+                    tableRows = listOf(listOf("Thunderbolt", "95", "100%"), listOf("Thunder Wave", "—", "100%")),
+                    protocolVersion = 2,
+                )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
+        compose.onNodeWithText("Thunderbolt").assertIsDisplayed()
+        savePng("after-cartlink-pinned-reference")
+
+        // Open collapsible Tools drawer, then Lock hides editing chrome while keeping Unlock reachable.
+        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Lock").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Unlock").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+
+        // Open Tools -> Hide collapses to Show badge, tapping restores.
+        compose.onNodeWithText("Tools").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Hide").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Show").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
+
+        // Open Tools -> Unpin clears reference and returns to gameplay shortcut.
+        compose.onNodeWithText("Tools").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Unpin").performClick()
+        compose.waitForIdle()
+        assertNull(state.reference)
+        compose.onNodeWithContentDescription("Open CARTLINK companion").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun dockedReferenceAndPanelToFullScreenTransitionsWorkInLandscape() {
+        val thunder = CartdeckCuratedDesigns.apply(ShelfAppearance(), CartdeckCuratedDesigns.THUNDER_ID)
+        val targetGame = game(21, "Championship Fighter", "fighter.psx", "psx")
+        val state =
+            CompanionState().apply {
+                quick = true
+                reference =
+                    CartlinkReference(
+                        title = "Fighter Reference",
+                        subtitle = "Docked Native Card",
+                        body = "Side-docked reference keeps gameplay aspect ratio intact.",
+                        tags = listOf("Docked", "Native"),
+                        sequences = listOf("Fireball" to "↓ ↘ → + P", "Uppercut" to "→ ↓ ↘ + P"),
+                        protocolVersion = 2,
+                    )
+            }
+        compose.setContent {
+            CartridgeLibraryTheme(thunder) {
+                ReferenceOverlay(
+                    game = targetGame,
+                    state = state,
+                    enabled = true,
+                    play = {
+                        Box(
+                            Modifier.fillMaxSize().background(Color(0xFF141414)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Landscape Gameplay Area", color = Color.White)
+                        }
+                    },
+                    open = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Dock").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Fireball").assertIsDisplayed()
+        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Float").assertIsDisplayed()
+        savePng("after-cartlink-docked-landscape")
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun panelAndFullScreenCompanionSelectorPreservesControls() {
+        val velocity = CartdeckCuratedDesigns.apply(ShelfAppearance(), "velocity-cobalt")
+        val targetGame = game(22, "Renamed Cartridge", "renamed.gba", "gba")
+        var fullScreen by mutableStateOf(false)
+        compose.setContent {
+            CartridgeLibraryTheme(velocity) {
+                GameMenuPanel(
+                    title = targetGame.displayName(),
+                    console = "GBA",
+                    page = "CARTLINK",
+                    canGoBack = true,
+                    onBack = {},
+                    onResume = {},
+                    fullScreen = fullScreen,
+                ) {
+                    Consult(
+                        game = targetGame,
+                        close = {},
+                        pin = {},
+                        fullScreen = fullScreen,
+                        onToggleFullScreen = { fullScreen = it },
+                        initialShowSelector = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("CARTLINK companions").assertIsDisplayed()
+        compose.onNodeWithText("Assign to cartridge").assertIsDisplayed()
+        savePng("after-cartlink-panel-selector")
+
+        // Verify Panel -> Full-Screen toggle state on companion selector
+        compose.runOnIdle { fullScreen = true }
+        compose.waitForIdle()
+        compose.onNodeWithText("CARTLINK companions").assertIsDisplayed()
+        savePng("after-cartlink-fullscreen-selector")
+    }
+}

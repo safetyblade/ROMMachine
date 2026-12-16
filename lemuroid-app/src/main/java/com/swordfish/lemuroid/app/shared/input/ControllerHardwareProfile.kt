@@ -19,6 +19,18 @@ object ControllerHardwareProfile {
                     code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
             )
 
+    /**
+     * Many Bluetooth/Xbox/8BitDo controllers emit KEYCODE_BACK for their Select/View/Back face button.
+     * Distinguish those physical gamepad events from Android system Back navigation (deviceId <= 0 or non-pad).
+     */
+    fun isGamepadBack(event: KeyEvent): Boolean =
+        event.keyCode == KeyEvent.KEYCODE_BACK &&
+            event.deviceId > 0 &&
+            event.device?.let(::isGameplayPad) == true
+
+    fun normalizeBindableKey(event: KeyEvent): Int =
+        if (isGamepadBack(event)) KeyEvent.KEYCODE_BUTTON_SELECT else event.keyCode
+
     fun isGameplayPad(device: InputDevice): Boolean {
         if (device.isVirtual) return false
         val source = device.sources

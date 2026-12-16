@@ -10,9 +10,6 @@
     <string name="controller_standard">Стандардно</string>
     <string name="controller_landscape">Пејзаж</string>
     <string name="controller_portrait">Портрет</string>
-    <string name="controller_dos_auto">Аутоматско</string>
-    <string name="controller_dos_mouse_left">Миш са левим штапом</string>
-    <string name="controller_dos_mouse_right">Миш са десним штапом</string>
     <!-- Core settings titles -->
     <string name="setting_stella_filter">Телевизијски ефекат</string>
     <string name="setting_stella_crop_hoverscan">Одсеци хоризонтални превелики скен</string>

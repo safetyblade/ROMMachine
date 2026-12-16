@@ -147,9 +147,9 @@ class SupportReport private constructor(
     ): SupportReport =
         SupportReport(
             JSONObject(json)
-                .put("description", sanitise(description.take(2_000)))
-                .put("category", sanitise(category.take(100)))
-                .put("frequency", sanitise(frequency.take(40))),
+                .put("description", sanitise(description).take(2_000).ifBlank { NOT_CAPTURED })
+                .put("category", sanitise(category.take(100)).ifBlank { NOT_CAPTURED })
+                .put("frequency", sanitise(frequency.take(40)).ifBlank { NOT_CAPTURED }),
         )
 
     companion object {
@@ -193,14 +193,20 @@ class SupportReport private constructor(
                     .put("createdAt", utcTimestamp())
                     .put("source", sanitise(source).take(100))
                     .put("category", sanitise(category).take(100))
-                    .put("game", gameTitle?.let(::sanitise) ?: NOT_CAPTURED)
+                    .put("game", firstCaptured(gameTitle))
                     .put("console", system?.take(100)?.let(::sanitise) ?: NOT_CAPTURED)
                     .put("engine", engine?.take(200)?.let(::sanitise) ?: NOT_CAPTURED)
                     .put("session", firstCaptured(session))
                     .put("discSerial", firstCaptured(serial))
                     .put("cartridgeId", cartridgeId?.takeIf { UUID_PATTERN.matches(it) } ?: NOT_CAPTURED)
-                    .put("mediaFormat", mediaFormat?.let(::sanitise) ?: NOT_CAPTURED)
-                    .put("launchStage", launchStage?.let(::sanitise) ?: NOT_CAPTURED)
+                    .put(
+                        "mediaFormat",
+                        mediaFormat?.let(::sanitise)?.take(512)?.ifBlank { NOT_CAPTURED } ?: NOT_CAPTURED,
+                    )
+                    .put(
+                        "launchStage",
+                        launchStage?.let(::sanitise)?.take(512)?.ifBlank { NOT_CAPTURED } ?: NOT_CAPTURED,
+                    )
                     .put("version", BuildConfig.VERSION_NAME)
                     .put("versionCode", BuildConfig.VERSION_CODE)
                     .put("buildRevision", BuildConfig.SUPPORT_SOURCE_REVISION)
@@ -212,7 +218,7 @@ class SupportReport private constructor(
                     .put("abis", Build.SUPPORTED_ABIS.joinToString())
                     .put("description", NOT_CAPTURED)
                     .put("frequency", NOT_CAPTURED)
-                    .put("diagnostic", diagnostic?.let(::sanitise) ?: NOT_CAPTURED)
+                    .put("diagnostic", cleanDiagnostic.takeIf { it.isNotBlank() } ?: NOT_CAPTURED)
                     .apply {
                         evidenceKeys.forEach { key ->
                             diagnosticField(cleanDiagnostic, key)?.let { put(key, it.take(512)) }
@@ -230,7 +236,8 @@ class SupportReport private constructor(
             )
             data.put(
                 "selectedEngineSHA256",
-                firstCaptured(selectedEngineSHA256, diagnosticField(cleanDiagnostic, "selectedEngineSHA256")),
+                firstCaptured(selectedEngineSHA256, diagnosticField(cleanDiagnostic, "selectedEngineSHA256"))
+                    .takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) } ?: NOT_CAPTURED,
             )
             data.put("host", firstCaptured(host, diagnosticField(cleanDiagnostic, "host")))
             data.put(
@@ -286,6 +293,14 @@ class SupportReport private constructor(
                             diagnosticField(cleanDiagnostic, "stage"),
                         )
                     if (stage == null || stage == NOT_CAPTURED) add("lastVerifiedStage=$NOT_CAPTURED")
+                    // HS-3: missing graphics/native-error evidence is named too, so a
+                    // failure report says when those are the gaps that matter.
+                    if (firstCapturedOrNull(diagnosticField(cleanDiagnostic, "graphicsDriver")) == null) {
+                        add("graphicsDriver=$NOT_CAPTURED")
+                    }
+                    if (firstCapturedOrNull(diagnosticField(cleanDiagnostic, "nativeError")) == null) {
+                        add("nativeError=$NOT_CAPTURED")
+                    }
                 }
             return missing.takeIf { it.isNotEmpty() }?.joinToString("; ") ?: NOT_CAPTURED
         }
@@ -390,20 +405,56 @@ class SupportReport private constructor(
         private val reportTextKeys =
             evidenceKeys +
                 setOf(
-                    "id", "createdAt", "source", "category", "description", "frequency",
-                    "game", "console", "engine", "session", "discSerial", "cartridgeId",
-                    "mediaFormat", "launchStage", "version", "buildRevision", "buildChannel",
-                    "manufacturer", "deviceModel", "androidVersion", "abis", "diagnostic",
-                    "replyAddress", "screenshot", "screenshotSha256", "sourceDiscId", "sourceDiscConfidence",
-                    "hostBuild", "androidExitReason", "androidExitCode", "androidExitPid",
-                    "androidExitTimestamp", "androidShutdownIntent",
+                    "id",
+                    "createdAt",
+                    "source",
+                    "category",
+                    "description",
+                    "frequency",
+                    "game",
+                    "console",
+                    "engine",
+                    "session",
+                    "discSerial",
+                    "cartridgeId",
+                    "mediaFormat",
+                    "launchStage",
+                    "version",
+                    "buildRevision",
+                    "buildChannel",
+                    "manufacturer",
+                    "deviceModel",
+                    "androidVersion",
+                    "abis",
+                    "diagnostic",
+                    "replyAddress",
+                    "screenshot",
+                    "screenshotSha256",
+                    "sourceDiscId",
+                    "sourceDiscConfidence",
+                    "hostBuild",
+                    "androidExitReason",
+                    "androidExitCode",
+                    "androidExitPid",
+                    "androidExitTimestamp",
+                    "androidShutdownIntent",
                 )
 
         private val diagnosticV2Required =
             setOf(
-                "processName", "selectedEngineSHA256", "host", "hostBuild", "exitMatchStatus",
-                "saveScope", "saveWriteAt", "captureUnavailableReason", "androidExitReason",
-                "androidExitCode", "androidExitPid", "androidExitTimestamp", "androidShutdownIntent",
+                "processName",
+                "selectedEngineSHA256",
+                "host",
+                "hostBuild",
+                "exitMatchStatus",
+                "saveScope",
+                "saveWriteAt",
+                "captureUnavailableReason",
+                "androidExitReason",
+                "androidExitCode",
+                "androidExitPid",
+                "androidExitTimestamp",
+                "androidShutdownIntent",
             )
 
         private val redactionExempt =

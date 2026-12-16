@@ -16,10 +16,10 @@ class ProductDestinationTest {
     @Test
     fun dockContainsOnlyMountedProductsInApprovedOrder() {
         assertEquals(
-            listOf("Shelf", "GEM", "Vault", "CARTMOD", "SafeSave", "Settings"),
+            listOf("Shelf", "GEM", "Vault", "CARTLINK", "SafeSave", "Settings"),
             ProductDestination.mountedDock().map { it.second },
         )
-        assertEquals(MainRoute.CARTVAULT, MainRoute.CARTMOD_INSTALLATION.parent)
+        assertEquals(MainRoute.CARTVAULT, MainRoute.CARTVAULT_CONSOLES.parent)
         assertEquals(R.drawable.cartdeck_brand_safesave_mark, ProductDestination.SAFESAVE.mark)
         assertFalse(ProductDestination.isMountedRoot(null))
         assertFalse(ProductDestination.isMountedRoot(MainRoute.SETTINGS_DISPLAY))

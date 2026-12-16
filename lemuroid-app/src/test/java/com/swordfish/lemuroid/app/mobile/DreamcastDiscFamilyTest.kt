@@ -112,6 +112,49 @@ class DreamcastDiscFamilyTest {
         }
     }
 
+    @Test fun midStageFailurePreservesPreviousCompleteFamilyAndCleansPendingCache() {
+        val root = Files.createTempDirectory("atomic-family").toFile()
+        val directory = root.resolve("cache/disc")
+        try {
+            directory.mkdirs()
+            directory.resolve("disc.gdi").writeText("previous complete descriptor")
+            directory.resolve("track.bin").writeBytes(byteArrayOf(9, 8, 7))
+            val descriptor = "2\n1 0 4 2352 track.bin 0\n2 4500 0 2352 track02.raw 0".toByteArray()
+            val sources =
+                mapOf(
+                    "disc.gdi" to
+                        DiscFamilyStager.Source(descriptor.size.toLong(), 1) {
+                            ByteArrayInputStream(descriptor)
+                        },
+                    "track.bin" to
+                        DiscFamilyStager.Source(3, 1) {
+                            ByteArrayInputStream(byteArrayOf(1, 2, 3))
+                        },
+                    "track02.raw" to
+                        DiscFamilyStager.Source(3, 1) {
+                            throw IOException("simulated second-track read failure")
+                        },
+                )
+
+            try {
+                DiscFamilyStager.stage("disc.gdi", sources, directory)
+                fail("Incomplete disc family was published")
+            } catch (expected: IOException) {
+                assertTrue(expected.message!!.contains("simulated second-track"))
+            }
+
+            assertEquals("previous complete descriptor", directory.resolve("disc.gdi").readText())
+            assertArrayEquals(byteArrayOf(9, 8, 7), directory.resolve("track.bin").readBytes())
+            assertFalse(
+                root.resolve("cache").listFiles().orEmpty().any {
+                    it.name.contains(".pending-") || it.name.contains(".backup-")
+                },
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun playlistCyclesAndMalformedGeometryAreNotInvented() {
         assertNull(DiscReferences.parse("bad.gdi", "2\n1 0 4 2352 track.bin 0"))
         assertNull(DiscReferences.parse("bad.m3u", "bad.m3u"))

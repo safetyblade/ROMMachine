@@ -35,7 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
 
-/** User-initiated browser search from the CARTMOD workshop. */
+/** User-initiated browser search from the CARTLINK workshop. */
 @Composable
 internal fun GemWebsiteSearchScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current

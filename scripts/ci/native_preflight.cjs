@@ -3,7 +3,6 @@ const ENGINES = ["ps1","psp","dc","gc","ps2","hakux","xenia","armsx2","cemu","li
 const STANDALONE = '.github/workflows/cartdeck-standalone-debug.yml';
 const PRODUCER = '.github/workflows/cartdeck-ci01-native-engine.yml';
 const RECOVERY = '.github/workflows/cartdeck-emu-recovery.yml';
-const PC = '.github/workflows/cartdeck-pc-host-recovery.yml';
 const JOB = 'Verify and retain one genuine native component';
 const PRODUCT_PR = 417;
 const PRODUCT_BASE = '4188ed5c59876e683b8291739507530f3af0b9e0';
@@ -71,8 +70,6 @@ async function trusted({github, context, engine, artifact, run, jobs}) {
       (engine === 'xenia' && run.head_branch === 'engineering/perf-stage02-xbox-20261121'));
   if (recovered) return run.conclusion === 'success' ||
     (engine === 'xenia' && (await jobs()).some(j => j.name === 'instrumented-xenia / ' + JOB && j.conclusion === 'success'));
-  if (engine === 'libretrodroid' && run.path === PC &&
-      run.head_branch?.startsWith('engineering/perf-pc01-input-continuation-')) return run.conclusion === 'success';
   // Previously authorised immutable host producer (legacy compatibility only).
   return engine === 'libretrodroid' && run.path === STANDALONE &&
     String(run.id) === '44483195468' && run.head_sha === '54afc6f1efe9ddf0e6d10d0ff3e2fa35b71a25b2' &&
@@ -105,32 +102,51 @@ async function listWithRateLimitRetry(list, warn, sleep = ms => new Promise(reso
     if (error.status !== 403 || headers?.['x-ratelimit-remaining'] !== '0') throw error;
     const delay = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 5000;
     if (!Number.isFinite(delay) || delay < 0 || delay > 25 * 60_000) throw error;
-    warn('Artifact API quota exhausted. Retrying verified discovery after the installation quota resets.');
+    warn('Artifact API quota exhausted. Retrying the verified lookup after the installation quota resets.');
     await sleep(delay);
     return list();
   }
+}
+
+async function writeInventory({github,context,core}) {
+  const fs = require('node:fs');
+  const all = await listWithRateLimitRetry(
+    () => github.paginate(github.rest.actions.listArtifactsForRepo,{...context.repo,per_page:100}),
+    message => core.warning(message));
+  const candidates = all.filter(artifact => ENGINES.some(engine => validName(engine,artifact)));
+  fs.mkdirSync('work',{recursive:true});
+  fs.writeFileSync('work/native-inventory.json', JSON.stringify(candidates)+'\n');
 }
 
 async function preflight({github,context,core,engine}) {
   if (!ENGINES.includes(engine)) throw new Error('Unknown native component');
   const {spawnSync} = require('node:child_process');
   const fs = require('node:fs');
-  const all = await listWithRateLimitRetry(
-    () => github.paginate(github.rest.actions.listArtifactsForRepo,{...context.repo,per_page:100}),
-    message => core.warning(message));
+  const all = JSON.parse(fs.readFileSync('work/native-inventory.json','utf8'));
   const candidates = all.filter(a => validName(engine,a)).sort((a,b) => new Date(b.created_at)-new Date(a.created_at));
   const directory = 'work/native-preflight/' + engine;
   const started = Date.now();
   let checked = 0, bytes = 0, selection = null;
   for (const artifact of candidates) {
-    if (!await historical({github,context,engine,artifact})) continue;
+    const trustedProducer = await listWithRateLimitRetry(
+      () => historical({github,context,engine,artifact}),
+      message => core.warning(message));
+    if (!trustedProducer) continue;
     checked++;
     fs.rmSync(directory,{recursive:true,force:true});
     fs.mkdirSync(directory,{recursive:true});
     const downloaded = spawnSync('gh',['run','download',String(artifact.workflow_run.id),
-      '--repo',fullName(context),'--name',artifact.name,'--dir',directory],{stdio:'inherit'});
+      '--repo',fullName(context),'--name',artifact.name,'--dir',directory],{encoding:'utf8',stdio:['ignore','inherit','pipe']});
     if (downloaded.error) throw downloaded.error;
-    if (downloaded.status !== 0) { core.warning('Native candidate unavailable: '+artifact.id); continue; }
+    if (downloaded.status !== 0) {
+      const diagnostic = (downloaded.stderr || '').trim();
+      if (/HTTP (404|410)\b|no valid artifacts found/i.test(diagnostic)) {
+        core.warning('Native candidate expired or unavailable: '+artifact.id);
+        continue;
+      }
+      const safeDiagnostic = diagnostic.replace(/https?:\/\/\S+/g, '[URL redacted]');
+      throw new Error('Could not download native candidate '+artifact.id+': '+safeDiagnostic);
+    }
     bytes += artifact.size_in_bytes || 0;
     const verified = spawnSync('python3',['scripts/ci/verify_native_preflight.py',engine,directory],{stdio:'inherit'});
     if (verified.error) throw verified.error;
@@ -182,4 +198,4 @@ async function selectForAssembly({github,context,core,engine,manifest}) {
   core.setOutput(engine+'_run',String(runId));
   core.setOutput(engine+'_name',artifact.name);
 }
-module.exports = {ENGINES,trusted,historical,listWithRateLimitRetry,preflight,selectForAssembly};
+module.exports = {ENGINES,trusted,historical,listWithRateLimitRetry,writeInventory,preflight,selectForAssembly};

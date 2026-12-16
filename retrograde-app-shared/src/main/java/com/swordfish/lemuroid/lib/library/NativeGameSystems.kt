@@ -12,12 +12,31 @@ object NativeGameSystems {
         // Launch remains blocked by NativeEngineRegistry's real binary/manifest gate.
         // Other experimental native systems stay gated by the packaged build.
         return configurations().filter {
-            it.id in setOf(SystemID.XBOX360, SystemID.WII_U, SystemID.PLAYSTATION_3) || it.id.dbname in requested
+            it.id in setOf(SystemID.XBOX360, SystemID.WII_U, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA) ||
+                it.id.dbname in requested
         }
     }
 
     fun configurations(): List<GameSystem> =
         listOf(
+            GameSystem(
+                SystemID.PLAYSTATION_VITA,
+                "Sony - PlayStation Vita",
+                R.string.game_system_title_vita,
+                R.string.game_system_abbr_vita,
+                systemCoreConfigs = emptyList(),
+                uniqueExtensions = emptyList(),
+                supportedExtensions = emptyList(),
+                hasTouchScreen = true,
+                fastForwardSupport = false,
+                nativeBackend = "vita3k",
+                scanOptions =
+                    GameSystem.Companion.ScanOptions(
+                        scanByPathAndSupportedExtensions = false,
+                        scanByFilename = false,
+                        scanByPathAndFilename = false,
+                    ),
+            ),
             GameSystem(
                 SystemID.PLAYSTATION_3, "Sony - PlayStation 3",
                 R.string.game_system_title_ps3, R.string.game_system_abbr_ps3,

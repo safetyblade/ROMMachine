@@ -134,6 +134,7 @@ class ExternalGameLauncherActivity : ImmersiveActivity() {
                 val isLeanback = data?.extras?.getBoolean(BaseGameActivity.PLAY_GAME_RESULT_LEANBACK) == true
 
                 GlobalScope.safeLaunch {
+                    if (gameLauncher.reopenNativeGame(this@ExternalGameLauncherActivity, data)) return@safeLaunch
                     if (isLeanback) {
                         ChannelUpdateWork.enqueue(applicationContext)
                     }

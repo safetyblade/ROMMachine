@@ -1,0 +1,512 @@
+{
+  "schemaVersion": 1,
+  "commission": "CUSTOM-03B",
+  "existingRetain": [
+    "signature-005",
+    "stealth-acid-001",
+    "arcana-gilded-002",
+    "wildbound-forge-003",
+    "light-004"
+  ],
+  "additionalTo": "../custom-03/collections.json",
+  "collections": [
+    {
+      "id": "orbital-vanguard",
+      "title": "Orbital / Vanguard",
+      "lore": "Orbital expeditions and armoured military science fiction",
+      "material": "Armour composite",
+      "baseEdition": "original",
+      "patternId": "orbital-bearings",
+      "stampId": "vanguard-beacon",
+      "patternSource": "patterns/orbital-bearings.svg",
+      "stampSource": "engravings/vanguard-beacon.svg",
+      "finishId": "orbital-vanguard-finish",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#536345",
+        "secondary": "#889477",
+        "bezel": "#0B100E",
+        "glass": "#070A09",
+        "button": "#29322B",
+        "accent": "#F0B447",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#F0B447"
+      },
+      "shelf": {
+        "roomBackdrop": "#111916",
+        "shelfBackboard": "#19241D",
+        "shelfDeck": "#29372B",
+        "shelfLip": "#889477",
+        "shelfGroove": "#0E1512",
+        "edgeHighlight": "#889477",
+        "shelfShadow": "#0A0F0D",
+        "sectionDivider": "#889477",
+        "vacantCell": "#29372B",
+        "sectionText": "#E7EEDC",
+        "focusOutline": "#F0B447",
+        "interactionAccent": "#F0B447"
+      },
+      "application": {
+        "background": "#111916",
+        "surface": "#29372B",
+        "surfaceVariant": "#222E25",
+        "onBackground": "#E7EEDC",
+        "onSurface": "#E7EEDC",
+        "primary": "#F0B447",
+        "onPrimary": "#111111",
+        "outline": "#889477"
+      },
+      "contrast": {
+        "textOnBackground": 15.04,
+        "textOnSurface": 10.54,
+        "primaryText": 10.18,
+        "hardwareText": 6.48,
+        "buttonText": 13.25
+      }
+    },
+    {
+      "id": "relic-kingdom",
+      "title": "Relic / Kingdom",
+      "lore": "Woodland quests, forgotten temples and ancient kingdoms",
+      "material": "Aged brass and forest enamel",
+      "baseEdition": "original",
+      "patternId": "temple-masonry",
+      "stampId": "relic-compass",
+      "patternSource": "patterns/temple-masonry.svg",
+      "stampSource": "engravings/relic-compass.svg",
+      "finishId": "relic-kingdom-finish",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#39593C",
+        "secondary": "#AB945B",
+        "bezel": "#0F1610",
+        "glass": "#090E0A",
+        "button": "#253C2A",
+        "accent": "#E0C27A",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#E0C27A"
+      },
+      "shelf": {
+        "roomBackdrop": "#172218",
+        "shelfBackboard": "#202E21",
+        "shelfDeck": "#304532",
+        "shelfLip": "#AB945B",
+        "shelfGroove": "#131C14",
+        "edgeHighlight": "#AB945B",
+        "shelfShadow": "#0E140E",
+        "sectionDivider": "#AB945B",
+        "vacantCell": "#304532",
+        "sectionText": "#F1E7CB",
+        "focusOutline": "#E0C27A",
+        "interactionAccent": "#E0C27A"
+      },
+      "application": {
+        "background": "#172218",
+        "surface": "#304532",
+        "surfaceVariant": "#283B2A",
+        "onBackground": "#F1E7CB",
+        "onSurface": "#F1E7CB",
+        "primary": "#E0C27A",
+        "onPrimary": "#111111",
+        "outline": "#AB945B"
+      },
+      "contrast": {
+        "textOnBackground": 13.32,
+        "textOnSurface": 8.42,
+        "primaryText": 10.94,
+        "hardwareText": 7.87,
+        "buttonText": 11.94
+      }
+    },
+    {
+      "id": "velocity-cobalt",
+      "title": "Velocity / Cobalt",
+      "lore": "High-speed platform adventures and colourful arcade worlds",
+      "material": "Cobalt gloss enamel with red hardware",
+      "baseEdition": "original",
+      "patternId": "velocity-lanes",
+      "stampId": "velocity-sweep",
+      "patternSource": "patterns/velocity-lanes.svg",
+      "stampSource": "engravings/velocity-sweep.svg",
+      "finishId": "velocity-cobalt-finish",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#2257B5",
+        "secondary": "#E8EDF6",
+        "bezel": "#0A1222",
+        "glass": "#060B15",
+        "button": "#C52F3D",
+        "accent": "#FFD255",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#FFD255"
+      },
+      "shelf": {
+        "roomBackdrop": "#101B35",
+        "shelfBackboard": "#162647",
+        "shelfDeck": "#203A69",
+        "shelfLip": "#E8EDF6",
+        "shelfGroove": "#0D162B",
+        "edgeHighlight": "#E8EDF6",
+        "shelfShadow": "#0A1020",
+        "sectionDivider": "#E8EDF6",
+        "vacantCell": "#203A69",
+        "sectionText": "#EAF1FF",
+        "focusOutline": "#FFD255",
+        "interactionAccent": "#FFD255"
+      },
+      "application": {
+        "background": "#101B35",
+        "surface": "#203A69",
+        "surfaceVariant": "#1B3159",
+        "onBackground": "#EAF1FF",
+        "onSurface": "#EAF1FF",
+        "primary": "#FFD255",
+        "onPrimary": "#111111",
+        "outline": "#E8EDF6"
+      },
+      "contrast": {
+        "textOnBackground": 15.06,
+        "textOnSurface": 9.9,
+        "primaryText": 13.13,
+        "hardwareText": 6.78,
+        "buttonText": 5.46
+      }
+    },
+    {
+      "id": "fusion-sentinel",
+      "title": "Fusion / Sentinel",
+      "lore": "Armoured explorers, alien ruins and isolated research stations",
+      "material": "Burnished alloy and segmented plating",
+      "baseEdition": "original",
+      "patternId": "sentinel-panels",
+      "stampId": "fusion-core",
+      "patternSource": "patterns/sentinel-panels.svg",
+      "stampSource": "engravings/fusion-core.svg",
+      "finishId": "fusion-sentinel-finish",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#AD5127",
+        "secondary": "#7A292D",
+        "bezel": "#191010",
+        "glass": "#0F0A0A",
+        "button": "#47262A",
+        "accent": "#8BE6A0",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#8BE6A0"
+      },
+      "shelf": {
+        "roomBackdrop": "#261818",
+        "shelfBackboard": "#321E1E",
+        "shelfDeck": "#47282A",
+        "shelfLip": "#7A292D",
+        "shelfGroove": "#1F1414",
+        "edgeHighlight": "#7A292D",
+        "shelfShadow": "#170E0E",
+        "sectionDivider": "#7A292D",
+        "vacantCell": "#47282A",
+        "sectionText": "#F8E6DA",
+        "focusOutline": "#8BE6A0",
+        "interactionAccent": "#8BE6A0"
+      },
+      "application": {
+        "background": "#261818",
+        "surface": "#47282A",
+        "surfaceVariant": "#3D2325",
+        "onBackground": "#F8E6DA",
+        "onSurface": "#F8E6DA",
+        "primary": "#8BE6A0",
+        "onPrimary": "#111111",
+        "outline": "#7A292D"
+      },
+      "contrast": {
+        "textOnBackground": 14.13,
+        "textOnSurface": 10.79,
+        "primaryText": 12.52,
+        "hardwareText": 5.27,
+        "buttonText": 13.3
+      }
+    },
+    {
+      "id": "crystal-eternity",
+      "title": "Crystal / Eternity",
+      "lore": "Epic fantasy journeys, crystalline relics and magical worlds",
+      "material": "Silver filigree and translucent crystal enamel",
+      "baseEdition": "original",
+      "patternId": "crystal-filigree",
+      "stampId": "eternity-prism",
+      "patternSource": "patterns/crystal-filigree.svg",
+      "stampSource": "engravings/eternity-prism.svg",
+      "finishId": "crystal-eternity-finish",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#384C7B",
+        "secondary": "#B8C8DA",
+        "bezel": "#0D101D",
+        "glass": "#080A12",
+        "button": "#293551",
+        "accent": "#B5B2FF",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#B5B2FF"
+      },
+      "shelf": {
+        "roomBackdrop": "#14192D",
+        "shelfBackboard": "#1B233A",
+        "shelfDeck": "#293653",
+        "shelfLip": "#B8C8DA",
+        "shelfGroove": "#101525",
+        "edgeHighlight": "#B8C8DA",
+        "shelfShadow": "#0C0F1B",
+        "sectionDivider": "#B8C8DA",
+        "vacantCell": "#293653",
+        "sectionText": "#EEF0FF",
+        "focusOutline": "#B5B2FF",
+        "interactionAccent": "#B5B2FF"
+      },
+      "application": {
+        "background": "#14192D",
+        "surface": "#293653",
+        "surfaceVariant": "#232D48",
+        "onBackground": "#EEF0FF",
+        "onSurface": "#EEF0FF",
+        "primary": "#B5B2FF",
+        "onPrimary": "#111111",
+        "outline": "#B8C8DA"
+      },
+      "contrast": {
+        "textOnBackground": 15.37,
+        "textOnSurface": 10.62,
+        "primaryText": 9.69,
+        "hardwareText": 8.44,
+        "buttonText": 12.19
+      }
+    },
+    {
+      "id": "circuit-grand-prix",
+      "title": "Circuit / Grand Prix",
+      "lore": "Kart racing, touring cars and classic motorsport circuits",
+      "material": "Racing enamel and carbon accents",
+      "baseEdition": "original",
+      "patternId": "grid-and-apex",
+      "stampId": "apex-track",
+      "patternSource": "patterns/grid-and-apex.svg",
+      "stampSource": "engravings/apex-track.svg",
+      "finishId": "circuit-grand-prix-finish",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.55,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#BB3445",
+        "secondary": "#E8E3DA",
+        "bezel": "#151013",
+        "glass": "#0D0A0C",
+        "button": "#333139",
+        "accent": "#F4DA73",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#F4DA73"
+      },
+      "shelf": {
+        "roomBackdrop": "#20191D",
+        "shelfBackboard": "#2E1F24",
+        "shelfDeck": "#472A30",
+        "shelfLip": "#E8E3DA",
+        "shelfGroove": "#1A1518",
+        "edgeHighlight": "#E8E3DA",
+        "shelfShadow": "#130F11",
+        "sectionDivider": "#E8E3DA",
+        "vacantCell": "#472A30",
+        "sectionText": "#FFF2E8",
+        "focusOutline": "#F4DA73",
+        "interactionAccent": "#F4DA73"
+      },
+      "application": {
+        "background": "#20191D",
+        "surface": "#472A30",
+        "surfaceVariant": "#3B252A",
+        "onBackground": "#FFF2E8",
+        "onSurface": "#FFF2E8",
+        "primary": "#F4DA73",
+        "onPrimary": "#111111",
+        "outline": "#E8E3DA"
+      },
+      "contrast": {
+        "textOnBackground": 15.69,
+        "textOnSurface": 11.64,
+        "primaryText": 13.6,
+        "hardwareText": 5.69,
+        "buttonText": 12.81
+      }
+    }
+  ],
+  "materialTreatments": [
+    {
+      "id": "orbital-vanguard-finish",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.22
+        ],
+        [
+          0.42,
+          "#FFFFFF",
+          0.03
+        ],
+        [
+          1,
+          "#000000",
+          0.23
+        ]
+      ],
+      "texture": "orbital-bearings",
+      "textureOpacity": 0.09
+    },
+    {
+      "id": "relic-kingdom-finish",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.22
+        ],
+        [
+          0.42,
+          "#FFFFFF",
+          0.03
+        ],
+        [
+          1,
+          "#000000",
+          0.23
+        ]
+      ],
+      "texture": null,
+      "textureOpacity": 0
+    },
+    {
+      "id": "velocity-cobalt-finish",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.35
+        ],
+        [
+          0.42,
+          "#FFFFFF",
+          0.03
+        ],
+        [
+          1,
+          "#000000",
+          0.23
+        ]
+      ],
+      "texture": null,
+      "textureOpacity": 0
+    },
+    {
+      "id": "fusion-sentinel-finish",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.22
+        ],
+        [
+          0.42,
+          "#FFFFFF",
+          0.03
+        ],
+        [
+          1,
+          "#000000",
+          0.23
+        ]
+      ],
+      "texture": null,
+      "textureOpacity": 0
+    },
+    {
+      "id": "crystal-eternity-finish",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.22
+        ],
+        [
+          0.42,
+          "#FFFFFF",
+          0.03
+        ],
+        [
+          1,
+          "#000000",
+          0.23
+        ]
+      ],
+      "texture": null,
+      "textureOpacity": 0
+    },
+    {
+      "id": "circuit-grand-prix-finish",
+      "stops": [
+        [
+          0,
+          "#FFFFFF",
+          0.22
+        ],
+        [
+          0.42,
+          "#FFFFFF",
+          0.03
+        ],
+        [
+          1,
+          "#000000",
+          0.23
+        ]
+      ],
+      "texture": "grid-and-apex",
+      "textureOpacity": 0.09
+    }
+  ],
+  "renderRules": {
+    "static": true,
+    "lightingDefault": "off",
+    "patternTileDp": 64,
+    "patternTint": "interactionAccent",
+    "engravingTint": "edgeHighlight",
+    "highContrast": "disable decorative pattern, engraving and finish overlay",
+    "reducedMotion": "no animation",
+    "layerOrder": [
+      "base hardware or shelf color",
+      "material gradient",
+      "pattern",
+      "engraving",
+      "labels and controls"
+    ],
+    "avoid": [
+      "game pixels",
+      "text",
+      "input hit areas",
+      "external assets"
+    ]
+  }
+}
