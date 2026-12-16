@@ -95,6 +95,23 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     @Volatile private var mediaKind = "UNKNOWN"
 
+    private val lastProgressCheckpoint = java.util.concurrent.atomic.AtomicLong(0L)
+
+    private fun persistGuestProgress(
+        text: String,
+        current: Long,
+        maximum: Long,
+    ) {
+        if (text.isBlank() || leaving || failure) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val previous = lastProgressCheckpoint.get()
+        if (previous != 0L && now - previous < 1000L) return
+        if (!lastProgressCheckpoint.compareAndSet(previous, now)) return
+        GameSessionCheckpoint(applicationContext).observe(
+            fields = mapOf("diagnosticTail" to "ARMSX3 callback: $text ($current/$maximum)"),
+        )
+    }
+
     private val launchMachine by lazy {
         com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStateMachine(engine)
     }
@@ -738,6 +755,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             appendLine("frame_period_ns=$framePeriod")
                             appendLine("native_state=$lastState")
                             appendLine("launch_stage=${launchMachine.stage.diagnosticCode}")
+                            if (!retro) {
+                                val progress = com.armsx3.core.ProgressRepository
+                                appendLine("guest_progress=${progress.message.take(240)}")
+                                appendLine("guest_progress_count=${progress.value}/${progress.maximum}")
+                            }
                             appendLine("host_phase=$hostPhase")
                             appendLine("boot_result=$rawBootResult")
                             appendLine("media_kind=$mediaKind")
@@ -1030,6 +1052,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     )
                     runOnUiThread { message = "Starting game" }
                     recordHostPhase("ARMSX3_NATIVE_BOOT")
+                    com.armsx3.core.ProgressRepository.evidenceListener = ::persistGuestProgress
                     val result = Ps3Native.boot(media.path)
                     rawBootResult = "${Ps3Engine.armsx3BootResultName(result)} ($result)"
                     bootAccepted = result == 0
@@ -1594,6 +1617,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        com.armsx3.core.ProgressRepository.evidenceListener = null
         nativeAudio?.close()
         super.onDestroy()
         if (isFinishing) Process.killProcess(Process.myPid())

@@ -46,9 +46,20 @@ class GameLaunchTaskHandler(
                     resultCode == BaseGameActivity.RESULT_ERROR ||
                         resultCode == BaseGameActivity.RESULT_UNEXPECTED_ERROR
                 val disposition = record?.let { checkpoint.disposition(it, explicitFailure) }
+                val unresolvedPs3 =
+                    resultCode == Activity.RESULT_CANCELED && record != null &&
+                        SessionExitEvidence.unresolvedPs3Return(
+                            disposition ?: SessionExitEvidence.Disposition.UNRESOLVED,
+                            record.getProperty("system"),
+                            record.getProperty("stage"),
+                            record.getProperty("pid")?.toIntOrNull() ?: 0,
+                            record.getProperty("shutdownIntent"),
+                            record.getProperty("visibility") == "BACKGROUND",
+                            checkpoint.isLive(record),
+                        )
                 val crash =
                     if (record != null && resultCode != Activity.RESULT_OK &&
-                        (explicitFailure || disposition == SessionExitEvidence.Disposition.FAILURE)
+                        (explicitFailure || disposition == SessionExitEvidence.Disposition.FAILURE || unresolvedPs3)
                     ) {
                         runCatching {
                             NativeSessionJournal.consumeCrash(
@@ -99,7 +110,7 @@ class GameLaunchTaskHandler(
                     }
                     runCatching { checkpoint.clear(record.getProperty("session")) }
                 }
-                Triple(crash, captured?.takeUnless { existing == true }, existing == true)
+                Triple(crash.takeUnless { unresolvedPs3 }, captured?.takeUnless { existing == true }, existing == true)
             }
         if (alreadyRecovered) return
         if (report != null) {

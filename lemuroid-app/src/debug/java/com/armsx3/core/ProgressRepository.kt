@@ -8,6 +8,8 @@ object ProgressRepository {
 
     @Volatile var maximum: Long = 0
 
+    @Volatile var evidenceListener: ((String, Long, Long) -> Unit)? = null
+
     @JvmStatic fun onProgressEvent(
         id: Long,
         current: Long,
@@ -17,6 +19,8 @@ object ProgressRepository {
         value = current
         maximum = max
         if (text != null) message = text.take(1024)
+        // A diagnostic write may never abort the native compiler callback.
+        runCatching { evidenceListener?.invoke(message, current, max) }
         return true
     }
 }
