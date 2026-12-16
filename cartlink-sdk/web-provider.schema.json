@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CARTLINK web provider manifest (registration contract; not yet installable)",
+  "title": "CARTLINK web provider manifest v1",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -23,7 +23,7 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{1,31}$"
+      "pattern": "^(?!pack-)(?!pokedeck$)[a-z0-9][a-z0-9-]{1,31}$"
     },
     "name": {
       "type": "string",
@@ -38,7 +38,8 @@
     "entryUrl": {
       "type": "string",
       "format": "uri",
-      "pattern": "^https://"
+      "pattern": "^https://[a-z0-9.-]+\\.(vercel\\.app|netlify\\.app|pages\\.dev|github\\.io)/[a-zA-Z0-9._~/-]*$",
+      "maxLength": 512
     },
     "games": {
       "type": "array",
@@ -46,7 +47,8 @@
       "maxItems": 100,
       "items": {
         "type": "string",
-        "maxLength": 100
+        "maxLength": 100,
+        "minLength": 1
       }
     },
     "capabilities": {
@@ -60,7 +62,19 @@
           "reference",
           "commands"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "const": "search"
+          }
+        },
+        {
+          "contains": {
+            "const": "pin"
+          }
+        }
+      ]
     },
     "license": {
       "type": "string",
