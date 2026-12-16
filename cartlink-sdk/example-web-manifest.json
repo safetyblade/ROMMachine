@@ -4,7 +4,7 @@
   "id": "example-provider",
   "name": "Example Provider",
   "version": "1.0.0",
-  "entryUrl": "https://example.com/example-provider.html",
+  "entryUrl": "https://your-project.vercel.app/example-provider.html",
   "games": [
     "Example Game"
   ],
