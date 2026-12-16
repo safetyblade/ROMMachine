@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.BuildConfig
@@ -34,6 +35,10 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
@@ -58,6 +63,7 @@ import org.vita3k.emulator.Emulator
 import org.vita3k.emulator.NativeLib
 import org.vita3k.emulator.data.FirmwareInstallState
 import org.vita3k.emulator.data.InstallCallback
+import org.vita3k.emulator.overlay.CartdeckControlArt
 import java.io.File
 
 /** Gate and real Vita3K renderer share one private process and game/save lease. */
@@ -186,10 +192,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             )
                         check(components.firmware == true && components.fonts == true) {
                             "PlayStation Vita firmware or font package is missing. " +
-                                "Install both official PUP files in BIOS Management."
+                                "Install both official PUP files in CARTVAULT → PlayStation Vita → Setup."
                         }
                         check(initialiseNative()) {
-                            "Could not initialise the Vita engine. Verify firmware setup in BIOS Management."
+                            "Could not initialise the Vita engine. Verify firmware setup in CARTVAULT → PlayStation Vita → Setup."
                         }
                         val titles = readNativeTitles()
                         VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
@@ -202,11 +208,24 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             if (isFinishing || isDestroyed) return@launch
             result.fold(
                 onSuccess = { titleId ->
+                    val appearance = ShelfStore.readSavedAppearance(this@VitaRuntimeGateActivity)
+                    val edition = cartdeckEditionPreset(appearance.edition)
+                    val palette = resolveCartdeckAppearance(appearance, resolveCartdeckEdition(edition)).controllerPalette
+                    val colours =
+                        intArrayOf(
+                            palette.bezel.toArgb(),
+                            palette.button.toArgb(),
+                            palette.trim.toArgb(),
+                            palette.accent.toArgb(),
+                            palette.onButton.toArgb(),
+                            palette.focus.toArgb(),
+                        )
                     startActivityForResult(
                         Intent(this@VitaRuntimeGateActivity, VitaGameplayActivity::class.java)
                             .putExtra(Emulator.EXTRA_TITLE_ID, titleId)
                             .putExtra(Emulator.EXTRA_GAME_TITLE, game?.displayName())
-                            .putExtra("cartdeck.game", game),
+                            .putExtra("cartdeck.game", game)
+                            .putExtra("cartdeck.vita.palette", colours),
                         REQUEST_RUNTIME,
                     )
                 },
@@ -570,6 +589,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 
 /** Inherit the pinned SDL renderer and JNI callbacks, not a mock frontend. */
 class VitaGameplayActivity : Emulator() {
+    private val palette by lazy { intent.getIntArrayExtra("cartdeck.vita.palette")?.takeIf { it.size == 6 } }
     private val handler = Handler(Looper.getMainLooper())
     private val pressedControllerKeys = mutableMapOf<Pair<Int, Int>, android.view.KeyEvent>()
     private val controllerManager by lazy {
@@ -626,7 +646,7 @@ class VitaGameplayActivity : Emulator() {
         val overlay = getmOverlay() ?: return
         val parent = overlay.parent as? android.widget.RelativeLayout ?: return
         val pad =
-            VitaRearPadView(this) { action, id, x, y ->
+            VitaRearPadView(this, palette) { action, id, x, y ->
                 if (action < 2 && (cartdeckMenuOpen || !observedRunning || NativeLib.isImeActive())) {
                     false
                 } else {
@@ -671,7 +691,13 @@ class VitaGameplayActivity : Emulator() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         releaseGameplayInputs()
         super.onConfigurationChanged(newConfig)
-        rearPad?.post { positionRearPad() }
+        getmOverlay()?.post {
+            if (!isFinishing && !isDestroyed) {
+                refreshControllerOverlayScope()
+                getmOverlay()?.refreshControls()
+                positionRearPad()
+            }
+        }
     }
 
     private var restartRequested = false
@@ -930,6 +956,7 @@ class VitaGameplayActivity : Emulator() {
     override fun onCreate(savedInstanceState: Bundle?) {
         check(GameSessionCheckpoint(this).current()?.getProperty("component") == VitaLaunchContract.ACTIVITY)
         check(NativeLib.isInitialized())
+        palette?.let { CartdeckControlArt.configure(it[0], it[1], it[2], it[3], it[4], it[5]) }
         super.onCreate(savedInstanceState)
         handler.post(probe)
     }
@@ -1092,6 +1119,7 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
 /** Distinct multi-touch target; the front gameplay surface keeps its own input stream. */
 private class VitaRearPadView(
     context: android.content.Context,
+    private val palette: IntArray?,
     private val send: (Int, Int, Float, Float) -> Boolean,
 ) : android.view.View(context) {
     private val contacts = mutableMapOf<Int, Pair<Float, Float>>()
@@ -1106,19 +1134,19 @@ private class VitaRearPadView(
         super.onDraw(canvas)
         val bounds = android.graphics.RectF(2f, 2f, width - 2f, height - 2f)
         paint.style = android.graphics.Paint.Style.FILL
-        paint.color = 0xcc111923.toInt()
+        paint.color = palette?.get(1)?.let { (it and 0x00ffffff) or 0xcc000000.toInt() } ?: 0xcc111923.toInt()
         canvas.drawRoundRect(bounds, 12f, 12f, paint)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 2f
-        paint.color = 0xff4ed8c4.toInt()
+        paint.color = palette?.get(3) ?: 0xff4ed8c4.toInt()
         canvas.drawRoundRect(bounds, 12f, 12f, paint)
         paint.style = android.graphics.Paint.Style.FILL
-        paint.color = 0xffedf6f2.toInt()
+        paint.color = palette?.get(4) ?: 0xffedf6f2.toInt()
         paint.textSize = minOf(height * .24f, 13f * resources.displayMetrics.scaledDensity)
         paint.textAlign = android.graphics.Paint.Align.CENTER
         canvas.drawText("REAR TOUCH", width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
         contacts.values.forEach { (x, y) ->
-            paint.color = 0xff4ed8c4.toInt()
+            paint.color = palette?.get(3) ?: 0xff4ed8c4.toInt()
             canvas.drawCircle(x * width, y * height, 7f, paint)
         }
     }

@@ -103,7 +103,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun advanceLaunchStage(stage: com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage) {
         launchMachine.advanceTo(stage)
         val current = launchMachine.stage
-        runOnUiThread { launchStage = current }
+        runOnUiThread {
+            launchStage = current
+            if (::storage.isInitialized) checkpointSession()
+        }
     }
 
     private fun recordHostPhase(phase: String) {
@@ -753,7 +756,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             is com.swordfish.lemuroid.app.shared.game.ps3.Armsx3SampleDecision.ConfirmedFailure ->
                                 error(decision.reason)
                             is com.swordfish.lemuroid.app.shared.game.ps3.Armsx3SampleDecision.Continue -> {
-                                launchStage = decision.stage
+                                if (launchStage != decision.stage) {
+                                    launchStage = decision.stage
+                                    checkpointSession()
+                                }
                                 if (!operational) {
                                     message =
                                         if (!surfaceAttached) {
@@ -1080,7 +1086,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         val checkpoint = GameSessionCheckpoint(applicationContext)
         val record = checkpoint.current() ?: return
         if (game?.cartridgeId != record.getProperty("cartridgeId")) return
-        checkpoint.observe(stageName(), sessionFields(), record.getProperty("session"))
+        val verifiedStage = if (failure || operational) stageName() else launchMachine.stage.diagnosticCode
+        checkpoint.observe(verifiedStage, sessionFields(), record.getProperty("session"))
     }
 
     private fun fail(error: Throwable) {
