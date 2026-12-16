@@ -35,6 +35,22 @@ class ArchiveReaderTest {
         get() = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun rawSafArchiveIsNotMistakenForItsOwnMember() {
+        val uri =
+            Uri.parse(
+                "content://com.android.externalstorage.documents/tree/primary%3AROMS/document/" +
+                    "primary%3AROMS%2FPSX%2FDisc%20Archive.zip",
+            )
+        assertEquals(null, ArchiveReader.entryName(uri, "Disc Archive.zip"))
+        assertEquals("Game.cue", ArchiveReader.entryName(uri, "Game.cue"))
+        val rootArchive =
+            Uri.parse("content://com.android.externalstorage.documents/document/primary%3ARoot.7z")
+        assertEquals(null, ArchiveReader.entryName(rootArchive, "Root.7z"))
+        val explicit = ArchiveReader.memberUri(uri, "Disc Archive.zip", keepSourceIdentity = false)
+        assertEquals("Disc Archive.zip", ArchiveReader.entryName(explicit, "Disc Archive.zip"))
+    }
+
+    @Test
     fun zipArchiveIndexesEveryRomWithStableMemberIdentity() {
         val first = ByteArray(4096) { (it % 251).toByte() }
         val second = ByteArray(2048) { ((it + 17) % 251).toByte() }
