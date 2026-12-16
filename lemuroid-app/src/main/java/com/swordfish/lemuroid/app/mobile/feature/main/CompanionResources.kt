@@ -19,20 +19,20 @@ internal class CompanionResources(
     private val corsOrigin: String = CartlinkRegistry.defaultCompanion().trustedOrigin.trimEnd('/'),
     private val restrictedExternal: Boolean = false,
 ) {
-    private fun headers(mime: String): Map<String, String> {
+    private fun headers(): Map<String, String> {
         val headers = mutableMapOf("Access-Control-Allow-Origin" to corsOrigin)
         if (restrictedExternal) {
             headers["Cache-Control"] = "no-store"
             headers["X-Content-Type-Options"] = "nosniff"
             headers["Referrer-Policy"] = "no-referrer"
             headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-            if (mime == "text/html") {
-                headers["Content-Security-Policy"] =
-                    "default-src 'none'; script-src $corsOrigin 'unsafe-inline'; style-src $corsOrigin 'unsafe-inline'; " +
-                    "img-src $corsOrigin data:; font-src $corsOrigin; connect-src $corsOrigin; " +
-                    "worker-src 'none'; child-src 'none'; frame-src 'none'; object-src 'none'; " +
-                    "base-uri 'none'; form-action 'none'; media-src 'none'; manifest-src 'none'"
-            }
+            // Apply the policy even to alternate executable document MIME types.
+            headers["Content-Security-Policy"] =
+                "sandbox allow-scripts allow-same-origin; default-src 'none'; " +
+                "script-src $corsOrigin 'unsafe-inline'; style-src $corsOrigin 'unsafe-inline'; " +
+                "img-src $corsOrigin data:; font-src $corsOrigin; connect-src $corsOrigin; " +
+                "worker-src 'none'; child-src 'none'; frame-src 'none'; object-src 'none'; " +
+                "base-uri 'none'; form-action 'none'; media-src 'none'; manifest-src 'none'"
         }
         return headers
     }
@@ -108,7 +108,7 @@ internal class CompanionResources(
                     encoding,
                     200,
                     "OK",
-                    headers(mime),
+                    headers(),
                     bytes.inputStream(),
                 )
             } finally {
