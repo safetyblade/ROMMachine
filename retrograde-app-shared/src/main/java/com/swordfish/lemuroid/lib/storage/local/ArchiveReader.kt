@@ -432,9 +432,7 @@ object ArchiveReader {
                 SEVEN_ZIP -> Archive.readSupportFormat7zip(archive)
                 else -> throw IOException("Unsupported archive format")
             }
-            if (Archive.readOpenFd(archive, descriptor.fd, BUFFER_SIZE) != 0) {
-                throw IOException("Could not open archive")
-            }
+            Archive.readOpenFd(archive, descriptor.fd, BUFFER_SIZE.toLong())
             return Session(archive, descriptor)
         } catch (error: Throwable) {
             runCatching { Archive.readClose(archive) }
