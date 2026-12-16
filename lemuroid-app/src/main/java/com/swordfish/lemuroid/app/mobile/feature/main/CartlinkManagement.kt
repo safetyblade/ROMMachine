@@ -3,6 +3,8 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Preserved for backward source compatibility; CartlinkRegistry is the canonical registry authority.
 internal enum class CartlinkExtension(val id: String, val title: String, val url: String) {
@@ -54,6 +58,30 @@ internal fun CartlinkManagement(
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var packs by remember { mutableStateOf(CartlinkPackStore.list(context)) }
+    val importPack = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            pending = true
+            scope.launch {
+                try {
+                    if (!authorise() || !CartlinkPackStore.allowed(context)) {
+                        message = "Manager approval required."
+                    } else {
+                        val pack = withContext(Dispatchers.IO) {
+                            val raw = requireNotNull(context.contentResolver.openInputStream(uri)).use { CartlinkPackStore.readBounded(it) }
+                            CartlinkPackStore.install(context, raw)
+                        }
+                        packs = CartlinkPackStore.list(context)
+                        message = "${pack.name} installed. Assign it from a cartridge or Game Menu."
+                    }
+                } catch (e: Exception) {
+                    message = "Pack not installed: ${e.message ?: "invalid pack"}"
+                } finally {
+                    pending = false
+                }
+            }
+        }
+    }
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -122,6 +150,40 @@ internal fun CartlinkManagement(
                         "JUNIOR access: Off (Manager controlled)"
                     },
                 )
+            }
+            if (CartlinkPackStore.allowed(context)) {
+                Text("Community data packs", style = MaterialTheme.typography.titleLarge)
+                Text("Import a CARTLINK JSON pack. Data only; no external code or ROM access.")
+                OutlinedButton(
+                    enabled = !pending,
+                    onClick = { importPack.launch("application/json") },
+                ) { Text("Import plugin pack") }
+                for (pack in packs) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(pack.name, style = MaterialTheme.typography.titleMedium)
+                            Text("${pack.version} · ${pack.records.size} records · ${pack.license}", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(enabled = !pending, onClick = {
+                                pending = true
+                                scope.launch {
+                                    try {
+                                        if (authorise()) {
+                                            withContext(Dispatchers.IO) { CartlinkPackStore.remove(context, pack.id) }
+                                            packs = CartlinkPackStore.list(context)
+                                            message = "Removed ${pack.name}."
+                                        } else message = "Approval required"
+                                    } finally {
+                                        pending = false
+                                    }
+                                }
+                            }) { Text("Remove pack") }
+                        }
+                    }
+                }
             }
             for (spec in CartlinkRegistry.companions) {
                 Surface(
