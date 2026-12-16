@@ -174,7 +174,9 @@ internal fun ReferenceOverlay(
             context.getSharedPreferences("reference-" + workspaceKey + "-" + orientation, 0)
         }
     val card = state.reference?.takeIf {
-        !it.companionId.startsWith("pack-") || CartlinkPackStore.isInstalled(context, it.companionId)
+        CartlinkRegistry.byId(it.companionId) != null ||
+            CartlinkPackStore.isInstalled(context, it.companionId) ||
+            CartlinkWebStore.isInstalled(context, it.companionId)
     }
     var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
