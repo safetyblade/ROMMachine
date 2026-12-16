@@ -34,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -644,13 +645,39 @@ internal fun Consult(
                 var pageLoaded by remember { mutableStateOf(false) }
                 var browser by remember { mutableStateOf<WebView?>(null) }
                 var port by remember { mutableStateOf<WebMessagePort?>(null) }
+                var searchKinds by remember { mutableStateOf<List<CartlinkSearchKind>>(emptyList()) }
+                var searchKind by remember { mutableStateOf("") }
+                var searchQuery by remember { mutableStateOf("") }
+                var searchOffset by remember { mutableStateOf(0) }
+                var searchRequest by remember { mutableStateOf(0) }
+                var searchResults by remember { mutableStateOf<CartlinkSearchEvent.Results?>(null) }
+                var searchRetry by remember { mutableStateOf(0) }
+
+                fun sendSearch() {
+                    val channel = port ?: return
+                    if (!ready || failed || searchKind.isBlank()) return
+                    searchRequest++
+                    searchResults = null
+                    runCatching {
+                        channel.postMessage(WebMessage(CartlinkSearchProtocol.search(
+                            nonce, searchRequest, searchQuery, searchKind, searchOffset,
+                        )))
+                    }
+                }
+
+                LaunchedEffect(ready, searchKinds, searchKind, searchQuery, searchOffset, searchRetry) {
+                    if (!ready || searchKinds.isEmpty()) return@LaunchedEffect
+                    delay(220)
+                    sendSearch()
+                }
 
                 fun sendHandshake(view: WebView) {
                     if (ready || failed || browser !== view) return
                     runCatching { port?.close() }
                     val channels = view.createWebMessageChannel()
                     port = channels[0]
-                    var remaining = 24
+                    var remaining = 160
+                    var remainingPins = 24
                     channels[0].setWebMessageCallback(
                         object : WebMessagePort.WebMessageCallback() {
                             override fun onMessage(
@@ -665,8 +692,30 @@ internal fun Consult(
                                 if (!ready) {
                                     if (payload == "ready/1/$nonce" || payload == "ready/2/$nonce") {
                                         ready = true
+                                        if (payload == "ready/2/$nonce") {
+                                            runCatching { sender.postMessage(WebMessage(CartlinkSearchProtocol.initialise(nonce))) }
+                                        }
                                     }
                                     return
+                                }
+                                if (!activeProfileMayUseCompanion(context)) return
+                                when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
+                                    is CartlinkSearchEvent.State -> {
+                                        searchKinds = event.kinds
+                                        searchKind = event.kind
+                                        searchQuery = event.query
+                                        searchOffset = 0
+                                        searchResults = null
+                                        searchRetry++
+                                        return
+                                    }
+                                    is CartlinkSearchEvent.Results -> {
+                                        if (event.requestId == searchRequest && event.query == searchQuery &&
+                                            event.kind == searchKind && event.offset == searchOffset
+                                        ) searchResults = event
+                                        return
+                                    }
+                                    null -> Unit
                                 }
                                 val parsed =
                                     CartlinkProtocol.parseMessage(
@@ -675,6 +724,7 @@ internal fun Consult(
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return
+                                if (--remainingPins < 0) return
                                 val enriched =
                                     PokeDeckReferenceEnricher.enrich(
                                         reference = parsed,
@@ -761,6 +811,73 @@ internal fun Consult(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
+                    }
+                    if (ready && searchKinds.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = {
+                                    searchQuery = it.take(100).filterNot { ch -> ch.isISOControl() }
+                                    searchOffset = 0
+                                    searchResults = null
+                                },
+                                label = { Text("Search companion") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                searchKinds.forEach { kind ->
+                                    FilterChip(
+                                        selected = kind.id == searchKind,
+                                        onClick = {
+                                            searchKind = kind.id
+                                            searchOffset = 0
+                                            searchResults = null
+                                        },
+                                        label = { Text(kind.label) },
+                                    )
+                                }
+                            }
+                            val result = searchResults
+                            if (searchQuery.isNotBlank()) {
+                                if (result == null) {
+                                    Text("Searching…", style = MaterialTheme.typography.bodySmall)
+                                } else if (result.error.isNotBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(result.error, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = { searchRetry++ }) { Text("Retry") }
+                                    }
+                                } else {
+                                    Text(
+                                        if (result.total == 0) "No matching records" else "${result.offset + 1}–${result.offset + result.results.size} of ${result.total} matches",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (searchOffset > 0) TextButton(onClick = { searchOffset = (searchOffset - 12).coerceAtLeast(0) }) { Text("Previous") }
+                                        result.results.forEach { hit ->
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    port?.postMessage(WebMessage(CartlinkSearchProtocol.open(nonce, searchKind, hit.id)))
+                                                }
+                                            }) { Text(hit.title) }
+                                        }
+                                        if (result.offset + 12 < result.total && result.offset < 10_000) {
+                                            TextButton(onClick = { searchOffset = (searchOffset + 12).coerceAtMost(10_000) }) { Text("More") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider()
                     }
                     AndroidView(
                         modifier = Modifier.fillMaxWidth().weight(1f),
