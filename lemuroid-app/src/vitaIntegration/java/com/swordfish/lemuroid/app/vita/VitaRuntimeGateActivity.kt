@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
+import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
@@ -679,6 +680,53 @@ class VitaGameplayActivity : Emulator() {
         )
 
     private var rearPad: VitaRearPadView? = null
+    private var arcControls: VitaArcControls? = null
+    private var arcFallback = false
+    private var arcRearBounds: android.graphics.Rect? = null
+    private var arcPhysical = false
+    private val arcPresence by lazy { GameplayControllerPresence(this, maxPorts = 1) }
+
+    private fun refreshArcControls() {
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
+        val desired = !arcFallback && !arcPhysical && VitaArcControls.selected(this, game)
+        if (!desired) {
+            removeArcControls()
+            return
+        }
+        if (arcControls != null || getmOverlay()?.parent == null || cartdeckGuestSurface()?.parent == null) return
+        val candidate =
+            runCatching {
+                VitaArcControls(
+                    this,
+                    game,
+                    ::openPauseMenuFromController,
+                    onRearBounds = { bounds ->
+                        arcRearBounds = bounds
+                        positionRearPad()
+                    },
+                    onFallback = {
+                        arcFallback = true
+                        handler.post { removeArcControls() }
+                    },
+                )
+            }.getOrElse {
+                arcFallback = true
+                return
+            }
+        arcControls = candidate
+        runCatching { candidate.install() }.onFailure {
+            arcFallback = true
+            removeArcControls()
+        }
+        rearPad?.bringToFront()
+        ensureOverlayUiOrder()
+    }
+
+    private fun removeArcControls() {
+        val current = arcControls ?: return
+        arcControls = null
+        current.close()
+    }
 
     private fun installRearPad() {
         if (rearPad != null || isFinishing || isDestroyed) return
@@ -712,6 +760,16 @@ class VitaGameplayActivity : Emulator() {
     private fun positionRearPad() {
         val pad = rearPad ?: return
         val parent = pad.parent as? android.widget.RelativeLayout ?: return
+        arcRearBounds?.let { bounds ->
+            pad.layoutParams =
+                android.widget.RelativeLayout.LayoutParams(bounds.width(), bounds.height()).apply {
+                    leftMargin = bounds.left
+                    topMargin = bounds.top
+                }
+            pad.bringToFront()
+            ensureOverlayUiOrder()
+            return
+        }
         val density = resources.displayMetrics.density
         val portrait =
             resources.configuration.orientation ==
@@ -953,6 +1011,7 @@ class VitaGameplayActivity : Emulator() {
         releaseControllerKeys()
         releaseJoystickAxes()
         releaseControllerOverlayInputs()
+        arcControls?.release()
         rearPad?.release()
     }
 
@@ -982,7 +1041,9 @@ class VitaGameplayActivity : Emulator() {
                     }
                     observedRunning = true
                     installRearPad()
+                    refreshArcControls()
                     val visible = !cartdeckMenuOpen && !NativeLib.isImeActive() && !NativeLib.isAppPaused()
+                    arcControls?.setVisible(visible)
                     rearPad?.let { pad ->
                         if (!visible) pad.release()
                         pad.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
@@ -1009,6 +1070,11 @@ class VitaGameplayActivity : Emulator() {
         audioFocus.acquire(audioSelection.behaviour)
         applyAudioGain()
         applyControllerOpacity()
+        arcPresence.start { devices ->
+            arcPhysical = devices.isNotEmpty()
+            if (observedRunning) refreshArcControls()
+        }
+        if (observedRunning) refreshArcControls()
         mappingJob?.cancel()
         mappingJob =
             lifecycleScope.launch {
@@ -1023,6 +1089,8 @@ class VitaGameplayActivity : Emulator() {
     override fun onPause() {
         audioFocus.release()
         applyAudioGain()
+        arcPresence.stop()
+        arcControls?.setVisible(false)
         mappingJob?.cancel()
         bindings = null
         releaseGameplayInputs()
@@ -1054,6 +1122,7 @@ class VitaGameplayActivity : Emulator() {
         mappingJob?.cancel()
         releaseGameplayInputs()
         handler.removeCallbacks(probe)
+        removeArcControls()
         super.onDestroy()
     }
 }
