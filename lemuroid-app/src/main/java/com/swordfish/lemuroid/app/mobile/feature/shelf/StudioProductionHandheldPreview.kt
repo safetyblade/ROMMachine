@@ -3,9 +3,10 @@ package com.swordfish.lemuroid.app.mobile.feature.shelf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,13 +83,14 @@ internal fun StudioProductionHandheldPreview(
         }
     val profile = standaloneGripFactory(selection.system, selection.controller)
     BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().height(height),
+        modifier = Modifier.fillMaxWidth().heightIn(max = height),
         contentAlignment = Alignment.Center,
     ) {
         if (fitted == null || profile == null || inventory == null) {
             Text("No controller fit for this preview.")
         } else {
-            val scale = minOf(maxWidth.value / width, maxHeight.value / logicalHeight).coerceAtLeast(0.01f)
+            val scale = studioPreviewScale(maxWidth.value, maxHeight.value, width, logicalHeight)
+            if (scale <= 0f) return@BoxWithConstraints
             val density = Density(LocalDensity.current.density * scale, 1f)
 
             fun rect(bounds: PivotArcBounds) =
@@ -97,50 +100,63 @@ internal fun StudioProductionHandheldPreview(
                     bounds.right * density.density,
                     bounds.bottom * density.density,
                 )
-            CompositionLocalProvider(
-                LocalDensity provides density,
-                LocalLemuroidPadTheme provides LemuroidPadTheme(resolved.controllerPalette),
+            // Measure the preview frame in the host density before scaling the shared renderer.
+            // All shell, aperture and controller layers use one clipped, centered origin.
+            Box(
+                Modifier
+                    .size((width * scale).dp, (logicalHeight * scale).dp)
+                    .clipToBounds()
+                    .testTag("studio-production-handheld"),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier.requiredSize(width.dp, logicalHeight.dp)
-                        .background(resolved.tokens.bezel)
-                        .testTag("studio-production-handheld"),
+                CompositionLocalProvider(
+                    LocalDensity provides density,
+                    LocalLemuroidPadTheme provides LemuroidPadTheme(resolved.controllerPalette),
                 ) {
-                    CartdeckConsoleShell(
-                        tokens = resolved.tokens,
-                        videoBounds = rect(viewport),
-                        rootBounds = Rect(0f, 0f, width * density.density, logicalHeight * density.density),
-                        isLandscape = landscape,
-                        controlBounds = (fitted.controls.values + fitted.dock.targets.values).map(::rect),
-                        patternId = resolved.patternId,
-                        stampId = resolved.stampId,
-                        decal = resolved.decal,
-                        lighting = resolved.lighting,
-                        highContrast = appearance.highContrast,
-                        isDualScreen = dualScreen,
-                    )
-                    StandaloneGripArcHardware(fitted, resolved.tokens, landscape)
-                    PadKit(
-                        onInputEvents = {},
-                        hapticFeedbackType = HapticFeedbackType.NONE,
-                        simulatedState = remember { mutableStateOf(InputState()) },
-                        simulatedControlIds = remember { mutableStateOf(emptySet()) },
-                    ) {
-                        GripArcCombinedControls(fitted, standalone = true)
-                    }
-                    GripArcAccessory(
-                        fitted.dock,
-                        profile,
-                        resolved.tokens,
-                        fullscreenWithGamepad = false,
-                        isLoading = false,
-                        onPressed = { _, _, _ -> },
-                        drawHousing = false,
-                        inputLabels = StandaloneGripArcLayout.actionLabels(inventory),
-                        typedActions = true,
-                    )
+                    Box(Modifier.fillMaxSize().background(resolved.tokens.bezel)) {
+                        CartdeckConsoleShell(
+                            tokens = resolved.tokens,
+                            videoBounds = rect(viewport),
+                            rootBounds = Rect(0f, 0f, width * density.density, logicalHeight * density.density),
+                            isLandscape = landscape,
+                            controlBounds = (fitted.controls.values + fitted.dock.targets.values).map(::rect),
+                            patternId = resolved.patternId,
+                            stampId = resolved.stampId,
+                            decal = resolved.decal,
+                            lighting = resolved.lighting,
+                            highContrast = appearance.highContrast,
+                            isDualScreen = dualScreen,
+                        )
+                        StandaloneGripArcHardware(fitted, resolved.tokens, landscape)
+                        PadKit(
+                            onInputEvents = {},
+                            hapticFeedbackType = HapticFeedbackType.NONE,
+                            simulatedState = remember { mutableStateOf(InputState()) },
+                            simulatedControlIds = remember { mutableStateOf(emptySet()) },
+                        ) {
+                            GripArcCombinedControls(fitted, standalone = true)
+                        }
+                        GripArcAccessory(
+                            fitted.dock,
+                            profile,
+                            resolved.tokens,
+                            fullscreenWithGamepad = false,
+                            isLoading = false,
+                            onPressed = { _, _, _ -> },
+                            drawHousing = false,
+                            inputLabels = StandaloneGripArcLayout.actionLabels(inventory),
+                            typedActions = true,
+                        )
+                        }
                 }
             }
         }
     }
 }
+
+internal fun studioPreviewScale(
+    availableWidth: Float,
+    availableHeight: Float,
+    logicalWidth: Float,
+    logicalHeight: Float,
+): Float = minOf(availableWidth / logicalWidth, availableHeight / logicalHeight).coerceAtLeast(0f)
