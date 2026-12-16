@@ -21,3 +21,10 @@ jobs:
           node-version: '22'
       - run: npm test
         working-directory: cartlink-sdk
+      - run: npm run build:creator
+        working-directory: cartlink-sdk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartlink-creator-offline
+          path: cartlink-sdk/creator/dist/cartlink-creator.html
+          if-no-files-found: error
