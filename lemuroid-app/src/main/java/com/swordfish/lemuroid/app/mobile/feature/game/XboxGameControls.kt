@@ -67,6 +67,7 @@ internal fun XboxGameControls(
     onTogglePivotHold: (Int) -> Unit = {},
     nativeMotionArc: MotionArcNativeSession? = null,
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
+    onLayoutFallback: (() -> Unit)? = null,
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
@@ -378,7 +379,10 @@ internal fun XboxGameControls(
         }
         if (settledFailure && !useStandardForSession) {
             androidx.compose.material3.AlertDialog(
-                onDismissRequest = { useStandardForSession = true },
+                onDismissRequest = {
+                    useStandardForSession = true
+                    onLayoutFallback?.invoke()
+                },
                 title = { androidx.compose.material3.Text("CARTDECK controller layout") },
                 text = {
                     androidx.compose.material3.Text(
@@ -389,6 +393,7 @@ internal fun XboxGameControls(
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         useStandardForSession = true
+                        onLayoutFallback?.invoke()
                     }) { androidx.compose.material3.Text("Continue") }
                 },
             )
@@ -529,7 +534,7 @@ internal fun XboxGameControls(
                         },
                     )
                     if (motionFit == null && placement == null && pivotPlacement == null &&
-                        !physicalControllerConnected && !isTv
+                        !physicalControllerConnected && !isTv && onLayoutFallback == null
                     ) {
                         val config = TouchControllerID.getConfig(controllerId)
                         val effectiveSettings =

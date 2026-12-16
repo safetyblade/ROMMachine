@@ -118,12 +118,42 @@ new = """        super.onConfigurationChanged(newConfig);
         refreshNativeDisplayRotation();"""
 if source.count(old) != 1:
     raise SystemExit("Unexpected Vita orientation callback")
-activity.write_text(source.replace(old, new))
+source = source.replace(old, new)
+old = "    public InputOverlay getmOverlay() {"
+if source.count(old) != 1:
+    raise SystemExit("Unexpected Vita guest surface accessor")
+activity.write_text(source.replace(old, """    public EmuSurface cartdeckGuestSurface() {
+        return mSurface;
+    }
+
+    public InputOverlay getmOverlay() {""", 1))
 
 # Preserve multi-finger native input, prevent stuck directions and clamp all
 # actual drawable bounds (including user-scaled controls) to the viewport.
 input_overlay = root / "android/app/src/main/java/org/vita3k/emulator/overlay/InputOverlay.java"
 source = input_overlay.read_text()
+replace_once(
+    "  public void draw(Canvas canvas)\n",
+    """  private boolean cartdeckSharedControls = false;
+
+  public void setCartdeckSharedControls(boolean enabled) {
+    if (enabled == cartdeckSharedControls) return;
+    releaseAllInputs();
+    cartdeckSharedControls = enabled;
+    invalidate();
+  }
+
+  public void draw(Canvas canvas)
+"""
+)
+replace_once(
+    "    super.draw(canvas);",
+    "    super.draw(canvas);\n    if (cartdeckSharedControls) return;"
+)
+replace_once(
+    "    if (mOverlayMask == 0)\n      return false;",
+    "    if (cartdeckSharedControls) return false;\n    if (mOverlayMask == 0)\n      return false;"
+)
 replace_once(
     "    if (mOverlayMask == 0)\n      return false;",
     """    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {

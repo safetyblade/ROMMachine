@@ -110,6 +110,7 @@ internal fun PadKitScope.MotionArcNativeControls(
             SystemID.WII_U -> if (wiiuPro) motionArcCemuProSeats else motionArcCemuGamePadSeats
             SystemID.XBOX -> motionArcXboxSeats
             SystemID.XBOX360 -> motionArcXeniaSeats
+            SystemID.PLAYSTATION_VITA -> nativeSeats(system, TouchControllerID.PSX_DUALSHOCK)
             else -> motionArcDualShockSeats
         }
     val native = fit.bounds.filterKeys { seats.seat(it) != null }

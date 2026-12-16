@@ -832,7 +832,21 @@ internal object StandaloneGripArcLayout {
             TouchControllerID.XBOX, TouchControllerID.XBOX360 -> withStickClicks(controller, "LS", "RS")
             TouchControllerID.MELONDS, TouchControllerID.DESMUME -> NativeControlInventory.forHoldTray(controller)
             TouchControllerID.PSP, TouchControllerID.PSX_DUALSHOCK, TouchControllerID.NINTENDO_3DS -> {
-                if (controller == TouchControllerID.PSX_DUALSHOCK &&
+                if (controller == TouchControllerID.PSX_DUALSHOCK && system == SystemID.PLAYSTATION_VITA) {
+                    NativeControlInventory.forController(controller)?.let { inventory ->
+                        inventory.copy(
+                            controls =
+                                inventory.controls.filterNot {
+                                    it.key in setOf("L2", "R2", "LS", "RS", "L3", "R3")
+                                }.map { seat ->
+                                    when (seat.key) {
+                                        "L", "R" -> seat.copy(label = seat.key, pressCode = null)
+                                        else -> seat.copy(pressCode = null)
+                                    }
+                                },
+                        )
+                    }
+                } else if (controller == TouchControllerID.PSX_DUALSHOCK &&
                     system in setOf(SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3)
                 ) {
                     withStickClicks(controller, "L3", "R3")

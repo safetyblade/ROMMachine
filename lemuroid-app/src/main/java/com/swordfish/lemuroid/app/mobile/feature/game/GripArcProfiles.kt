@@ -258,15 +258,20 @@ internal fun supportsStandaloneGripActions(system: SystemID?): Boolean =
             SystemID.DREAMCAST, SystemID.GAMECUBE, SystemID.PSP, SystemID.PSX, SystemID.NINTENDO_3DS,
             SystemID.WS, SystemID.WSC, SystemID.FBNEO, SystemID.MAME2003PLUS, SystemID.N64,
             SystemID.XBOX, SystemID.XBOX360, SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3,
-            SystemID.WII_U, SystemID.WII, SystemID.NDS,
+            SystemID.WII_U, SystemID.WII, SystemID.NDS, SystemID.PLAYSTATION_VITA,
         )
 
 internal fun CartdeckLayoutMode.forSystem(system: SystemID?): ArcControlMode =
     when (this) {
         CartdeckLayoutMode.STANDARD -> ArcControlMode.STANDARD
-        CartdeckLayoutMode.ONE_HAND -> ArcControlMode.PIVOTARC
+        CartdeckLayoutMode.ONE_HAND ->
+            if (system == SystemID.PLAYSTATION_VITA) ArcControlMode.STANDARD else ArcControlMode.PIVOTARC
         CartdeckLayoutMode.GRIPARC ->
-            if (supportsStandaloneGripActions(system)) ArcControlMode.STANDARD_GRIPARC else ArcControlMode.STANDARD
+            if (supportsStandaloneGripActions(system) && system != SystemID.PLAYSTATION_VITA) {
+                ArcControlMode.STANDARD_GRIPARC
+            } else {
+                ArcControlMode.STANDARD
+            }
     }
 
 internal fun standaloneGripFactory(
@@ -304,6 +309,12 @@ internal fun standaloneGripFactory(
             count = 2,
             mappings = listOf(listOf(KeyEvent.KEYCODE_BUTTON_Y), listOf(b), emptyList(), emptyList()),
             behaviors = listOf(GripArcBehavior.HOLD, GripArcBehavior.HOLD),
+        )
+    }
+    if (system == SystemID.PLAYSTATION_VITA) {
+        return GripArcProfile(
+            mappings = listOf(shoulderChord, listOf(KeyEvent.KEYCODE_BUTTON_Y), listOf(b), listOf(a)),
+            behaviors = listOf(GripArcBehavior.MOMENTARY, GripArcBehavior.HOLD, GripArcBehavior.HOLD, GripArcBehavior.HOLD),
         )
     }
     if (system == SystemID.PLAYSTATION_2 || system == SystemID.PLAYSTATION_3) {
