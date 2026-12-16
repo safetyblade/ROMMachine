@@ -124,6 +124,7 @@ internal object GripArcMaximumSize {
             val key = control.key
             val original = baseline.controls.getValue(key)
             val originalVisual = baseline.visuals.getValue(key)
+
             fun fits(candidate: PivotArcBounds): Boolean {
                 val clearance = candidate.inset(1f)
                 return candidate.inside(panel, tolerance = 0f) &&

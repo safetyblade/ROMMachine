@@ -186,14 +186,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         ) {
                             "Session checkpoint mismatch. Return to Shelf and reopen the cartridge."
                         }
-                        val components =
-                            com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness.components(
-                                this@VitaRuntimeGateActivity,
-                            )
-                        check(components.firmware == true && components.fonts == true) {
-                            "PlayStation Vita firmware or font package is missing. " +
-                                "Install both official PUP files in CARTVAULT → PlayStation Vita → Setup."
-                        }
+                        // APK upgrades invalidate cached observations. Verify the actual
+                        // installed components instead; native recovery protection still applies.
                         check(initialiseNative()) {
                             "Could not initialise the Vita engine. " +
                                 "Verify firmware setup in CARTVAULT → PlayStation Vita → Setup."

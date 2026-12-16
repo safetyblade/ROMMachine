@@ -924,6 +924,9 @@ private fun VitaSetupSection(
             val next =
                 when {
                     setupReady -> "System files are ready. Continue to your games." to onOpenGames
+                    firmwareReadiness == ConsoleReadinessState.VERIFICATION_REQUIRED ||
+                        fontsReadiness == ConsoleReadinessState.VERIFICATION_REQUIRED ->
+                        "Check for existing system files before selecting installation packages." to onVerifyReadiness
                     firmwareReadiness != ConsoleReadinessState.VERIFIED ->
                         "Select the official main firmware file (PSVUPDAT.PUP)." to onSelectFirmware
                     fontsReadiness != ConsoleReadinessState.VERIFIED ->

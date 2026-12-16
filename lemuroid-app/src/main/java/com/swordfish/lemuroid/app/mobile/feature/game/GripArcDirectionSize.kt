@@ -42,13 +42,20 @@ internal class GripArcDirectionStore(context: Context) {
         system: SystemID,
         value: GripArcDirectionSize,
     ) {
-        store.setEngineOption(null, "dpad", system.name, value.name, GripArcDirectionSize.entries.map { it.name }.toSet())
+        store.setEngineOption(
+            null,
+            "dpad",
+            system.name,
+            value.name,
+            GripArcDirectionSize.entries.map { it.name }.toSet(),
+        )
     }
 }
 
 internal fun supportsDirectionSize(controller: TouchControllerID?): Boolean =
     StandaloneGripArcLayout.supports(controller) &&
-        controller !in setOf(TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_CLASSIC)
+        controller !in
+        setOf(TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_CLASSIC)
 
 @Composable
 internal fun rememberGripArcDirectionSize(system: SystemID): State<GripArcDirectionSize> {
