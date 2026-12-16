@@ -608,6 +608,12 @@ class FinishQa03VerificationTest {
     fun qa03E_compactFloatingCardAndHardwareDockedPortraitRenderCleanly() {
         val thunder = appearanceFor(CartdeckCuratedDesigns.THUNDER_ID)
         val game = sampleGame(401, "Pokémon Emerald", "emerald.gba", "gba")
+        com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(
+            compose.activity,
+            game,
+            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkCartridgePrefs()
+                .withAssignedCompanion(com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRegistry.POKEDECK_ID),
+        )
         val state =
             CompanionState().apply {
                 quick = true
@@ -657,6 +663,12 @@ class FinishQa03VerificationTest {
     fun qa03E_hardwareDockedLandscapeUsesActiveVelocityCobaltChassis() {
         val velocity = appearanceFor("velocity-cobalt")
         val game = sampleGame(402, "Pokémon Sapphire", "sapphire.gba", "gba")
+        com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(
+            compose.activity,
+            game,
+            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkCartridgePrefs()
+                .withAssignedCompanion(com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRegistry.POKEDECK_ID),
+        )
         val state =
             CompanionState().apply {
                 quick = true
