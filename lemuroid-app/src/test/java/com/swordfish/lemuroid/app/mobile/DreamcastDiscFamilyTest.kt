@@ -119,7 +119,7 @@ class DreamcastDiscFamilyTest {
             directory.mkdirs()
             directory.resolve("disc.gdi").writeText("previous complete descriptor")
             directory.resolve("track.bin").writeBytes(byteArrayOf(9, 8, 7))
-            val descriptor = "2\\n1 0 4 2352 track.bin 0\\n2 4500 0 2352 track02.raw 0".toByteArray()
+            val descriptor = "2\n1 0 4 2352 track.bin 0\n2 4500 0 2352 track02.raw 0".toByteArray()
             val sources =
                 mapOf(
                     "disc.gdi" to
@@ -145,7 +145,11 @@ class DreamcastDiscFamilyTest {
 
             assertEquals("previous complete descriptor", directory.resolve("disc.gdi").readText())
             assertArrayEquals(byteArrayOf(9, 8, 7), directory.resolve("track.bin").readBytes())
-            assertFalse(root.resolve("cache").listFiles().orEmpty().any { it.name.contains(".pending-") })
+            assertFalse(
+                root.resolve("cache").listFiles().orEmpty().any {
+                    it.name.contains(".pending-") || it.name.contains(".backup-")
+                },
+            )
         } finally {
             root.deleteRecursively()
         }

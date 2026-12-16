@@ -151,7 +151,9 @@ object ArchiveReader {
 
         return try {
             openLibarchiveEntry(archiveFile, extension, entryName)
-        } catch (error: UnsatisfiedLinkError) {
+        } catch (error: LinkageError) {
+            // A failed native class initialization also surfaces as NoClassDefFoundError
+            // on subsequent attempts. Keep ZIP extraction usable in that case.
             if (extension != ZIP) throw IOException("The 7z reader is unavailable", error)
             openZipFallback(archiveFile, entryName)
         }

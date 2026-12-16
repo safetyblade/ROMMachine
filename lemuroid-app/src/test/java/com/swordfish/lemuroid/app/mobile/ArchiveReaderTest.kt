@@ -50,8 +50,13 @@ class ArchiveReaderTest {
         assertNotNull(expanded[0].parsedStorageFile)
         assertNotNull(expanded[1].parsedStorageFile)
 
-        val restored = ArchiveReader.openEntry(context, expanded[0].uri, "first.gba").use { it.readBytes() }
-        assertArrayEquals(first, restored)
+        // Repeated opens must still work when native class initialization is unavailable.
+        repeat(2) {
+            val restored = ArchiveReader.openEntry(context, expanded[0].uri, "first.gba").use { it.readBytes() }
+            assertArrayEquals(first, restored)
+            val restoredSecond = ArchiveReader.openEntry(context, expanded[1].uri, "second.gbc").use { it.readBytes() }
+            assertArrayEquals(second, restoredSecond)
+        }
     }
 
     @Test

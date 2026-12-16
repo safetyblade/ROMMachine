@@ -196,11 +196,15 @@ class CartridgeExperienceTest {
         assertEquals(1, imports)
     }
 
-    @Test fun scanProgressKeepsLibraryVisibleAndPreventsDuplicateImports() {
-        home(HomeViewModel.UIState(indexInProgress = true, discoveryGames = listOf(game)))
-        compose.onNodeWithText("Add").assertIsNotEnabled()
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun scanProgressKeepsLibraryVisibleAndPreventsDuplicateImports() {
+        var imports = 0
+        home(HomeViewModel.UIState(indexInProgress = true, discoveryGames = listOf(game)), onAdd = { imports++ })
+        compose.onNodeWithText("Add").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithText("Adding cartridges… Your library stays available.").assertExists()
         compose.onNodeWithContentDescription("Atlas, GB, spine facing").assertExists()
+        assertEquals(0, imports)
     }
 
     @Test fun populatedShelfShowsMultipleSystemsWithIdenticalSelectionContract() {
@@ -385,10 +389,12 @@ class CartridgeExperienceTest {
         compose.onNodeWithText("Resume").assertDoesNotExist()
     }
 
-    @Test fun continueRetainsExistingRecentRecord() {
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun continueRetainsExistingRecentRecord() {
         var selected: Game? = null
         home(HomeViewModel.UIState(indexInProgress = false, recentGames = listOf(game)), onSelect = { selected = it })
-        compose.onNodeWithText("Continue", substring = true).performClick()
+        compose.onNodeWithText("Continue").assertIsDisplayed().assertIsEnabled().performClick()
         assertEquals(game, selected)
     }
 
@@ -396,14 +402,20 @@ class CartridgeExperienceTest {
     @Config(qualifiers = "w720dp-h360dp-land")
     fun shortLandscapeKeepsImportAndResumeWithoutPermanentSearch() {
         var selected: Game? = null
+        var imports = 0
         home(
             HomeViewModel.UIState(indexInProgress = true, recentGames = listOf(game)),
+            onAdd = { imports++ },
             onSelect = { selected = it },
         )
-        compose.onNodeWithText("Add").assertIsNotEnabled()
         compose.onNodeWithText("Search collection").assertDoesNotExist()
-        compose.onNodeWithText("Continue", substring = true).performClick()
+        compose.onNodeWithContentDescription("Atlas, GB, spine facing").assertExists()
+        compose.onNodeWithText("Filter").assertIsDisplayed()
+        compose.onNodeWithText("Manage Shelf").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Add Cartridges").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Continue · Atlas").assertIsDisplayed().assertIsEnabled().performClick()
         assertEquals(game, selected)
+        assertEquals(0, imports)
         compose.onNodeWithContentDescription("Atlas, GB, spine facing").assertExists()
     }
 
