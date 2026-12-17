@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
+import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
@@ -33,10 +34,12 @@ internal object CartlinkEditionAdapters {
         val schemaVersion: Int = 1,
     ) {
         fun decodeSave(bytes: ByteArray): String? =
-            when (saveDecoder) {
-                SaveDecoder.EMERALD_EN_V1 -> CartlinkEmeraldParty.decodeVerifiedSave(bytes)
-                null -> null
-            }
+            annotate(
+                when (saveDecoder) {
+                    SaveDecoder.EMERALD_EN_V1 -> CartlinkEmeraldParty.decodeVerifiedSave(bytes)
+                    null -> null
+                },
+            )
 
         fun nativeBattleMethod(): String? =
             when (battleDecoder) {
@@ -45,9 +48,21 @@ internal object CartlinkEditionAdapters {
             }
 
         fun decodeBattle(values: IntArray): String? =
-            when (battleDecoder) {
-                BattleDecoder.EMERALD_EN_V1 -> CartlinkLiveBattle.decode(values)
-                null -> null
+            annotate(
+                when (battleDecoder) {
+                    BattleDecoder.EMERALD_EN_V1 -> CartlinkLiveBattle.decode(values)
+                    null -> null
+                },
+            )
+
+        private fun annotate(snapshot: String?): String? =
+            snapshot?.let {
+                JSONObject(it)
+                    .put("editionId", editionId)
+                    .put("adapterId", id)
+                    .put("schemaVersion", schemaVersion)
+                    .put("releaseKind", releaseKind.name.lowercase())
+                    .toString()
             }
     }
 
