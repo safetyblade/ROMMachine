@@ -668,6 +668,7 @@ class VitaGameplayActivity : Emulator() {
 
     private var rearPad: VitaRearPadView? = null
     private var arcControls: VitaArcControls? = null
+
     // Only an explicit recovery choice can grant native artwork/touch ownership.
     private var arcFallback = false
     private var arcInstallFailed = false
