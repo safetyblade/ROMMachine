@@ -52,9 +52,19 @@ jobs:
           $gi = "$env:RUNNER_TEMP/gameinput"
           Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.324/microsoft.gameinput.4.1.324.nupkg' -OutFile "$gi.zip"
           Expand-Archive "$gi.zip" $gi
-          $header = @(Get-ChildItem $gi -Recurse -Filter GameInput.h)
-          $lib = @(Get-ChildItem $gi -Recurse -Filter GameInput.lib | Where-Object { $_.FullName -match "[\\/]$arch[\\/]" })
-          if ($header.Count -ne 1 -or $lib.Count -ne 1) { throw 'GameInput SDK layout mismatch' }
+          Get-ChildItem $gi -Recurse -File | ForEach-Object { Write-Host $_.FullName.Substring($gi.Length) }
+          $header = @(Get-ChildItem $gi -Recurse -File -Filter GameInput.h | Where-Object { $_.FullName -notmatch '[\\/](xbox|gdk)[\\/]' })
+          $lib = @(Get-ChildItem $gi -Recurse -File -Filter GameInput.lib | Where-Object { $_.FullName -match "[\\/]$arch[\\/]" -and $_.FullName -notmatch '[\\/](xbox|gdk)[\\/]' })
+          if ($header.Count -gt 1) {
+            $canonical = @($header | Where-Object { $_.DirectoryName -eq (Join-Path $gi 'native/include') })
+            if ($canonical.Count -eq 1) { $header = $canonical }
+          }
+          if ($lib.Count -gt 1) {
+            $canonical = @($lib | Where-Object { $_.DirectoryName -eq (Join-Path $gi "native/lib/$arch").Replace('/','\') })
+            if ($canonical.Count -eq 1) { $lib = $canonical }
+          }
+          if ($header.Count -ne 1 -or $lib.Count -ne 1) { throw "GameInput SDK layout mismatch: headers=$($header.Count), libraries=$($lib.Count)" }
+          Write-Host "GameInput header: $($header[0].FullName); library: $($lib[0].FullName)"
           cmake -S cartdeck-windows/native -B "$env:RUNNER_TEMP/host-build" -A $arch "-DMGBA_SOURCE=$env:RUNNER_TEMP/mgba" "-DGAMEINPUT_INCLUDE=$($header[0].DirectoryName)" "-DGAMEINPUT_LIBRARY=$($lib[0].FullName)"
           if ($LASTEXITCODE) { throw 'host configure failed' }
           cmake --build "$env:RUNNER_TEMP/host-build" --config Release
@@ -65,7 +75,7 @@ jobs:
           Copy-Item $dll[0].FullName $pkg.FullName
           Copy-Item "$env:RUNNER_TEMP/host-build/Release/cartdeck-gba-host.exe" $pkg.FullName
           foreach ($name in @('GameInputRedist.dll','GameInputRawInputProxy.exe')) {
-            $bin = @(Get-ChildItem $gi -Recurse -Filter $name | Where-Object { $_.FullName -match "[\\/]$arch[\\/]" })
+            $bin = @(Get-ChildItem (Join-Path $gi "native/bin/$arch") -File -Filter $name)
             if ($bin.Count -ne 1) { throw "GameInput runtime missing: $name" }
             Copy-Item $bin[0].FullName $pkg.FullName
           }
