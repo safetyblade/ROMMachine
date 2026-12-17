@@ -5,6 +5,9 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.RelativeLayout
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
@@ -32,15 +35,18 @@ internal class VitaArcControls(
     private val guest = requireNotNull(host.cartdeckGuestSurface())
     private val parent = requireNotNull(guest.parent as? RelativeLayout)
     private val originalLayout = guest.layoutParams
-    private var visible = true
+    private var visible = false
     private var closed = false
+    private var installed = false
+    private var physicalController by mutableStateOf(false)
+    val hasViewport: Boolean get() = viewport != null && !closed
     private var viewport: Rect? = null
     private var frontDownTime: Long? = null
     private val gate = PivotArcHeldInputGate { action, code -> sendButton(code, action == KeyEvent.ACTION_DOWN) }
     private val motion =
         MotionArcNativeSession(
             gate,
-            canBegin = { visible && !closed },
+            canBegin = { visible && hasViewport && !physicalController },
         ) { stick, x, y ->
             sendStick(if (stick == MotionArcCapabilityRegistry.Stick.LEFT) 1 else 2, x, y)
         }.also { session -> gate.onNeutralized = session::gateCleared }
@@ -48,7 +54,7 @@ internal class VitaArcControls(
         View(host).apply {
             contentDescription = "Vita front touchscreen"
             setOnTouchListener { _, event ->
-                if (!visible || closed) {
+                if (!visible || !hasViewport) {
                     false
                 } else {
                     when (event.actionMasked) {
@@ -66,8 +72,9 @@ internal class VitaArcControls(
                     XboxGameControls(
                         onInput = ::input,
                         controllerId = TouchControllerID.PSX_DUALSHOCK,
+                        physicalControllerConnected = physicalController,
                         game = game,
-                        canUseGrip = { visible && !closed },
+                        canUseGrip = { visible && hasViewport && !physicalController },
                         onGripMenu = onMenu,
                         presentationAspect = 16f / 9f,
                         pivotSystem = SystemID.PLAYSTATION_VITA,
@@ -84,8 +91,10 @@ internal class VitaArcControls(
         }
 
     fun install() {
-        check(overlay.parent === parent)
+        check(!installed && !closed && overlay.parent === parent)
         overlay.setCartdeckSharedControls(true)
+        deck.visibility = View.INVISIBLE
+        front.visibility = View.INVISIBLE
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(
             deck,
@@ -95,7 +104,16 @@ internal class VitaArcControls(
             ),
         )
         parent.addView(front, RelativeLayout.LayoutParams(1, 1))
+        installed = true
+        overlay.setCartdeckVirtualPadActive(!physicalController)
         host.ensureOverlayUiOrder()
+    }
+
+    fun setPhysicalControllerConnected(value: Boolean) {
+        if (closed || physicalController == value) return
+        release()
+        physicalController = value
+        if (installed) overlay.setCartdeckVirtualPadActive(!value)
     }
 
     private fun placeGuest(bounds: Rect) {
@@ -108,13 +126,17 @@ internal class VitaArcControls(
         val gap = (4f * host.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val available = bounds.height() - rearHeight - gap
         if (available <= 0) {
-            onFallback()
+            viewport = null
+            front.visibility = View.INVISIBLE
+            onRearBounds(null)
             return
         }
         val width = minOf(bounds.width(), (available * 16f / 9f).toInt())
         val height = (width * 9f / 16f).toInt()
         if (width <= 0 || height <= 0) {
-            onFallback()
+            viewport = null
+            front.visibility = View.INVISIBLE
+            onRearBounds(null)
             return
         }
         val x = bounds.centerX() - width / 2
@@ -122,6 +144,7 @@ internal class VitaArcControls(
         val native = Rect(x, y, x + width, y + height)
         guest.layoutParams = params(native)
         front.layoutParams = params(native)
+        front.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         val rearWidth = minOf(bounds.width(), (180f * host.resources.displayMetrics.density).toInt())
         val rearX = bounds.centerX() - rearWidth / 2
         onRearBounds(Rect(rearX, bounds.bottom - rearHeight, rearX + rearWidth, bounds.bottom))
@@ -139,7 +162,7 @@ internal class VitaArcControls(
         if (!value) release()
         visible = value
         deck.visibility = if (value) View.VISIBLE else View.INVISIBLE
-        front.visibility = if (value) View.VISIBLE else View.INVISIBLE
+        front.visibility = if (value && hasViewport) View.VISIBLE else View.INVISIBLE
     }
 
     fun release() {
@@ -165,13 +188,14 @@ internal class VitaArcControls(
         parent.removeView(deck)
         deck.disposeComposition()
         guest.layoutParams = originalLayout
-        overlay.setCartdeckSharedControls(false)
-        host.refreshControllerOverlayScope()
+        // Removing a deck is not permission to enable the engine overlay.
+        installed = false
+        overlay.setCartdeckVirtualPadActive(false)
         onRearBounds(null)
     }
 
     private fun input(events: List<InputEvent>) {
-        if (!visible || closed) return
+        if (!visible || !hasViewport || physicalController) return
         for (event in events) {
             when (event) {
                 is InputEvent.Button ->

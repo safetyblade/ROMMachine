@@ -479,8 +479,12 @@ internal fun XboxGameControls(
         if (settledFailure && !useStandardForSession) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = {
-                    useStandardForSession = true
-                    onLayoutFallback?.invoke()
+                    if (vitaHost) {
+                        settledFailure = false
+                    } else {
+                        useStandardForSession = true
+                        onLayoutFallback?.invoke()
+                    }
                 },
                 title = { androidx.compose.material3.Text("CARTDECK controller layout") },
                 text = {
@@ -499,7 +503,16 @@ internal fun XboxGameControls(
                     androidx.compose.material3.TextButton(onClick = {
                         useStandardForSession = true
                         onLayoutFallback?.invoke()
-                    }) { androidx.compose.material3.Text("Continue") }
+                    }) {
+                        androidx.compose.material3.Text(if (vitaHost) "Use native recovery controls" else "Continue")
+                    }
+                },
+                dismissButton = {
+                    if (vitaHost) {
+                        androidx.compose.material3.TextButton(onClick = { settledFailure = false }) {
+                            androidx.compose.material3.Text("Keep CARTDECK controls")
+                        }
+                    }
                 },
             )
         }

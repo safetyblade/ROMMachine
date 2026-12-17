@@ -666,20 +666,28 @@ class VitaGameplayActivity : Emulator() {
 
     private var rearPad: VitaRearPadView? = null
     private var arcControls: VitaArcControls? = null
+    // Only an explicit recovery choice can grant native artwork/touch ownership.
     private var arcFallback = false
+    private var arcInstallFailed = false
+    private var arcResumed = false
     private var arcRearBounds: android.graphics.Rect? = null
     private var arcPhysical = false
     private val arcPresence by lazy { GameplayControllerPresence(this, maxPorts = 1) }
 
     private fun refreshArcControls() {
+        val overlay = getmOverlay() ?: return
+        if (arcFallback) return
+        overlay.setCartdeckSharedControls(true)
         val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
-        // Standard and inherited layouts use the same shared host. Native controls are recovery only.
-        val desired = !arcFallback && !arcPhysical
-        if (!desired) {
-            removeArcControls()
+        arcControls?.let { current ->
+            current.setPhysicalControllerConnected(arcPhysical)
             return
         }
-        if (arcControls != null || getmOverlay()?.parent == null || cartdeckGuestSurface()?.parent == null) return
+        if (!arcResumed || !hasWindowFocus() || arcInstallFailed ||
+            overlay.parent == null || cartdeckGuestSurface()?.parent == null
+        ) {
+            return
+        }
         val candidate =
             runCatching {
                 VitaArcControls(
@@ -691,33 +699,57 @@ class VitaGameplayActivity : Emulator() {
                         positionRearPad()
                     },
                     onFallback = {
-                        arcFallback = true
-                        handler.post { removeArcControls() }
+                        // The shared layout dialog's affirmative recovery action only.
+                        handler.post {
+                            if (!isFinishing && !isDestroyed && arcControls != null && !arcFallback) {
+                                arcFallback = true
+                                removeArcControls()
+                                getmOverlay()?.setCartdeckSharedControls(false)
+                                refreshControllerOverlayScope()
+                                positionRearPad()
+                            }
+                        }
                     },
                 )
             }.getOrElse {
-                arcFallback = true
-                android.util.Log.e("CartdeckVita", "Shared controller construction failed", it)
-                android.widget.Toast.makeText(
-                    this,
-                    "Vita shared layout could not start. Native recovery controls are active.",
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
+                reportArcInstallFailure(it)
                 return
             }
         arcControls = candidate
-        runCatching { candidate.install() }.onFailure {
-            arcFallback = true
-            android.util.Log.e("CartdeckVita", "Shared controller installation failed", it)
+        runCatching {
+            candidate.setPhysicalControllerConnected(arcPhysical)
+            candidate.install()
+        }.onFailure {
             removeArcControls()
-            android.widget.Toast.makeText(
-                this,
-                "Vita shared layout could not start. Native recovery controls are active.",
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
+            reportArcInstallFailure(it)
         }
         rearPad?.bringToFront()
         ensureOverlayUiOrder()
+    }
+
+    private fun reportArcInstallFailure(error: Throwable) {
+        arcInstallFailed = true
+        getmOverlay()?.setCartdeckSharedControls(true)
+        android.util.Log.e("CartdeckVita", "Shared controller installation failed", error)
+        android.widget.Toast.makeText(
+            this,
+            "CARTDECK controls could not start. Rotate or reopen the game to retry.",
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    private fun gameplayControlsVisible(): Boolean =
+        arcResumed && hasWindowFocus() && observedRunning && !quitRequested &&
+            !cartdeckMenuOpen && !NativeLib.isImeActive() && !NativeLib.isAppPaused()
+
+    private fun refreshArcVisibility() {
+        val visible = gameplayControlsVisible()
+        arcControls?.setVisible(visible)
+        rearPad?.let { pad ->
+            val rearVisible = visible && (arcFallback || arcControls?.hasViewport == true)
+            if (!rearVisible) pad.release()
+            pad.visibility = if (rearVisible) android.view.View.VISIBLE else android.view.View.GONE
+        }
     }
 
     private fun removeArcControls() {
@@ -732,13 +764,14 @@ class VitaGameplayActivity : Emulator() {
         val parent = overlay.parent as? android.widget.RelativeLayout ?: return
         val pad =
             VitaRearPadView(this, palette) { action, id, x, y ->
-                if (action < 2 && (cartdeckMenuOpen || !observedRunning || NativeLib.isImeActive())) {
+                if (action < 2 && (!gameplayControlsVisible() || (!arcFallback && arcControls?.hasViewport != true))) {
                     false
                 } else {
                     runCatching { overlay.cartdeckRearTouch(action, id, x, y) }.getOrDefault(false)
                 }
             }
         rearPad = pad
+        pad.visibility = android.view.View.GONE
         applyControllerOpacity()
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(pad)
@@ -768,6 +801,7 @@ class VitaGameplayActivity : Emulator() {
             ensureOverlayUiOrder()
             return
         }
+        if (!arcFallback) return
         val density = resources.displayMetrics.density
         val portrait =
             resources.configuration.orientation ==
@@ -785,6 +819,7 @@ class VitaGameplayActivity : Emulator() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         releaseGameplayInputs()
+        arcInstallFailed = false
         super.onConfigurationChanged(newConfig)
         getmOverlay()?.post {
             if (!isFinishing && !isDestroyed) {
@@ -1014,8 +1049,16 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) releaseGameplayInputs()
+        if (!hasFocus) {
+            releaseGameplayInputs()
+            arcControls?.setVisible(false)
+            rearPad?.visibility = android.view.View.GONE
+        }
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && arcResumed && observedRunning) {
+            refreshArcControls()
+            refreshArcVisibility()
+        }
     }
 
     @Volatile private var observedRunning = false
@@ -1040,12 +1083,7 @@ class VitaGameplayActivity : Emulator() {
                     observedRunning = true
                     installRearPad()
                     refreshArcControls()
-                    val visible = !cartdeckMenuOpen && !NativeLib.isImeActive() && !NativeLib.isAppPaused()
-                    arcControls?.setVisible(visible)
-                    rearPad?.let { pad ->
-                        if (!visible) pad.release()
-                        pad.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
-                    }
+                    refreshArcVisibility()
                 }
                 handler.postDelayed(this, 250)
             }
@@ -1057,12 +1095,15 @@ class VitaGameplayActivity : Emulator() {
         palette?.let { CartdeckControlArt.configure(it[0], it[1], it[2], it[3], it[4], it[5]) }
         applyAudioGain()
         super.onCreate(savedInstanceState)
+        getmOverlay()?.setCartdeckSharedControls(true)
         applyCartdeckOrientation()
         handler.post(probe)
     }
 
     override fun onResume() {
         super.onResume()
+        arcResumed = true
+        arcInstallFailed = false
         applyCartdeckOrientation()
         audioSelection = audioStore.read(SystemID.PLAYSTATION_VITA, cartridgeId)
         audioFocus.acquire(audioSelection.behaviour)
@@ -1085,6 +1126,8 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onPause() {
+        arcResumed = false
+        refreshArcVisibility()
         audioFocus.release()
         applyAudioGain()
         arcPresence.stop()
