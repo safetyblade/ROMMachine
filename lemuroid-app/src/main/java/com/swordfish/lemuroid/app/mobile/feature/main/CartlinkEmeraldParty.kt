@@ -9,7 +9,8 @@ import org.json.JSONObject
  * See docs/engineering/CARTLINK_RUNTIME_EXTRACTION.md for format sources.
  */
 internal object CartlinkEmeraldParty {
-    private val sizes = intArrayOf(0xf2c, 0xf80, 0xf80, 0xf80, 0xf08, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0x7d0)
+    private val sizes =
+        intArrayOf(0xf2c, 0xf80, 0xf80, 0xf80, 0xf08, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0x7d0)
     private val orders = listOf(
         "GAEM", "GAME", "GEAM", "GEMA", "GMAE", "GMEA",
         "AGEM", "AGME", "AEGM", "AEMG", "AMGE", "AMEG",
@@ -17,17 +18,26 @@ internal object CartlinkEmeraldParty {
         "MGAE", "MGEA", "MAGE", "MAEG", "MEGA", "MEAG",
     )
     // Internal Gen III Hoenn order is not National Pokédex order.
-    private val hoenn = ("treecko grovyle sceptile torchic combusken blaziken mudkip marshtomp swampert " +
-        "poochyena mightyena zigzagoon linoone wurmple silcoon beautifly cascoon dustox lotad lombre ludicolo " +
-        "seedot nuzleaf shiftry nincada ninjask shedinja taillow swellow shroomish breloom spinda wingull pelipper " +
-        "surskit masquerain wailmer wailord skitty delcatty kecleon baltoy claydol nosepass torkoal sableye " +
-        "barboach whiscash luvdisc corphish crawdaunt feebas milotic carvanha sharpedo trapinch vibrava flygon " +
-        "makuhita hariyama electrike manectric numel camerupt spheal sealeo walrein cacnea cacturne snorunt glalie " +
-        "lunatone solrock azurill spoink grumpig plusle minun mawile meditite medicham swablu altaria wynaut " +
-        "duskull dusclops roselia slakoth vigoroth slaking gulpin swalot tropius whismur loudred exploud " +
-        "clamperl huntail gorebyss absol shuppet banette seviper zangoose relicanth aron lairon aggron castform " +
-        "volbeat illumise lileep cradily anorith armaldo ralts kirlia gardevoir bagon shelgon salamence beldum " +
-        "metang metagross regirock regice registeel kyogre groudon rayquaza latias latios jirachi deoxys chimecho").split(" ")
+    private val hoenn =
+        (
+            "treecko grovyle sceptile torchic combusken blaziken mudkip marshtomp " +
+            "swampert poochyena mightyena zigzagoon linoone wurmple silcoon beautifly " +
+            "cascoon dustox lotad lombre ludicolo seedot nuzleaf shiftry " +
+            "nincada ninjask shedinja taillow swellow shroomish breloom spinda " +
+            "wingull pelipper surskit masquerain wailmer wailord skitty delcatty " +
+            "kecleon baltoy claydol nosepass torkoal sableye barboach whiscash " +
+            "luvdisc corphish crawdaunt feebas milotic carvanha sharpedo trapinch " +
+            "vibrava flygon makuhita hariyama electrike manectric numel camerupt " +
+            "spheal sealeo walrein cacnea cacturne snorunt glalie lunatone " +
+            "solrock azurill spoink grumpig plusle minun mawile meditite " +
+            "medicham swablu altaria wynaut duskull dusclops roselia slakoth " +
+            "vigoroth slaking gulpin swalot tropius whismur loudred exploud " +
+            "clamperl huntail gorebyss absol shuppet banette seviper zangoose " +
+            "relicanth aron lairon aggron castform volbeat illumise lileep " +
+            "cradily anorith armaldo ralts kirlia gardevoir bagon shelgon " +
+            "salamence beldum metang metagross regirock regice registeel kyogre " +
+            "groudon rayquaza latias latios jirachi deoxys chimecho"
+        ).split(" ")
 
     private fun u8(a: ByteArray, i: Int) = a[i].toInt() and 255
     private fun u16(a: ByteArray, i: Int) = u8(a, i) or (u8(a, i + 1) shl 8)

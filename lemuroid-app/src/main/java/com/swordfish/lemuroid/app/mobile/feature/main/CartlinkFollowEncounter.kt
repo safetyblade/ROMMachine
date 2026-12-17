@@ -96,7 +96,8 @@ internal object CartlinkFollowEncounter {
                     CartlinkReference(
                         title = rows.joinToString(" / ") { it.first },
                         subtitle = "PokeDeck · Follow Encounter",
-                        body = if (kind == "wild") "Wild battle · Live observation" else "Trainer battle · Live observation",
+                        body =
+                            if (kind == "wild") "Wild battle · Live observation" else "Trainer battle · Live observation",
                         attributes = rows,
                     )
                 }

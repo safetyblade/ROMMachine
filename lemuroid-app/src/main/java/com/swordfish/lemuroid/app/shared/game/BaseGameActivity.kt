@@ -643,7 +643,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         super.onResume()
         gameplayAudio?.foreground()
         if (::baseGameScreenViewModel.isInitialized) {
-            val active = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.activeCompanion(this, game)
+            val active = CartlinkPreferencesStore.activeCompanion(this, game)
             startCartlinkFollow()
             baseGameScreenViewModel.retroGameView.cartlinkInput.configure(
                 eligible(this, game) && active?.id == "fightdex" &&

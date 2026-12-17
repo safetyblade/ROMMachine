@@ -438,12 +438,17 @@ internal fun CartlinkCompanionSelector(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Share last saved party")
-                                    Text("Supported exact editions only. Not live battle data.", style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        "Supported exact editions only. Not live battle data.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
                                 }
                                 Switch(
                                     checked = prefs.setting(spec.id, "saved-party") == "true",
                                     onCheckedChange = { enabled ->
-                                        onPrefsChanged(prefs.withSetting(spec.id, "saved-party", if (enabled) "true" else null))
+                                        onPrefsChanged(
+                                            prefs.withSetting(spec.id, "saved-party", if (enabled) "true" else null),
+                                        )
                                     },
                                 )
                             }
@@ -462,7 +467,9 @@ internal fun CartlinkCompanionSelector(
                                     onCheckedChange = { enabled ->
                                         onPrefsChanged(
                                             prefs.withSetting(spec.id, "live-battle", if (enabled) "true" else null)
-                                                .let { if (enabled) it else it.withSetting(spec.id, "follow-encounter", null) },
+                                                .let {
+                                                    if (enabled) it else it.withSetting(spec.id, "follow-encounter", null)
+                                                },
                                         )
                                     },
                                 )
@@ -907,7 +914,9 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready || ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) && searchKinds.isEmpty())) {
+                    if (!ready ||
+                        ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) && searchKinds.isEmpty())
+                    ) {
                         errorDetail =
                             "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true
