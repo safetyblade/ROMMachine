@@ -1141,18 +1141,19 @@ internal object StandaloneGripArcLayout {
             aperture.inside(safe, tolerance = 0f) &&
                 resolveStandaloneBaseline(native, safe, aperture, landscape) != null
 
+        // The explicit minimum prevents declaring a postage-stamp viewport a successful fit.
+        val minimum = if (landscape) 192f else 160f
+        if (preferred.width < minimum) return null
         if (fits(preferred)) return preferred
 
         // Search the same 16:9 glass, anchored to the existing top and horizontal centre.
-        // The explicit minimum prevents declaring a postage-stamp viewport a successful fit.
-        val minimum = if (landscape) 192f else 160f
         val aspect = 16f / 9f
         var width = minOf(preferred.width, safe.width, safe.height * aspect)
         while (width >= minimum) {
             val height = width / aspect
-            val center = preferred.centerX.coerceIn(safe.left + width / 2f, safe.right - width / 2f)
-            val top = preferred.top.coerceIn(safe.top, safe.bottom - height)
-            val candidate = PivotArcBounds(center - width / 2f, top, center + width / 2f, top + height)
+            val left = (preferred.centerX - width / 2f).coerceIn(safe.left, maxOf(safe.left, safe.right - width))
+            val top = preferred.top.coerceIn(safe.top, maxOf(safe.top, safe.bottom - height))
+            val candidate = PivotArcBounds(left, top, left + width, top + height)
             if (fits(candidate)) return candidate
             // Landscape uses the existing bottom utility rail. Move only the entire aperture
             // up when needed; the left/right controller constellations are unchanged.
