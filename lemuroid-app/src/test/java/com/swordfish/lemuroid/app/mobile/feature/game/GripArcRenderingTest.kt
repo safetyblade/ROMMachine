@@ -1216,7 +1216,9 @@ class GripArcRenderingTest {
     }
 
     private fun renderStandaloneFixtures(wide: Boolean) {
-        val modes = standaloneModes
+        // Vita uses the existing Sony artwork and its fitted aperture, not the
+        // separate catalogue of previously captured console fixtures.
+        val modes = standaloneModes + Triple(SystemID.PLAYSTATION_VITA, TouchControllerID.PSX_DUALSHOCK, false)
         val width = if (wide) 740 else 393
         val height = if (wide) 360 else 852
         val root = Rect(0f, 0f, width.toFloat(), height.toFloat())
@@ -1225,8 +1227,7 @@ class GripArcRenderingTest {
         compose.setContent {
             val (system, id, analogPrimary) = motion.value
             val tokens = compose.activity.resolveCartdeckEdition(CartdeckEditionPreset.ORIGINAL)
-            val viewport = fixtureViewport(system, wide)
-            val glass = Rect(viewport.left, viewport.top, viewport.right, viewport.bottom)
+            val preferred = fixtureViewport(system, wide)
             val inventory =
                 checkNotNull(
                     StandaloneGripArcLayout.inventoryFor(
@@ -1235,6 +1236,19 @@ class GripArcRenderingTest {
                         wiiuPro = system == SystemID.WII_U && analogPrimary,
                     ),
                 )
+            val viewport =
+                if (system == SystemID.PLAYSTATION_VITA) {
+                    val vitaPreferred =
+                        if (wide) {
+                            PivotArcBounds(169f, 25f, 571f, 251.125f)
+                        } else {
+                            PivotArcBounds(22f, 76f, 371f, 272.3125f)
+                        }
+                    checkNotNull(StandaloneGripArcLayout.fitVitaAperture(inventory, safe, vitaPreferred, wide))
+                } else {
+                    preferred
+                }
+            val glass = Rect(viewport.left, viewport.top, viewport.right, viewport.bottom)
             val fitted =
                 checkNotNull(
                     StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, wide, analogPrimary),

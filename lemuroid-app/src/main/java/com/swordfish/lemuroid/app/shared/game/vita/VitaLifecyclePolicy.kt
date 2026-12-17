@@ -11,8 +11,7 @@ internal object VitaLifecyclePolicy {
         nativeAcceptsInput: Boolean,
     ): Boolean = resumed && focused && running && !quitting && !menuOpen && nativeAcceptsInput
 
-    fun selectedDevice(devices: List<Pair<Int, Int?>>): Int? =
-        devices.firstOrNull { (_, port) -> port == 0 }?.first
+    fun selectedDevice(devices: List<Pair<Int, Int?>>): Int? = devices.firstOrNull { (_, port) -> port == 0 }?.first
 
     fun acceptsController(
         selected: Int?,
