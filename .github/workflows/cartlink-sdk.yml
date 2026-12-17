@@ -28,3 +28,10 @@ jobs:
           name: cartlink-creator-offline
           path: cartlink-sdk/creator/dist/cartlink-creator.html
           if-no-files-found: error
+      - run: npm run build:directory
+        working-directory: cartlink-sdk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartlink-community-directory
+          path: cartlink-sdk/directory/dist/
+          if-no-files-found: error
