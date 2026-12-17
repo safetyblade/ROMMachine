@@ -15,6 +15,8 @@ import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.game.GameActivity
 import com.swordfish.lemuroid.app.mobile.feature.game.GameService
 import com.swordfish.lemuroid.app.mobile.feature.main.CONSULT
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkFollowEncounter
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore
 import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
 import com.swordfish.lemuroid.app.mobile.feature.main.PIN_BODY
 import com.swordfish.lemuroid.app.mobile.feature.main.PIN_TITLE
@@ -51,7 +53,9 @@ import com.swordfish.touchinput.radial.sensors.TiltConfiguration
 import dagger.Lazy
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -60,6 +64,7 @@ import javax.inject.Inject
 abstract class BaseGameActivity : ImmersiveActivity() {
     private val companionState = CompanionState()
     private var cartlinkMenuOpening = false
+    private var cartlinkFollowJob: Job? = null
     protected lateinit var game: Game
     private lateinit var system: GameSystem
     protected lateinit var systemCoreConfig: SystemCoreConfig
@@ -381,6 +386,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
                 com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
         fun openMenu() {
+            stopCartlinkFollow()
             baseGameScreenViewModel.releaseForMenu()
             companionState.consult = false
             startActivityForResult(intent, DIALOG_REQUEST)
@@ -588,11 +594,57 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         finishTriggered = true
     }
 
+    private fun stopCartlinkFollow() {
+        cartlinkFollowJob?.cancel()
+        cartlinkFollowJob = null
+        companionState.clearFollow()
+    }
+
+    private fun startCartlinkFollow() {
+        stopCartlinkFollow()
+        val prefs = CartlinkPreferencesStore.load(this, game)
+        val identity =
+            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this)
+        val enabled =
+            eligible(this, game) &&
+                identity.kind != com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
+                prefs.assignedCompanionId == "pokedeck" &&
+                prefs.setting("pokedeck", "live-battle") == "true" &&
+                prefs.setting("pokedeck", "follow-encounter") == "true"
+        companionState.configureFollow(enabled)
+        if (!enabled || !companionState.followSampling) return
+        cartlinkFollowJob =
+            lifecycleScope.launch {
+                while (isActive && companionState.followSampling) {
+                    val current =
+                        com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(
+                            this@BaseGameActivity,
+                        )
+                    if (current.profileId != identity.profileId ||
+                        current.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+                    ) {
+                        companionState.configureFollow(false)
+                        break
+                    }
+                    if (cartlinkMenuOpening || baseGameScreenViewModel.loadingState.value) {
+                        companionState.clearFollow()
+                    } else {
+                        val snapshot = baseGameScreenViewModel.cartlinkLiveBattle()
+                        if (isActive && !cartlinkMenuOpening && !baseGameScreenViewModel.loadingState.value) {
+                            companionState.updateFollow(CartlinkFollowEncounter.card(snapshot))
+                        }
+                    }
+                    delay(CartlinkFollowEncounter.INTERVAL_MS)
+                }
+            }
+    }
+
     override fun onResume() {
         super.onResume()
         gameplayAudio?.foreground()
         if (::baseGameScreenViewModel.isInitialized) {
             val active = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.activeCompanion(this, game)
+            startCartlinkFollow()
             baseGameScreenViewModel.retroGameView.cartlinkInput.configure(
                 eligible(this, game) && active?.id == "fightdex" &&
                     com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
@@ -602,6 +654,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     override fun onPause() {
+        stopCartlinkFollow()
         gameplayAudio?.background()
         super.onPause()
     }
@@ -614,6 +667,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     override fun onDestroy() {
+        stopCartlinkFollow()
         gameplayAudio?.close()
         if (!isChangingConfigurations) {
             GameService.requestTermination()
@@ -644,6 +698,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 companionState.reference?.let { it.companionId != assignedCompanion } == true
             ) {
                 companionState.reference = null
+                companionState.clearFollow()
             }
             val refJson = data?.getStringExtra(com.swordfish.lemuroid.app.mobile.feature.main.PIN_REF_JSON)
             val parsedRef = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference.fromJson(refJson)

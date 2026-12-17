@@ -461,11 +461,36 @@ internal fun CartlinkCompanionSelector(
                                     checked = prefs.setting(spec.id, "live-battle") == "true",
                                     onCheckedChange = { enabled ->
                                         onPrefsChanged(
-                                            prefs.withSetting(spec.id, "live-battle", if (enabled) "true" else null),
+                                            prefs.withSetting(spec.id, "live-battle", if (enabled) "true" else null)
+                                                .let { if (enabled) it else it.withSetting(spec.id, "follow-encounter", null) },
                                         )
                                     },
                                 )
                             }
+                        }
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            val detectionEnabled = prefs.setting(spec.id, "live-battle") == "true"
+                            val follow = detectionEnabled && prefs.setting(spec.id, "follow-encounter") == "true"
+                            Text("Display mode", style = MaterialTheme.typography.labelMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !follow,
+                                    onClick = { onPrefsChanged(prefs.withSetting(spec.id, "follow-encounter", null)) },
+                                    label = { Text("Manual") },
+                                )
+                                FilterChip(
+                                    selected = follow,
+                                    enabled = detectionEnabled,
+                                    onClick = {
+                                        onPrefsChanged(prefs.withSetting(spec.id, "follow-encounter", "true"))
+                                    },
+                                    label = { Text("Follow Encounter") },
+                                )
+                            }
+                            Text(
+                                "Automatic card is separate. Manual pins are never replaced.",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         }
                         if (CartlinkCapability.GENERATION_RULESET in spec.capabilities) {
                             HorizontalDivider()
