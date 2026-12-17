@@ -92,9 +92,10 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
             is CartlinkCard.Combo -> {
                 val host = LocalCartlinkTrainerHost.current
                 val spar = rememberCartlinkSpar(store, stateKey)
-                val plan = card.trainer?.takeIf {
-                    reference.companionId == CartlinkRegistry.FIGHTDEX_ID && host?.edition == it.edition
-                }
+                val plan =
+                    card.trainer?.takeIf {
+                        reference.companionId == CartlinkRegistry.FIGHTDEX_ID && host?.edition == it.edition
+                    }
                 var auto by remember(stateKey) { mutableStateOf(false) }
                 var reverse by remember(stateKey) { mutableStateOf(false) }
                 var capture by remember(stateKey) { mutableStateOf<String?>(null) }
@@ -153,8 +154,11 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                             capture = null
                             update((step + 1).toString())
                             spar.emit(
-                                if (step + 1 == card.steps.size) CartlinkSparEvent.MANUAL_FINISHED
-                                else CartlinkSparEvent.MANUAL_ADVANCED,
+                                if (step + 1 == card.steps.size) {
+                                    CartlinkSparEvent.MANUAL_FINISHED
+                                } else {
+                                    CartlinkSparEvent.MANUAL_ADVANCED
+                                },
                             )
                         },
                         enabled = step < card.steps.size,

@@ -14,11 +14,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class CartlinkContextProtocolTest {
-    private fun request(topic: String, nonce: String = "test-session"): String =
+    private fun request(
+        topic: String,
+        nonce: String = "test-session",
+    ): String =
         JSONObject().put("v", 2).put("type", "context-request").put("nonce", nonce)
             .put("requestId", 1).put("topic", topic).toString()
 
-    private fun reply(raw: String, id: String = CartlinkRegistry.FIGHTDEX_ID): String? =
+    private fun reply(
+        raw: String,
+        id: String = CartlinkRegistry.FIGHTDEX_ID,
+    ): String? =
         CartlinkContextProtocol.reply(
             raw, "test-session", id, "gc", "Super Smash Bros. Melee",
             "Super Smash Bros. Melee", null, null, false, null,

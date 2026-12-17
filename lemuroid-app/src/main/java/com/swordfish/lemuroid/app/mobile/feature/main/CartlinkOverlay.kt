@@ -84,7 +84,14 @@ internal class CompanionState {
         get() = if (followSelected || cards.isEmpty()) followCard ?: reference else reference
     val pinCount: Int get() = cards.size + if (followCard != null) 1 else 0
     val pinPosition: Int
-        get() = if (displayReference == null) 0 else if (displayReference === followCard) cards.size + 1 else index + 1
+        get() =
+            if (displayReference == null) {
+                0
+            } else if (displayReference === followCard) {
+                cards.size + 1
+            } else {
+                index + 1
+            }
 
     fun configureFollow(enabled: Boolean) {
         if (followEnabled != enabled) {
@@ -372,9 +379,9 @@ internal fun ReferenceOverlay(
                 }
             } else {
                 CompositionLocalProvider(
-                LocalCartlinkCardPreferences provides interactions,
-                LocalCartlinkTrainerHost provides trainer,
-            ) {
+                    LocalCartlinkCardPreferences provides interactions,
+                    LocalCartlinkTrainerHost provides trainer,
+                ) {
                     CartlinkNativeReferenceCard(
                         card = card,
                         docked = false,

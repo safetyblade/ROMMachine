@@ -21,8 +21,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.navigation.compose.rememberNavController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
@@ -446,13 +448,20 @@ class FinishQa01CartlinkVerificationTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("CARTLINK companions").assertIsDisplayed()
-        compose.onNodeWithText("Assign to cartridge").assertIsDisplayed()
+        for (id in listOf(CartlinkRegistry.POKEDECK_ID, CartlinkRegistry.FIGHTDEX_ID)) {
+            compose.onNodeWithTag("cartlink-assign-$id").performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithTag("cartlink-assign-${CartlinkRegistry.POKEDECK_ID}").performScrollTo()
         savePng("after-cartlink-panel-selector")
 
         // Verify Panel -> Full-Screen toggle state on companion selector
         compose.runOnIdle { fullScreen = true }
         compose.waitForIdle()
         compose.onNodeWithText("CARTLINK companions").assertIsDisplayed()
+        for (id in listOf(CartlinkRegistry.POKEDECK_ID, CartlinkRegistry.FIGHTDEX_ID)) {
+            compose.onNodeWithTag("cartlink-assign-$id").performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithTag("cartlink-assign-${CartlinkRegistry.POKEDECK_ID}").performScrollTo()
         savePng("after-cartlink-fullscreen-selector")
     }
 }

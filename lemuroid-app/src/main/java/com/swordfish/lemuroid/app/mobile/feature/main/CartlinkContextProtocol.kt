@@ -7,13 +7,15 @@ internal object CartlinkContextProtocol {
     private val allowed = setOf("capabilities", "game", "selection", "runtime", "input", "battle")
 
     fun fightingEdition(title: String): String? {
-        val name = title.lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ").trim()
-            .replace(Regex(" (usa|europe|japan|world|australia)( rev [0-9]+)?$"), "")
+        val name =
+            title.lowercase()
+                .replace(Regex("[^a-z0-9]+"), " ").trim()
+                .replace(Regex(" (usa|europe|japan|world|australia)( rev [0-9]+)?$"), "")
         return when (name) {
             "super smash bros melee" -> "ssbm"
             "street fighter iii 3rd strike", "street fighter 3 3rd strike",
-            "street fighter iii 3rd strike fight for the future" -> "sf3-3s"
+            "street fighter iii 3rd strike fight for the future",
+            -> "sf3-3s"
             "tekken 5 dark resurrection", "tekken dark resurrection" -> "t5dr"
             "dead or alive 5 last round" -> "doa5lr"
             "soulcalibur ii", "soulcalibur 2", "soul calibur ii", "soul calibur 2" -> "sc2"
@@ -39,22 +41,26 @@ internal object CartlinkContextProtocol {
         if (companionId != CartlinkRegistry.POKEDECK_ID && companionId != CartlinkRegistry.FIGHTDEX_ID) return null
         return runCatching {
             val req = JSONObject(raw)
-            require(req.length() == 5 && req.getInt("v") == 2 &&
-                req.getString("type") == "context-request" && req.getString("nonce") == nonce)
+            require(
+                req.length() == 5 && req.getInt("v") == 2 &&
+                    req.getString("type") == "context-request" && req.getString("nonce") == nonce,
+            )
             val requestId = req.getInt("requestId")
             require(requestId in 1..100000)
             val topic = req.getString("topic")
             require(topic in allowed)
-            val savedParty = savedPartySnapshot?.takeIf {
-                companionId == CartlinkRegistry.POKEDECK_ID && it.toByteArray().size <= 1600
-            }?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf {
-                it.optString("source") == "cartridge-save-snapshot" && !it.optBoolean("live", true)
-            }
-            val battle = liveBattleSnapshot?.takeIf {
-                companionId == CartlinkRegistry.POKEDECK_ID && it.toByteArray().size <= 1024
-            }?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf {
-                it.optString("source") == "native-battle-snapshot" && it.optBoolean("live", false)
-            }
+            val savedParty =
+                savedPartySnapshot?.takeIf {
+                    companionId == CartlinkRegistry.POKEDECK_ID && it.toByteArray().size <= 1600
+                }?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf {
+                    it.optString("source") == "cartridge-save-snapshot" && !it.optBoolean("live", true)
+                }
+            val battle =
+                liveBattleSnapshot?.takeIf {
+                    companionId == CartlinkRegistry.POKEDECK_ID && it.toByteArray().size <= 1024
+                }?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf {
+                    it.optString("source") == "native-battle-snapshot" && it.optBoolean("live", false)
+                }
             val data = JSONObject()
             when (topic) {
                 "capabilities" -> {
@@ -66,8 +72,12 @@ internal object CartlinkContextProtocol {
                 }
                 "game" -> {
                     val pokemon = companionId == CartlinkRegistry.POKEDECK_ID
-                    val editionId = if (pokemon) pokemonEdition else
-                        fightingEdition(canonicalTitle) ?: fightingEdition(displayTitle)
+                    val editionId =
+                        if (pokemon) {
+                            pokemonEdition
+                        } else {
+                            fightingEdition(canonicalTitle) ?: fightingEdition(displayTitle)
+                        }
                     data.put("systemId", systemId.take(32))
                         .put("editionId", editionId ?: JSONObject.NULL)
                         .put("editionSource", if (editionId == null) "unknown" else "title-match")
@@ -87,16 +97,18 @@ internal object CartlinkContextProtocol {
                         data.put("ruleset", ruleset?.take(32) ?: "standard")
                     }
                 }
-                "battle" -> if (battle != null) {
-                    for (key in battle.keys()) data.put(key, battle.get(key))
-                } else {
-                    data.put("available", false).put("reason", "no-live-battle-provider")
-                }
-                "runtime" -> if (savedParty != null) {
-                    for (key in savedParty.keys()) data.put(key, savedParty.get(key))
-                } else {
-                    data.put("available", false).put("reason", "no-runtime-provider")
-                }
+                "battle" ->
+                    if (battle != null) {
+                        for (key in battle.keys()) data.put(key, battle.get(key))
+                    } else {
+                        data.put("available", false).put("reason", "no-live-battle-provider")
+                    }
+                "runtime" ->
+                    if (savedParty != null) {
+                        for (key in savedParty.keys()) data.put(key, savedParty.get(key))
+                    } else {
+                        data.put("available", false).put("reason", "no-runtime-provider")
+                    }
                 else -> data.put("available", false).put("reason", "no-runtime-provider")
             }
             JSONObject().put("v", 2).put("type", "context-response").put("nonce", nonce)

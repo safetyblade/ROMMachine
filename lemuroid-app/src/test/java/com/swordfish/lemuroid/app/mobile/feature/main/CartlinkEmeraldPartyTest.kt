@@ -15,11 +15,20 @@ import org.robolectric.annotation.Config
 class CartlinkEmeraldPartyTest {
     private val sizes = intArrayOf(3884, 3968, 3968, 3968, 3848, 3968, 3968, 3968, 3968, 3968, 3968, 3968, 3968, 2000)
 
-    private fun write(a: ByteArray, at: Int, value: Long, bytes: Int) {
+    private fun write(
+        a: ByteArray,
+        at: Int,
+        value: Long,
+        bytes: Int,
+    ) {
         repeat(bytes) { a[at + it] = (value ushr (8 * it)).toByte() }
     }
 
-    private fun checksum(a: ByteArray, start: Int, length: Int): Long {
+    private fun checksum(
+        a: ByteArray,
+        start: Int,
+        length: Int,
+    ): Long {
         var sum = 0L
         for (i in start until start + length step 4) {
             val word = (0..3).sumOf { j -> (a[i + j].toLong() and 255L) shl (8 * j) }
@@ -28,7 +37,12 @@ class CartlinkEmeraldPartyTest {
         return (sum + (sum ushr 16)) and 65535
     }
 
-    private fun fixture(slotIndex: Int, counter: Long, species: Int, pid: Long = 0L): ByteArray {
+    private fun fixture(
+        slotIndex: Int,
+        counter: Long,
+        species: Int,
+        pid: Long = 0L,
+    ): ByteArray {
         val result = ByteArray(131072)
         val base = slotIndex * 0xe000
         // Rotate sector order so physical position cannot be confused with logical id.
@@ -84,6 +98,7 @@ class CartlinkEmeraldPartyTest {
         val old = fixture(0, 6, 25)
         val latest = fixture(1, 7, 283)
         latest.copyInto(old, 0xe000, 0xe000, 0x1c000)
+
         fun lookup(bytes: ByteArray): String =
             JSONObject(requireNotNull(CartlinkEmeraldParty.decodeVerifiedSave(bytes)))
                 .getJSONArray("party").getJSONObject(0).getString("pokemonLookup")

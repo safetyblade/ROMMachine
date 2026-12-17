@@ -17,13 +17,28 @@ class CartlinkTrainerMatcherTest {
         )
     private val bindings = mapOf("MK" to KeyEvent.KEYCODE_BUTTON_B, "P" to KeyEvent.KEYCODE_BUTTON_X)
 
-    private fun axis(seq: Long, x: Float, y: Float, port: Int = 0) =
-        CartlinkRuntimeInput.Event(
-            seq, 1, seq * 20, port, "axis", GLRetroView.MOTION_SOURCE_DPAD, x = x, y = y,
-        )
+    private fun axis(
+        seq: Long,
+        x: Float,
+        y: Float,
+        port: Int = 0,
+    ) = CartlinkRuntimeInput.Event(
+        seq,
+        1,
+        seq * 20,
+        port,
+        "axis",
+        GLRetroView.MOTION_SOURCE_DPAD,
+        x = x,
+        y = y,
+    )
 
-    private fun button(seq: Long, key: Int, down: Boolean = true, port: Int = 0) =
-        CartlinkRuntimeInput.Event(seq, 1, seq * 20, port, "button", key, down = down)
+    private fun button(
+        seq: Long,
+        key: Int,
+        down: Boolean = true,
+        port: Int = 0,
+    ) = CartlinkRuntimeInput.Event(seq, 1, seq * 20, port, "button", key, down = down)
 
     @Test
     fun requiresCorrectActionAndFreshOrderedMotion() {

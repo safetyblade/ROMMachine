@@ -39,7 +39,10 @@ internal class CartlinkTrainerMatcher(
     }
 
     /** Null means no change. An integer is a new command-step index, not a confirmed game combo. */
-    fun accept(event: CartlinkRuntimeInput.Event, current: Int): Int? {
+    fun accept(
+        event: CartlinkRuntimeInput.Event,
+        current: Int,
+    ): Int? {
         val previous = lastSequence
         val changed = epoch != null && epoch != event.epoch
         lastSequence = event.sequence
@@ -58,16 +61,18 @@ internal class CartlinkTrainerMatcher(
         if (event.kind == "axis" && event.code == GLRetroView.MOTION_SOURCE_DPAD) {
             val x = event.x ?: return null
             val y = event.y ?: return null
-            val horizontal = when {
-                x < -0.5f -> -1
-                x > 0.5f -> 1
-                else -> 0
-            } * if (reverse) -1 else 1
-            val vertical = when {
-                y < -0.5f -> 1
-                y > 0.5f -> -1
-                else -> 0
-            }
+            val horizontal =
+                when {
+                    x < -0.5f -> -1
+                    x > 0.5f -> 1
+                    else -> 0
+                } * if (reverse) -1 else 1
+            val vertical =
+                when {
+                    y < -0.5f -> 1
+                    y > 0.5f -> -1
+                    else -> 0
+                }
             val next = 5 + horizontal + vertical * 3
             if (direction != next) {
                 direction = next

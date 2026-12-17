@@ -34,7 +34,10 @@ internal data class CartlinkPlaylistProgress(
             .put("matched", matched).put("manual", manual).put("skipped", skipped).toString()
 
     companion object {
-        fun decode(raw: String, card: CartlinkCard.Playlist): CartlinkPlaylistProgress =
+        fun decode(
+            raw: String,
+            card: CartlinkCard.Playlist,
+        ): CartlinkPlaylistProgress =
             runCatching {
                 val data = JSONObject(raw)
                 val value =

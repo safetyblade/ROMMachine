@@ -42,15 +42,20 @@ internal class CartlinkSparController(private val store: SharedPreferences?) {
         reaction = CartlinkSparReaction(CartlinkSparExpression.READY, "Ready for practice.")
     }
 
-    fun emit(event: CartlinkSparEvent, count: Int = 0) {
+    fun emit(
+        event: CartlinkSparEvent,
+        count: Int = 0,
+    ) {
         if (!enabled) return
         feedback.react(event, SystemClock.elapsedRealtime(), count)?.let { reaction = it }
     }
 }
 
 @Composable
-internal fun rememberCartlinkSpar(store: SharedPreferences?, stateKey: String): CartlinkSparController =
-    remember(store, stateKey) { CartlinkSparController(store) }
+internal fun rememberCartlinkSpar(
+    store: SharedPreferences?,
+    stateKey: String,
+): CartlinkSparController = remember(store, stateKey) { CartlinkSparController(store) }
 
 @Composable
 internal fun CartlinkSparStrip(spar: CartlinkSparController) {
@@ -100,7 +105,10 @@ private fun SparPortrait(expression: CartlinkSparExpression) {
                 drawPath(head, metal)
                 drawPath(head, stroke, style = Stroke(2f))
                 drawRoundRect(
-                    Color(0xff0B0D13), Offset(76f, 32f), Size(38f, 18f), CornerRadius(3.5f),
+                    Color(0xff0B0D13),
+                    Offset(76f, 32f),
+                    Size(38f, 18f),
+                    CornerRadius(3.5f),
                 )
                 drawRoundRect(visor, Offset(76f, 32f), Size(38f, 18f), CornerRadius(3.5f), style = Stroke(1.4f))
                 when (expression) {

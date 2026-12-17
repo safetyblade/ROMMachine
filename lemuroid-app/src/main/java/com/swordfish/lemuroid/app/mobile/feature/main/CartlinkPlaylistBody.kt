@@ -21,7 +21,10 @@ import org.json.JSONObject
 internal object CartlinkTrainerBindings {
     private fun key(edition: String) = "trainer-bindings-v1-$edition"
 
-    fun read(store: SharedPreferences?, edition: String): Map<String, Int> =
+    fun read(
+        store: SharedPreferences?,
+        edition: String,
+    ): Map<String, Int> =
         runCatching {
             val raw = store?.getString(key(edition), "{}") ?: "{}"
             require(raw.length <= 512)
@@ -33,7 +36,11 @@ internal object CartlinkTrainerBindings {
             }.toMap()
         }.getOrDefault(emptyMap())
 
-    fun write(store: SharedPreferences?, edition: String, bindings: Map<String, Int>) {
+    fun write(
+        store: SharedPreferences?,
+        edition: String,
+        bindings: Map<String, Int>,
+    ) {
         store?.edit()?.putString(key(edition), JSONObject(bindings).toString())?.apply()
     }
 }
@@ -74,7 +81,9 @@ internal fun CartlinkPlaylistBody(
     LaunchedEffect(host, plan, auto, capture, reverse, bindings, stateKey, progress.index) {
         if (host == null || reference.companionId != CartlinkRegistry.FIGHTDEX_ID ||
             host.edition != card.edition || (!auto && capture == null)
-        ) return@LaunchedEffect
+        ) {
+            return@LaunchedEffect
+        }
         val matcher = plan?.let { CartlinkTrainerMatcher(it, bindings, reverse) }
         var current = progress
         host.input.events.collect { event ->

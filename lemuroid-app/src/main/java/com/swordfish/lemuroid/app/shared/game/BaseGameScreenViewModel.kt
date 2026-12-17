@@ -13,12 +13,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.game.GameService
-import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkAdapterSession
-import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkEditionAdapters
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcAction
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.StandaloneGripArcLayout
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkAdapterSession
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkEditionAdapters
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelInput
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelRetroGameView
@@ -53,16 +53,16 @@ import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
 import gg.padkit.inputstate.InputState
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import kotlin.coroutines.resume
 
 class BaseGameScreenViewModel(
     private val appContext: Context,
@@ -111,7 +111,9 @@ class BaseGameScreenViewModel(
         val currentIdentity = ProfileRuntimeResolver.activeIdentity(appContext)
         if (currentIdentity.kind == ProfileKind.JUNIOR ||
             !cartlinkAdapters.current(binding, currentIdentity.profileId)
-        ) return null
+        ) {
+            return null
+        }
         return values?.let(binding.adapter::decodeBattle)
     }
 

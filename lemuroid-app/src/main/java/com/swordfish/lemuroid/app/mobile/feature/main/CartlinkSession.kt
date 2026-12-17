@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -424,7 +425,7 @@ internal fun CartlinkCompanionSelector(
                             if (!isAssigned) {
                                 OutlinedButton(
                                     onClick = { onPrefsChanged(prefs.withAssignedCompanion(spec.id)) },
-                                    modifier = Modifier.heightIn(min = 40.dp),
+                                    modifier = Modifier.heightIn(min = 40.dp).testTag("cartlink-assign-${spec.id}"),
                                 ) { Text("Assign to cartridge", maxLines = 1, softWrap = false) }
                             } else {
                                 OutlinedButton(
@@ -581,9 +582,10 @@ internal fun Consult(
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
-    val assignedInitial = remember(game.cartridgeId, isJunior) {
-        CartlinkPreferencesStore.activeCompanion(context, game)?.takeIf { !isJunior || it.juniorAllowed }
-    }
+    val assignedInitial =
+        remember(game.cartridgeId, isJunior) {
+            CartlinkPreferencesStore.activeCompanion(context, game)?.takeIf { !isJunior || it.juniorAllowed }
+        }
     var activeSpec by remember(game.cartridgeId) { mutableStateOf(assignedInitial) }
     var showSelector by remember(game.cartridgeId, initialShowSelector) {
         mutableStateOf(initialShowSelector || assignedInitial == null)
@@ -822,22 +824,33 @@ internal fun Consult(
                                 }
                                 if (isJunior && !currentSpec.juniorAllowed) return
                                 if (!currentSpec.externalWeb &&
-                                    (currentSpec.id == CartlinkRegistry.POKEDECK_ID ||
-                                        currentSpec.id == CartlinkRegistry.FIGHTDEX_ID)
-                                ) {
-                                    val contextReply = CartlinkContextProtocol.reply(
-                                        payload, nonce, currentSpec.id, game.systemId,
-                                        game.title, game.displayName(), edition, resolvedGen,
-                                        manualGen != null, ruleset,
-                                        if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
-                                            prefs.assignedCompanionId == currentSpec.id &&
-                                            prefs.setting(currentSpec.id, "saved-party") == "true"
-                                        ) savedPartySnapshot else null,
-                                        if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
-                                            prefs.assignedCompanionId == currentSpec.id &&
-                                            prefs.setting(currentSpec.id, "live-battle") == "true"
-                                        ) liveBattleSnapshot else null,
+                                    (
+                                        currentSpec.id == CartlinkRegistry.POKEDECK_ID ||
+                                            currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
                                     )
+                                ) {
+                                    val contextReply =
+                                        CartlinkContextProtocol.reply(
+                                            payload, nonce, currentSpec.id, game.systemId,
+                                            game.title, game.displayName(), edition, resolvedGen,
+                                            manualGen != null, ruleset,
+                                            if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                                prefs.assignedCompanionId == currentSpec.id &&
+                                                prefs.setting(currentSpec.id, "saved-party") == "true"
+                                            ) {
+                                                savedPartySnapshot
+                                            } else {
+                                                null
+                                            },
+                                            if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                                prefs.assignedCompanionId == currentSpec.id &&
+                                                prefs.setting(currentSpec.id, "live-battle") == "true"
+                                            ) {
+                                                liveBattleSnapshot
+                                            } else {
+                                                null
+                                            },
+                                        )
                                     if (contextReply != null) {
                                         runCatching { sender.postMessage(WebMessage(contextReply)) }
                                         return

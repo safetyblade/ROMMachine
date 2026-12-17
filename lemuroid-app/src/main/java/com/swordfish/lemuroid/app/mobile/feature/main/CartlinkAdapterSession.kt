@@ -32,7 +32,10 @@ internal class CartlinkAdapterSession {
     }
 
     @Synchronized
-    fun bind(ticket: Ticket, adapter: CartlinkEditionAdapters.Adapter): Binding? {
+    fun bind(
+        ticket: Ticket,
+        adapter: CartlinkEditionAdapters.Adapter,
+    ): Binding? {
         if (pending != ticket) return null
         pending = null
         return Binding(ticket, adapter).also { active = it }
@@ -42,11 +45,16 @@ internal class CartlinkAdapterSession {
     fun binding(profileId: String): Binding? = active?.takeIf { it.ticket.profileId == profileId }
 
     @Synchronized
-    fun current(binding: Binding, profileId: String): Boolean =
-        active === binding && binding.ticket.profileId == profileId
+    fun current(
+        binding: Binding,
+        profileId: String,
+    ): Boolean = active === binding && binding.ticket.profileId == profileId
 
     @Synchronized
-    fun publishSave(binding: Binding, snapshot: String?) {
+    fun publishSave(
+        binding: Binding,
+        snapshot: String?,
+    ) {
         if (active === binding) savedParty = snapshot
     }
 

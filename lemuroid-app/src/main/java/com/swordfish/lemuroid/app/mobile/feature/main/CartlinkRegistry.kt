@@ -135,19 +135,21 @@ internal object CartlinkRegistry {
             trustedOrigin = "https://fightdex.vercel.app/",
             entryUrl = "https://fightdex.vercel.app/cartlink-reference.html",
             allowedSubresourceHosts = mapOf("fightdex.vercel.app" to listOf("/")),
-            capabilities = setOf(
-                CartlinkCapability.INTERACTIVE_PANEL,
-                CartlinkCapability.FULL_SCREEN_WORKSPACE,
-                CartlinkCapability.PINNED_REFERENCE,
-                CartlinkCapability.DOCKED_REFERENCE,
-            ),
-            supportedModes = setOf(
-                CartlinkPresentationMode.PANEL,
-                CartlinkPresentationMode.FULL_SCREEN,
-                CartlinkPresentationMode.PINNED,
-                CartlinkPresentationMode.DOCKED,
-                CartlinkPresentationMode.CLOSED,
-            ),
+            capabilities =
+                setOf(
+                    CartlinkCapability.INTERACTIVE_PANEL,
+                    CartlinkCapability.FULL_SCREEN_WORKSPACE,
+                    CartlinkCapability.PINNED_REFERENCE,
+                    CartlinkCapability.DOCKED_REFERENCE,
+                ),
+            supportedModes =
+                setOf(
+                    CartlinkPresentationMode.PANEL,
+                    CartlinkPresentationMode.FULL_SCREEN,
+                    CartlinkPresentationMode.PINNED,
+                    CartlinkPresentationMode.DOCKED,
+                    CartlinkPresentationMode.CLOSED,
+                ),
             protocolVersion = PROTOCOL_VERSION_V2,
             juniorAllowed = false,
             requiresConfiguration = false,
@@ -493,8 +495,10 @@ internal object CartlinkProtocol {
                                 val parsed = requireNotNull(CartlinkCardContract.parse(it))
                                 require(
                                     spec.id == CartlinkRegistry.FIGHTDEX_ID ||
-                                        (parsed !is CartlinkCard.Playlist &&
-                                            (parsed !is CartlinkCard.Combo || parsed.trainer == null)),
+                                        (
+                                            parsed !is CartlinkCard.Playlist &&
+                                                (parsed !is CartlinkCard.Combo || parsed.trainer == null)
+                                        ),
                                 )
                             }
                         } else {

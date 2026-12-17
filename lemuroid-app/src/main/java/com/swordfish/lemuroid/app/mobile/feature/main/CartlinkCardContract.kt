@@ -119,7 +119,12 @@ internal object CartlinkCardContract {
                                 (0 until entries.length()).map { i ->
                                     val command = entries.getJSONObject(i)
                                     keys(command, "directions", "motion", "action", "windowMs", "gapMs")
-                                    fun dirs(name: String, min: Int, max: Int): List<Int> {
+
+                                    fun dirs(
+                                        name: String,
+                                        min: Int,
+                                        max: Int,
+                                    ): List<Int> {
                                         val values = command.getJSONArray(name)
                                         require(values.length() in min..max)
                                         return (0 until values.length()).map { j ->

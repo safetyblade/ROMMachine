@@ -48,7 +48,11 @@ class CartlinkPlaylistTest {
     @Test
     fun boundedPlaylistContractRejectsInvalidTargetsAndNestedPlaylists() {
         val child = """{"id":"normal","kind":"combo","steps":[{"input":"LP","note":"Standing"}]}"""
-        fun raw(target: String, nested: String = child): String =
+
+        fun raw(
+            target: String,
+            nested: String = child,
+        ): String =
             """{"id":"training","kind":"playlist","edition":"sf3-3s","entries":[{"combo":$nested,"target":$target}]}"""
         val parsed = CartlinkCardContract.parse(raw("3")) as CartlinkCard.Playlist
         assertEquals(3, parsed.entries.single().target)

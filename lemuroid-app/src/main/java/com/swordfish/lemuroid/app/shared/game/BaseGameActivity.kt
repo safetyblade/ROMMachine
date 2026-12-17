@@ -375,7 +375,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         if (cartlinkPrefs.assignedCompanionId == "pokedeck" &&
             cartlinkPrefs.setting("pokedeck", "saved-party") == "true" &&
             com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
-                com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
+            com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
             eligible(this, game)
         ) {
             baseGameScreenViewModel.cartlinkSavedParty()?.let {
@@ -391,6 +391,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 eligible(this, game) &&
                 com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
                 com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+
         fun openMenu() {
             stopCartlinkFollow()
             baseGameScreenViewModel.releaseForMenu()

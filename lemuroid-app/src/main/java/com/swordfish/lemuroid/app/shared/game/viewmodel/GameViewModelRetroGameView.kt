@@ -294,7 +294,12 @@ class GameViewModelRetroGameView(
         cartlinkInput.button(port, mappedKey, action)
     }
 
-    fun forwardObservedMotion(source: Int, x: Float, y: Float, port: Int = 0) {
+    fun forwardObservedMotion(
+        source: Int,
+        x: Float,
+        y: Float,
+        port: Int = 0,
+    ) {
         retroGameView?.let { view ->
             view.sendMotionEvent(source, x, y, port)
             cartlinkInput.motion(port, source, x, y)
