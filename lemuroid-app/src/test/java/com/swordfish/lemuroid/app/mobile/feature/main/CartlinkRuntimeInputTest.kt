@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import android.view.KeyEvent
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
