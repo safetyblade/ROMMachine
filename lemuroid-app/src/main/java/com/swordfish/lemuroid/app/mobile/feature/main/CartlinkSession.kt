@@ -468,7 +468,11 @@ internal fun CartlinkCompanionSelector(
                                         onPrefsChanged(
                                             prefs.withSetting(spec.id, "live-battle", if (enabled) "true" else null)
                                                 .let {
-                                                    if (enabled) it else it.withSetting(spec.id, "follow-encounter", null)
+                                                    if (enabled) {
+                                                        it
+                                                    } else {
+                                                        it.withSetting(spec.id, "follow-encounter", null)
+                                                    }
                                                 },
                                         )
                                     },
@@ -914,9 +918,8 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready ||
-                        ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) && searchKinds.isEmpty())
-                    ) {
+                    val requiresSearch = currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                    if (!ready || (requiresSearch && searchKinds.isEmpty())) {
                         errorDetail =
                             "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true

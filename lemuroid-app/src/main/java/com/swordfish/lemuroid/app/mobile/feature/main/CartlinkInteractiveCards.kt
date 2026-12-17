@@ -173,18 +173,19 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                             Text("P / K: bind one preferred punch or kick strength.")
                         }
                         plan.actions.forEach { action ->
+                            val bound = bindings[action]?.let { android.view.KeyEvent.keyCodeToString(it) } ?: "Unbound"
                             TextButton(onClick = { capture = action }) {
-                                Text(
-                                    if (capture == action) "Press $action now"
-                                    else "$action · ${bindings[action]?.let(android.view.KeyEvent::keyCodeToString) ?: "Unbound"}",
-                                )
+                                Text(if (capture == action) "Press $action now" else "$action · $bound")
                             }
                         }
                     } else {
                         Text("Move the D-pad to establish direction. Set facing after side changes.")
                     }
                 } else {
-                    Text("Manual practice guide · no gameplay input capture", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "Manual practice guide · no gameplay input capture",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
             }
             is CartlinkCard.Checklist -> {

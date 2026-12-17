@@ -40,6 +40,16 @@ class CartlinkTrainerMatcherTest {
     }
 
     @Test
+    fun crouchingStarterCanCarryDownIntoQuarterCircle() {
+        val matcher = CartlinkTrainerMatcher(plan, bindings, false)
+        assertNull(matcher.accept(axis(1, 0f, 1f), 0))
+        assertEquals(1, matcher.accept(button(2, KeyEvent.KEYCODE_BUTTON_B), 0))
+        assertNull(matcher.accept(axis(3, 1f, 1f), 1))
+        assertNull(matcher.accept(axis(4, 1f, 0f), 1))
+        assertEquals(2, matcher.accept(button(5, KeyEvent.KEYCODE_BUTTON_X), 1))
+    }
+
+    @Test
     fun rejectsMissingMotionOtherPortAndDroppedEvents() {
         val matcher = CartlinkTrainerMatcher(plan, bindings, false)
         assertNull(matcher.accept(axis(1, 0f, 1f), 0))

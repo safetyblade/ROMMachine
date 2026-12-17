@@ -93,6 +93,8 @@ internal class CartlinkTrainerMatcher(
         }
         lastStepAt = event.atMs
         history.clear()
+        // A crouching starter can supply the fresh initial down direction of the next motion.
+        history.addLast(currentDirection to event.atMs)
         return current + 1
     }
 
