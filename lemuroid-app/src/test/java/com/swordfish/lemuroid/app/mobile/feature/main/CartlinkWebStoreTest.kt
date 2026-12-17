@@ -41,11 +41,29 @@ class CartlinkWebStoreTest {
     fun manifestRejectsReservedIdsUnapprovedOriginsAndInvalidCapabilities() {
         assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("test-provider", "pokedeck")) }.isFailure)
         assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("test-provider", "pack-test")) }.isFailure)
-        assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("example-provider.vercel.app", "pokecartdex.vercel.app")) }.isFailure)
-        assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("example-provider.vercel.app", "127.0.0.1")) }.isFailure)
-        assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("example-provider.vercel.app", "example-provider.vercel.app.evil.com")) }.isFailure)
+        assertTrue(
+            runCatching {
+                CartlinkWebStore.parse(sample.replace("example-provider.vercel.app", "pokecartdex.vercel.app"))
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                CartlinkWebStore.parse(sample.replace("example-provider.vercel.app", "127.0.0.1"))
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                CartlinkWebStore.parse(
+                    sample.replace("example-provider.vercel.app", "example-provider.vercel.app.evil.com"),
+                )
+            }.isFailure,
+        )
         assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("https://", "http://")) }.isFailure)
-        assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("reference.html", "../reference.html")) }.isFailure)
+        assertTrue(
+            runCatching {
+                CartlinkWebStore.parse(sample.replace("reference.html", "../reference.html"))
+            }.isFailure,
+        )
         assertTrue(runCatching { CartlinkWebStore.parse(sample.replace("\"search\"", "\"unknown\"")) }.isFailure)
     }
 
@@ -67,7 +85,10 @@ class CartlinkWebStoreTest {
     @Test
     fun externalCardsCannotTriggerNativeImageRequests() {
         val spec = CartlinkWebStore.parse(sample).spec()
-        val raw = """{"v":2,"type":"reference","nonce":"n","companionId":"test-provider","title":"A","body":"B","imageUrl":"https://example-provider.vercel.app/a.png"}"""
+        val raw =
+            """{"v":2,"type":"reference","nonce":"n",""" +
+            """"companionId":"test-provider","title":"A","body":"B",""" +
+            """"imageUrl":"https://example-provider.vercel.app/a.png"}"""
         assertNull(CartlinkProtocol.parseMessage(raw, "n", spec, true))
     }
 }
