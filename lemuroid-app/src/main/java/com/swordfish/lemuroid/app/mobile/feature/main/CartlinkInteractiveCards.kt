@@ -91,6 +91,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
         when (card) {
             is CartlinkCard.Combo -> {
                 val host = LocalCartlinkTrainerHost.current
+                val spar = rememberCartlinkSpar(store, stateKey)
                 val plan = card.trainer?.takeIf {
                     reference.companionId == CartlinkRegistry.FIGHTDEX_ID && host?.edition == it.edition
                 }
@@ -115,7 +116,14 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                             capture = null
                         } else if (auto) {
                             val position = saved.toIntOrNull()?.coerceIn(0, card.steps.size) ?: 0
-                            matcher.accept(event, position)?.let { update(it.toString()) }
+                            matcher.accept(event, position)?.let { next ->
+                                update(next.toString())
+                                when {
+                                    next == 0 -> spar.emit(CartlinkSparEvent.INPUT_RESET)
+                                    next == card.steps.size -> spar.emit(CartlinkSparEvent.SEQUENCE_MATCHED)
+                                    next > position -> spar.emit(CartlinkSparEvent.STEP_MATCHED)
+                                }
+                            }
                         }
                     }
                 }
@@ -134,6 +142,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                             auto = false
                             capture = null
                             update((step - 1).coerceAtLeast(0).toString())
+                            spar.emit(CartlinkSparEvent.MANUAL_ADVANCED)
                         },
                         enabled = step > 0,
                     ) { Text("Previous") }
@@ -142,6 +151,10 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                             auto = false
                             capture = null
                             update((step + 1).toString())
+                            spar.emit(
+                                if (step + 1 == card.steps.size) CartlinkSparEvent.MANUAL_FINISHED
+                                else CartlinkSparEvent.MANUAL_ADVANCED,
+                            )
                         },
                         enabled = step < card.steps.size,
                     ) { Text("Next") }
@@ -149,6 +162,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                         auto = false
                         capture = null
                         update("0")
+                        spar.emit(CartlinkSparEvent.RESTARTED)
                     }) { Text("Reset") }
                 }
                 if (plan != null) {
@@ -190,6 +204,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
+                if (reference.companionId == CartlinkRegistry.FIGHTDEX_ID) CartlinkSparStrip(spar)
             }
             is CartlinkCard.Playlist -> CartlinkPlaylistBody(card, reference, store, stateKey, saved, ::update)
             is CartlinkCard.Checklist -> {
