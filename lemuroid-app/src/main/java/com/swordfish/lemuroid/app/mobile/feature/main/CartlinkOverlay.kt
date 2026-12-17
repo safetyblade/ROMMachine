@@ -456,7 +456,9 @@ internal fun CartlinkDockedHousing(
                         TextButton(
                             onClick = onNextPin,
                             contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) { Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                        ) {
+                            Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                     }
                     TextButton(
                         onClick = onReopen,
@@ -630,7 +632,9 @@ internal fun CartlinkNativeReferenceCard(
                         TextButton(
                             onClick = onNextPin,
                             contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) { Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                        ) {
+                            Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                     }
                     TextButton(
                         onClick = onReopen,
