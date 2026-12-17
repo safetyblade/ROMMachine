@@ -45,6 +45,14 @@ text = core.read_text()
 old = '        s_pkg_install_only = true;'
 assert text.count(old) == 1
 core.write_text(text.replace(old, '        bool cartdeck_package_installed = true;\n        if (environ_cb) environ_cb(0x4344504bU, &cartdeck_package_installed);\n' + old))
+# Vulkan context_reset is void. A rejected guest otherwise leaves retro_run
+# returning immediately forever while the host shows blank frames.
+text = core.read_text()
+old = "static void vk_context_reset()\n{\n    vk_fetch_interface();\n    if (!s_vk_iface)\n    {\n        if (log_cb)\n            log_cb(RETRO_LOG_ERROR, \"RPCS3: Vulkan: the frontend gave a context but no Vulkan interface\\n\");\n        return;\n    }\n\n    if (pending_game_boot && !game_loaded)\n    {\n        if (do_boot_game())\n        {\n            game_loaded = true;\n            start_pause_watchdog();\n        }\n        pending_game_boot = false;\n    }\n}"
+new = "static void vk_context_reset()\n{\n    vk_fetch_interface();\n    if (!s_vk_iface)\n    {\n        if (log_cb)\n            log_cb(RETRO_LOG_ERROR, \"RPCS3: Vulkan: the frontend gave a context but no Vulkan interface\\n\");\n        bool cartdeck_booted = false;\n        if (environ_cb) environ_cb(0x43444254U, &cartdeck_booted);\n        return;\n    }\n\n    if (pending_game_boot && !game_loaded)\n    {\n        if (do_boot_game())\n        {\n            game_loaded = true;\n            start_pause_watchdog();\n        }\n        pending_game_boot = false;\n        if (environ_cb) environ_cb(0x43444254U, &game_loaded);\n    }\n}"
+assert text.count(old) == 1
+core.write_text(text.replace(old, new))
+
 changelog = root / 'CHANGELOG.md'
 text = changelog.read_text()
-changelog.write_text(text.replace('## November 2026\n', '## November 2026\n\n- CARTDECK adapter: preserve selected virtual users and their licences, report native firmware installation outcome for recovery, and report package installation before the frontend reopens the installed title in a fresh process. Device gameplay remains unverified.\n', 1))
+changelog.write_text(text.replace('## November 2026\n', '## November 2026\n\n- CARTDECK adapter: preserve selected virtual users and their licences, report native firmware installation outcome for recovery, and report package installation before the frontend reopens the installed title in a fresh process, and distinguish Vulkan context creation from guest boot acceptance. Device gameplay remains unverified.\n', 1))

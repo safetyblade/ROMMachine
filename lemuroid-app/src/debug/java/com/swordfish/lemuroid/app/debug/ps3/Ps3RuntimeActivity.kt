@@ -154,6 +154,27 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
+    @Volatile private var mainProcessorState = "NOT_STARTED"
+
+    @Volatile private var compilationProcessorState = "NOT_STARTED"
+
+    private fun startArmsx3Processor(compilation: Boolean) {
+        val label = if (compilation) "compiler" else "main-processor"
+        fun update(state: String) {
+            if (compilation) compilationProcessorState = state else mainProcessorState = state
+        }
+        Thread({
+            update("ENTERED")
+            val result = runCatching { Ps3Native.process(compilation) }
+            update(if (result.isSuccess) "RETURNED_${result.getOrNull()}" else "THREW")
+            runOnUiThread {
+                if (!leaving && !failure) {
+                    fail(IllegalStateException("ARMSX3 $label service exited unexpectedly", result.exceptionOrNull()))
+                }
+            }
+        }, "cartdeck-ps3-$label").apply { isDaemon = true }.start()
+    }
+
     private fun recordHostPhase(phase: String) {
         hostPhase = phase
         if (!::storage.isInitialized) return
@@ -646,10 +667,14 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         Ps3Native.loadBridge()
                         check(Ps3Native.load(requireNotNull(coreLibrary).path))
                         recordHostPhase("ARMSX3_NATIVE_INITIALIZE")
-                        check(Ps3Native.initialize(storage.guest.path, profile.id)) { "PS3 initialization failed" }
+                        val privateCache = File(cacheDir, "ps3/armsx3").apply { check(isDirectory || mkdirs()) }
+                        val soc = "${android.os.Build.SOC_MANUFACTURER} ${android.os.Build.SOC_MODEL}"
+                        check(Ps3Native.initialize(storage.guest.path, profile.id, privateCache.path, soc)) {
+                            "PS3 initialization failed"
+                        }
                         recordHostPhase("ARMSX3_PROCESSOR_THREADS_START")
-                        Thread({ Ps3Native.process(false) }, "cartdeck-ps3-main-processor").start()
-                        Thread({ Ps3Native.process(true) }, "cartdeck-ps3-compiler").start()
+                        startArmsx3Processor(false)
+                        startArmsx3Processor(true)
                     }
                     loaded = true
                     if (game != null) {
@@ -771,6 +796,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         withContext(Dispatchers.IO) {
                             com.swordfish.lemuroid.app.shared.game.ThermalStatusMonitor.read(applicationContext)
                         }
+                    val armsNativeEvidence =
+                        if (retro) null else withContext(Dispatchers.IO) {
+                            Ps3Native.compileState() to Ps3Native.rsxThreadId()
+                        }
                     report =
                         buildString {
                             appendLine("engine=$engine")
@@ -786,6 +815,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 val progress = com.armsx3.core.ProgressRepository
                                 appendLine("guest_progress=${progress.message.take(240)}")
                                 appendLine("guest_progress_count=${progress.value}/${progress.maximum}")
+                                appendLine("main_processor=$mainProcessorState")
+                                appendLine("compilation_processor=$compilationProcessorState")
+                                val compile = armsNativeEvidence?.first ?: 0
+                                appendLine("ppu_compile_state=$compile")
+                                appendLine("rsx_thread_id=${armsNativeEvidence?.second ?: 0}")
                             }
                             appendLine("host_phase=$hostPhase")
                             appendLine("boot_result=$rawBootResult")
@@ -1084,9 +1118,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     com.armsx3.core.ProgressRepository.evidenceListener = ::persistGuestProgress
                     val result = Ps3Native.boot(media.path)
                     rawBootResult = "${Ps3Engine.armsx3BootResultName(result)} ($result)"
-                    bootAccepted = result == 0
+                    // The pinned upstream frontend also accepts AlreadyAdded (15).
+                    // Guest state and real presentation are still required before gameplay.
+                    bootAccepted = result == 0 || result == 15
                     recordHostPhase(if (bootAccepted) "ARMSX3_BOOT_ACCEPTED" else "ARMSX3_BOOT_REJECTED")
-                    check(result == 0) {
+                    check(bootAccepted) {
                         "Could not start PS3 game ($rawBootResult). " +
                             "Check firmware, disc files and required user licences."
                     }

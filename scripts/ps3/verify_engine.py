@@ -26,7 +26,7 @@ segments = subprocess.check_output(['readelf', '-l', '--wide', str(file)], text=
 loads = [int(line.split()[-1], 16) for line in segments.splitlines() if line.strip().startswith('LOAD ')]
 assert loads and all(value >= 16384 for value in loads), 'ARM64 16 KiB LOAD alignment failed'
 symbols = subprocess.check_output(['readelf', '--dyn-syms', '--wide', str(file)], text=True)
-required = ['_armsx3_initialize', '_armsx3_boot', '_armsx3_surfaceEvent', '_armsx3_overlayPadData', '_armsx3_installFw', '_armsx3_getFramePeriodNs', '_armsx3_cartdeckSetAudioGain'] if engine == 'armsx3' else ['retro_init', 'retro_run', 'retro_load_game', 'retro_set_input_state', 'retro_set_audio_sample_batch']
+required = ['_armsx3_initialize', '_armsx3_boot', '_armsx3_surfaceEvent', '_armsx3_overlayPadData', '_armsx3_installFw', '_armsx3_getFramePeriodNs', '_armsx3_cartdeckSetAudioGain', '_armsx3_setPrivateCacheDir', '_armsx3_setSocInfo', '_armsx3_getPlayCompileState', '_armsx3_getRsxThreadTid'] if engine == 'armsx3' else ['retro_init', 'retro_run', 'retro_load_game', 'retro_set_input_state', 'retro_set_audio_sample_batch']
 for symbol in required:
     assert any(line.endswith(' ' + symbol) and ' UND ' not in line for line in symbols.splitlines()), symbol
 h = hashlib.sha256()

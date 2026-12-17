@@ -14,7 +14,9 @@ internal object Ps3LaunchReceipt {
             "frame_period_ns", "native_state", "guest_progress", "guest_progress_count",
             "android_api", "first_frame", "firmware", "thermal", "host_stage", "renderer_ready",
             "image_width", "image_height", "presented_image_callbacks", "audio_submitted_frames",
-            "host_paused", "native_error",
+            "host_paused", "native_error", "guest_boot_status", "main_processor", "compilation_processor",
+            "ppu_compile_state", "rsx_thread_id", "run_calls", "run_returns", "run_age_ms",
+            "gpu_operation", "gpu_operation_age_ms", "max_frame_fence_wait_us",
         )
 
     fun write(

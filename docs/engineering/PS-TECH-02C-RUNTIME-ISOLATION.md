@@ -12,3 +12,9 @@ Persist a separate latest game-attempt receipt per engine before risky native ca
 - Run one independently verified PS3 homebrew fixture on each engine, capture receipt, exact device and build. A visible moving image and responsive exit are required; boot acceptance, frame callbacks and surface buffers alone are insufficient.
 - Isolate media path, native boot return, PPU/SPU execution, module compilation and Vulkan first-frame evidence from actual device results. Correct confirmed failures.
 - Retest the existing ISO and JB folder on each engine. Remain Experimental until genuine execution and physical acceptance.
+
+## 02C.03–05 source corrections
+
+- Pinned RPCS3 Vulkan context_reset returns void; a failed do_boot_game previously left game_loaded false and retro_run silently returning. Core adapter now sends a private bool receipt; host requires acceptance before entering the loop, rejects missing receipts (rebuild both source inputs and use the new RPCS3 artifact), and only destroys a context actually reset. Install-only PKG is handled without a renderer so the homebrew fixture can be installed.
+- Pinned ARMSX3 native ABI uses two initialize arguments; the upstream Java wrapper additionally calls separate private cache and SoC setters. Match those calls, retain blocking native processor services on dedicated threads, fail if either unexpectedly returns, accept AlreadyAdded as upstream does, and sample real compile banner state and RSX thread identity. Neither proves guest instruction execution.
+- Retain run entry/return counters and Vulkan operation/fence timing independently of actual presented images. These do not certify PPU/SPU instruction retirement. No device success or compatibility is claimed. Native builds and physical fixture remain mandatory.

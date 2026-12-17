@@ -44,6 +44,8 @@ std::atomic<bool> tab_down{false};
 std::atomic<unsigned> host_stage{0};
 std::atomic<int> firmware_install_status{0};
 std::atomic<bool> package_installed{false};
+// 0: no receipt; 1: accepted by core; -1: rejected. Not instruction execution proof.
+std::atomic<int> guest_boot_status{0};
 std::mutex diagnostics_mutex;
 std::string gpu_diagnostics;
 std::string native_error;
@@ -151,6 +153,7 @@ struct WiiuSession {
     bool got_video = false;
     bool loaded = false;
     bool initialized = false;
+    bool context_reset_called = false;
     bool audio_started = false;
     std::atomic<bool> audio_failed{false};
 };
@@ -161,6 +164,10 @@ bool environment(unsigned command, void* data) {
     auto* s = active;
     if (!s) return false;
     switch (command) {
+        case 0x43444254U:
+            if (!data) return false;
+            guest_boot_status.store(*static_cast<bool*>(data) ? 1 : -1);
+            return true;
         case 0x4344504bU:
             if (!data) return false;
             package_installed.store(*static_cast<bool*>(data));
@@ -410,6 +417,18 @@ std::string run(ANativeWindow* window, const std::string& root,
     session.loaded = !stop_requested.load() && session.core.load_game(&game);
     if (session.loaded) host_stage.store(2);
     if (!session.loaded) session.error = "PS3_CORE_LOAD_FAILED";
+    // Install-only PKGs deliberately never request a renderer in the pinned core.
+    // Complete installation without requiring a Vulkan context or fake video.
+    if (session.loaded && package_installed.load()) {
+        stage("package-only: unload installed package");
+        session.core.unload_game();
+        session.core.deinit();
+        session.core.close();
+        active = nullptr;
+        host_stage.store(4);
+        clearPendingSurface();
+        return "PS3_PACKAGE_INSTALLED";
+    }
     if (session.loaded && (!session.got_hw || !session.negotiation))
         session.error = "PS3_VULKAN_RENDER_REQUEST_MISSING";
     if (session.error.empty() && stop_requested.load()) session.error = "PS3_CANCELLED";
@@ -419,9 +438,17 @@ std::string run(ANativeWindow* window, const std::string& root,
         !session.presenter.initialize(window, session.negotiation, &session.error))
         session.error = "PS3_VULKAN_INIT_" + session.error;
     if (session.error.empty()) renderer_ready.store(true);
-    if (session.error.empty() && session.hw.context_reset) {
-        stage("RPCS3 context_reset");
-        session.hw.context_reset();
+    if (session.error.empty()) {
+        if (!session.hw.context_reset) {
+            session.error = "PS3_VULKAN_CONTEXT_RESET_MISSING";
+        } else {
+            stage("RPCS3 context_reset");
+            session.context_reset_called = true;
+            session.hw.context_reset();
+            const int boot = guest_boot_status.load();
+            if (boot < 0) session.error = "PS3_GUEST_BOOT_REJECTED";
+            else if (boot == 0) session.error = "PS3_GUEST_BOOT_RECEIPT_MISSING";
+        }
     }
     if (session.error.empty()) {
         host_stage.store(3);
@@ -511,7 +538,7 @@ std::string run(ANativeWindow* window, const std::string& root,
     stage("shutdown: stop frontend audio");
     session.audio.stop();
     stage("shutdown: destroy guest graphics context");
-    if (session.got_hw && session.hw.context_destroy) session.hw.context_destroy();
+    if (session.context_reset_called && session.hw.context_destroy) session.hw.context_destroy();
     stage("shutdown: release frontend Vulkan resources");
     session.presenter.stop();
     stage("shutdown: stop RPCS3 system services");
@@ -609,6 +636,7 @@ Java_com_swordfish_lemuroid_app_debug_ps3_Ps3Libretro_nativePrepare(
     host_stage.store(0);
     firmware_install_status.store(0);
     package_installed.store(false);
+    guest_boot_status.store(0);
     renderer_ready.store(false);
     tab_down.store(false);
     screen_requests.store(0);
@@ -638,6 +666,7 @@ Java_com_swordfish_lemuroid_app_debug_ps3_Ps3Libretro_nativeReport(
     std::lock_guard<std::mutex> lock(diagnostics_mutex);
     const auto out = "host_stage=" + std::to_string(host_stage.load()) +
         "\nrenderer_ready=" + std::to_string(renderer_ready.load()) +
+        "\nguest_boot_status=" + std::to_string(guest_boot_status.load()) +
         "\npackage_installed=" + std::to_string(package_installed.load()) +
         "\nfirmware_install_status=" + std::to_string(firmware_install_status.load()) +
         "\nimage_width=" + std::to_string(image_width.load()) +
