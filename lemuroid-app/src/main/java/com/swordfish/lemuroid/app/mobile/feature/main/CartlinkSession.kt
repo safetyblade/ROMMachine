@@ -639,7 +639,7 @@ internal fun Consult(
                             .appendQueryParameter("cartlink", "1")
                             .appendQueryParameter("embed", "1")
                             .apply {
-                                if (!currentSpec.externalWeb) {
+                                if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
                                     appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
                                     if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset)
                                 }
@@ -741,6 +741,21 @@ internal fun Consult(
                                     (currentSpec.externalWeb && !CartlinkWebStore.isInstalled(context, currentSpec.id))
                                 ) {
                                     return
+                                }
+                                if (isJunior && !currentSpec.juniorAllowed) return
+                                if (!currentSpec.externalWeb &&
+                                    (currentSpec.id == CartlinkRegistry.POKEDECK_ID ||
+                                        currentSpec.id == CartlinkRegistry.FIGHTDEX_ID)
+                                ) {
+                                    val contextReply = CartlinkContextProtocol.reply(
+                                        payload, nonce, currentSpec.id, game.systemId,
+                                        game.title, game.displayName(), edition, resolvedGen,
+                                        manualGen != null, ruleset,
+                                    )
+                                    if (contextReply != null) {
+                                        runCatching { sender.postMessage(WebMessage(contextReply)) }
+                                        return
+                                    }
                                 }
                                 when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
                                     is CartlinkSearchEvent.State -> {

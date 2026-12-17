@@ -1,0 +1,72 @@
+package com.swordfish.lemuroid.app.mobile.feature.main
+
+import org.json.JSONObject
+
+/** Read-only, session-scoped capability discovery. No ROM paths, memory or save access. */
+internal object CartlinkContextProtocol {
+    private val allowed = setOf("capabilities", "game", "selection", "runtime", "input")
+
+    fun fightingEdition(title: String): String? {
+        val name = title.lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ").trim()
+            .replace(Regex(" (usa|europe|japan|world|australia)( rev [0-9]+)?$"), "")
+        return when (name) {
+            "super smash bros melee" -> "ssbm"
+            "street fighter iii 3rd strike", "street fighter 3 3rd strike",
+            "street fighter iii 3rd strike fight for the future" -> "sf3-3s"
+            "tekken 5 dark resurrection", "tekken dark resurrection" -> "t5dr"
+            "dead or alive 5 last round" -> "doa5lr"
+            "soulcalibur ii", "soulcalibur 2", "soul calibur ii", "soul calibur 2" -> "sc2"
+            else -> null
+        }
+    }
+
+    fun reply(
+        raw: String,
+        nonce: String,
+        companionId: String,
+        systemId: String,
+        canonicalTitle: String,
+        displayTitle: String,
+        pokemonEdition: String?,
+        generation: Int?,
+        manualGeneration: Boolean,
+        ruleset: String?,
+    ): String? {
+        if (raw.toByteArray().size > 2048 || nonce.isBlank()) return null
+        if (companionId != CartlinkRegistry.POKEDECK_ID && companionId != CartlinkRegistry.FIGHTDEX_ID) return null
+        return runCatching {
+            val req = JSONObject(raw)
+            require(req.length() == 5 && req.getInt("v") == 2 &&
+                req.getString("type") == "context-request" && req.getString("nonce") == nonce)
+            val requestId = req.getInt("requestId")
+            require(requestId in 1..100000)
+            val topic = req.getString("topic")
+            require(topic in allowed)
+            val data = JSONObject()
+            when (topic) {
+                "capabilities" -> {
+                    data.put("game", true).put("selection", false)
+                        .put("runtime", false).put("input", false)
+                        .put("source", "cartridge-metadata")
+                }
+                "game" -> {
+                    val pokemon = companionId == CartlinkRegistry.POKEDECK_ID
+                    val editionId = if (pokemon) pokemonEdition else
+                        fightingEdition(canonicalTitle) ?: fightingEdition(displayTitle)
+                    data.put("systemId", systemId.take(32))
+                        .put("editionId", editionId ?: JSONObject.NULL)
+                        .put("editionSource", if (editionId == null) "unknown" else "title-match")
+                    if (pokemon) {
+                        data.put("generation", generation?.takeIf { it in 1..9 } ?: JSONObject.NULL)
+                        data.put("generationSource", if (manualGeneration) "manual" else if (generation != null) "inferred" else "unknown")
+                        data.put("ruleset", ruleset?.take(32) ?: "standard")
+                    }
+                }
+                else -> data.put("available", false).put("reason", "no-runtime-provider")
+            }
+            JSONObject().put("v", 2).put("type", "context-response").put("nonce", nonce)
+                .put("requestId", requestId).put("topic", topic).put("data", data).toString()
+        }.getOrNull()
+    }
+}
