@@ -2,8 +2,6 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.security.MessageDigest
 
 /**
  * First supported save-state context adapter: unmodified English Emerald.
@@ -11,7 +9,6 @@ import java.security.MessageDigest
  * See docs/engineering/CARTLINK_RUNTIME_EXTRACTION.md for format sources.
  */
 internal object CartlinkEmeraldParty {
-    private const val ROM_SHA1 = "f3ae088181bf583e55daf962a92bb46f4f1d07b7"
     private val sizes = intArrayOf(0xf2c, 0xf80, 0xf80, 0xf80, 0xf08, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0xf80, 0x7d0)
     private val orders = listOf(
         "GAEM", "GAME", "GEAM", "GEMA", "GMAE", "GMEA",
@@ -31,24 +28,6 @@ internal object CartlinkEmeraldParty {
         "clamperl huntail gorebyss absol shuppet banette seviper zangoose relicanth aron lairon aggron castform " +
         "volbeat illumise lileep cradily anorith armaldo ralts kirlia gardevoir bagon shelgon salamence beldum " +
         "metang metagross regirock regice registeel kyogre groudon rayquaza latias latios jirachi deoxys chimecho").split(" ")
-
-    fun verifiedRom(file: File): Boolean = runCatching {
-        if (!file.isFile || file.length() != 16_777_216L) return false
-        val digest = MessageDigest.getInstance("SHA-1")
-        file.inputStream().use { stream ->
-            val buffer = ByteArray(65536)
-            var total = 0L
-            while (true) {
-                val n = stream.read(buffer)
-                if (n < 0) break
-                total += n
-                if (total > 16_777_216L) return false
-                digest.update(buffer, 0, n)
-            }
-            if (total != 16_777_216L) return false
-        }
-        digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == ROM_SHA1
-    }.getOrDefault(false)
 
     private fun u8(a: ByteArray, i: Int) = a[i].toInt() and 255
     private fun u16(a: ByteArray, i: Int) = u8(a, i) or (u8(a, i + 1) shl 8)
