@@ -14,6 +14,14 @@ internal sealed interface CartlinkCard {
 
     data class Step(val input: String, val note: String)
 
+    data class Playlist(
+        override val id: String,
+        val edition: String,
+        val entries: List<PlaylistEntry>,
+    ) : CartlinkCard
+
+    data class PlaylistEntry(val combo: Combo, val target: Int)
+
     data class Checklist(override val id: String, val entries: List<Entry>) : CartlinkCard
 
     data class Entry(val id: String, val label: String)
@@ -136,6 +144,23 @@ internal object CartlinkCardContract {
                         }
                     require(!obj.has("trainer") || trainer != null)
                     CartlinkCard.Combo(cardId, steps, trainer)
+                }
+                "playlist" -> {
+                    keys(obj, "id", "kind", "edition", "entries")
+                    val edition = text(obj, "edition", 32)
+                    require(edition in setOf("sf3-3s", "ssbm", "t5dr", "doa5lr", "sc2"))
+                    val entries =
+                        rows("entries", 6).map {
+                            keys(it, "combo", "target")
+                            val target = number(it, "target")
+                            require(target in 1.0..30.0 && target == target.toInt().toDouble())
+                            val child = it.getJSONObject("combo")
+                            require(child.getString("kind") == "combo")
+                            val combo = parse(child.toString()) as? CartlinkCard.Combo ?: error("Invalid combo")
+                            require(combo.trainer == null || combo.trainer.edition == edition)
+                            CartlinkCard.PlaylistEntry(combo, target.toInt())
+                        }
+                    CartlinkCard.Playlist(cardId, edition, entries)
                 }
                 "checklist" -> {
                     keys(obj, "id", "kind", "entries")

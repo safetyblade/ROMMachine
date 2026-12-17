@@ -20,12 +20,14 @@ internal class CartlinkRuntimeInput(private val clock: () -> Long = SystemClock:
         val x: Float? = null,
         val y: Float? = null,
     )
-    private val stream = MutableSharedFlow<Event>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val stream =
+        MutableSharedFlow<Event>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<Event> = stream.asSharedFlow()
     private var enabled = false
     private var sequence = 0L
     private var epoch = 0L
     private val axes = mutableMapOf<Pair<Int, Int>, Pair<Float, Float>>()
+    private val held = mutableSetOf<Pair<Int, Int>>()
 
     @Synchronized
     fun configure(value: Boolean) {
@@ -36,13 +38,18 @@ internal class CartlinkRuntimeInput(private val clock: () -> Long = SystemClock:
     @Synchronized
     fun reset() {
         axes.clear()
+        held.clear()
         epoch++
         stream.tryEmit(Event(++sequence, epoch, clock(), 0, "reset", 0))
     }
     @Synchronized
     fun button(port: Int, code: Int, action: Int) {
         if (!enabled || port !in 0..3 || action !in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) return
-        stream.tryEmit(Event(++sequence, epoch, clock(), port, "button", code, action == KeyEvent.ACTION_DOWN))
+        val key = port to code
+        val down = action == KeyEvent.ACTION_DOWN
+        if (down && !held.add(key)) return
+        if (!down && !held.remove(key)) return
+        stream.tryEmit(Event(++sequence, epoch, clock(), port, "button", code, down))
     }
     @Synchronized
     fun motion(port: Int, source: Int, x: Float, y: Float) {

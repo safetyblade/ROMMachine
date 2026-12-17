@@ -492,8 +492,9 @@ internal object CartlinkProtocol {
                             obj.getJSONObject("interactive").toString().also {
                                 val parsed = requireNotNull(CartlinkCardContract.parse(it))
                                 require(
-                                    parsed !is CartlinkCard.Combo || parsed.trainer == null ||
-                                        spec.id == CartlinkRegistry.FIGHTDEX_ID,
+                                    spec.id == CartlinkRegistry.FIGHTDEX_ID ||
+                                        (parsed !is CartlinkCard.Playlist &&
+                                            (parsed !is CartlinkCard.Combo || parsed.trainer == null)),
                                 )
                             }
                         } else {

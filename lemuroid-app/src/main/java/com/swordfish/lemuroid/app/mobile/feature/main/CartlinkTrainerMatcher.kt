@@ -98,6 +98,11 @@ internal class CartlinkTrainerMatcher(
         return current + 1
     }
 
+    fun nextRepetition() {
+        lastStepAt = null
+        history.clear()
+    }
+
     companion object {
         fun bindable(code: Int): Boolean =
             code in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE ||

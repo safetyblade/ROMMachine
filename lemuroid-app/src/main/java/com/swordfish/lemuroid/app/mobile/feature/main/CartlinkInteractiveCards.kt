@@ -97,7 +97,9 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                 var auto by remember(stateKey) { mutableStateOf(false) }
                 var reverse by remember(stateKey) { mutableStateOf(false) }
                 var capture by remember(stateKey) { mutableStateOf<String?>(null) }
-                var bindings by remember(stateKey) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+                var bindings by remember(store, plan?.edition) {
+                    mutableStateOf(plan?.let { CartlinkTrainerBindings.read(store, it.edition) }.orEmpty())
+                }
                 val step = saved.toIntOrNull()?.coerceIn(0, card.steps.size) ?: 0
                 val ready = plan != null && plan.actions.all { it in bindings }
                 LaunchedEffect(host, plan, auto, capture, reverse, bindings, stateKey) {
@@ -109,6 +111,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                             event.down == true && CartlinkTrainerMatcher.bindable(event.code)
                         ) {
                             bindings = bindings + (target to event.code)
+                            CartlinkTrainerBindings.write(store, plan.edition, bindings)
                             capture = null
                         } else if (auto) {
                             val position = saved.toIntOrNull()?.coerceIn(0, card.steps.size) ?: 0
@@ -188,6 +191,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     )
                 }
             }
+            is CartlinkCard.Playlist -> CartlinkPlaylistBody(card, reference, store, stateKey, saved, ::update)
             is CartlinkCard.Checklist -> {
                 val done = saved.split(",").filter { id -> card.entries.any { it.id == id } }.toSet()
                 Text("${done.size}/${card.entries.size} complete", style = MaterialTheme.typography.labelMedium)
