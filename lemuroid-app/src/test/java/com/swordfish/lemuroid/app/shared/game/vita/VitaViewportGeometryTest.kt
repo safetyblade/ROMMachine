@@ -13,7 +13,13 @@ class VitaViewportGeometryTest {
             checkNotNull(
                 VitaViewportGeometry.allocate(
                     Pixels(60, 110, 960, 616),
-                    40, 80, 20, 50, 1100, 2300, 3f,
+                    40,
+                    80,
+                    20,
+                    50,
+                    1100,
+                    2300,
+                    3f,
                 ),
             )
         assertEquals(Pixels(80, 140, 980, 646), allocation.aperture)

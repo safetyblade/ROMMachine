@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaPresentationSettings
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
@@ -597,7 +598,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 
 /** Inherit the pinned SDL renderer and JNI callbacks, not a mock frontend. */
 class VitaGameplayActivity : Emulator() {
-    private val palette by lazy { intent.getIntArrayExtra("cartdeck.vita.palette")?.takeIf { it.size == 6 } }
+    private var palette: IntArray? = null
     private val handler = Handler(Looper.getMainLooper())
     private val pressedControllerKeys = mutableMapOf<Pair<Int, Int>, android.view.KeyEvent>()
     private val controllerManager by lazy {
@@ -728,6 +729,7 @@ class VitaGameplayActivity : Emulator() {
         runCatching {
             candidate.setPhysicalControllerConnected(arcPhysical)
             candidate.install()
+            applyControllerPresentation()
         }.onFailure {
             removeArcControls()
             reportArcInstallFailure(it)
@@ -787,7 +789,7 @@ class VitaGameplayActivity : Emulator() {
             }
         rearPad = pad
         pad.visibility = android.view.View.INVISIBLE
-        applyControllerOpacity()
+        applyControllerPresentation()
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(pad)
         parent.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oldRight, ob ->
@@ -797,9 +799,25 @@ class VitaGameplayActivity : Emulator() {
         ensureOverlayUiOrder()
     }
 
-    private fun applyControllerOpacity() {
-        val opacity = getSharedPreferences("vita-controls", MODE_PRIVATE).getInt("opacity", 100) / 100f
+    private fun applyControllerPresentation() {
+        val appearance = ShelfStore.readSavedAppearance(this)
+        val resolved = resolveCartdeckAppearance(appearance, resolveCartdeckEdition(cartdeckEditionPreset(appearance.edition)))
+        val pad = resolved.controllerPalette
+        val colours =
+            intArrayOf(
+                pad.bezel.toArgb(),
+                pad.button.toArgb(),
+                pad.trim.toArgb(),
+                pad.accent.toArgb(),
+                pad.onButton.toArgb(),
+                pad.focus.toArgb(),
+            )
+        palette = colours
+        CartdeckControlArt.configure(colours[0], colours[1], colours[2], colours[3], colours[4], colours[5])
+        val opacity = VitaPresentationSettings(this).readOpacity(cartridgeId) / 100f
+        arcControls?.setPresentation(appearance, opacity)
         getmOverlay()?.alpha = opacity
+        rearPad?.setPalette(colours)
         rearPad?.alpha = opacity
     }
 
@@ -1110,6 +1128,7 @@ class VitaGameplayActivity : Emulator() {
     override fun onCreate(savedInstanceState: Bundle?) {
         check(GameSessionCheckpoint(this).current()?.getProperty("component") == VitaLaunchContract.ACTIVITY)
         check(NativeLib.isInitialized())
+        palette = intent.getIntArrayExtra("cartdeck.vita.palette")?.takeIf { it.size == 6 }
         palette?.let { CartdeckControlArt.configure(it[0], it[1], it[2], it[3], it[4], it[5]) }
         applyAudioGain()
         super.onCreate(savedInstanceState)
@@ -1126,7 +1145,7 @@ class VitaGameplayActivity : Emulator() {
         audioSelection = audioStore.read(SystemID.PLAYSTATION_VITA, cartridgeId)
         audioFocus.acquire(audioSelection.behaviour)
         applyAudioGain()
-        applyControllerOpacity()
+        applyControllerPresentation()
         arcPresence.start { devices ->
             arcPhysical = devices.isNotEmpty()
             if (observedRunning) refreshArcControls()
@@ -1272,13 +1291,13 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                                     .putExtra("cartdeck.game", game),
                             )
                         }
-                        val controls = getSharedPreferences("vita-controls", MODE_PRIVATE)
-                        var opacity by androidx.compose.runtime.remember {
-                            androidx.compose.runtime.mutableStateOf(controls.getInt("opacity", 100))
+                        val controls = androidx.compose.runtime.remember { VitaPresentationSettings(this@VitaCartdeckMenuActivity) }
+                        var opacity by androidx.compose.runtime.remember(game?.cartridgeId) {
+                            mutableStateOf(controls.readOpacity(game?.cartridgeId))
                         }
                         GameMenuLink("Controller opacity · $opacity%") {
-                            opacity = if (opacity <= 40) 100 else opacity - 20
-                            controls.edit().putInt("opacity", opacity).apply()
+                            val next = VitaPresentationSettings.nextOpacity(opacity)
+                            if (controls.saveOpacity(game?.cartridgeId, next)) opacity = next
                         }
                         GameMenuLink("Controller mapping") {
                             startActivity(
@@ -1321,7 +1340,7 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
 /** Distinct multi-touch target; the front gameplay surface keeps its own input stream. */
 private class VitaRearPadView(
     context: android.content.Context,
-    private val palette: IntArray?,
+    private var palette: IntArray?,
     private val send: (Int, Int, Float, Float) -> Boolean,
 ) : android.view.View(context) {
     private val contacts = mutableMapOf<Int, Pair<Float, Float>>()
@@ -1330,6 +1349,11 @@ private class VitaRearPadView(
     init {
         contentDescription = "Vita rear touchpad"
         isClickable = true
+    }
+
+    fun setPalette(value: IntArray) {
+        palette = value
+        invalidate()
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {

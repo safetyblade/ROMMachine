@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
@@ -40,6 +41,8 @@ internal class VitaArcControls(
     private var closed = false
     private var installed = false
     private var physicalController by mutableStateOf(false)
+    private var appearance by mutableStateOf(ShelfStore.readSavedAppearance(host))
+    private var controlOpacity by mutableStateOf(1f)
     private var allocation: VitaViewportGeometry.Allocation? = null
     private var lastRootAperture: Rect? = null
     private var lastFrontEvent: MotionEvent? = null
@@ -86,7 +89,7 @@ internal class VitaArcControls(
     private val deck =
         ComposeView(host).apply {
             setContent {
-                GameMenuTheme(ShelfStore.readSavedAppearance(host)) {
+                GameMenuTheme(appearance) {
                     XboxGameControls(
                         onInput = ::input,
                         controllerId = TouchControllerID.PSX_DUALSHOCK,
@@ -102,6 +105,8 @@ internal class VitaArcControls(
                         nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
                         onLayoutFallback = onFallback,
                         onControlModeReleased = ::release,
+                        appearanceOverride = appearance,
+                        controlOpacity = controlOpacity,
                         onViewportUnavailable = ::invalidateViewport,
                         onViewport = ::placeGuest,
                     )
@@ -137,6 +142,14 @@ internal class VitaArcControls(
         overlay.setTouchState(false)
         overlay.setCartdeckVirtualPadActive(!physicalController)
         host.ensureOverlayUiOrder()
+    }
+
+    fun setPresentation(
+        value: ShelfAppearance,
+        opacity: Float,
+    ) {
+        appearance = value
+        controlOpacity = opacity.coerceIn(.4f, 1f)
     }
 
     fun setPhysicalControllerConnected(value: Boolean) {

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layoutId
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.rememberDisplaySettings
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.game.ControllerType
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
@@ -70,6 +72,8 @@ internal fun XboxGameControls(
     onLayoutFallback: (() -> Unit)? = null,
     onControlModeReleased: () -> Unit = {},
     onViewportUnavailable: () -> Unit = {},
+    appearanceOverride: ShelfAppearance? = null,
+    controlOpacity: Float = 1f,
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
@@ -80,7 +84,7 @@ internal fun XboxGameControls(
     val directionSize by rememberGripArcDirectionSize(directionSystem)
     val scope = rememberCoroutineScope()
     val display = rememberDisplaySettings(game?.cartridgeId)
-    val resolved = rememberGameplayAppearance()
+    val resolved = rememberGameplayAppearance(appearanceOverride)
     val appearance = resolved.source
     val edition = resolved.edition
     val tokens = resolved.tokens
@@ -251,7 +255,10 @@ internal fun XboxGameControls(
                         (preferredVita.bottom - origin.top) / scale,
                     )
                 val fitted =
-                    remember(inventory, vitaSafe, preferred, landscape, motionProfile, pivotProfile, pivotSettings) {
+                    remember(
+                        inventory, vitaSafe, preferred, landscape, motionProfile, pivotProfile, pivotSettings,
+                        directionSize,
+                    ) {
                         VitaControllerGeometry.fit(
                             inventory,
                             vitaSafe,
@@ -260,6 +267,7 @@ internal fun XboxGameControls(
                             motionProfile,
                             pivotProfile,
                             pivotSettings,
+                            directionSize,
                         )
                     }
                 fitted?.let {
@@ -538,6 +546,8 @@ internal fun XboxGameControls(
                     controlBounds = measuredBounds.values.toList(),
                     patternId = resolved.patternId,
                     stampId = resolved.stampId,
+                    finishId = if (vitaHost) resolved.finishId else
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign.FINISH_NONE,
                     decal = resolved.decal,
                     // Native hosts currently provide baseline lighting, not core-feedback events.
                     lighting = resolved.lighting,
@@ -686,61 +696,65 @@ internal fun XboxGameControls(
                         )
                     }
                 }
-                if (motionFit != null) {
-                    MotionArcNativeControls(motionFit, hardwareBorder, tokens, hostSystem, wiiuPro)
-                }
-                if (pivotPlacement != null && pivotProfile != null) {
-                    PivotArcControlGroup(
-                        placement = pivotPlacement,
-                        system = hostSystem,
-                        heldKeys = pivotHeld,
-                        accent = tokens.accent,
-                        onToggleHold = onTogglePivotHold,
-                        touchController = controllerId,
-                        soloProfile = pivotProfile,
-                    )
-                }
-                if (placement != null && !physicalControllerConnected && !isTv) {
-                    GripArcCombinedControls(placement, standalone = standalone)
-                }
-                if (placement != null && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
-                    !physicalControllerConnected && !isTv
-                ) {
-                    GripArcAccessory(
-                        placement.dock,
-                        arc,
-                        tokens,
-                        false,
-                        false,
-                        onPressed = { slot, pressed, keys ->
-                            if (!standalone) {
-                                onGripPressed(slot, pressed, keys)
-                            } else if (gripEnabled && canUseGrip()) {
-                                when (val action = StandaloneGripArcLayout.guestAction(arc, slot, placement.native)) {
-                                    GripArcAction.OpenMenu -> if (pressed) onGripMenu()
-                                    null -> Unit
-                                    else -> pivotGate?.applyGripAction(slot, pressed, action, scope)
+                Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) {
+                    if (motionFit != null) {
+                        MotionArcNativeControls(motionFit, hardwareBorder, tokens, hostSystem, wiiuPro)
+                    }
+                    if (pivotPlacement != null && pivotProfile != null) {
+                        PivotArcControlGroup(
+                            placement = pivotPlacement,
+                            system = hostSystem,
+                            heldKeys = pivotHeld,
+                            accent = tokens.accent,
+                            onToggleHold = onTogglePivotHold,
+                            touchController = controllerId,
+                            soloProfile = pivotProfile,
+                        )
+                    }
+                    if (placement != null && !physicalControllerConnected && !isTv) {
+                        GripArcCombinedControls(placement, standalone = standalone)
+                    }
+                    if (placement != null && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                        !physicalControllerConnected && !isTv
+                    ) {
+                        GripArcAccessory(
+                            placement.dock,
+                            arc,
+                            tokens,
+                            false,
+                            false,
+                            onPressed = { slot, pressed, keys ->
+                                if (!standalone) {
+                                    onGripPressed(slot, pressed, keys)
+                                } else if (gripEnabled && canUseGrip()) {
+                                    when (val action = StandaloneGripArcLayout.guestAction(arc, slot, placement.native)) {
+                                        GripArcAction.OpenMenu -> if (pressed) onGripMenu()
+                                        null -> Unit
+                                        else -> pivotGate?.applyGripAction(slot, pressed, action, scope)
+                                    }
                                 }
-                            }
-                        },
-                        inputLabels =
-                            if (standalone) {
-                                StandaloneGripArcLayout.actionLabels(placement.native)
-                            } else {
-                                GripArcInputCatalog.forSystem(hostSystem).associate { it.code to it.label }
                             },
-                        typedActions = standalone,
-                        latchedSlots = latchedSlots,
-                        drawHousing = hardwareBorder && !standalone,
-                        lighting = resolved.lighting,
-                        highContrast = appearance.highContrast,
-                    )
+                            inputLabels =
+                                if (standalone) {
+                                    StandaloneGripArcLayout.actionLabels(placement.native)
+                                } else {
+                                    GripArcInputCatalog.forSystem(hostSystem).associate { it.code to it.label }
+                                },
+                            typedActions = standalone,
+                            latchedSlots = latchedSlots,
+                            drawHousing = hardwareBorder && !standalone,
+                            lighting = resolved.lighting,
+                            highContrast = appearance.highContrast,
+                        )
+                    }
                 }
             }
         }
         if (motionFit != null && motionProfile != null && capability != null) {
             CompositionLocalProvider(LocalLemuroidPadTheme provides theme) {
-                MotionArcNativeEntries(motionFit, motionProfile, nativeMotionArc, capability)
+                Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) {
+                    MotionArcNativeEntries(motionFit, motionProfile, nativeMotionArc, capability)
+                }
             }
         }
     }

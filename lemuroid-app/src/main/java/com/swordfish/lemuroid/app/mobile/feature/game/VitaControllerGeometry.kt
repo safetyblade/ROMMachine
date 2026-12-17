@@ -23,6 +23,7 @@ internal object VitaControllerGeometry {
         motion: MotionArcCapabilityRegistry.NativeProfile?,
         pivot: PivotArcSoloProfile?,
         settings: PivotArcSettings,
+        directionSize: GripArcDirectionSize = GripArcDirectionSize.AUTO,
     ): PivotArcBounds? {
         if (motion != null) {
             val definition = MotionArcDualEntryLayout.native(landscape, motion.stick, SystemID.PLAYSTATION_VITA)
@@ -44,6 +45,8 @@ internal object VitaControllerGeometry {
                 ) is PivotArcResolution.Fits
             }
         }
-        return StandaloneGripArcLayout.fitVitaAperture(inventory, safe, preferred, landscape)
+        return StandaloneGripArcLayout.fitVitaAperture(inventory, safe, preferred, landscape) {
+            StandaloneGripArcLayout.resolveStandalone(inventory, safe, it, landscape, directionSize = directionSize) != null
+        }
     }
 }

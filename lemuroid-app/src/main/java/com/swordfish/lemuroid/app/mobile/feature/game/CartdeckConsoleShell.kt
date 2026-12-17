@@ -36,6 +36,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckLighting
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckMaterialFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 
@@ -59,6 +60,7 @@ internal fun CartdeckConsoleShell(
     isDualScreen: Boolean = false,
     minimal: Boolean = false,
     mountedPivotDeck: Boolean = false,
+    finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
 ) {
     val hole = CartdeckHardwareGeometry.inRoot(videoBounds, rootBounds)
     val controls = controlBounds.mapNotNull { CartdeckHardwareGeometry.inRoot(it, rootBounds) }
@@ -122,6 +124,16 @@ internal fun CartdeckConsoleShell(
                     hole?.let { addRoundRect(RoundRect(it, CornerRadius(2.dp.toPx()))) }
                 }
             drawPath(shellPath, tokens.chassis)
+            if (finishId != CartdeckSurfaceDesign.FINISH_NONE && !highContrast) {
+                clipPath(shellPath) {
+                    drawCartdeckMaterialFinish(
+                        finishId = finishId,
+                        frame = Rect(edge, edge, size.width - edge, size.height - edge),
+                        exclusions = listOfNotNull(hole) + controls,
+                        textureTint = tokens.accent,
+                    )
+                }
+            }
 
             // Responsive, noninteractive decoration; a valid measured aperture
             // is required before painting. Never paint into video, PadKit
