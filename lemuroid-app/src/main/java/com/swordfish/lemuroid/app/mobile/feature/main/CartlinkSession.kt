@@ -912,7 +912,9 @@ internal fun Consult(
                                             OutlinedButton(onClick = {
                                                 runCatching {
                                                     port?.postMessage(
-                                                        WebMessage(CartlinkSearchProtocol.open(nonce, searchKind, hit.id)),
+                                                        WebMessage(
+                                                            CartlinkSearchProtocol.open(nonce, searchKind, hit.id),
+                                                        ),
                                                     )
                                                 }
                                             }) { Text(hit.title) }
