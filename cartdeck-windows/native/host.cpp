@@ -1,5 +1,9 @@
 // Experimental isolated libretro host. No external ROM or BIOS bundled.
 #include <windows.h>
+#include <mmsystem.h>
+#include <GameInput.h>
+#include <array>
+#include <memory>
 #include <fcntl.h>
 #include <io.h>
 #include <libretro.h>
@@ -42,13 +46,83 @@ static void video(const void* data,unsigned w,unsigned h,size_t pitch){
   }
   fresh=true;
 }
-static void audio(int16_t,int16_t){}
-static size_t audioBatch(const int16_t*,size_t n){return n;}
-static void poll(){}
-static int16_t input(unsigned,unsigned,unsigned,unsigned){return 0;}
+// Native PCM output with bounded buffers; never queue unbounded audio.
+class Audio {
+  struct Block { WAVEHDR header{}; std::array<int16_t,4096> samples{}; };
+  HWAVEOUT device=nullptr; std::array<Block,4> blocks{}; size_t cursor=0;
+public:
+  bool open(unsigned rate){
+    WAVEFORMATEX format{};format.wFormatTag=WAVE_FORMAT_PCM;format.nChannels=2;
+    format.nSamplesPerSec=rate;format.wBitsPerSample=16;format.nBlockAlign=4;format.nAvgBytesPerSec=rate*4;
+    if(waveOutOpen(&device,WAVE_MAPPER,&format,0,0,CALLBACK_NULL)!=MMSYSERR_NOERROR){device=nullptr;return false;}
+    return true;
+  }
+  void write(const int16_t* data,size_t frames){
+    if(!device)return;
+    while(frames){
+      auto& b=blocks[cursor];if(b.header.dwFlags&WHDR_PREPARED){
+        if(!(b.header.dwFlags&WHDR_DONE))return;
+        if(waveOutUnprepareHeader(device,&b.header,sizeof(WAVEHDR))!=MMSYSERR_NOERROR)return;
+      }
+      size_t n=std::min<size_t>(frames,b.samples.size()/2);
+      std::copy_n(data,n*2,b.samples.begin());b.header={};b.header.lpData=reinterpret_cast<char*>(b.samples.data());b.header.dwBufferLength=static_cast<DWORD>(n*4);
+      if(waveOutPrepareHeader(device,&b.header,sizeof(WAVEHDR))!=MMSYSERR_NOERROR)return;
+      if(waveOutWrite(device,&b.header,sizeof(WAVEHDR))!=MMSYSERR_NOERROR)return;
+      cursor=(cursor+1)%blocks.size();data+=n*2;frames-=n;
+    }
+  }
+  ~Audio(){if(device){waveOutReset(device);for(auto& b:blocks)if(b.header.dwFlags&WHDR_PREPARED)waveOutUnprepareHeader(device,&b.header,sizeof(WAVEHDR));waveOutClose(device);}}
+};
+static Audio output;
+static uint64_t audioFrames=0;
+static void audio(int16_t l,int16_t r){int16_t pair[2]={l,r};output.write(pair,1);++audioFrames;}
+static size_t audioBatch(const int16_t* p,size_t n){output.write(p,n);audioFrames+=n;return n;}
+using namespace GameInput::v4;
+static IGameInput* gameInput=nullptr;
+static uint16_t keyboard=0, pad=0;
+static bool focused=false, quitting=false, connected=false, smokeInput=false;
+static uint16_t bit(unsigned id){return static_cast<uint16_t>(1u<<id);}
+static void poll(){
+  pad=0; bool available=false;
+  if(gameInput&&focused){
+    IGameInputReading* reading=nullptr;
+    if(SUCCEEDED(gameInput->GetCurrentReading(GameInputKindGamepad,nullptr,&reading))&&reading){
+      GameInputGamepadState s{};
+      if(reading->GetGamepadState(&s)){
+        available=true;
+        auto map=[&](GameInputGamepadButtons b,unsigned id){if(s.buttons&b)pad|=bit(id);};
+        map(GameInputGamepadA,RETRO_DEVICE_ID_JOYPAD_B);map(GameInputGamepadB,RETRO_DEVICE_ID_JOYPAD_A);
+        map(GameInputGamepadLeftShoulder,RETRO_DEVICE_ID_JOYPAD_L);map(GameInputGamepadRightShoulder,RETRO_DEVICE_ID_JOYPAD_R);
+        map(GameInputGamepadMenu,RETRO_DEVICE_ID_JOYPAD_START);map(GameInputGamepadView,RETRO_DEVICE_ID_JOYPAD_SELECT);
+        map(GameInputGamepadDPadUp,RETRO_DEVICE_ID_JOYPAD_UP);map(GameInputGamepadDPadDown,RETRO_DEVICE_ID_JOYPAD_DOWN);
+        map(GameInputGamepadDPadLeft,RETRO_DEVICE_ID_JOYPAD_LEFT);map(GameInputGamepadDPadRight,RETRO_DEVICE_ID_JOYPAD_RIGHT);
+        if(s.leftThumbstickX>0.5f)pad|=bit(RETRO_DEVICE_ID_JOYPAD_RIGHT);
+        if(s.leftThumbstickX<-0.5f)pad|=bit(RETRO_DEVICE_ID_JOYPAD_LEFT);
+        if(s.leftThumbstickY>0.5f)pad|=bit(RETRO_DEVICE_ID_JOYPAD_UP);
+        if(s.leftThumbstickY<-0.5f)pad|=bit(RETRO_DEVICE_ID_JOYPAD_DOWN);
+      }
+      reading->Release();
+    }
+  }
+  if(available!=connected){connected=available;fprintf(stderr,"GAMEPAD_%s\n",connected?"CONNECTED":"NEUTRAL");}
+}
+static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
+  if(port||device!=RETRO_DEVICE_JOYPAD||index)return 0;
+  uint16_t mask=smokeInput?bit(RETRO_DEVICE_ID_JOYPAD_A):(focused?keyboard|pad:0);
+  if(id==RETRO_DEVICE_ID_JOYPAD_MASK)return static_cast<int16_t>(mask);
+  return id<16&&(mask&bit(id))?1:0;
+}
+static void commands(){
+  auto h=GetStdHandle(STD_INPUT_HANDLE);DWORD n=0;
+  while(PeekNamedPipe(h,nullptr,0,nullptr,&n,nullptr)&&n>=4){
+    unsigned char p[4];DWORD got=0;if(!ReadFile(h,p,4,&got,nullptr)||got!=4){quitting=true;return;}
+    if(p[0]=='Q'){quitting=true;keyboard=pad=0;focused=false;}
+    else if(p[0]=='I'){focused=p[1]!=0;keyboard=focused?static_cast<uint16_t>(p[2]|(p[3]<<8)):0;if(!focused)pad=0;}
+  }
+  if(!PeekNamedPipe(h,nullptr,0,nullptr,&n,nullptr))quitting=true;
+}
 template<class T> T symbol(HMODULE dll,const char* name){auto p=GetProcAddress(dll,name);if(!p)throw std::runtime_error(name);return reinterpret_cast<T>(p);}
 #define FN(n) auto n=symbol<decltype(&::n)>(dll,#n)
-static bool stopRequested(){DWORD n=0;auto h=GetStdHandle(STD_INPUT_HANDLE);if(!PeekNamedPipe(h,nullptr,0,nullptr,&n,nullptr))return true;return n>0;}
 int wmain(int argc,wchar_t** argv){
   try{
     if(argc!=4&&argc!=5)throw std::runtime_error("usage: host core.dll game.gba save.sav [--smoke]");
@@ -74,23 +148,33 @@ int wmain(int argc,wchar_t** argv){
     restore();
     retro_system_av_info av{};retro_get_system_av_info(&av);
     if(av.timing.fps<30||av.timing.fps>120)throw std::runtime_error("invalid core fps");
+    if(!smoke){
+      if(FAILED(GameInputCreate(&gameInput)))fprintf(stderr,"GAMEINPUT_UNAVAILABLE\n");
+      else fprintf(stderr,"GAMEINPUT_READY\n");
+      fprintf(stderr,"AUDIO_%s\n",output.open(static_cast<unsigned>(av.timing.sample_rate))?"READY":"UNAVAILABLE");
+    }
     _setmode(_fileno(stdout),_O_BINARY);
-    auto next=std::chrono::steady_clock::now();bool red=false;unsigned count=0;
-    while(smoke?count<120:!stopRequested()){
+    auto next=std::chrono::steady_clock::now();bool red=false,green=false,redAgain=false;unsigned count=0;
+    while(smoke?count<180:!quitting){
+      if(!smoke){commands();if(quitting)break;}else smokeInput=count>=60&&count<120;
       fresh=false;retro_run();count++;
       if(fresh){
-        red=red||std::any_of(frame.begin(),frame.end(),[](uint32_t c){return (c&0xffffff)==0xff0000;});
+        auto color=frame[0]&0xffffff;
+        if(count<60&&color==0xff0000)red=true;
+        if(count>65&&count<120&&color==0x00ff00)green=true;
+        if(count>125&&color==0xff0000)redAgain=true;
         if(!smoke&&(fwrite(frame.data(),sizeof(uint32_t),frame.size(),stdout)!=frame.size()||fflush(stdout)!=0))throw std::runtime_error("frame pipe closed");
       }
       if(!smoke){next+=std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0/av.timing.fps));std::this_thread::sleep_until(next);}
     }
-    if(smoke&&!red)throw std::runtime_error("fixture did not render red");
+    if(smoke&&(!red||!green||!redAgain||!audioFrames))throw std::runtime_error("fixture input transition or audio callback failed");
     if(!smoke){
       auto n=retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);auto p=retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
       if(p&&n){auto tmp=save;tmp+=L".tmp";std::ofstream out(tmp,std::ios::binary|std::ios::trunc);out.write(static_cast<const char*>(p),n);out.close();if(!out||!MoveFileExW(tmp.c_str(),save.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("save commit failed");}
     }
     retro_unload_game();retro_deinit();FreeLibrary(dll);
-    if(smoke)fprintf(stderr,"MGBA_SMOKE_PASS frames=%u red=1\n",count);
+    if(gameInput)gameInput->Release();
+    if(smoke)fprintf(stderr,"MGBA_SMOKE_PASS frames=%u red=1 input_green=1 release_red=1 audio_frames=%llu\n",count,static_cast<unsigned long long>(audioFrames));
     return 0;
   }catch(const std::exception& e){fprintf(stderr,"MGBA_HOST_ERROR: %s\n",e.what());return 1;}
 }

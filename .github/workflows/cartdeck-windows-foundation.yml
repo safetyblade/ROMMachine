@@ -49,7 +49,13 @@ jobs:
           if ($LASTEXITCODE) { throw 'mGBA configure failed' }
           cmake --build "$env:RUNNER_TEMP/mgba-build" --config Release --target mgba_libretro
           if ($LASTEXITCODE) { throw 'mGBA build failed' }
-          cmake -S cartdeck-windows/native -B "$env:RUNNER_TEMP/host-build" -A $arch "-DMGBA_SOURCE=$env:RUNNER_TEMP/mgba"
+          $gi = "$env:RUNNER_TEMP/gameinput"
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.324/microsoft.gameinput.4.1.324.nupkg' -OutFile "$gi.zip"
+          Expand-Archive "$gi.zip" $gi
+          $header = @(Get-ChildItem $gi -Recurse -Filter GameInput.h)
+          $lib = @(Get-ChildItem $gi -Recurse -Filter GameInput.lib | Where-Object { $_.FullName -match "[\\/]$arch[\\/]" })
+          if ($header.Count -ne 1 -or $lib.Count -ne 1) { throw 'GameInput SDK layout mismatch' }
+          cmake -S cartdeck-windows/native -B "$env:RUNNER_TEMP/host-build" -A $arch "-DMGBA_SOURCE=$env:RUNNER_TEMP/mgba" "-DGAMEINPUT_INCLUDE=$($header[0].DirectoryName)" "-DGAMEINPUT_LIBRARY=$($lib[0].FullName)"
           if ($LASTEXITCODE) { throw 'host configure failed' }
           cmake --build "$env:RUNNER_TEMP/host-build" --config Release
           if ($LASTEXITCODE) { throw 'host build failed' }
@@ -58,6 +64,11 @@ jobs:
           if ($dll.Count -ne 1) { throw 'Expected exactly one mGBA DLL' }
           Copy-Item $dll[0].FullName $pkg.FullName
           Copy-Item "$env:RUNNER_TEMP/host-build/Release/cartdeck-gba-host.exe" $pkg.FullName
+          foreach ($name in @('GameInputRedist.dll','GameInputRawInputProxy.exe')) {
+            $bin = @(Get-ChildItem $gi -Recurse -Filter $name | Where-Object { $_.FullName -match "[\\/]$arch[\\/]" })
+            if ($bin.Count -ne 1) { throw "GameInput runtime missing: $name" }
+            Copy-Item $bin[0].FullName $pkg.FullName
+          }
           Copy-Item "$env:RUNNER_TEMP/mgba/LICENSE" "$($pkg.FullName)/MGBA-LICENSE"
           python cartdeck-windows/native/make_fixture.py "$env:RUNNER_TEMP/fixture.gba"
           if ($LASTEXITCODE) { throw 'fixture generation failed' }
