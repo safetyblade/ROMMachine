@@ -102,7 +102,11 @@ internal fun resolveCartdeckAppearance(
 internal fun rememberGameplayAppearance(appearanceOverride: ShelfAppearance? = null): ResolvedCartdeckAppearance {
     val context = LocalContext.current
     val persisted =
-        produceState(initialValue = CartdeckCuratedDesigns.defaultAppearance(), key1 = context, key2 = appearanceOverride) {
+        produceState(
+            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
+            key1 = context,
+            key2 = appearanceOverride,
+        ) {
             value =
                 appearanceOverride ?: runCatching { ShelfStore(context).read().appearance }.getOrElse {
                     if (it is CancellationException) throw it
