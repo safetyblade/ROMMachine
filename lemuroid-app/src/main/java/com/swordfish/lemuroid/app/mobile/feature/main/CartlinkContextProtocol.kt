@@ -77,7 +77,13 @@ internal object CartlinkContextProtocol {
                     }
                     if (pokemon) {
                         data.put("generation", generation?.takeIf { it in 1..9 } ?: JSONObject.NULL)
-                        data.put("generationSource", if (manualGeneration) "manual" else if (generation != null) "inferred" else "unknown")
+                        val generationSource =
+                            when {
+                                manualGeneration -> "manual"
+                                generation != null -> "inferred"
+                                else -> "unknown"
+                            }
+                        data.put("generationSource", generationSource)
                         data.put("ruleset", ruleset?.take(32) ?: "standard")
                     }
                 }
