@@ -132,8 +132,12 @@ internal object CartlinkRegistry {
     fun installedById(context: Context, id: String?): CartlinkCompanionSpec? =
         byId(id) ?: CartlinkPackStore.find(context, id)?.spec() ?: CartlinkWebStore.find(context, id)?.spec()
 
-    fun installedRecommendations(context: Context, game: Game): List<Pair<CartlinkCompanionSpec, CartlinkRecommendation>> =
-        (companions + CartlinkPackStore.list(context).map { it.spec() } + CartlinkWebStore.list(context).map { it.spec() })
+    fun installedRecommendations(
+        context: Context,
+        game: Game,
+    ): List<Pair<CartlinkCompanionSpec, CartlinkRecommendation>> =
+        (companions + CartlinkPackStore.list(context).map { it.spec() } +
+            CartlinkWebStore.list(context).map { it.spec() })
             .map { it to it.compatibilityMatcher(game) }
             .sortedBy { if (it.second.kind == CartlinkMatchKind.RECOMMENDED) 0 else 1 }
 
@@ -159,7 +163,9 @@ internal object CartlinkRegistry {
         isMainFrame: Boolean,
     ): Boolean {
         if (uri.scheme != "https" || method != "GET") return false
-        if (spec.externalWeb && (uri.encodedAuthority != spec.originUri.host || uri.userInfo != null || uri.port != -1)) return false
+        if (spec.externalWeb &&
+            (uri.encodedAuthority != spec.originUri.host || uri.userInfo != null || uri.port != -1)
+        ) return false
         val authority = uri.encodedAuthority ?: return false
         val path = uri.path.orEmpty()
         if (isMainFrame) {
@@ -551,7 +557,9 @@ internal object PokeDeckReferenceEnricher {
         resources: CompanionResources,
     ): CartlinkReference {
         // Versioned cards already carry selected, context-labelled fields. Only enrich legacy pins.
-        if (spec.id != CartlinkRegistry.POKEDECK_ID || reference.protocolVersion != CartlinkRegistry.PROTOCOL_VERSION_V1) return reference
+        if (spec.id != CartlinkRegistry.POKEDECK_ID ||
+            reference.protocolVersion != CartlinkRegistry.PROTOCOL_VERSION_V1
+        ) return reference
         val dexId =
             Regex("#(\\d+)")
                 .find(reference.subtitle.orEmpty() + " " + reference.body)
