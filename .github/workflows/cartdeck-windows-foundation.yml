@@ -45,7 +45,7 @@ jobs:
           git -C "$env:RUNNER_TEMP/mgba" checkout --detach 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
           if ($LASTEXITCODE) { throw 'checkout failed' }
           $arch = if ('${{ matrix.arch }}' -eq 'arm64') { 'ARM64' } else { 'x64' }
-          cmake -S "$env:RUNNER_TEMP/mgba" -B "$env:RUNNER_TEMP/mgba-build" -A $arch -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DLIBMGBA_ONLY=ON -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF
+          cmake -S "$env:RUNNER_TEMP/mgba" -B "$env:RUNNER_TEMP/mgba-build" -A $arch "-DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5" -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DLIBMGBA_ONLY=ON -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF
           if ($LASTEXITCODE) { throw 'mGBA configure failed' }
           cmake --build "$env:RUNNER_TEMP/mgba-build" --config Release --target mgba_libretro
           if ($LASTEXITCODE) { throw 'mGBA build failed' }
