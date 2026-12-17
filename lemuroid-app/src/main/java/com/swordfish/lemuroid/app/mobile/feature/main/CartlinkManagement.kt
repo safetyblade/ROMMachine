@@ -97,7 +97,9 @@ internal fun CartlinkManagement(
                         message = "Manager approval required."
                     } else {
                         val pack = withContext(Dispatchers.IO) {
-                            val raw = requireNotNull(context.contentResolver.openInputStream(uri)).use { CartlinkPackStore.readBounded(it) }
+                            val raw = requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                                CartlinkPackStore.readBounded(it)
+                            }
                             CartlinkPackStore.install(context, raw)
                         }
                         packs = CartlinkPackStore.list(context)
@@ -300,7 +302,8 @@ internal fun CartlinkManagement(
                             Text("Games: ${manifest.games.joinToString()}")
                             Text("Capabilities: ${manifest.capabilities.sorted().joinToString()}")
                             Text("License: ${manifest.license}")
-                            Text("Online, same-origin access only. No ROM/save access, persistent web storage or JUNIOR access.")
+                            Text("Online, same-origin access only. " +
+                                "No ROM/save access, persistent web storage or JUNIOR access.")
                             Button(enabled = !pending, onClick = {
                                 pending = true
                                 scope.launch {
@@ -335,7 +338,10 @@ internal fun CartlinkManagement(
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(plugin.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${plugin.version} · ${plugin.host} · ${plugin.license}", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "${plugin.version} · ${plugin.host} · ${plugin.license}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                             OutlinedButton(enabled = !pending, onClick = {
                                 pending = true
                                 scope.launch {
@@ -369,7 +375,10 @@ internal fun CartlinkManagement(
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(pack.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${pack.version} · ${pack.records.size} records · ${pack.license}", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "${pack.version} · ${pack.records.size} records · ${pack.license}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                             OutlinedButton(enabled = !pending, onClick = {
                                 pending = true
                                 scope.launch {
