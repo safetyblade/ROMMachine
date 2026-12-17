@@ -84,6 +84,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'fixture generation failed' }
           & "$($pkg.FullName)/cartdeck-gba-host.exe" "$($pkg.FullName)/mgba_libretro.dll" "$env:RUNNER_TEMP/fixture.gba" "$env:RUNNER_TEMP/fixture.sav" --smoke
           if ($LASTEXITCODE) { throw 'mGBA execution proof failed' }
+          python cartdeck-windows/native/verify_interactive.py "$($pkg.FullName)/cartdeck-gba-host.exe" "$($pkg.FullName)/mgba_libretro.dll" "$env:RUNNER_TEMP/fixture.gba" "$env:RUNNER_TEMP/interactive-fixture.sav"
+          if ($LASTEXITCODE) { throw 'mGBA interactive IPC proof failed' }
       - name: Build development installer
         working-directory: cartdeck-windows
         run: gradle --no-daemon check packageMsi

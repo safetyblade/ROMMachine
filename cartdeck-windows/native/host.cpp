@@ -80,7 +80,7 @@ static size_t audioBatch(const int16_t* p,size_t n){output.write(p,n);audioFrame
 using namespace GameInput::v4;
 static IGameInput* gameInput=nullptr;
 static uint16_t keyboard=0, pad=0;
-static bool focused=false, quitting=false, connected=false, smokeInput=false;
+static bool focused=false, quitting=false, connected=false;
 static uint16_t bit(unsigned id){return static_cast<uint16_t>(1u<<id);}
 static void poll(){
   pad=0; bool available=false;
@@ -108,16 +108,19 @@ static void poll(){
 }
 static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
   if(port||device!=RETRO_DEVICE_JOYPAD||index)return 0;
-  uint16_t mask=smokeInput?bit(RETRO_DEVICE_ID_JOYPAD_A):(focused?keyboard|pad:0);
+  uint16_t mask=focused?keyboard|pad:0;
   if(id==RETRO_DEVICE_ID_JOYPAD_MASK)return static_cast<int16_t>(mask);
   return id<16&&(mask&bit(id))?1:0;
+}
+static void applyCommand(const unsigned char* p){
+  if(p[0]=='Q'){quitting=true;keyboard=pad=0;focused=false;}
+  else if(p[0]=='I'){focused=p[1]!=0;keyboard=focused?static_cast<uint16_t>(p[2]|(p[3]<<8)):0;if(!focused)pad=0;}
 }
 static void commands(){
   auto h=GetStdHandle(STD_INPUT_HANDLE);DWORD n=0;
   while(PeekNamedPipe(h,nullptr,0,nullptr,&n,nullptr)&&n>=4){
     unsigned char p[4];DWORD got=0;if(!ReadFile(h,p,4,&got,nullptr)||got!=4){quitting=true;return;}
-    if(p[0]=='Q'){quitting=true;keyboard=pad=0;focused=false;}
-    else if(p[0]=='I'){focused=p[1]!=0;keyboard=focused?static_cast<uint16_t>(p[2]|(p[3]<<8)):0;if(!focused)pad=0;}
+    applyCommand(p);
   }
   if(!PeekNamedPipe(h,nullptr,0,nullptr,&n,nullptr))quitting=true;
 }
@@ -154,27 +157,50 @@ int wmain(int argc,wchar_t** argv){
       fprintf(stderr,"AUDIO_%s\n",output.open(static_cast<unsigned>(av.timing.sample_rate))?"READY":"UNAVAILABLE");
     }
     _setmode(_fileno(stdout),_O_BINARY);
-    auto next=std::chrono::steady_clock::now();bool red=false,green=false,redAgain=false;unsigned count=0;
-    while(smoke?count<180:!quitting){
-      if(!smoke){commands();if(quitting)break;}else smokeInput=count>=60&&count<120;
+    auto next=std::chrono::steady_clock::now();
+    std::array<unsigned,5> matches{}, freshFrames{};std::array<uint32_t,5> lastColors{};
+    unsigned count=0;
+    // Native formats may expand a five-bit GBA channel to 248, 250 or 255.
+    // Require the expected dominant channel and zero in both other channels.
+    auto isColor=[](uint32_t c,bool green){
+      return green?((c&0xff00)>=0xf800&&(c&0xff00ff)==0):((c&0xff0000)>=0xf80000&&(c&0xffff)==0);
+    };
+    while(smoke?count<300:!quitting){
+      if(!smoke){commands();if(quitting)break;}
+      else if(count%60==0){
+        unsigned phase=count/60;
+        uint16_t mask=(phase==1||phase==3||phase==4)?bit(RETRO_DEVICE_ID_JOYPAD_A):0;
+        unsigned char cmd[4]={'I',static_cast<unsigned char>(phase!=4),static_cast<unsigned char>(mask),static_cast<unsigned char>(mask>>8)};
+        applyCommand(cmd);
+      }
       fresh=false;retro_run();count++;
       if(fresh){
         auto color=frame[0]&0xffffff;
-        if(count<60&&color==0xff0000)red=true;
-        if(count>65&&count<120&&color==0x00ff00)green=true;
-        if(count>125&&color==0xff0000)redAgain=true;
+        if(smoke){
+          unsigned phase=(count-1)/60;
+          ++freshFrames[phase];lastColors[phase]=color;
+          if((count-1)%60>=10&&isColor(color,phase==1||phase==3))++matches[phase];
+        }
         if(!smoke&&(fwrite(frame.data(),sizeof(uint32_t),frame.size(),stdout)!=frame.size()||fflush(stdout)!=0))throw std::runtime_error("frame pipe closed");
       }
       if(!smoke){next+=std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0/av.timing.fps));std::this_thread::sleep_until(next);}
     }
-    if(smoke&&(!red||!green||!redAgain||!audioFrames))throw std::runtime_error("fixture input transition or audio callback failed");
+    if(smoke){
+      bool pass=audioFrames>0;
+      for(unsigned p=0;p<5;++p){
+        fprintf(stderr,"MGBA_SMOKE_PHASE phase=%u fresh=%u matches=%u last_rgb=%06x\n",p,freshFrames[p],matches[p],static_cast<unsigned>(lastColors[p]));
+        pass=pass&&matches[p]>=20;
+      }
+      fprintf(stderr,"MGBA_SMOKE_AUDIO frames=%llu pixel_format=%u\n",static_cast<unsigned long long>(audioFrames),pixel);
+      if(!pass)throw std::runtime_error("fixture input transition or audio callback failed");
+    }
     if(!smoke){
       auto n=retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);auto p=retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
       if(p&&n){auto tmp=save;tmp+=L".tmp";std::ofstream out(tmp,std::ios::binary|std::ios::trunc);out.write(static_cast<const char*>(p),n);out.close();if(!out||!MoveFileExW(tmp.c_str(),save.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("save commit failed");}
     }
     retro_unload_game();retro_deinit();FreeLibrary(dll);
     if(gameInput)gameInput->Release();
-    if(smoke)fprintf(stderr,"MGBA_SMOKE_PASS frames=%u red=1 input_green=1 release_red=1 audio_frames=%llu\n",count,static_cast<unsigned long long>(audioFrames));
+    if(smoke)fprintf(stderr,"MGBA_SMOKE_PASS frames=%u red=1 input_green=1 release_red=1 focus_release_red=1 audio_frames=%llu\n",count,static_cast<unsigned long long>(audioFrames));
     return 0;
   }catch(const std::exception& e){fprintf(stderr,"MGBA_HOST_ERROR: %s\n",e.what());return 1;}
 }
