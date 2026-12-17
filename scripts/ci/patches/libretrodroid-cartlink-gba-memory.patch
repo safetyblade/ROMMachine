@@ -78,8 +78,8 @@ new file mode 100644
 diff --git a/libretrodroid/src/main/cpp/environment.h b/libretrodroid/src/main/cpp/environment.h
 --- a/libretrodroid/src/main/cpp/environment.h
 +++ b/libretrodroid/src/main/cpp/environment.h
-@@ -33,6 +33,9 @@
- #include "rumblestate.h"
+@@ -34,6 +34,9 @@
+ #include "cartdeck_av_timing.h"
  
 -class Environment {
 -public:
@@ -122,8 +122,8 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroid.h b/libretrodroid/src/main
 diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/main/cpp/libretrodroid.cpp
 --- a/libretrodroid/src/main/cpp/libretrodroid.cpp
 +++ b/libretrodroid/src/main/cpp/libretrodroid.cpp
-@@ -270,5 +270,7 @@
-     resetGlobalVariables();
+@@ -277,5 +277,7 @@
+     Audio::setPerformanceCountersEnabled(!cartdeck::isDolphinCorePath(soFilePath));
  
      Environment::getInstance().initialize(systemDir, savesDir, &callback_get_current_framebuffer);
 +    const auto cartlinkCoreName = soFilePath.substr(soFilePath.find_last_of('/') + 1);
@@ -172,8 +172,8 @@ diff --git a/libretrodroid/src/main/cpp/libretrodroidjni.cpp b/libretrodroid/src
 diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 --- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-@@ -108,5 +108,7 @@
-     public static native void step(GLRetroView retroView);
+@@ -112,5 +112,7 @@
+     public static native long[] audioPerformanceCounters();
  
 +    public static native int[] cartlinkEmeraldBattle();
 +

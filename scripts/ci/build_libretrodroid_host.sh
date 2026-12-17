@@ -75,6 +75,7 @@ git -C "$SOURCE" submodule foreach --recursive 'test -z "$(git status --porcelai
 # Exercise the actual patched portable host implementations before NDK compilation.
 python3 "$ROOT/scripts/ci/test_perf03_host_contract.py" "$SOURCE"
 python3 "$ROOT/scripts/ci/test_smartvisual_host_contract.py" "$SOURCE"
+bash "$ROOT/scripts/ci/test_libretrodroid_cartlink_gba_memory.sh" "$SOURCE"
 # Use the installed app SDK while preserving upstream Kotlin/JNI/native source.
 cat > "$WORK/local-publication.gradle" <<GRADLE
 allprojects {
