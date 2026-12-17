@@ -32,6 +32,7 @@ internal object CartlinkContextProtocol {
         generation: Int?,
         manualGeneration: Boolean,
         ruleset: String?,
+        savedPartySnapshot: String? = null,
     ): String? {
         if (raw.toByteArray().size > 2048 || nonce.isBlank()) return null
         if (companionId != CartlinkRegistry.POKEDECK_ID && companionId != CartlinkRegistry.FIGHTDEX_ID) return null
@@ -43,11 +44,16 @@ internal object CartlinkContextProtocol {
             require(requestId in 1..100000)
             val topic = req.getString("topic")
             require(topic in allowed)
+            val savedParty = savedPartySnapshot?.takeIf {
+                companionId == CartlinkRegistry.POKEDECK_ID && it.toByteArray().size <= 1600
+            }?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf {
+                it.optString("source") == "cartridge-save-snapshot" && !it.optBoolean("live", true)
+            }
             val data = JSONObject()
             when (topic) {
                 "capabilities" -> {
                     data.put("game", true).put("selection", false)
-                        .put("runtime", false).put("input", false)
+                        .put("runtime", savedParty != null).put("input", false)
                         .put("source", "cartridge-metadata")
                 }
                 "game" -> {
@@ -62,6 +68,11 @@ internal object CartlinkContextProtocol {
                         data.put("generationSource", if (manualGeneration) "manual" else if (generation != null) "inferred" else "unknown")
                         data.put("ruleset", ruleset?.take(32) ?: "standard")
                     }
+                }
+                "runtime" -> if (savedParty != null) {
+                    for (key in savedParty.keys()) data.put(key, savedParty.get(key))
+                } else {
+                    data.put("available", false).put("reason", "no-runtime-provider")
                 }
                 else -> data.put("available", false).put("reason", "no-runtime-provider")
             }

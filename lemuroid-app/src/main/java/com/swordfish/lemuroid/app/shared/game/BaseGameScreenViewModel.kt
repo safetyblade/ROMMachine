@@ -72,6 +72,21 @@ class BaseGameScreenViewModel(
     rumbleManager: RumbleManager,
 ) : ViewModel(), DefaultLifecycleObserver {
     private val preparation = LaunchPreparation()
+    @Volatile private var cartlinkEmeraldVerified = false
+    @Volatile private var cartlinkPartySnapshot: String? = null
+    @Volatile private var cartlinkSnapshotProfile: String? = null
+
+    internal fun cartlinkSavedParty(): String? {
+        val active = com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(appContext).profileId
+        return cartlinkPartySnapshot.takeIf { active == cartlinkSnapshotProfile }
+    }
+
+    private fun updateCartlinkSavedParty(sram: ByteArray?) {
+        if (!cartlinkEmeraldVerified) return
+        cartlinkPartySnapshot = sram?.let {
+            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkEmeraldParty.decodeVerifiedSave(it)
+        }
+    }
 
     fun launchCancelling(): StateFlow<Boolean> = preparation.cancelling
 
@@ -368,6 +383,24 @@ class BaseGameScreenViewModel(
         lifecycle: LifecycleOwner,
     ): GLRetroView {
         val (gameData, result) = retroGameView.createRetroView(context, lifecycle)
+        cartlinkEmeraldVerified = false
+        cartlinkPartySnapshot = null
+        cartlinkSnapshotProfile = null
+        // Only a known, materialized GBA ROM is eligible. Hash asynchronously, never in input/render dispatch.
+        if (gameData.game.systemId == "gba" &&
+            com.swordfish.lemuroid.app.mobile.feature.main.inferredPokemonEdition(gameData.game) == "emerald"
+        ) {
+            val identity = com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(appContext)
+            val files = gameData.gameFiles as? com.swordfish.lemuroid.lib.storage.RomFiles.Standard
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val rom = files?.files?.singleOrNull() ?: return@launch
+                if (com.swordfish.lemuroid.app.mobile.feature.main.CartlinkEmeraldParty.verifiedRom(rom)) {
+                    cartlinkSnapshotProfile = identity.profileId
+                    cartlinkEmeraldVerified = true
+                    updateCartlinkSavedParty(gameData.saveRAMData)
+                }
+            }
+        }
         viewModelScope.launch {
             gameData.quickSaveData?.let {
                 saves.restoreAutoSaveAsync(it)
@@ -531,6 +564,7 @@ class BaseGameScreenViewModel(
                 val snapshot = saves.captureSaveSnapshot(true) ?: return@launch
                 try {
                     saves.writeSaveSnapshot(snapshot)
+                    updateCartlinkSavedParty(snapshot.sram)
                     sideEffects.requestSuccessfulFinish()
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
@@ -549,6 +583,7 @@ class BaseGameScreenViewModel(
             val snapshot = saves.captureSaveSnapshot(false)
             try {
                 saves.writeSaveSnapshot(snapshot)
+                updateCartlinkSavedParty(snapshot?.sram)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

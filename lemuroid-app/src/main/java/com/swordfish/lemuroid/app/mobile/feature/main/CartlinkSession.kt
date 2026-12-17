@@ -434,6 +434,20 @@ internal fun CartlinkCompanionSelector(
                             }
                         }
 
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Share last saved party")
+                                    Text("Supported exact editions only. Not live battle data.", style = MaterialTheme.typography.labelSmall)
+                                }
+                                Switch(
+                                    checked = prefs.setting(spec.id, "saved-party") == "true",
+                                    onCheckedChange = { enabled ->
+                                        onPrefsChanged(prefs.withSetting(spec.id, "saved-party", if (enabled) "true" else null))
+                                    },
+                                )
+                            }
+                        }
                         if (CartlinkCapability.GENERATION_RULESET in spec.capabilities) {
                             HorizontalDivider()
                             Text(
@@ -506,6 +520,7 @@ internal fun Consult(
     onUnlockReference: (() -> Unit)? = null,
     onUnpinReference: (() -> Unit)? = null,
     onPrefsUpdated: ((CartlinkCartridgePrefs) -> Unit)? = null,
+    savedPartySnapshot: String? = null,
 ) {
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
@@ -758,6 +773,10 @@ internal fun Consult(
                                         payload, nonce, currentSpec.id, game.systemId,
                                         game.title, game.displayName(), edition, resolvedGen,
                                         manualGen != null, ruleset,
+                                        if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                            prefs.assignedCompanionId == currentSpec.id &&
+                                            prefs.setting(currentSpec.id, "saved-party") == "true"
+                                        ) savedPartySnapshot else null,
                                     )
                                     if (contextReply != null) {
                                         runCatching { sender.postMessage(WebMessage(contextReply)) }
