@@ -6,7 +6,11 @@ import org.json.JSONObject
 internal sealed interface CartlinkCard {
     val id: String
 
-    data class Combo(override val id: String, val steps: List<Step>) : CartlinkCard
+    data class Combo(
+        override val id: String,
+        val steps: List<Step>,
+        val trainer: CartlinkTrainerPlan? = null,
+    ) : CartlinkCard
 
     data class Step(val input: String, val note: String)
 
@@ -91,14 +95,47 @@ internal object CartlinkCardContract {
             val cardId = id(obj)
             when (text(obj, "kind", 16)) {
                 "combo" -> {
-                    keys(obj, "id", "kind", "steps")
-                    CartlinkCard.Combo(
-                        cardId,
+                    keys(obj, "id", "kind", "steps", "trainer")
+                    val steps =
                         rows("steps", 24).map {
                             keys(it, "input", "note")
                             CartlinkCard.Step(text(it, "input", 32), text(it, "note", 64, true))
-                        },
-                    )
+                        }
+                    val trainer =
+                        obj.optJSONObject("trainer")?.let { plan ->
+                            keys(plan, "v", "edition", "steps")
+                            require(plan.getInt("v") == 1 && plan.getString("edition") == "sf3-3s")
+                            val entries = plan.getJSONArray("steps")
+                            require(entries.length() == steps.size && entries.length() <= 12)
+                            val commands =
+                                (0 until entries.length()).map { i ->
+                                    val command = entries.getJSONObject(i)
+                                    keys(command, "directions", "motion", "action", "windowMs", "gapMs")
+                                    fun dirs(name: String, min: Int, max: Int): List<Int> {
+                                        val values = command.getJSONArray(name)
+                                        require(values.length() in min..max)
+                                        return (0 until values.length()).map { j ->
+                                            val value = values.get(j) as Number
+                                            val n = value.toInt()
+                                            require(n in 1..9 && value.toDouble() == n.toDouble())
+                                            n
+                                        }
+                                    }
+                                    val directions = dirs("directions", 1, 9)
+                                    val motion = dirs("motion", 0, 8)
+                                    val action = command.getString("action")
+                                    val window = command.getInt("windowMs")
+                                    val gap = command.getInt("gapMs")
+                                    require(action in setOf("LP", "MP", "HP", "LK", "MK", "HK"))
+                                    require(window in 1..1500 && gap in 1..2000)
+                                    require(directions.distinct().size == directions.size)
+                                    require(motion.isEmpty() || motion.last() in directions)
+                                    CartlinkTrainerPlan.Step(directions, motion, action, window, gap)
+                                }
+                            CartlinkTrainerPlan("sf3-3s", commands)
+                        }
+                    require(!obj.has("trainer") || trainer != null)
+                    CartlinkCard.Combo(cardId, steps, trainer)
                 }
                 "checklist" -> {
                     keys(obj, "id", "kind", "entries")

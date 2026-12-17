@@ -218,6 +218,7 @@ internal fun ReferenceOverlay(
     game: Game,
     state: CompanionState,
     enabled: Boolean,
+    trainerInput: CartlinkRuntimeInput? = null,
     play: @Composable () -> Unit,
     open: () -> Unit,
 ) {
@@ -228,6 +229,8 @@ internal fun ReferenceOverlay(
     }
     val workspaceKey = settings(context, game).name
     LaunchedEffect(workspaceKey) { state.bindWorkspace(context, game, workspaceKey) }
+    val trainerEdition = CartlinkContextProtocol.fightingEdition(game.title)
+    val trainer = trainerInput?.let { CartlinkTrainerHost(it, trainerEdition) }
     val orientation = LocalConfiguration.current.orientation
     val store =
         remember(workspaceKey, orientation) {
@@ -275,7 +278,10 @@ internal fun ReferenceOverlay(
                 } else {
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(dockHeight)
                 }
-            CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+            CompositionLocalProvider(
+                LocalCartlinkCardPreferences provides interactions,
+                LocalCartlinkTrainerHost provides trainer,
+            ) {
                 CartlinkDockedHousing(
                     card = card,
                     dockedTop = top,
@@ -365,7 +371,10 @@ internal fun ReferenceOverlay(
                     }
                 }
             } else {
-                CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+                CompositionLocalProvider(
+                LocalCartlinkCardPreferences provides interactions,
+                LocalCartlinkTrainerHost provides trainer,
+            ) {
                     CartlinkNativeReferenceCard(
                         card = card,
                         docked = false,

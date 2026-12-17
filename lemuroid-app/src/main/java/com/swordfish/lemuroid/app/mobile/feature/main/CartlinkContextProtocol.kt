@@ -69,6 +69,7 @@ internal object CartlinkContextProtocol {
                     data.put("systemId", systemId.take(32))
                         .put("editionId", editionId ?: JSONObject.NULL)
                         .put("editionSource", if (editionId == null) "unknown" else "title-match")
+                    if (!pokemon) data.put("nativeTrainer", editionId == "sf3-3s")
                     if (pokemon) {
                         data.put("generation", generation?.takeIf { it in 1..9 } ?: JSONObject.NULL)
                         data.put("generationSource", if (manualGeneration) "manual" else if (generation != null) "inferred" else "unknown")

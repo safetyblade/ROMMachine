@@ -231,9 +231,15 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         }
         setContent {
             com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme {
-                ReferenceOverlay(game, companionState, supportsCompanion, play = {
-                    BaseGameScreen(viewModel = baseGameScreenViewModel) { GameScreen(viewModel) }
-                }) {
+                ReferenceOverlay(
+                    game,
+                    companionState,
+                    supportsCompanion,
+                    trainerInput = baseGameScreenViewModel.retroGameView.cartlinkInput,
+                    play = {
+                        BaseGameScreen(viewModel = baseGameScreenViewModel) { GameScreen(viewModel) }
+                    },
+                ) {
                     if (!baseGameScreenViewModel.retroGameView.isPreparing()) {
                         companionState.consult = requestGameMenuFromHardware()
                     }
