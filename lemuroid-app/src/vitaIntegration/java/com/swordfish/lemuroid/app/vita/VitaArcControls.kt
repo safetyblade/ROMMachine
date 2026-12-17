@@ -70,7 +70,7 @@ internal class VitaArcControls(
                         if (VitaViewportGeometry.contact(event.x, event.y, width, height, true) == null) {
                             return@setOnTouchListener false
                         }
-                        overlay.setTouchState(false)
+                        overlay.cartdeckSelectFrontTouch()
                     }
                     val accepted = guest.cartdeckFrontTouch(event)
                     lastFrontEvent?.recycle()
@@ -139,7 +139,7 @@ internal class VitaArcControls(
         front.addOnLayoutChangeListener(surfaceLayoutListener)
         deck.addOnLayoutChangeListener(deckLayoutListener)
         installed = true
-        overlay.setTouchState(false)
+        overlay.cartdeckSelectFrontTouch()
         overlay.setCartdeckVirtualPadActive(!physicalController)
         host.ensureOverlayUiOrder()
     }

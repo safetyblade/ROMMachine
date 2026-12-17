@@ -256,7 +256,13 @@ internal fun XboxGameControls(
                     )
                 val fitted =
                     remember(
-                        inventory, vitaSafe, preferred, landscape, motionProfile, pivotProfile, pivotSettings,
+                        inventory,
+                        vitaSafe,
+                        preferred,
+                        landscape,
+                        motionProfile,
+                        pivotProfile,
+                        pivotSettings,
                         directionSize,
                     ) {
                         VitaControllerGeometry.fit(
@@ -546,8 +552,12 @@ internal fun XboxGameControls(
                     controlBounds = measuredBounds.values.toList(),
                     patternId = resolved.patternId,
                     stampId = resolved.stampId,
-                    finishId = if (vitaHost) resolved.finishId else
-                        com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign.FINISH_NONE,
+                    finishId =
+                        if (vitaHost) {
+                            resolved.finishId
+                        } else {
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign.FINISH_NONE
+                        },
                     decal = resolved.decal,
                     // Native hosts currently provide baseline lighting, not core-feedback events.
                     lighting = resolved.lighting,
@@ -727,7 +737,8 @@ internal fun XboxGameControls(
                                 if (!standalone) {
                                     onGripPressed(slot, pressed, keys)
                                 } else if (gripEnabled && canUseGrip()) {
-                                    when (val action = StandaloneGripArcLayout.guestAction(arc, slot, placement.native)) {
+                                    val action = StandaloneGripArcLayout.guestAction(arc, slot, placement.native)
+                                    when (action) {
                                         GripArcAction.OpenMenu -> if (pressed) onGripMenu()
                                         null -> Unit
                                         else -> pivotGate?.applyGripAction(slot, pressed, action, scope)

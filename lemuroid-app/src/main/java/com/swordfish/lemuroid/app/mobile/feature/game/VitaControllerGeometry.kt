@@ -46,7 +46,13 @@ internal object VitaControllerGeometry {
             }
         }
         return StandaloneGripArcLayout.fitVitaAperture(inventory, safe, preferred, landscape) {
-            StandaloneGripArcLayout.resolveStandalone(inventory, safe, it, landscape, directionSize = directionSize) != null
+            StandaloneGripArcLayout.resolveStandalone(
+                inventory,
+                safe,
+                it,
+                landscape,
+                directionSize = directionSize,
+            ) != null
         }
     }
 }

@@ -102,6 +102,7 @@ jobs:
             --tests '*SmartVisualTest' \
             --tests '*CartdeckViewportPolicyTest' \
             --tests '*VitaViewportGeometryTest' \
+            --tests '*VitaPresentationSettingsTest' \
             --tests '*NativeViewportPolicyTest' \
             --tests '*GripArcRenderingTest' \
             --tests '*DisplaySettingsScreenTest' \

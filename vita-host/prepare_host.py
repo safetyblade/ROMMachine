@@ -151,6 +151,10 @@ replace_once(
     return cartdeckSharedControls;
   }
 
+  public void cartdeckSelectFrontTouch() {
+    if (cartdeckSharedControls) setTouchState(false);
+  }
+
   public void setCartdeckVirtualPadActive(boolean active) {
     if (!cartdeckSharedControls || active == cartdeckVirtualPadRequested) return;
     releaseAllInputs();

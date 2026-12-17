@@ -801,7 +801,11 @@ class VitaGameplayActivity : Emulator() {
 
     private fun applyControllerPresentation() {
         val appearance = ShelfStore.readSavedAppearance(this)
-        val resolved = resolveCartdeckAppearance(appearance, resolveCartdeckEdition(cartdeckEditionPreset(appearance.edition)))
+        val resolved =
+            resolveCartdeckAppearance(
+                appearance,
+                resolveCartdeckEdition(cartdeckEditionPreset(appearance.edition)),
+            )
         val pad = resolved.controllerPalette
         val colours =
             intArrayOf(
@@ -1291,7 +1295,8 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                                     .putExtra("cartdeck.game", game),
                             )
                         }
-                        val controls = androidx.compose.runtime.remember { VitaPresentationSettings(this@VitaCartdeckMenuActivity) }
+                        val controls =
+                            androidx.compose.runtime.remember { VitaPresentationSettings(this@VitaCartdeckMenuActivity) }
                         var opacity by androidx.compose.runtime.remember(game?.cartridgeId) {
                             mutableStateOf(controls.readOpacity(game?.cartridgeId))
                         }
