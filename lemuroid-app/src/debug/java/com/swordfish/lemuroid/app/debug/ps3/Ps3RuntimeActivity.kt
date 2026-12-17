@@ -50,6 +50,7 @@ import com.swordfish.lemuroid.app.shared.game.NativeReportCheckpoint
 import com.swordfish.lemuroid.app.shared.game.NativeSessionJournal
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Content
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
+import com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchReceipt
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
@@ -128,6 +129,31 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
+    private val launchReceiptId = java.util.UUID.randomUUID().toString()
+    private var launchReceiptTerminal = false
+
+    @Volatile private var presentationObserved = false
+
+    @Synchronized
+    private fun persistLaunchReceipt(outcome: String = "IN_PROGRESS") {
+        if (game == null || !::storage.isInitialized || launchReceiptTerminal) return
+        runCatching {
+            Ps3LaunchReceipt.write(
+                root = storage.root,
+                attemptId = launchReceiptId,
+                engine = engine,
+                outcome = outcome,
+                hostPhase = hostPhase,
+                lastStage = launchMachine.lastVerifiedStage.diagnosticCode,
+                bootResult = rawBootResult,
+                mediaKind = mediaKind,
+                presentationObserved = presentationObserved,
+                sample = report,
+            )
+            if (outcome != "IN_PROGRESS") launchReceiptTerminal = true
+        }
+    }
+
     private fun recordHostPhase(phase: String) {
         hostPhase = phase
         if (!::storage.isInitialized) return
@@ -148,6 +174,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             val stageFile = File(storage.root, "host-stage.properties")
             com.swordfish.lemuroid.lib.storage.FirmwareEvidence.write(stageFile, evidence)
         }
+        persistLaunchReceipt()
     }
 
     private var operational by mutableStateOf(false)
@@ -833,6 +860,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         }
                         operational = frameEvidence == "NATIVE_PRESENT" || frameEvidence == "SURFACE_BUFFER"
                         if (operational) {
+                            presentationObserved = true
                             awaitingNewSurface = false
                             launchMachine.onFirstFramePresented()
                             launchStage = launchMachine.stage
@@ -854,6 +882,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val snapshot = report.take(16384)
                         withContext(Dispatchers.IO) {
                             File(storage.root, "last-report.txt").writeText(snapshot)
+                            persistLaunchReceipt()
                             val checkpointRecord = checkpoint.current()
                             val checkpointSession = checkpointRecord?.getProperty("session")
                             val statsPlayer = checkpointRecord?.getProperty("statsPlayer")
@@ -1176,6 +1205,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (::storage.isInitialized) {
             runCatching { File(storage.root, "last-report.txt").writeText(report.take(16384)) }
         }
+        persistLaunchReceipt("FAILED")
         operational = false
         if (::storage.isInitialized) checkpointSession()
         menu = true
@@ -1553,6 +1583,14 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun leave(reopen: Boolean = false) {
         if (leaving || firmwareInstalling) return
         leaving = true
+        persistLaunchReceipt(
+            when {
+                failure -> "FAILED"
+                reopen -> "RELAUNCH_REQUESTED"
+                presentationObserved -> "EXIT_AFTER_PRESENTATION"
+                else -> "EXIT_BEFORE_PRESENTATION"
+            },
+        )
         GameSessionCheckpoint(applicationContext).shutdown(if (reopen) "RELAUNCH" else "USER_EXIT")
         nativeAudio?.close()
         EngineShutdownDeadline.arm(applicationContext)

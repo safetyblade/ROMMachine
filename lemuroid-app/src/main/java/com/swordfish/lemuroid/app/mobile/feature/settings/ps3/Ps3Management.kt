@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.settings.ps3
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -61,6 +63,7 @@ import com.swordfish.lemuroid.app.shared.cartvault.NativeConsoleInventory
 import com.swordfish.lemuroid.app.shared.game.ExperimentalConsoles
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
+import com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchReceipt
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
@@ -129,6 +132,7 @@ internal fun Ps3Management(
     }
     var engine by rememberSaveable { mutableStateOf(initialEngine) }
     val storage = remember(engine) { Ps3Storage(context.filesDir, engine) }
+    var launchReportFeedback by remember(engine) { mutableStateOf<String?>(null) }
     var revision by remember { mutableStateOf(0) }
     var profiles by remember { mutableStateOf(emptyList<Ps3Storage.Profile>()) }
     var saves by remember { mutableStateOf(emptyList<Ps3Storage.Save>()) }
@@ -816,6 +820,32 @@ internal fun Ps3Management(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         HorizontalDivider()
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val diagnostic = withContext(Dispatchers.IO) { Ps3LaunchReceipt.read(storage.root) }
+                                    if (diagnostic == null) {
+                                        launchReportFeedback = "No retained game launch report for this engine. Launch a game first."
+                                    } else {
+                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                        if (clipboard == null) {
+                                            launchReportFeedback = "Clipboard unavailable. Retry from this screen."
+                                        } else {
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("PS3 launch report", diagnostic))
+                                            launchReportFeedback = "Last launch report copied."
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            Text("Copy last PS3 launch report")
+                        }
+                        Text(
+                            launchReportFeedback ?: "Retains the last game launch for the selected engine, including an exit before video.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
