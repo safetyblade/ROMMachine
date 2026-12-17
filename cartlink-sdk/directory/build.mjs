@@ -1,0 +1,14 @@
+import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
+import {dirname,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {buildDirectory} from "./directory.mjs";
+const root=dirname(fileURLToPath(import.meta.url));
+const config=JSON.parse(readFileSync(resolve(root,"registry.json"),"utf8"));
+const safe=(p,pattern)=>{if(typeof p!=="string"||!pattern.test(p))throw Error("Invalid registry path");return p};
+const publishers=config.publishers.map(p=>({...p,publicPem:readFileSync(resolve(root,"../publishing/trusted-publishers",safe(p.id,/^[a-z0-9][a-z0-9-]{1,47}$/)+".pem"),"utf8")}));
+const releases=config.releases.map(p=>readFileSync(resolve(root,"../publishing/submissions",safe(p,/^[a-z0-9][a-z0-9.-]{0,150}\.json$/)),"utf8"));
+const entries=buildDirectory({publishers,releases,revoked:config.revoked});
+const out=resolve(root,"dist");mkdirSync(out,{recursive:true});
+writeFileSync(resolve(out,"catalogue.json"),JSON.stringify({schemaVersion:1,entries,publishers,revoked:config.revoked},null,2));
+for(const file of ["index.html","directory-ui.mjs"])writeFileSync(resolve(out,file),readFileSync(resolve(root,file)));
+console.log("Directory built:",entries.length,"reviewed listings");
