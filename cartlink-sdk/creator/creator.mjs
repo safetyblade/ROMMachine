@@ -1,3 +1,4 @@
+import {unsignedRelease,inspectRelease,MAX_RELEASE_BYTES} from "../publishing/release.mjs";
 import {newPack,newRecord,newInteractive,nextId,cardKinds,validatePack,serializePack,parsePack,importCsv,filterRecords,duplicateRecord,calculate,MAX_BYTES,slug} from "./model.mjs";
 
 const $=id=>document.getElementById(id);
@@ -163,3 +164,35 @@ $("delete").onclick=()=>{if(pack.records[selected]&&confirm("Delete this record?
 $("mode").onchange=()=>{$("preview-stage").className="stage "+$("mode").value};
 $("validate").onclick=()=>{renderValidation();notice($("validation-summary").textContent)};
 renderAll();if(storageWarning)notice("Local storage may be unavailable. Export a copy to retain your work.");
+
+// Publisher data is intentionally not included in plugin drafts or persisted.
+const publisher={id:"",name:"",source:"",rightsConfirmed:false,notes:""};
+for(const [key,label,max] of [["id","Publisher ID",48],["name","Publisher display name",80],["source","Content source / provenance",200],["notes","Release notes",400]]){
+ $("publisher-fields").append(field(label,publisher[key],v=>{publisher[key]=v},{max}));
+}
+$("rights-confirmed").onchange=e=>{publisher.rightsConfirmed=e.target.checked};
+async function digestPayload(raw){
+ if(!globalThis.crypto?.subtle)throw Error("Secure browser cryptography unavailable. Use the publishing CLI.");
+ const hash=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+ return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+}
+const releaseStatus=message=>{$("publishing-status").textContent=message};
+$("prepare-release").onclick=async()=>{
+ const button=$("prepare-release");button.disabled=true;
+ try{
+  const raw=serializePack(pack);
+  const declaration={...publisher};
+  const r=unsignedRelease(raw,declaration,await digestPayload(raw));
+  download(r.plugin.id+"-"+r.plugin.version+".release.json",JSON.stringify(r,null,2),"application/json");
+  releaseStatus("Unsigned release candidate exported. Sign with the publisher key and submit for independent review.");
+ }catch(e){releaseStatus(e.message)}finally{button.disabled=false}
+};
+$("inspect-release").onchange=async e=>{
+ const input=e.target,file=input.files?.[0];if(!file)return;
+ try{
+  if(file.size>MAX_RELEASE_BYTES)throw Error("Release exceeds 16 MiB.");
+  const release=inspectRelease(JSON.parse(await file.text()));
+  if(await digestPayload(release.payload.content)!==release.payload.sha256)throw Error("SHA-256 mismatch.");
+  releaseStatus(release.plugin.name+" v"+release.plugin.version+": contract and digest valid. "+(release.signature?"Signature present, not authenticated in Creator.":"Unsigned; publisher not authenticated.")+" Device acceptance not established.");
+ }catch(err){releaseStatus(err.message)}finally{input.value=""}
+};
