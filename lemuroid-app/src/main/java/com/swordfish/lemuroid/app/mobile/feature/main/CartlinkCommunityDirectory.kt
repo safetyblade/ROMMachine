@@ -50,10 +50,11 @@ internal object CartlinkCommunityDirectory {
     // The APK contains only build-time verified entries. Never accept arbitrary catalogue URLs/files.
     fun load(context: Context): List<CartlinkDirectoryEntry> {
         if (!CartlinkPackStore.allowed(context)) return emptyList()
-        val raw = context.assets.open(ASSET).use { stream ->
-            val bytes = stream.readNBytesBounded()
-            bytes.toString(Charsets.UTF_8)
-        }
+        val raw =
+            context.assets.open(ASSET).use { stream ->
+                val bytes = stream.readNBytesBounded()
+                bytes.toString(Charsets.UTF_8)
+            }
         return parse(raw)
     }
 
@@ -75,55 +76,67 @@ internal object CartlinkCommunityDirectory {
         require(root.getInt("schemaVersion") == 1)
         val rows = root.getJSONArray("entries")
         require(rows.length() <= 1000)
-        val entries = (0 until rows.length()).map { index ->
-            val row = rows.getJSONObject(index)
-            val payload = row.getString("payload")
-            val hash = row.getString("sha256")
-            require(digestPattern.matches(hash) && digest(payload) == hash)
-            val type = row.getString("type")
-            val publisher = row.getString("publisher")
-            require(publisher.isNotBlank() && publisher.length <= 80 && publisher.none { it.isISOControl() })
-            val entry =
-                when (type) {
-                    "data" -> {
-                        val pack = CartlinkPackStore.parse(payload)
-                        CartlinkDirectoryEntry(
-                            pack.id, pack.name, pack.version, type, publisher, pack.games,
-                            pack.license, hash, payload,
-                        )
+        val entries =
+            (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                val payload = row.getString("payload")
+                val hash = row.getString("sha256")
+                require(digestPattern.matches(hash) && digest(payload) == hash)
+                val type = row.getString("type")
+                val publisher = row.getString("publisher")
+                require(publisher.isNotBlank() && publisher.length <= 80 && publisher.none { it.isISOControl() })
+                val entry =
+                    when (type) {
+                        "data" -> {
+                            val pack = CartlinkPackStore.parse(payload)
+                            CartlinkDirectoryEntry(
+                                pack.id, pack.name, pack.version, type, publisher, pack.games,
+                                pack.license, hash, payload,
+                            )
+                        }
+                        "web" -> {
+                            val web = CartlinkWebStore.parse(payload)
+                            CartlinkDirectoryEntry(
+                                web.id, web.name, web.version, type, publisher, web.games,
+                                web.license, hash, payload,
+                            )
+                        }
+                        else -> error("Unsupported plugin type")
                     }
-                    "web" -> {
-                        val web = CartlinkWebStore.parse(payload)
-                        CartlinkDirectoryEntry(
-                            web.id, web.name, web.version, type, publisher, web.games,
-                            web.license, hash, payload,
-                        )
-                    }
-                    else -> error("Unsupported plugin type")
-                }
-            require(versionPattern.matches(entry.version))
-            require(row.getString("id") == entry.id && row.getString("version") == entry.version)
-            entry
-        }
+                require(versionPattern.matches(entry.version))
+                require(row.getString("id") == entry.id && row.getString("version") == entry.version)
+                entry
+            }
         require(entries.map { it.id }.distinct().size == entries.size)
         return entries
     }
 
-    fun installedVersion(context: Context, entry: CartlinkDirectoryEntry): String? =
+    fun installedVersion(
+        context: Context,
+        entry: CartlinkDirectoryEntry,
+    ): String? =
         when (entry.type) {
             "data" -> CartlinkPackStore.find(context, entry.id)?.version
             "web" -> CartlinkWebStore.find(context, entry.id)?.version
             else -> null
         }
 
-    fun install(context: Context, id: String, version: String) {
+    fun install(
+        context: Context,
+        id: String,
+        version: String,
+    ) {
         require(CartlinkPackStore.allowed(context)) { "Manager approval required." }
-        val entry = load(context).singleOrNull { it.id == id && it.version == version }
-            ?: error("Plugin is no longer in the reviewed catalogue.")
+        val entry =
+            load(context).singleOrNull { it.id == id && it.version == version }
+                ?: error("Plugin is no longer in the reviewed catalogue.")
         installReviewed(context, entry)
     }
 
-    internal fun installReviewed(context: Context, entry: CartlinkDirectoryEntry) {
+    internal fun installReviewed(
+        context: Context,
+        entry: CartlinkDirectoryEntry,
+    ) {
         require(CartlinkPackStore.allowed(context)) { "Manager approval required." }
         require(digest(entry.payload) == entry.sha256)
         require(installedVersion(context, entry) == null) { "Remove the installed version before replacing it." }
@@ -142,7 +155,10 @@ internal object CartlinkCommunityDirectory {
         }
     }
 
-    internal fun search(entries: List<CartlinkDirectoryEntry>, query: String): List<CartlinkDirectoryEntry> =
+    internal fun search(
+        entries: List<CartlinkDirectoryEntry>,
+        query: String,
+    ): List<CartlinkDirectoryEntry> =
         entries.filter { entry ->
             val fields = listOf(entry.name, entry.id, entry.publisher, entry.type) + entry.games
             fields.any { it.contains(query.trim(), ignoreCase = true) }
@@ -166,10 +182,15 @@ internal fun CartlinkDirectoryPanel(
     var installed by remember { mutableStateOf(emptyMap<String, String?>()) }
     LaunchedEffect(Unit) {
         try {
-            val result = withContext(Dispatchers.IO) {
-                val catalogue = CartlinkCommunityDirectory.load(context)
-                catalogue to catalogue.associate { it.id to CartlinkCommunityDirectory.installedVersion(context, it) }
-            }
+            val result =
+                withContext(Dispatchers.IO) {
+                    val catalogue = CartlinkCommunityDirectory.load(context)
+                    val installedVersions =
+                        catalogue.associate { entry ->
+                            entry.id to CartlinkCommunityDirectory.installedVersion(context, entry)
+                        }
+                    catalogue to installedVersions
+                }
             entries = result.first
             installed = result.second
         } catch (_: Exception) {
