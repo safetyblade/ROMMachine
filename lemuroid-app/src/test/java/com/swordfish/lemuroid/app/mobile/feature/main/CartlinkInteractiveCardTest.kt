@@ -19,14 +19,18 @@ class CartlinkInteractiveCardTest {
         """{"id":"check","kind":"checklist","entries":[{"id":"a","label":"Task"}]}""",
         """{"id":"map","kind":"map","region":"Region","markers":[{"id":"a","label":"Point","x":0.2,"y":0.8}]}""",
         """{"id":"progress","kind":"progress","label":"Count","target":10,"initial":2}""",
-        """{"id":"calc","kind":"calculator","operation":"multiply","left":"A","right":"B","initialLeft":2,"initialRight":3}""",
+
+            """{"id":"calc","kind":"calculator","operation":"multiply",""" +
+            """"left":"A","right":"B","initialLeft":2,"initialRight":3}""",
         """{"id":"compare","kind":"comparison","values":[{"label":"A","value":2}]}""",
     )
 
     @Test
     fun allKindsRoundTripThroughNativePinProtocolAndSavedReference() {
         for (example in examples) {
-            val payload = """{"v":2,"type":"reference","nonce":"n","companionId":"pokedeck","title":"Example","body":"Fallback","interactive":$example}"""
+            val payload =
+                """{"v":2,"type":"reference","nonce":"n","companionId":"pokedeck",""" +
+                """"title":"Example","body":"Fallback","interactive":$example}"""
             val card = CartlinkProtocol.parseMessage(payload, "n", CartlinkRegistry.pokedeck)
             assertNotNull(card)
             val reference = requireNotNull(card)
@@ -41,7 +45,11 @@ class CartlinkInteractiveCardTest {
         assertNull(CartlinkCardContract.parse(examples[2].replace("0.2", "2")))
         assertNull(CartlinkCardContract.parse(examples[3].replace("\"initial\":2", "\"initial\":20")))
         assertNull(CartlinkCardContract.parse(examples[4].replace("multiply", "eval")))
-        assertNull(CartlinkCardContract.parse(examples[0].replace("\"input\":\"A\"", "\"input\":\"A\",\"script\":\"code\"")))
+        assertNull(
+            CartlinkCardContract.parse(
+                examples[0].replace("\"input\":\"A\"", "\"input\":\"A\",\"script\":\"code\""),
+            ),
+        )
     }
 
     @Test
