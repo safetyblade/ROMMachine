@@ -101,6 +101,9 @@ jobs:
             --tests '*ControllerMappingEditorModelTest' \
             --tests '*SmartVisualTest' \
             --tests '*CartdeckViewportPolicyTest' \
+            --tests '*VitaViewportGeometryTest' \
+            --tests '*NativeViewportPolicyTest' \
+            --tests '*GripArcRenderingTest' \
             --tests '*DisplaySettingsScreenTest' \
             --tests '*DisplayEngineOptionsTest' \
             --tests '*DisplaySettingsStoreTest' \

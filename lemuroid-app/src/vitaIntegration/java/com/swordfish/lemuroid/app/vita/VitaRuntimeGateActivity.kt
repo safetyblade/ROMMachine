@@ -695,11 +695,11 @@ class VitaGameplayActivity : Emulator() {
                     game,
                     ::openPauseMenuFromController,
                     onRearBounds = { bounds ->
-                        arcRearBounds = bounds
-                        if (bounds == null) {
+                        if (arcRearBounds != bounds) {
                             rearPad?.release()
-                            rearPad?.visibility = android.view.View.GONE
+                            rearPad?.visibility = android.view.View.INVISIBLE
                         }
+                        arcRearBounds = bounds
                         positionRearPad()
                     },
                     onFallback = {
@@ -755,9 +755,15 @@ class VitaGameplayActivity : Emulator() {
         val visible = gameplayControlsVisible()
         arcControls?.setVisible(visible)
         rearPad?.let { pad ->
-            val rearVisible = visible && (arcFallback || arcControls?.hasViewport == true)
+            val bounds = arcRearBounds
+            val parent = pad.parent as? android.widget.RelativeLayout
+            val aligned =
+                bounds != null && parent != null &&
+                    pad.left == bounds.left + parent.paddingLeft && pad.top == bounds.top + parent.paddingTop &&
+                    pad.width == bounds.width() && pad.height == bounds.height()
+            val rearVisible = visible && (arcFallback || (arcControls?.hasViewport == true && aligned))
             if (!rearVisible) pad.release()
-            pad.visibility = if (rearVisible) android.view.View.VISIBLE else android.view.View.GONE
+            pad.visibility = if (rearVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
         }
     }
 
@@ -780,7 +786,7 @@ class VitaGameplayActivity : Emulator() {
                 }
             }
         rearPad = pad
-        pad.visibility = android.view.View.GONE
+        pad.visibility = android.view.View.INVISIBLE
         applyControllerOpacity()
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(pad)
@@ -803,6 +809,8 @@ class VitaGameplayActivity : Emulator() {
         arcRearBounds?.let { bounds ->
             pad.layoutParams =
                 android.widget.RelativeLayout.LayoutParams(bounds.width(), bounds.height()).apply {
+                    addRule(android.widget.RelativeLayout.ALIGN_PARENT_LEFT)
+                    addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
                     leftMargin = bounds.left
                     topMargin = bounds.top
                 }
@@ -828,6 +836,7 @@ class VitaGameplayActivity : Emulator() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         releaseGameplayInputs()
+        arcControls?.invalidateViewport()
         arcInstallFailed = false
         super.onConfigurationChanged(newConfig)
         getmOverlay()?.post {
@@ -1061,7 +1070,7 @@ class VitaGameplayActivity : Emulator() {
         if (!hasFocus) {
             releaseGameplayInputs()
             arcControls?.setVisible(false)
-            rearPad?.visibility = android.view.View.GONE
+            rearPad?.visibility = android.view.View.INVISIBLE
         }
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && arcResumed && observedRunning) {
@@ -1350,8 +1359,15 @@ private class VitaRearPadView(
         action: Int,
     ) {
         val id = event.getPointerId(index)
-        val x = (event.getX(index) / width.coerceAtLeast(1)).coerceIn(0f, 1f)
-        val y = (event.getY(index) / height.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val contact =
+            com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry.contact(
+                event.getX(index),
+                event.getY(index),
+                width,
+                height,
+                requireInside = action == 0,
+            ) ?: return
+        val (x, y) = contact
         if (action == 0) {
             if (contacts.size < 8 && id !in contacts && send(action, id, x, y)) contacts[id] = x to y
         } else if (id in contacts) {

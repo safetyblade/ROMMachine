@@ -14,6 +14,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -39,10 +40,14 @@ internal class VitaArcControls(
     private var closed = false
     private var installed = false
     private var physicalController by mutableStateOf(false)
+    private var allocation: VitaViewportGeometry.Allocation? = null
+    private var lastRootAperture: Rect? = null
+    private var lastFrontEvent: MotionEvent? = null
     val hasViewport: Boolean
-        get() = viewport != null && !closed
-    private var viewport: Rect? = null
-    private var frontDownTime: Long? = null
+        get() {
+            val current = allocation ?: return false
+            return !closed && matches(guest, current.guest) && matches(front, current.front)
+        }
     private val gate = PivotArcHeldInputGate { action, code -> sendButton(code, action == KeyEvent.ACTION_DOWN) }
     private val motion =
         MotionArcNativeSession(
@@ -58,11 +63,23 @@ internal class VitaArcControls(
                 if (!visible || !hasViewport) {
                     false
                 } else {
-                    when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> frontDownTime = event.downTime
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> frontDownTime = null
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        if (VitaViewportGeometry.contact(event.x, event.y, width, height, true) == null) {
+                            return@setOnTouchListener false
+                        }
+                        overlay.setTouchState(false)
                     }
-                    guest.cartdeckFrontTouch(event)
+                    val accepted = guest.cartdeckFrontTouch(event)
+                    lastFrontEvent?.recycle()
+                    lastFrontEvent =
+                        if (event.actionMasked == MotionEvent.ACTION_UP ||
+                            event.actionMasked == MotionEvent.ACTION_CANCEL
+                        ) {
+                            null
+                        } else {
+                            MotionEvent.obtainNoHistory(event)
+                        }
+                    accepted
                 }
             }
         }
@@ -85,10 +102,18 @@ internal class VitaArcControls(
                         nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
                         onLayoutFallback = onFallback,
                         onControlModeReleased = ::release,
+                        onViewportUnavailable = ::invalidateViewport,
                         onViewport = ::placeGuest,
                     )
                 }
             }
+        }
+
+    private val surfaceLayoutListener =
+        View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncFrontVisibility() }
+    private val deckLayoutListener =
+        View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            lastRootAperture?.let(::placeGuest)
         }
 
     fun install() {
@@ -105,7 +130,11 @@ internal class VitaArcControls(
             ),
         )
         parent.addView(front, RelativeLayout.LayoutParams(1, 1))
+        guest.addOnLayoutChangeListener(surfaceLayoutListener)
+        front.addOnLayoutChangeListener(surfaceLayoutListener)
+        deck.addOnLayoutChangeListener(deckLayoutListener)
         installed = true
+        overlay.setTouchState(false)
         overlay.setCartdeckVirtualPadActive(!physicalController)
         host.ensureOverlayUiOrder()
     }
@@ -118,42 +147,68 @@ internal class VitaArcControls(
     }
 
     private fun placeGuest(bounds: Rect) {
-        if (closed || bounds.width() <= 0 || bounds.height() <= 0 || viewport == bounds) return
-        viewport = Rect(bounds)
-        release()
-        // Reserve a real rear-touch strip inside the aperture. Front touch uses
-        // exactly the remaining native surface, not coordinates from the rear panel.
-        val rearHeight = minOf((48f * host.resources.displayMetrics.density).toInt(), bounds.height() / 5)
-        val gap = (4f * host.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        val available = bounds.height() - rearHeight - gap
-        if (available <= 0) {
-            viewport = null
-            front.visibility = View.INVISIBLE
-            onRearBounds(null)
+        if (closed) return
+        lastRootAperture = Rect(bounds)
+        val rootLocation = IntArray(2)
+        val parentLocation = IntArray(2)
+        deck.getLocationInWindow(rootLocation)
+        parent.getLocationInWindow(parentLocation)
+        val next =
+            VitaViewportGeometry.allocate(
+                VitaViewportGeometry.Pixels(bounds.left, bounds.top, bounds.right, bounds.bottom),
+                rootLocation[0],
+                rootLocation[1],
+                parentLocation[0] + parent.paddingLeft,
+                parentLocation[1] + parent.paddingTop,
+                parent.width - parent.paddingLeft - parent.paddingRight,
+                parent.height - parent.paddingTop - parent.paddingBottom,
+                host.resources.displayMetrics.density,
+            )
+        if (next == null) {
+            clearAllocation()
             return
         }
-        val width = minOf(bounds.width(), (available * 16f / 9f).toInt())
-        val height = (width * 9f / 16f).toInt()
-        if (width <= 0 || height <= 0) {
-            viewport = null
-            front.visibility = View.INVISIBLE
-            onRearBounds(null)
+        if (next == allocation) {
+            syncFrontVisibility()
             return
         }
-        val x = bounds.centerX() - width / 2
-        val y = bounds.top + (available - height) / 2
-        val native = Rect(x, y, x + width, y + height)
-        guest.layoutParams = params(native)
-        front.layoutParams = params(native)
-        front.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-        val rearWidth = minOf(bounds.width(), (180f * host.resources.displayMetrics.density).toInt())
-        val rearX = bounds.centerX() - rearWidth / 2
-        onRearBounds(Rect(rearX, bounds.bottom - rearHeight, rearX + rearWidth, bounds.bottom))
+        clearAllocation()
+        allocation = next
+        guest.layoutParams = params(next.guest)
+        front.layoutParams = params(next.front)
+        onRearBounds(Rect(next.rear.left, next.rear.top, next.rear.right, next.rear.bottom))
+        syncFrontVisibility()
         host.ensureOverlayUiOrder()
     }
 
-    private fun params(bounds: Rect): RelativeLayout.LayoutParams =
-        RelativeLayout.LayoutParams(bounds.width(), bounds.height()).apply {
+    private fun matches(
+        view: View,
+        bounds: VitaViewportGeometry.Pixels,
+    ): Boolean =
+        view.left == bounds.left + parent.paddingLeft && view.top == bounds.top + parent.paddingTop &&
+            view.width == bounds.width && view.height == bounds.height &&
+            view.right <= parent.width - parent.paddingRight && view.bottom <= parent.height - parent.paddingBottom
+
+    private fun syncFrontVisibility() {
+        front.visibility = if (visible && hasViewport) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun clearAllocation() {
+        if (allocation != null) release()
+        allocation = null
+        front.visibility = View.INVISIBLE
+        onRearBounds(null)
+    }
+
+    fun invalidateViewport() {
+        lastRootAperture = null
+        clearAllocation()
+    }
+
+    private fun params(bounds: VitaViewportGeometry.Pixels): RelativeLayout.LayoutParams =
+        RelativeLayout.LayoutParams(bounds.width, bounds.height).apply {
+            addRule(RelativeLayout.ALIGN_PARENT_LEFT)
+            addRule(RelativeLayout.ALIGN_PARENT_TOP)
             leftMargin = bounds.left
             topMargin = bounds.top
         }
@@ -163,28 +218,30 @@ internal class VitaArcControls(
         if (!value) release()
         visible = value
         deck.visibility = if (value) View.VISIBLE else View.INVISIBLE
-        front.visibility = if (value && hasViewport) View.VISIBLE else View.INVISIBLE
+        syncFrontVisibility()
     }
 
     fun release() {
         gate.clear()
         overlay.releaseAllInputs()
-        frontDownTime?.let { down ->
-            val event =
-                MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        lastFrontEvent?.let { event ->
+            lastFrontEvent = null
             try {
+                event.action = MotionEvent.ACTION_CANCEL
                 guest.cartdeckFrontTouch(event)
             } finally {
                 event.recycle()
             }
         }
-        frontDownTime = null
     }
 
     fun close() {
         if (closed) return
         release()
         closed = true
+        guest.removeOnLayoutChangeListener(surfaceLayoutListener)
+        front.removeOnLayoutChangeListener(surfaceLayoutListener)
+        deck.removeOnLayoutChangeListener(deckLayoutListener)
         parent.removeView(front)
         parent.removeView(deck)
         deck.disposeComposition()

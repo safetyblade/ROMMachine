@@ -69,6 +69,7 @@ internal fun XboxGameControls(
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     onLayoutFallback: (() -> Unit)? = null,
     onControlModeReleased: () -> Unit = {},
+    onViewportUnavailable: () -> Unit = {},
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
@@ -273,15 +274,20 @@ internal fun XboxGameControls(
                 null
             }
         val viewport = if (fitVita) vitaViewport ?: preferredVita else video.value
-        androidx.compose.runtime.LaunchedEffect(fitVita, viewport) {
-            if (fitVita && viewport != null) {
-                NativeViewportPolicy.inwardPixels(
-                    viewport.left,
-                    viewport.top,
-                    viewport.right,
-                    viewport.bottom,
-                )?.let { pixels ->
-                    onViewport(AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom))
+        androidx.compose.runtime.LaunchedEffect(fitVita, vitaViewport, preferredVita) {
+            if (fitVita) {
+                val fitted = vitaViewport
+                if (fitted == null) {
+                    onViewportUnavailable()
+                } else {
+                    NativeViewportPolicy.inwardPixels(
+                        fitted.left,
+                        fitted.top,
+                        fitted.right,
+                        fitted.bottom,
+                    )?.let { pixels ->
+                        onViewport(AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom))
+                    } ?: onViewportUnavailable()
                 }
             }
         }
