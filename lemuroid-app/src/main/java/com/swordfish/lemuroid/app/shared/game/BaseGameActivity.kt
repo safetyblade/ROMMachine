@@ -363,6 +363,8 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         val cartlinkPrefs = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
         if (cartlinkPrefs.assignedCompanionId == "pokedeck" &&
             cartlinkPrefs.setting("pokedeck", "saved-party") == "true" &&
+            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
+                com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
             eligible(this, game)
         ) {
             baseGameScreenViewModel.cartlinkSavedParty()?.let {
@@ -566,7 +568,9 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         if (::baseGameScreenViewModel.isInitialized) {
             val active = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.activeCompanion(this, game)
             baseGameScreenViewModel.retroGameView.cartlinkInput.configure(
-                eligible(this, game) && active?.id == "fightdex",
+                eligible(this, game) && active?.id == "fightdex" &&
+                    com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
+                    com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR,
             )
         }
     }
