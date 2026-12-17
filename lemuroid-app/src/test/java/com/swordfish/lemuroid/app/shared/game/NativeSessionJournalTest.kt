@@ -26,6 +26,21 @@ class NativeSessionJournalTest {
         assertNull(NativeSessionJournal.consumeCrash(app))
     }
 
+    @Test fun longNativeLogRetainsLatestFailureAndSessionIdentity() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val root = File(app.filesDir, "ps3-journal-test").apply { mkdirs() }
+        val log = File(root, "native-core.log")
+        log.writeText("Previous session")
+        NativeSessionJournal.begin(app, "PS3", root)
+        log.appendText("\n" + "x".repeat(40000) + "\nCURRENT_MODULE_FAILURE")
+        log.setLastModified(System.currentTimeMillis() + 1000L)
+        val report = requireNotNull(NativeSessionJournal.consumeCrash(app, consume = false))
+        assertTrue(report.contains("CURRENT_MODULE_FAILURE"))
+        assertTrue(!report.contains("Previous session"))
+        assertTrue(NativeSessionJournal.consumeCrash(app, consume = false) != null)
+        NativeSessionJournal.finish(app)
+    }
+
     @Test fun cleanReturnDoesNotRaiseCrash() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         NativeSessionJournal.begin(app, "Wii U", app.filesDir)

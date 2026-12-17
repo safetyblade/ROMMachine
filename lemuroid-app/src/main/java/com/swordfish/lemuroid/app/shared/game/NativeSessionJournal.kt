@@ -26,6 +26,8 @@ object NativeSessionJournal {
                 if (Build.VERSION.SDK_INT >= 28) setProperty("process", Application.getProcessName())
                 setProperty("started", System.currentTimeMillis().toString())
                 setProperty("root", root.canonicalPath)
+                val log = File(root, "native-core.log")
+                setProperty("nativeLogStart", if (log.isFile) log.length().toString() else "0")
                 GameSessionCheckpoint(context).current()?.getProperty("session")?.let { setProperty("session", it) }
             }
         GameSessionCheckpoint(context).observe("NATIVE_HOST_START")
@@ -53,7 +55,7 @@ object NativeSessionJournal {
         val props =
             runCatching {
                 Properties().apply {
-                    file.baseFile.inputStream().use { load(it) }
+                    file.openRead().use { load(it) }
                 }
             }.getOrNull() ?: return null
         val pid = props.getProperty("pid")?.toIntOrNull() ?: return null
@@ -80,7 +82,21 @@ object NativeSessionJournal {
                         val source = File(root, name)
                         if (source.isFile && source.lastModified() >= started) {
                             appendLine("\n$name:")
-                            source.inputStream().use { appendLine(String(it.readBytesLimited(32768))) }
+                            if (name == "native-core.log") {
+                                val previousLength = props.getProperty("nativeLogStart")?.toLongOrNull() ?: 0L
+                                // Retain the latest bounded evidence, not the first 32 KiB of a long log.
+                                java.io.RandomAccessFile(source, "r").use { log ->
+                                    val size = log.length()
+                                    val start = if (size > previousLength) previousLength else 0L
+                                    val offset = maxOf(start, size - 32768L)
+                                    log.seek(offset)
+                                    val buffer = ByteArray((size - offset).toInt())
+                                    log.readFully(buffer)
+                                    appendLine(String(buffer))
+                                }
+                            } else {
+                                source.inputStream().use { appendLine(String(it.readBytesLimited(32768))) }
+                            }
                         }
                     }
                 }

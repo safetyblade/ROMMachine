@@ -69,8 +69,17 @@ object ArchiveReader {
     ): String? {
         ArchiveEntryUri.entry(uri)?.let { return it }
         if (!isArchiveUri(uri)) return null
-        val sourceName = Uri.decode(ArchiveEntryUri.source(uri).lastPathSegment.orEmpty())
-        return fallbackName.takeIf { it != sourceName }
+        val source = ArchiveEntryUri.source(uri)
+        // SAF document IDs often include a volume and full relative path.
+        // A raw archive is not an archive member just because the ID differs from its display name.
+        val documentId = source.lastPathSegment.orEmpty()
+        val sourceName =
+            if (source.authority == "com.android.externalstorage.documents") {
+                documentId.substringAfter(':').substringAfterLast('/')
+            } else {
+                documentId.substringAfterLast('/')
+            }
+        return fallbackName.takeIf { it != documentId && it != sourceName }
     }
 
     fun memberUri(

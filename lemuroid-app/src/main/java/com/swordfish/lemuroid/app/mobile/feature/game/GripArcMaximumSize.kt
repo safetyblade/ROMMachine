@@ -47,11 +47,119 @@ internal object GripArcMaximumSize {
         return placement.visuals.getValue(key).w * fraction
     }
 
+    /** Grow directional targets and artwork together without moving any existing seat. */
+    private fun growDigitalDirections(
+        baseline: GripArcCombinedPlacement,
+        landscape: Boolean,
+    ): GripArcCombinedPlacement {
+        if (baseline.native.controller in
+            setOf(TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_CLASSIC)
+        ) {
+            return baseline
+        }
+        val geometry = baseline.standaloneGeometry ?: return baseline
+        val panel = if (landscape) geometry.safe else baseline.dock.housing
+        val display = geometry.viewport.inset(1.5f)
+        val multiplier =
+            if (baseline.native.controller in
+                setOf(TouchControllerID.MELONDS, TouchControllerID.DESMUME, TouchControllerID.NINTENDO_3DS)
+            ) {
+                1.25f
+            } else {
+                1.15f
+            }
+        val controls = baseline.controls.toMutableMap()
+        val visuals = baseline.visuals.toMutableMap()
+        for (control in baseline.native.controls.filter { it.kind == NativeControlKind.DPAD }) {
+            val target = controls.getValue(control.key)
+            var low = 0f
+            var high = minOf(target.width, target.height) * (multiplier - 1f) / 2f
+            repeat(14) {
+                val mid = (low + high) / 2f
+                val candidate = target.inset(mid)
+                val clearance = candidate.inset(1f)
+                if (candidate.inside(panel, tolerance = 0f) &&
+                    !clearance.intersects(display) &&
+                    baseline.dock.targets.values.none { clearance.intersects(it) } &&
+                    controls.none { (key, other) -> key != control.key && clearance.intersects(other) }
+                ) {
+                    low = mid
+                } else {
+                    high = mid
+                }
+            }
+            if (low >= 0.1f) {
+                controls[control.key] = target.inset(low)
+                val visual = visuals.getValue(control.key)
+                visuals[control.key] = PivotArcSize(visual.w + low * 2f, visual.h + low * 2f)
+            }
+        }
+        val seats =
+            baseline.native.controls.groupBy { it.seat }.mapValues { (_, members) ->
+                val targets = members.map { controls.getValue(it.key) }
+                PivotArcBounds(
+                    targets.minOf { it.left },
+                    targets.minOf { it.top },
+                    targets.maxOf { it.right },
+                    targets.maxOf { it.bottom },
+                )
+            }
+        return baseline.copy(controls = controls, visuals = visuals, seats = seats)
+    }
+
+    /** An explicit choice changes only digital direction targets; other approved controls remain fitted. */
+    fun withDirectionSize(
+        baseline: GripArcCombinedPlacement,
+        automatic: GripArcCombinedPlacement,
+        landscape: Boolean,
+        choice: GripArcDirectionSize,
+    ): GripArcCombinedPlacement {
+        val multiplier = choice.multiplier ?: return automatic
+        if (!supportsDirectionSize(baseline.native.controller)) return automatic
+        val geometry = automatic.standaloneGeometry ?: return automatic
+        val panel = if (landscape) geometry.safe else automatic.dock.housing
+        val controls = automatic.controls.toMutableMap()
+        val visuals = automatic.visuals.toMutableMap()
+        for (control in baseline.native.controls.filter { it.kind == NativeControlKind.DPAD }) {
+            val key = control.key
+            val original = baseline.controls.getValue(key)
+            val originalVisual = baseline.visuals.getValue(key)
+
+            fun fits(candidate: PivotArcBounds): Boolean {
+                val clearance = candidate.inset(1f)
+                return candidate.inside(panel, tolerance = 0f) &&
+                    !clearance.intersects(geometry.viewport.inset(1.5f)) &&
+                    automatic.dock.targets.values.none { clearance.intersects(it) } &&
+                    controls.none { (other, bounds) -> other != key && clearance.intersects(bounds) }
+            }
+            // The baseline seat is a subset of the accepted automatic target.
+            var low = 0f
+            var high = minOf(original.width, original.height) * (multiplier - 1f) / 2f
+            repeat(14) {
+                val mid = (low + high) / 2f
+                if (fits(original.inset(mid))) low = mid else high = mid
+            }
+            controls[key] = original.inset(low)
+            visuals[key] = PivotArcSize(originalVisual.w + 2f * low, originalVisual.h + 2f * low)
+        }
+        val seats =
+            baseline.native.controls.groupBy { it.seat }.mapValues { (_, members) ->
+                val targets = members.map { controls.getValue(it.key) }
+                PivotArcBounds(
+                    targets.minOf { it.left },
+                    targets.minOf { it.top },
+                    targets.maxOf { it.right },
+                    targets.maxOf { it.bottom },
+                )
+            }
+        return automatic.copy(controls = controls, visuals = visuals, seats = seats)
+    }
+
     fun apply(
         baseline: GripArcCombinedPlacement,
         landscape: Boolean,
     ): GripArcCombinedPlacement {
-        if (!applies(baseline.native.controller)) return baseline
+        if (!applies(baseline.native.controller)) return growDigitalDirections(baseline, landscape)
         val geometry = baseline.standaloneGeometry ?: return baseline
         val safe = geometry.safe
         val viewport = geometry.viewport

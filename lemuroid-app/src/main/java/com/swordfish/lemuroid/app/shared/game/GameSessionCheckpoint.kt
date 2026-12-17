@@ -265,6 +265,7 @@ internal class GameSessionCheckpoint(
         details: String?,
         restart: Boolean,
         confirmedFailure: Boolean,
+        allowUnresolvedReturn: Boolean = false,
     ): SupportReport? {
         val process = record.getProperty("process") ?: return null
         val pid = record.getProperty("pid")?.toIntOrNull() ?: 0
@@ -283,13 +284,29 @@ internal class GameSessionCheckpoint(
                 record.getProperty("shutdownIntent"),
                 record.getProperty("visibility") == "BACKGROUND",
             )
-        if (disposition != SessionExitEvidence.Disposition.FAILURE) return null
+        val unresolved =
+            allowUnresolvedReturn &&
+                SessionExitEvidence.unresolvedPs3Return(
+                    disposition,
+                    record.getProperty("system"),
+                    record.getProperty("stage"),
+                    pid,
+                    record.getProperty("shutdownIntent"),
+                    record.getProperty("visibility") == "BACKGROUND",
+                    isLive(record),
+                )
+        if (disposition != SessionExitEvidence.Disposition.FAILURE && !unresolved) return null
         val stoppedResponding = exitReason == ApplicationExitInfo.REASON_ANR
         val exitDetails = if (Build.VERSION.SDK_INT >= 30) exit?.let(SessionExitEvidence::render) else null
         return SupportReport
             .create(
                 source = "failure recovery",
-                category = if (stoppedResponding) "Game stopped responding" else "Game stopped unexpectedly",
+                category =
+                    when {
+                        unresolved -> "Game launch did not complete"
+                        stoppedResponding -> "Game stopped responding"
+                        else -> "Game stopped unexpectedly"
+                    },
                 diagnostic =
                     buildString {
                         appendLine(
@@ -299,6 +316,7 @@ internal class GameSessionCheckpoint(
                         appendLine("stageTime=${record.getProperty("stageTime", SupportReport.NOT_CAPTURED)}")
                         val signature =
                             when {
+                                unresolved -> "UNRESOLVED_PRE_FRAME_RETURN"
                                 stoppedResponding -> "ANDROID_ANR"
                                 exitReason != null -> "PROCESS_EXIT"
                                 else -> "REPORTED_FAILURE"
@@ -317,7 +335,10 @@ internal class GameSessionCheckpoint(
                         details?.let { append(it) }
                     },
                 gameTitle = record.getProperty("title"),
-                engine = record.getProperty("actualEngine") ?: SupportReport.UNKNOWN,
+                engine =
+                    record.getProperty("actualEngine")
+                        ?: record.getProperty("requestedEngine")
+                        ?: SupportReport.UNKNOWN,
                 mediaFormat = record.getProperty("mediaFormat"),
                 launchStage = record.getProperty("stage"),
                 system = record.getProperty("system"),

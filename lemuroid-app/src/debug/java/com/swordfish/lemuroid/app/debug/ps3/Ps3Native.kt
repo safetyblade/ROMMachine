@@ -14,6 +14,8 @@ internal object Ps3Native {
 
     external fun boot(path: String): Int
 
+    external fun setGain(percent: Int)
+
     external fun state(): Int
 
     external fun framePeriod(): Long

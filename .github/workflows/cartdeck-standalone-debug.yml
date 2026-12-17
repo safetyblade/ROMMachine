@@ -177,7 +177,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const names = ['PS3_ENGINE_armsx3', 'PS3_ENGINE_rpcs3-libretro'];
+            const names = ['PS3_ENGINE_armsx3', 'PS3_ENGINE_rpcs3-libretro', 'PS3_QA04_AUDIO_ABI'];
             const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
               ...context.repo, workflow_id: 'cartdeck-ps3-source.yml',
               status: 'success', per_page: 50

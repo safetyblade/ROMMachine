@@ -273,7 +273,8 @@ internal class CartdeckStartupPlayer(
         val player = mediaPlayer ?: return
         if (!prepared || adjustingFraming || stopped) return
         val gain = CartdeckStartupSound.gain(soundPreferences)
-        if (gain == 0f) {
+        // The optional intro must not interrupt media already playing on the device.
+        if (gain == 0f || (!hasAudioFocus && audioManager.isMusicActive)) {
             player.setVolume(0f, 0f)
             releaseAudioFocus()
             return

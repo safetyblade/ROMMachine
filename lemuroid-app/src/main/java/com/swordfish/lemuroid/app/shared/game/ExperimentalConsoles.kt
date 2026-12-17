@@ -1,14 +1,12 @@
 package com.swordfish.lemuroid.app.shared.game
 
 import android.content.Context
-import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.lib.library.SystemID
 
 internal object ExperimentalConsoles {
     val names =
         mapOf(
             SystemID.PLAYSTATION_3.dbname to "PlayStation 3",
-            VitaLaunchContract.SYSTEM_ID to "PlayStation Vita",
         )
 
     fun allowed(

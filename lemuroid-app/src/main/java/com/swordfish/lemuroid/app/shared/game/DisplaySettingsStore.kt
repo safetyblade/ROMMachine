@@ -110,9 +110,15 @@ class DisplaySettingsStore(
         return File(directory, "$name.json")
     }
 
+    // mkdirs can return false when another observer or process creates the directory first.
+    private fun ensureDirectory(): Boolean {
+        if (!directory.isDirectory) directory.mkdirs()
+        return directory.isDirectory
+    }
+
     private fun <T> locked(block: () -> T): T =
         synchronized(processLock) {
-            check(directory.isDirectory || directory.mkdirs())
+            check(ensureDirectory()) { "Display preferences directory is unavailable" }
             RandomAccessFile(File(directory, "preferences.lock"), "rw").channel.use { channel ->
                 channel.lock().use { block() }
             }
@@ -222,7 +228,12 @@ class DisplaySettingsStore(
     @Suppress("DEPRECATION")
     fun observe(cartridge: String?): Flow<Snapshot> =
         callbackFlow {
-            check(directory.isDirectory || directory.mkdirs())
+            if (!ensureDirectory()) {
+                // Expose readSafely's error snapshot instead of crashing the collecting UI.
+                trySend(Unit)
+                close()
+                return@callbackFlow
+            }
             val observer =
                 object : FileObserver(directory.path, CLOSE_WRITE or MOVED_TO or DELETE) {
                     override fun onEvent(

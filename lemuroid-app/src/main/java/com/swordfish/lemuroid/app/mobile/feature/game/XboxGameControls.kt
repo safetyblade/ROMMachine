@@ -67,9 +67,15 @@ internal fun XboxGameControls(
     onTogglePivotHold: (Int) -> Unit = {},
     nativeMotionArc: MotionArcNativeSession? = null,
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
+    onLayoutFallback: (() -> Unit)? = null,
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
+    val directionSystem =
+        pivotSystem ?: game?.let { selected ->
+            SystemID.entries.firstOrNull { it.dbname == selected.systemId }
+        } ?: if (controllerId == TouchControllerID.XBOX360) SystemID.XBOX360 else SystemID.XBOX
+    val directionSize by rememberGripArcDirectionSize(directionSystem)
     val scope = rememberCoroutineScope()
     val display = rememberDisplaySettings(game?.cartridgeId)
     val resolved = rememberGameplayAppearance()
@@ -159,7 +165,11 @@ internal fun XboxGameControls(
         val wiiuStandard =
             hostSystem == SystemID.WII_U && standalone && !physicalControllerConnected && !isTv &&
                 (arc == null || arc.mode == ArcControlMode.STANDARD)
-        val authoredDeck = gripChassis || wiiuStandard
+        val vitaStandard =
+            hostSystem == SystemID.PLAYSTATION_VITA && standalone && !physicalControllerConnected && !isTv &&
+                (arc == null || arc.mode == ArcControlMode.STANDARD) && !useMotionArc
+        val authoredStandard = wiiuStandard || vitaStandard
+        val authoredDeck = gripChassis || authoredStandard
         val inventory =
             remember(controllerId, hostSystem, wiiuPro) {
                 if (standalone) {
@@ -215,7 +225,7 @@ internal fun XboxGameControls(
             onDispose { nativeMotionArc?.configure(null) }
         }
         val placement =
-            if (motionFit == null && (arc?.mode == ArcControlMode.STANDARD_GRIPARC || wiiuStandard) &&
+            if (motionFit == null && (arc?.mode == ArcControlMode.STANDARD_GRIPARC || authoredStandard) &&
                 inventory != null && viewport != null && origin != null && !physicalControllerConnected && !isTv
             ) {
                 val scale = density.density
@@ -239,8 +249,14 @@ internal fun XboxGameControls(
                         (viewport.bottom - origin.top) / scale,
                     )
                 if (standalone) {
-                    remember(inventory, safe, videoBounds, landscape) {
-                        StandaloneGripArcLayout.resolveStandalone(inventory, safe, videoBounds, landscape)
+                    remember(inventory, safe, videoBounds, landscape, directionSize) {
+                        StandaloneGripArcLayout.resolveStandalone(
+                            inventory,
+                            safe,
+                            videoBounds,
+                            landscape,
+                            directionSize = directionSize,
+                        )
                     }
                 } else {
                     manifest?.let {
@@ -339,7 +355,7 @@ internal fun XboxGameControls(
                             origin.top + rect.bottom * scale,
                         )
                 }.toMap()
-            } else if (wiiuStandard && placement != null && origin != null) {
+            } else if (authoredStandard && placement != null && origin != null) {
                 val scale = density.density
                 placement.controls.mapValues { (_, rect) ->
                     Rect(
@@ -354,6 +370,7 @@ internal fun XboxGameControls(
             }
         val unavailable =
             (useMotionArc && motionFit == null && origin != null && viewport != null) ||
+                (vitaStandard && placement == null && origin != null && viewport != null) ||
                 arc != null && arc.mode != ArcControlMode.STANDARD &&
                 (arc.mode != ArcControlMode.STANDARD_GRIPARC || placement == null) &&
                 (arc.mode != ArcControlMode.PIVOTARC || pivotPlacement == null) && viewport != null &&
@@ -367,17 +384,27 @@ internal fun XboxGameControls(
         }
         if (settledFailure && !useStandardForSession) {
             androidx.compose.material3.AlertDialog(
-                onDismissRequest = { useStandardForSession = true },
+                onDismissRequest = {
+                    useStandardForSession = true
+                    onLayoutFallback?.invoke()
+                },
                 title = { androidx.compose.material3.Text("CARTDECK controller layout") },
                 text = {
+                    val recoveryMessage =
+                        if (onLayoutFallback != null) {
+                            "Use native recovery controls for this session; your cartridge setting will be retained."
+                        } else {
+                            "CARTDECK will use Standard controls for this session and keep your cartridge setting."
+                        }
                     androidx.compose.material3.Text(
                         "There is not enough room for the selected controller layout on this screen. " +
-                            "CARTDECK will use Standard controls for this session and keep your cartridge setting.",
+                            recoveryMessage,
                     )
                 },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         useStandardForSession = true
+                        onLayoutFallback?.invoke()
                     }) { androidx.compose.material3.Text("Continue") }
                 },
             )
@@ -437,13 +464,13 @@ internal fun XboxGameControls(
                 val gripArcLandscape =
                     landscape && !physicalControllerConnected && !isTv &&
                         (
-                            wiiuStandard || (
+                            authoredStandard || (
                                 hardwareBorder && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
                                     (standalone || roomyLandscape)
                             )
                         )
                 val dedicatedHardwareLayout =
-                    landscape && (hardwareBorder || wiiuStandard || useMotionArc) &&
+                    landscape && (hardwareBorder || authoredStandard || useMotionArc) &&
                         (arc == null || arc.mode == ArcControlMode.STANDARD || gripArcLandscape)
                 ConstraintLayout(
                     modifier = Modifier.fillMaxSize(),
@@ -518,7 +545,7 @@ internal fun XboxGameControls(
                         },
                     )
                     if (motionFit == null && placement == null && pivotPlacement == null &&
-                        !physicalControllerConnected && !isTv
+                        !physicalControllerConnected && !isTv && onLayoutFallback == null
                     ) {
                         val config = TouchControllerID.getConfig(controllerId)
                         val effectiveSettings =

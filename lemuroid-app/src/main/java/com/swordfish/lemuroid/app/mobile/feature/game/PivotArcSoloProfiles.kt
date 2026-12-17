@@ -534,8 +534,18 @@ object PivotArcSoloProfiles {
         when (system) {
             SystemID.XBOX -> if (controller == TouchControllerID.XBOX) forNativeXbox(controller) else null
             SystemID.XBOX360 -> if (controller == TouchControllerID.XBOX360) forNativeXbox(controller) else null
-            SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA ->
+            SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3 ->
                 if (controller == TouchControllerID.PSX_DUALSHOCK) sony(true) else null
+            SystemID.PLAYSTATION_VITA ->
+                if (controller == TouchControllerID.PSX_DUALSHOCK) {
+                    PivotArcSoloProfile(
+                        sony(true).seats.filterNot {
+                            it.id in setOf("L2", "R2", "LS", "RS", "L3", "R3")
+                        }.map { if (it.id in setOf("L", "R")) it.copy(label = it.id) else it },
+                    )
+                } else {
+                    null
+                }
             SystemID.WII_U ->
                 if (controller == TouchControllerID.WII_CLASSIC) {
                     PivotArcSoloProfile(

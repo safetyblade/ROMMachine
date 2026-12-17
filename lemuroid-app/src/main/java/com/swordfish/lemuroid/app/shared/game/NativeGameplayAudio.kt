@@ -34,7 +34,7 @@ internal class NativeGameplayAudio(
 
     fun foreground() {
         if (!available) return
-        focus.acquire()
+        focus.acquire(selection.behaviour)
         apply()
     }
 
@@ -50,6 +50,7 @@ internal class NativeGameplayAudio(
     fun update(override: GameplayAudio?) {
         if (!available || cartridge == null) return
         selection = override ?: store.inherited(system)
+        focus.updateBehaviour(selection.behaviour)
         apply()
         store.save(cartridge, override)
     }

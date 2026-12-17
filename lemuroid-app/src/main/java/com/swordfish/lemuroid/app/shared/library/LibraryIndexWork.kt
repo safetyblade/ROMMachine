@@ -149,9 +149,9 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
             // only a sanitized category/message to the player.
             Result.failure(
                 workDataOf(
-                    "errorCode" to LibraryRefreshFailure.code(error),
+                    "errorCode" to LibraryRefreshFailure.code(error, phase),
                     "report" to LibraryRefreshFailure.report(runId, phase, error),
-                    "error" to LibraryRefreshFailure.userMessage(error),
+                    "error" to LibraryRefreshFailure.userMessage(error, phase),
                 ),
             )
         }

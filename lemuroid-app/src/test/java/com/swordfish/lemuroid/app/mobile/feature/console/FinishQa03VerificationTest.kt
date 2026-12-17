@@ -399,6 +399,16 @@ class FinishQa03VerificationTest {
             )
         assertTrue(confirmedStop is Armsx3SampleDecision.ConfirmedFailure)
         assertEquals(Ps3LaunchStage.CONFIRMED_FAILURE, armsx3.stage)
+        assertEquals(Ps3LaunchStage.INTERACTIVE_GAMEPLAY, armsx3.lastVerifiedStage)
+
+        val moduleFailure = Ps3LaunchStateMachine("armsx3")
+        moduleFailure.onBootAccepted(1_000L)
+        moduleFailure.evaluateArmsx3Sample(1, 0L, "Loading game modules", 1_500L)
+        moduleFailure.evaluateArmsx3Sample(0, 0L, "", 2_000L)
+        val moduleStop = moduleFailure.evaluateArmsx3Sample(0, 0L, "", 2_500L)
+        assertTrue(moduleStop is Armsx3SampleDecision.ConfirmedFailure)
+        assertEquals(Ps3LaunchStage.CONFIRMED_FAILURE, moduleFailure.stage)
+        assertEquals(Ps3LaunchStage.GUEST_INITIALIZATION, moduleFailure.lastVerifiedStage)
 
         // FROZEN (5) immediately confirms failure
         val frozenMachine = Ps3LaunchStateMachine("armsx3")
@@ -608,6 +618,12 @@ class FinishQa03VerificationTest {
     fun qa03E_compactFloatingCardAndHardwareDockedPortraitRenderCleanly() {
         val thunder = appearanceFor(CartdeckCuratedDesigns.THUNDER_ID)
         val game = sampleGame(401, "Pokémon Emerald", "emerald.gba", "gba")
+        com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(
+            compose.activity,
+            game,
+            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkCartridgePrefs()
+                .withAssignedCompanion(com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRegistry.POKEDECK_ID),
+        )
         val state =
             CompanionState().apply {
                 quick = true
@@ -657,6 +673,12 @@ class FinishQa03VerificationTest {
     fun qa03E_hardwareDockedLandscapeUsesActiveVelocityCobaltChassis() {
         val velocity = appearanceFor("velocity-cobalt")
         val game = sampleGame(402, "Pokémon Sapphire", "sapphire.gba", "gba")
+        com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.save(
+            compose.activity,
+            game,
+            com.swordfish.lemuroid.app.mobile.feature.main.CartlinkCartridgePrefs()
+                .withAssignedCompanion(com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRegistry.POKEDECK_ID),
+        )
         val state =
             CompanionState().apply {
                 quick = true

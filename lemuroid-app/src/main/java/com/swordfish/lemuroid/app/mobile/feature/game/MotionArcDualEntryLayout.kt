@@ -320,7 +320,13 @@ internal object MotionArcDualEntryLayout {
             }
         return LockedControllerGeometry.Definition(
             "motionarc-${system.dbname}-${if (landscape) "landscape" else "portrait"}-$coupled",
-            zones,
+            if (system == SystemID.PLAYSTATION_VITA) {
+                zones.map { zone ->
+                    zone.copy(seats = zone.seats.filterNot { it.id in setOf("L2", "R2", "L3", "R3") })
+                }
+            } else {
+                zones
+            },
         )
     }
 

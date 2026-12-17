@@ -53,7 +53,6 @@ import com.swordfish.lemuroid.app.mobile.feature.console.ReadinessStatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
 import com.swordfish.lemuroid.app.mobile.feature.console.openConsoleSupportReport
-import com.swordfish.lemuroid.app.shared.game.ExperimentalConsoles
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
@@ -161,14 +160,6 @@ internal fun VitaManagement(
     var lastRefreshTime by rememberSaveable { mutableStateOf(previewState?.lastRefreshLabel) }
     var firmwareLastResult by rememberSaveable { mutableStateOf<String?>(null) }
     var fontsLastResult by rememberSaveable { mutableStateOf<String?>(null) }
-    var experimentalEnabled by remember(previewState) {
-        mutableStateOf(
-            previewState?.experimentalEnabled
-                ?: ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID),
-        )
-    }
-    var accessToggleBusy by remember { mutableStateOf(false) }
-    var accessError by remember { mutableStateOf<String?>(null) }
     var nativeTitles by remember(previewState) {
         mutableStateOf(previewState?.nativeTitles ?: VitaInstalledCatalogue.read(context))
     }
@@ -585,7 +576,6 @@ internal fun VitaManagement(
     val completedSteps =
         listOf(
             unavailable == null,
-            experimentalEnabled,
             readinessState.firmware == true,
             readinessState.fonts == true,
             setupReady && hasNativeReceipt,
@@ -595,11 +585,7 @@ internal fun VitaManagement(
 
     val headerPills =
         listOf(
-            StatusPill("Experimental", StatusTone.WARNING),
-            StatusPill(
-                if (experimentalEnabled) "Enabled" else "Disabled",
-                if (experimentalEnabled) StatusTone.POSITIVE else StatusTone.NEUTRAL,
-            ),
+            StatusPill("Supported console", StatusTone.POSITIVE),
             StatusPill(
                 if (unavailable == null) "Vita3K included" else "Engine unavailable",
                 if (unavailable == null) StatusTone.INFO else StatusTone.ERROR,
@@ -615,7 +601,7 @@ internal fun VitaManagement(
             consoleName = "PlayStation Vita",
             subtitle =
                 unavailable
-                    ?: "Setup progress · $completedSteps of 7 ready",
+                    ?: "Setup progress · $completedSteps of 6 ready",
             iconRes = com.swordfish.lemuroid.lib.R.drawable.game_system_vita,
             statusPills = headerPills,
             onOpenHelp = onOpenHelp?.let { open -> { open("vita_setup") } },
@@ -673,9 +659,6 @@ internal fun VitaManagement(
             ConsoleManagementSection.OVERVIEW -> {
                 VitaOverviewSection(
                     unavailable = unavailable,
-                    experimentalEnabled = experimentalEnabled,
-                    accessToggleBusy = accessToggleBusy,
-                    accessError = accessError,
                     firmwareReadiness = firmwareReadiness,
                     fontsReadiness = fontsReadiness,
                     hasNativeReceipt = hasNativeReceipt,
@@ -683,30 +666,6 @@ internal fun VitaManagement(
                     completedSteps = completedSteps,
                     installedCountLabel = installedCountLabel,
                     catalogueStatus = catalogueStatus,
-                    onToggleExperimental = {
-                        if (!accessToggleBusy) {
-                            accessToggleBusy = true
-                            accessError = null
-                            scope.launch {
-                                try {
-                                    val changed =
-                                        ExperimentalConsoles.change(
-                                            context,
-                                            VitaLaunchContract.SYSTEM_ID,
-                                            !experimentalEnabled,
-                                            authorise,
-                                        )
-                                    experimentalEnabled =
-                                        ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID)
-                                    if (!changed) {
-                                        accessError = "Manager verification is required to change experimental access."
-                                    }
-                                } finally {
-                                    accessToggleBusy = false
-                                }
-                            }
-                        }
-                    },
                     onOpenSetup = { section = ConsoleManagementSection.SETUP },
                     onOpenGames = { section = ConsoleManagementSection.GAMES },
                     onOpenAdvanced = { section = ConsoleManagementSection.ADVANCED },
@@ -717,8 +676,6 @@ internal fun VitaManagement(
             ConsoleManagementSection.SETUP -> {
                 VitaSetupSection(
                     unavailable = unavailable,
-                    experimentalEnabled = experimentalEnabled,
-                    accessToggleBusy = accessToggleBusy,
                     firmwareReadiness = firmwareReadiness,
                     fontsReadiness = fontsReadiness,
                     firmwareLastResult = firmwareLastResult,
@@ -728,25 +685,6 @@ internal fun VitaManagement(
                     setupReady = setupReady,
                     installedTitleCount = nativeTitles?.size,
                     busy = busy,
-                    onToggleExperimental = {
-                        if (!accessToggleBusy) {
-                            accessToggleBusy = true
-                            scope.launch {
-                                try {
-                                    ExperimentalConsoles.change(
-                                        context,
-                                        VitaLaunchContract.SYSTEM_ID,
-                                        !experimentalEnabled,
-                                        authorise,
-                                    )
-                                    experimentalEnabled =
-                                        ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID)
-                                } finally {
-                                    accessToggleBusy = false
-                                }
-                            }
-                        }
-                    },
                     onOpenFirmwareGuide = {
                         openExternalUrl(
                             ConsoleFirmwareSources.VITA_MAIN_FIRMWARE.officialUrl,
@@ -858,7 +796,7 @@ internal fun VitaManagement(
                             technicalDetails =
                                 buildString {
                                     appendLine("Engine status: ${unavailable ?: "Vita3K available"}")
-                                    appendLine("Experimental enabled: $experimentalEnabled")
+                                    appendLine("Console classification: Supported")
                                     appendLine("Firmware: ${firmwareReadiness.label}")
                                     appendLine("Fonts: ${fontsReadiness.label}")
                                     appendLine("Catalogue status: ${catalogueStatus.label}")
@@ -881,9 +819,6 @@ internal fun VitaManagement(
 @Composable
 private fun VitaOverviewSection(
     unavailable: String?,
-    experimentalEnabled: Boolean,
-    accessToggleBusy: Boolean,
-    accessError: String?,
     firmwareReadiness: ConsoleReadinessState,
     fontsReadiness: ConsoleReadinessState,
     hasNativeReceipt: Boolean,
@@ -891,7 +826,6 @@ private fun VitaOverviewSection(
     completedSteps: Int,
     installedCountLabel: String,
     catalogueStatus: VitaCatalogueStatus,
-    onToggleExperimental: () -> Unit,
     onOpenSetup: () -> Unit,
     onOpenGames: () -> Unit,
     onOpenAdvanced: () -> Unit,
@@ -907,12 +841,7 @@ private fun VitaOverviewSection(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            StatusMetricRow("Classification", "Experimental", StatusTone.WARNING)
-            StatusMetricRow(
-                "Current access",
-                if (experimentalEnabled) "Enabled on this device" else "Disabled (Manager opt-in required)",
-                if (experimentalEnabled) StatusTone.POSITIVE else StatusTone.NEUTRAL,
-            )
+            StatusMetricRow("Classification", "Supported", StatusTone.POSITIVE)
             StatusMetricRow(
                 "Engine",
                 unavailable ?: "Emulator installed",
@@ -932,7 +861,6 @@ private fun VitaOverviewSection(
             val recommendedNext =
                 when {
                     unavailable != null -> "Check engine availability under Advanced."
-                    !experimentalEnabled -> "Enable PlayStation Vita experimental access below."
                     !setupReady -> "Complete Setup to install and verify both firmware and fonts."
                     else -> "Install a PlayStation Vita game package (VPK, ZIP or PKG) in Games."
                 }
@@ -949,14 +877,7 @@ private fun VitaOverviewSection(
                     onClick = if (setupReady) onOpenGames else onOpenSetup,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(if (setupReady) "Install or Manage Games" else "Complete Setup ($completedSteps/7)")
-                }
-                OutlinedButton(
-                    onClick = onToggleExperimental,
-                    enabled = !accessToggleBusy,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(if (experimentalEnabled) "Disable experimental access" else "Enable experimental access")
+                    Text(if (setupReady) "Install or Manage Games" else "Complete Setup ($completedSteps/6)")
                 }
                 TextButton(
                     onClick = onOpenAdvanced,
@@ -973,9 +894,6 @@ private fun VitaOverviewSection(
                     }
                 }
             }
-            if (!accessError.isNullOrBlank()) {
-                Text(accessError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
         }
     }
 }
@@ -984,8 +902,6 @@ private fun VitaOverviewSection(
 @Composable
 private fun VitaSetupSection(
     unavailable: String?,
-    experimentalEnabled: Boolean,
-    accessToggleBusy: Boolean,
     firmwareReadiness: ConsoleReadinessState,
     fontsReadiness: ConsoleReadinessState,
     firmwareLastResult: String?,
@@ -995,7 +911,6 @@ private fun VitaSetupSection(
     setupReady: Boolean,
     installedTitleCount: Int?,
     busy: Boolean,
-    onToggleExperimental: () -> Unit,
     onOpenFirmwareGuide: () -> Unit,
     onSelectFirmware: () -> Unit,
     onOpenFontsGuide: () -> Unit,
@@ -1005,6 +920,29 @@ private fun VitaSetupSection(
     onOpenShelf: (() -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (unavailable == null) {
+            val next =
+                when {
+                    setupReady -> "System files are ready. Continue to your games." to onOpenGames
+                    firmwareReadiness == ConsoleReadinessState.VERIFICATION_REQUIRED ||
+                        fontsReadiness == ConsoleReadinessState.VERIFICATION_REQUIRED ->
+                        "Check for existing system files before selecting installation packages." to onVerifyReadiness
+                    firmwareReadiness != ConsoleReadinessState.VERIFIED ->
+                        "Select the official main firmware file (PSVUPDAT.PUP)." to onSelectFirmware
+                    fontsReadiness != ConsoleReadinessState.VERIFIED ->
+                        "Select the official system font package (PSP2UPDAT.PUP)." to onSelectFonts
+                    else -> "Verify the installed system files." to onVerifyReadiness
+                }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Continue setup", style = MaterialTheme.typography.titleMedium)
+                    Text(next.first)
+                    Button(onClick = next.second, enabled = !busy) {
+                        Text(if (setupReady) "Go to games" else "Next step")
+                    }
+                }
+            }
+        }
         // Step 1: Embedded Vita3K engine
         SetupStepCard(
             stepNumber = 1,
@@ -1018,33 +956,10 @@ private fun VitaSetupSection(
                     ),
         )
 
-        // Step 2: Experimental access
-        SetupStepCard(
-            stepNumber = 2,
-            title = "Experimental access",
-            status = if (experimentalEnabled) ConsoleReadinessState.VERIFIED else ConsoleReadinessState.REQUIRED,
-            description =
-                if (experimentalEnabled) {
-                    "PlayStation Vita is currently enabled on this device. Classification remains Experimental " +
-                        "until physical acceptance completes."
-                } else {
-                    "PlayStation Vita is classified as Experimental and currently disabled. A Manager can " +
-                        "enable it on this device."
-                },
-        ) {
-            OutlinedButton(
-                onClick = onToggleExperimental,
-                enabled = !accessToggleBusy && !busy,
-                modifier = Modifier.heightIn(min = 44.dp),
-            ) {
-                Text(if (experimentalEnabled) "Disable PlayStation Vita" else "Enable PlayStation Vita")
-            }
-        }
-
-        // Step 3: Main system firmware (PSVUPDAT.PUP)
+        // Step 2: Main system firmware (PSVUPDAT.PUP)
         val fwSource = ConsoleFirmwareSources.VITA_MAIN_FIRMWARE
         SetupStepCard(
-            stepNumber = 3,
+            stepNumber = 2,
             title = "Main system firmware (${fwSource.expectedFilename})",
             status = firmwareReadiness,
             description = fwSource.guidance,
@@ -1080,10 +995,10 @@ private fun VitaSetupSection(
             }
         }
 
-        // Step 4: Separate System font package (PSP2UPDAT.PUP)
+        // Step 3: Separate System font package (PSP2UPDAT.PUP)
         val fontSource = ConsoleFirmwareSources.VITA_FONT_PACKAGE
         SetupStepCard(
-            stepNumber = 4,
+            stepNumber = 3,
             title = "System fonts (${fontSource.expectedFilename})",
             status = fontsReadiness,
             description = fontSource.guidance,
@@ -1119,7 +1034,7 @@ private fun VitaSetupSection(
             }
         }
 
-        // Step 5: Readiness verification
+        // Step 4: Readiness verification
         val verifyStatus =
             when {
                 unavailable != null -> ConsoleReadinessState.UNAVAILABLE
@@ -1128,7 +1043,7 @@ private fun VitaSetupSection(
                 else -> ConsoleReadinessState.VERIFICATION_REQUIRED
             }
         SetupStepCard(
-            stepNumber = 5,
+            stepNumber = 4,
             title = "Readiness verification",
             status = verifyStatus,
             description =
@@ -1149,9 +1064,9 @@ private fun VitaSetupSection(
             }
         }
 
-        // Step 6: Game installation
+        // Step 5: Game installation
         SetupStepCard(
-            stepNumber = 6,
+            stepNumber = 5,
             title = "Install a game",
             status =
                 when {
@@ -1176,9 +1091,9 @@ private fun VitaSetupSection(
             }
         }
 
-        // Step 7: Play a game
+        // Step 6: Play a game
         SetupStepCard(
-            stepNumber = 7,
+            stepNumber = 6,
             title = "Play a game",
             status =
                 if (setupReady && (installedTitleCount ?: 0) > 0) {

@@ -34,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -129,6 +130,33 @@ internal fun generation(
         ?.takeIf { it in 1..9 }
         ?: legacyGeneration(context, game)
 
+/** Only an exact recognised title is treated as a known edition; hacks stay unverified. */
+internal fun inferredPokemonEdition(game: Game): String? {
+    val title =
+        game.displayName().lowercase()
+            .replace("pokémon", "pokemon")
+            .replace(Regex("\\s*\\((usa|europe|japan|world|australia|en|english)\\)\\s*$"), "")
+            .trim().removeSuffix(" version").trim()
+    val editions =
+        mapOf(
+            "pokemon red" to "red-blue", "pokemon blue" to "red-blue", "pokemon yellow" to "yellow",
+            "pokemon gold" to "gold-silver", "pokemon silver" to "gold-silver", "pokemon crystal" to "crystal",
+            "pokemon ruby" to "ruby-sapphire", "pokemon sapphire" to "ruby-sapphire", "pokemon emerald" to "emerald",
+            "pokemon firered" to "firered-leafgreen", "pokemon fire red" to "firered-leafgreen",
+            "pokemon leafgreen" to "firered-leafgreen", "pokemon leaf green" to "firered-leafgreen",
+            "pokemon diamond" to "diamond-pearl", "pokemon pearl" to "diamond-pearl", "pokemon platinum" to "platinum",
+            "pokemon heartgold" to "heartgold-soulsilver", "pokemon soulsilver" to "heartgold-soulsilver",
+            "pokemon black" to "black-white", "pokemon white" to "black-white",
+            "pokemon black 2" to "black-2-white-2", "pokemon white 2" to "black-2-white-2",
+            "pokemon x" to "x-y", "pokemon y" to "x-y", "pokemon omega ruby" to "omega-ruby-alpha-sapphire",
+            "pokemon alpha sapphire" to "omega-ruby-alpha-sapphire",
+            "pokemon sun" to "sun-moon",
+            "pokemon moon" to "sun-moon",
+            "pokemon ultra sun" to "ultra-sun-ultra-moon", "pokemon ultra moon" to "ultra-sun-ultra-moon",
+        )
+    return editions[title]
+}
+
 internal fun inferredGeneration(game: Game): Int? {
     val text = "${game.displayName()} ${game.title} ${game.fileName}".lowercase()
     return when {
@@ -179,8 +207,11 @@ internal fun CartridgeCompanion(game: Game) {
     if (!eligible(context, game)) return
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
     var expanded by remember { mutableStateOf(false) }
-    val assignedSpec = CartlinkRegistry.byId(prefs.assignedCompanionId)
-    val recommended = CartlinkRegistry.recommendedFor(game)
+    val assignedSpec = CartlinkRegistry.installedById(context, prefs.assignedCompanionId)
+    val recommended =
+        CartlinkRegistry.installedRecommendations(context, game).firstOrNull {
+            it.second.kind == CartlinkMatchKind.RECOMMENDED
+        }
     val gen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
     val ruleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
     val rulesetLabel = ruleset.replaceFirstChar { it.uppercase() }
@@ -238,8 +269,11 @@ internal fun CartlinkCompanionSelector(
     onUnpinReference: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val recommendations =
-        remember(game.cartridgeId, game.title, game.customName) { CartlinkRegistry.recommendationsFor(game) }
+        remember(game.cartridgeId, game.title, game.customName) {
+            CartlinkRegistry.installedRecommendations(context, game)
+        }
     val assignedId = prefs.assignedCompanionId
     val selectedGen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
     val selectedRuleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
@@ -552,7 +586,7 @@ internal fun Consult(
                     onPrefsChanged = { updated ->
                         prefs = updated
                         CartlinkPreferencesStore.save(context, game, updated)
-                        activeSpec = CartlinkRegistry.byId(updated.assignedCompanionId)
+                        activeSpec = CartlinkRegistry.installedById(context, updated.assignedCompanionId)
                         onPrefsUpdated?.invoke(updated)
                     },
                     onOpenCompanion = { chosen ->
@@ -570,19 +604,46 @@ internal fun Consult(
                     onUnpinReference = onUnpinReference,
                 )
             }
+        } else if (currentSpec.id.startsWith("pack-")) {
+            val pack = remember(currentSpec.id) { CartlinkPackStore.find(context, currentSpec.id) }
+            if (pack == null) {
+                Text("This data pack is no longer installed.", modifier = Modifier.padding(12.dp))
+            } else {
+                CartlinkPackPanel(pack, settings(context, game).name, pin)
+            }
         } else {
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
             // Expanding Panel <-> Full screen preserves WebView navigation and search state.
             key(currentSpec.id, resolvedGen, ruleset, attempt) {
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
+                val edition =
+                    remember(game.cartridgeId, game.displayName(), manualGen) {
+                        if (manualGen == null || manualGen == inferredGeneration(game)) {
+                            inferredPokemonEdition(game)
+                        } else {
+                            null
+                        }
+                    }
+                val workspace = settings(context, game).name
                 val target =
-                    remember(origin, resolvedGen, ruleset, nonce) {
-                        origin.buildUpon()
+                    remember(origin, resolvedGen, ruleset, nonce, edition, workspace) {
+                        Uri.parse(currentSpec.entryUrl).buildUpon()
+                            .apply {
+                                if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
+                                    appendPath("cartlink-reference.html")
+                                    appendQueryParameter("workspace", workspace)
+                                    edition?.let { appendQueryParameter("edition", it) }
+                                }
+                            }
                             .appendQueryParameter("cartlink", "1")
                             .appendQueryParameter("embed", "1")
-                            .appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
-                            .apply { if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset) }
+                            .apply {
+                                if (!currentSpec.externalWeb) {
+                                    appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
+                                    if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset)
+                                }
+                            }
                             .fragment(nonce)
                             .build()
                     }
@@ -604,19 +665,54 @@ internal fun Consult(
                         CompanionResources(
                             primaryHost = origin.host.orEmpty(),
                             corsOrigin = currentSpec.trustedOrigin.trimEnd('/'),
+                            restrictedExternal = currentSpec.externalWeb,
                         )
                     }
                 var ready by remember { mutableStateOf(false) }
                 var pageLoaded by remember { mutableStateOf(false) }
                 var browser by remember { mutableStateOf<WebView?>(null) }
                 var port by remember { mutableStateOf<WebMessagePort?>(null) }
+                var searchKinds by remember { mutableStateOf<List<CartlinkSearchKind>>(emptyList()) }
+                var searchKind by remember { mutableStateOf("") }
+                var searchQuery by remember { mutableStateOf("") }
+                var searchOffset by remember { mutableStateOf(0) }
+                var searchRequest by remember { mutableStateOf(0) }
+                var searchResults by remember { mutableStateOf<CartlinkSearchEvent.Results?>(null) }
+                var searchRetry by remember { mutableStateOf(0) }
+
+                fun sendSearch() {
+                    val channel = port ?: return
+                    if (!ready || failed || searchKind.isBlank()) return
+                    searchRequest++
+                    searchResults = null
+                    runCatching {
+                        channel.postMessage(
+                            WebMessage(
+                                CartlinkSearchProtocol.search(
+                                    nonce,
+                                    searchRequest,
+                                    searchQuery,
+                                    searchKind,
+                                    searchOffset,
+                                ),
+                            ),
+                        )
+                    }
+                }
+
+                LaunchedEffect(ready, searchKinds, searchKind, searchQuery, searchOffset, searchRetry) {
+                    if (!ready || searchKinds.isEmpty()) return@LaunchedEffect
+                    delay(220)
+                    sendSearch()
+                }
 
                 fun sendHandshake(view: WebView) {
                     if (ready || failed || browser !== view) return
                     runCatching { port?.close() }
                     val channels = view.createWebMessageChannel()
                     port = channels[0]
-                    var remaining = 24
+                    var remaining = 160
+                    var remainingPins = 24
                     channels[0].setWebMessageCallback(
                         object : WebMessagePort.WebMessageCallback() {
                             override fun onMessage(
@@ -629,10 +725,42 @@ internal fun Consult(
                                 }
                                 val payload = message.data ?: return
                                 if (!ready) {
-                                    if (payload == "ready/1/$nonce" || payload == "ready/2/$nonce") {
+                                    if (payload == "ready/2/$nonce" ||
+                                        (!currentSpec.externalWeb && payload == "ready/1/$nonce")
+                                    ) {
                                         ready = true
+                                        if (payload == "ready/2/$nonce") {
+                                            runCatching {
+                                                sender.postMessage(WebMessage(CartlinkSearchProtocol.initialise(nonce)))
+                                            }
+                                        }
                                     }
                                     return
+                                }
+                                if (!activeProfileMayUseCompanion(context) ||
+                                    (currentSpec.externalWeb && !CartlinkWebStore.isInstalled(context, currentSpec.id))
+                                ) {
+                                    return
+                                }
+                                when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
+                                    is CartlinkSearchEvent.State -> {
+                                        searchKinds = event.kinds
+                                        searchKind = event.kind
+                                        searchQuery = event.query
+                                        searchOffset = 0
+                                        searchResults = null
+                                        searchRetry++
+                                        return
+                                    }
+                                    is CartlinkSearchEvent.Results -> {
+                                        if (event.requestId == searchRequest && event.query == searchQuery &&
+                                            event.kind == searchKind && event.offset == searchOffset
+                                        ) {
+                                            searchResults = event
+                                        }
+                                        return
+                                    }
+                                    null -> Unit
                                 }
                                 val parsed =
                                     CartlinkProtocol.parseMessage(
@@ -641,6 +769,12 @@ internal fun Consult(
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return
+                                if (currentSpec.externalWeb &&
+                                    (parsed.protocolVersion != 2 || searchKinds.isEmpty())
+                                ) {
+                                    return
+                                }
+                                if (--remainingPins < 0) return
                                 val enriched =
                                     PokeDeckReferenceEnricher.enrich(
                                         reference = parsed,
@@ -683,9 +817,9 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready) {
+                    if (!ready || (currentSpec.externalWeb && searchKinds.isEmpty())) {
                         errorDetail =
-                            "${currentSpec.displayName} took too long to respond. Your game stays paused safely."
+                            "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true
                     }
                 }
@@ -709,7 +843,7 @@ internal fun Consult(
                             Button(onClick = { attempt++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Retry")
                             }
-                            if (!isJunior) {
+                            if (!isJunior && !currentSpec.externalWeb) {
                                 OutlinedButton(
                                     onClick = {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, origin)) }
@@ -728,6 +862,92 @@ internal fun Consult(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
+                    if (ready && searchKinds.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = {
+                                    searchQuery = it.take(100).filterNot { ch -> ch.isISOControl() }
+                                    searchOffset = 0
+                                    searchResults = null
+                                },
+                                label = { Text("Search companion") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                searchKinds.forEach { kind ->
+                                    FilterChip(
+                                        selected = kind.id == searchKind,
+                                        onClick = {
+                                            searchKind = kind.id
+                                            searchOffset = 0
+                                            searchResults = null
+                                        },
+                                        label = { Text(kind.label) },
+                                    )
+                                }
+                            }
+                            val result = searchResults
+                            if (searchQuery.isNotBlank()) {
+                                if (result == null) {
+                                    Text("Searching…", style = MaterialTheme.typography.bodySmall)
+                                } else if (result.error.isNotBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            result.error,
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        TextButton(onClick = { searchRetry++ }) { Text("Retry") }
+                                    }
+                                } else {
+                                    Text(
+                                        if (result.total == 0) {
+                                            "No matching records"
+                                        } else {
+                                            "${result.offset + 1}–${result.offset + result.results.size} " +
+                                                "of ${result.total} matches"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (searchOffset > 0) {
+                                            TextButton(onClick = {
+                                                searchOffset = (searchOffset - 12).coerceAtLeast(0)
+                                            }) { Text("Previous") }
+                                        }
+                                        result.results.forEach { hit ->
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    port?.postMessage(
+                                                        WebMessage(
+                                                            CartlinkSearchProtocol.open(nonce, searchKind, hit.id),
+                                                        ),
+                                                    )
+                                                }
+                                            }) { Text(hit.title) }
+                                        }
+                                        if (result.offset + 12 < result.total && result.offset < 10_000) {
+                                            TextButton(onClick = {
+                                                searchOffset = (searchOffset + 12).coerceAtMost(10_000)
+                                            }) { Text("More") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
                     AndroidView(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         factory = { ctx ->
@@ -737,7 +957,16 @@ internal fun Consult(
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
+                                settings.domStorageEnabled = !currentSpec.externalWeb
+                                settings.allowFileAccessFromFileURLs = false
+                                settings.allowUniversalAccessFromFileURLs = false
+                                if (currentSpec.externalWeb) {
+                                    settings.javaScriptCanOpenWindowsAutomatically = false
+                                    settings.setSupportMultipleWindows(false)
+                                    settings.setGeolocationEnabled(false)
+                                    settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+                                    setDownloadListener { _, _, _, _, _ -> }
+                                }
                                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                                 webViewClient =
                                     object : WebViewClient() {
@@ -747,7 +976,8 @@ internal fun Consult(
                                         ): Boolean {
                                             // Permit same-origin SPA navigation inside the trusted companion only.
                                             val uri = request.url ?: return true
-                                            return !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
+                                            return currentSpec.externalWeb ||
+                                                !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
                                         }
 
                                         @Deprecated("Legacy WebView")
@@ -756,7 +986,8 @@ internal fun Consult(
                                             url: String,
                                         ): Boolean {
                                             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return true
-                                            return !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
+                                            return currentSpec.externalWeb ||
+                                                !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
                                         }
 
                                         override fun shouldInterceptRequest(
@@ -771,7 +1002,14 @@ internal fun Consult(
                                                     method = request.method ?: "GET",
                                                     isMainFrame = request.isForMainFrame,
                                                 )
-                                            if (allowed) return resources.fetch(uri)
+                                            if (allowed &&
+                                                (
+                                                    !currentSpec.externalWeb ||
+                                                        CartlinkWebStore.isInstalled(context, currentSpec.id)
+                                                )
+                                            ) {
+                                                return resources.fetch(uri)
+                                            }
                                             return WebResourceResponse(
                                                 "text/plain",
                                                 "UTF-8",
@@ -791,6 +1029,18 @@ internal fun Consult(
                                                 errorDetail =
                                                     "${currentSpec.displayName} could not load. " +
                                                     "Check your connection or try again."
+                                                failed = true
+                                            }
+                                        }
+
+                                        override fun onReceivedHttpError(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                            errorResponse: WebResourceResponse,
+                                        ) {
+                                            if (request.isForMainFrame && browser === view) {
+                                                errorDetail = "${currentSpec.displayName} reference could not load " +
+                                                    "(HTTP ${errorResponse.statusCode}). Retry or resume."
                                                 failed = true
                                             }
                                         }

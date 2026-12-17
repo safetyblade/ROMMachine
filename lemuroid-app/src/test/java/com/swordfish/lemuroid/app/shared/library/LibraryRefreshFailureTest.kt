@@ -39,6 +39,23 @@ class LibraryRefreshFailureTest {
     }
 
     @Test
+    fun discReadFailureDoesNotClaimTheParentGrantChanged() {
+        val missing = FileNotFoundException("content://private/secret.zip")
+        val denied = SecurityException("content://private/secret.iso")
+        for (failure in listOf(missing, denied)) {
+            assertEquals(LibraryRefreshFailure.FILE_READ, LibraryRefreshFailure.code(failure, "disc_identification"))
+            val message = LibraryRefreshFailure.userMessage(failure, "disc_identification")
+            assertFalse(message.contains("Re-select"))
+            assertTrue(message.contains("protected"))
+            val report = LibraryRefreshFailure.report("test", "disc_identification", failure)
+            assertTrue(report.contains("Category: file_read"))
+            assertTrue(report.contains("Failure type:"))
+            assertFalse(report.contains("secret"))
+        }
+        assertEquals(LibraryRefreshFailure.FOLDER_ACCESS, LibraryRefreshFailure.code(denied, "permission_enumeration"))
+    }
+
+    @Test
     fun nestedIOExceptionRemainsSanitized() {
         val failure = IllegalStateException("outer", IOException("private/file.iso"))
         assertEquals(LibraryRefreshFailure.FILE_READ, LibraryRefreshFailure.code(failure))

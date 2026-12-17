@@ -1,0 +1,53 @@
+name: CARTLINK scoped format repair
+# One-off recovery of the formatter patch produced successfully by exact-head CI.
+on:
+  push:
+    branches: [engineering/finish-qa-04]
+    paths: ['.github/workflows/cartlink-qa-format-repair.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  recover:
+    if: github.repository == 'safetyblade/ROMMachine' && github.ref == 'refs/heads/engineering/finish-qa-04'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: true
+      - name: Recover successful exact-head formatter artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: kotlin-format-diagnostics
+          run-id: 49969379254
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/cartlink-format-recovery
+      - name: Apply only verified formatter patch to unchanged source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD~2)" = 7cd437752ae103b3c655e9f613612015eb959036
+          test "$(git diff --name-only HEAD~2 HEAD)" = .github/workflows/cartlink-qa-format-repair.yml
+          patch="$(find "$RUNNER_TEMP/cartlink-format-recovery" -type f -name ktlint-format.patch -print)"
+          log="$(find "$RUNNER_TEMP/cartlink-format-recovery" -type f -name formatter.log -print)"
+          test -f "$patch" && test -f "$log"
+          grep -Fx 'formatter exit status: 0' "$log"
+          git apply --check --index "$patch"
+          git apply --index "$patch"
+          git diff --cached --check
+          while IFS=$'\t' read -r status file; do
+            test "$status" = M
+            case "$file" in
+              lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/main/Cartlink*.kt|lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/main/CompanionResources.kt|lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/main/Cartlink*.kt) ;;
+              *) echo "::error::Unexpected formatter path: $file"; exit 1 ;;
+            esac
+          done < <(git diff --cached --name-status)
+          test "$(git diff --cached --name-only | wc -l)" -eq 15
+          git fetch origin engineering/finish-qa-04
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "CL-QA: recover exact-head CARTLINK formatter output"
+          git push origin HEAD:refs/heads/engineering/finish-qa-04

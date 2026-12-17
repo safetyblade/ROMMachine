@@ -17,7 +17,26 @@ import javax.net.ssl.HttpsURLConnection
 internal class CompanionResources(
     private val primaryHost: String = CartlinkRegistry.defaultCompanion().originUri.host.orEmpty(),
     private val corsOrigin: String = CartlinkRegistry.defaultCompanion().trustedOrigin.trimEnd('/'),
+    private val restrictedExternal: Boolean = false,
 ) {
+    private fun headers(): Map<String, String> {
+        val headers = mutableMapOf("Access-Control-Allow-Origin" to corsOrigin)
+        if (restrictedExternal) {
+            headers["Cache-Control"] = "no-store"
+            headers["X-Content-Type-Options"] = "nosniff"
+            headers["Referrer-Policy"] = "no-referrer"
+            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+            // Apply the policy even to alternate executable document MIME types.
+            headers["Content-Security-Policy"] =
+                "sandbox allow-scripts allow-same-origin; default-src 'none'; " +
+                "script-src $corsOrigin 'unsafe-inline'; style-src $corsOrigin 'unsafe-inline'; " +
+                "img-src $corsOrigin data:; font-src $corsOrigin; connect-src $corsOrigin; " +
+                "worker-src 'none'; child-src 'none'; frame-src 'none'; object-src 'none'; " +
+                "base-uri 'none'; form-action 'none'; media-src 'none'; manifest-src 'none'"
+        }
+        return headers
+    }
+
     private val budget = AtomicLong(96L * 1024 * 1024)
 
     fun fetch(uri: Uri): WebResourceResponse {
@@ -35,15 +54,17 @@ internal class CompanionResources(
         }
 
         val cacheKey = uri.toString()
-        cacheGet(cacheKey)?.let { cached ->
-            return WebResourceResponse(
-                cached.mime,
-                cached.encoding,
-                200,
-                "OK",
-                mapOf("Access-Control-Allow-Origin" to corsOrigin),
-                cached.bytes.inputStream(),
-            )
+        if (!restrictedExternal) {
+            cacheGet(cacheKey)?.let { cached ->
+                return WebResourceResponse(
+                    cached.mime,
+                    cached.encoding,
+                    200,
+                    "OK",
+                    mapOf("Access-Control-Allow-Origin" to corsOrigin),
+                    cached.bytes.inputStream(),
+                )
+            }
         }
 
         val limit = if (uri.host == primaryHost) 12 * 1024 * 1024 else 4 * 1024 * 1024
@@ -82,7 +103,7 @@ internal class CompanionResources(
                     }
                 }
                 val bytes = output.toByteArray()
-                if (shouldCache(uri, mime, bytes.size)) {
+                if (!restrictedExternal && shouldCache(uri, mime, bytes.size)) {
                     cachePut(cacheKey, CachedResource(uri, mime, encoding, bytes))
                 }
                 WebResourceResponse(
@@ -90,7 +111,7 @@ internal class CompanionResources(
                     encoding,
                     200,
                     "OK",
-                    mapOf("Access-Control-Allow-Origin" to corsOrigin),
+                    headers(),
                     bytes.inputStream(),
                 )
             } finally {

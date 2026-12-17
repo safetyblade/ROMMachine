@@ -367,6 +367,12 @@ class FinishQa01CartlinkVerificationTest {
     fun dockedReferenceAndPanelToFullScreenTransitionsWorkInLandscape() {
         val thunder = CartdeckCuratedDesigns.apply(ShelfAppearance(), CartdeckCuratedDesigns.THUNDER_ID)
         val targetGame = game(21, "Championship Fighter", "fighter.psx", "psx")
+        // A restored workspace may only be shown for an explicitly assigned companion.
+        CartlinkPreferencesStore.save(
+            compose.activity,
+            targetGame,
+            CartlinkCartridgePrefs().withAssignedCompanion(CartlinkRegistry.POKEDECK_ID),
+        )
         val state =
             CompanionState().apply {
                 quick = true

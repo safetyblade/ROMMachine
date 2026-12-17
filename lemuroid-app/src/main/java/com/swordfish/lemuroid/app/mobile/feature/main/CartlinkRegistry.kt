@@ -55,6 +55,9 @@ internal data class CartlinkCompanionSpec(
     val juniorAllowed: Boolean,
     val requiresConfiguration: Boolean,
     val compatibilityMatcher: (Game) -> CartlinkRecommendation,
+    val entryUrl: String = trustedOrigin,
+    val externalWeb: Boolean = false,
+    val webCapabilities: Set<String> = emptySet(),
 ) {
     val originUri: Uri get() = Uri.parse(trustedOrigin)
 }
@@ -126,6 +129,23 @@ internal object CartlinkRegistry {
 
     fun byId(id: String?): CartlinkCompanionSpec? = companions.firstOrNull { it.id == id }
 
+    fun installedById(
+        context: Context,
+        id: String?,
+    ): CartlinkCompanionSpec? =
+        byId(id) ?: CartlinkPackStore.find(context, id)?.spec() ?: CartlinkWebStore.find(context, id)?.spec()
+
+    fun installedRecommendations(
+        context: Context,
+        game: Game,
+    ): List<Pair<CartlinkCompanionSpec, CartlinkRecommendation>> =
+        (
+            companions + CartlinkPackStore.list(context).map { it.spec() } +
+                CartlinkWebStore.list(context).map { it.spec() }
+        )
+            .map { it to it.compatibilityMatcher(game) }
+            .sortedBy { if (it.second.kind == CartlinkMatchKind.RECOMMENDED) 0 else 1 }
+
     fun defaultCompanion(): CartlinkCompanionSpec = pokedeck
 
     fun recommendationsFor(game: Game): List<Pair<CartlinkCompanionSpec, CartlinkRecommendation>> =
@@ -148,6 +168,11 @@ internal object CartlinkRegistry {
         isMainFrame: Boolean,
     ): Boolean {
         if (uri.scheme != "https" || method != "GET") return false
+        if (spec.externalWeb &&
+            (uri.encodedAuthority != spec.originUri.host || uri.userInfo != null || uri.port != -1)
+        ) {
+            return false
+        }
         val authority = uri.encodedAuthority ?: return false
         val path = uri.path.orEmpty()
         if (isMainFrame) {
@@ -175,6 +200,7 @@ internal data class CartlinkReference(
     val sequences: List<Pair<String, String>> = emptyList(),
     val tags: List<String> = emptyList(),
     val protocolVersion: Int = CartlinkRegistry.PROTOCOL_VERSION_V1,
+    val interactiveCard: String? = null,
 ) {
     constructor(title: String, body: String) : this(
         companionId = CartlinkRegistry.POKEDECK_ID,
@@ -190,6 +216,7 @@ internal data class CartlinkReference(
         subtitle?.let { obj.put("subtitle", it) }
         imageUrl?.let { obj.put("imageUrl", it) }
         obj.put("v", protocolVersion)
+        interactiveCard?.let { obj.put("interactive", JSONObject(it)) }
         if (attributes.isNotEmpty()) {
             val arr = JSONArray()
             attributes.forEach { (k, v) -> arr.put(JSONObject().put("k", k).put("v", v)) }
@@ -266,6 +293,14 @@ internal data class CartlinkReference(
                     sequences = seqs,
                     tags = tags,
                     protocolVersion = obj.optInt("v", CartlinkRegistry.PROTOCOL_VERSION_V1),
+                    interactiveCard =
+                        if (obj.has("interactive")) {
+                            obj.getJSONObject("interactive").toString().also {
+                                require(CartlinkCardContract.parse(it) != null)
+                            }
+                        } else {
+                            null
+                        },
                 )
             }.getOrNull()
         }
@@ -334,6 +369,7 @@ internal object CartlinkProtocol {
                         }
                     val imageUrl =
                         if (obj.has("imageUrl") && !obj.isNull("imageUrl")) {
+                            require(!spec.externalWeb) { "External native cards cannot fetch remote images" }
                             val candidate = (obj.get("imageUrl") as String).trim()
                             require(candidate.length <= 256)
                             val uri = Uri.parse(candidate)
@@ -414,9 +450,18 @@ internal object CartlinkProtocol {
                             tags.add(tag)
                         }
                     }
+                    val interactive =
+                        if (obj.has("interactive")) {
+                            obj.getJSONObject("interactive").toString().also {
+                                require(CartlinkCardContract.parse(it) != null)
+                            }
+                        } else {
+                            null
+                        }
                     require(
                         body.isNotBlank() || attrs.isNotEmpty() || items.isNotEmpty() ||
-                            tableRows.isNotEmpty() || sequences.isNotEmpty() || tags.isNotEmpty(),
+                            tableRows.isNotEmpty() || sequences.isNotEmpty() || tags.isNotEmpty() ||
+                            interactive != null,
                     )
                     CartlinkReference(
                         companionId = spec.id,
@@ -431,6 +476,7 @@ internal object CartlinkProtocol {
                         sequences = sequences,
                         tags = tags,
                         protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
+                        interactiveCard = interactive,
                     )
                 }
 
@@ -523,7 +569,12 @@ internal object PokeDeckReferenceEnricher {
         spec: CartlinkCompanionSpec,
         resources: CompanionResources,
     ): CartlinkReference {
-        if (spec.id != CartlinkRegistry.POKEDECK_ID) return reference
+        // Versioned cards already carry selected, context-labelled fields. Only enrich legacy pins.
+        if (spec.id != CartlinkRegistry.POKEDECK_ID ||
+            reference.protocolVersion != CartlinkRegistry.PROTOCOL_VERSION_V1
+        ) {
+            return reference
+        }
         val dexId =
             Regex("#(\\d+)")
                 .find(reference.subtitle.orEmpty() + " " + reference.body)
@@ -870,7 +921,7 @@ internal object CartlinkPreferencesStore {
         game: Game,
     ): CartlinkCompanionSpec? {
         val prefs = load(context, game)
-        return CartlinkRegistry.byId(prefs.assignedCompanionId)
+        return CartlinkRegistry.installedById(context, prefs.assignedCompanionId)
     }
 
     /** Explicit opt-in invariant: never falls back to PokeDeck when unassigned. */

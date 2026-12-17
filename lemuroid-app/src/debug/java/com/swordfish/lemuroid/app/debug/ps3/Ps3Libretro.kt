@@ -7,6 +7,8 @@ internal object Ps3Libretro {
 
     external fun nativePrepare()
 
+    external fun nativeSetGain(percent: Int)
+
     external fun nativeRun(
         surface: Surface,
         root: String,

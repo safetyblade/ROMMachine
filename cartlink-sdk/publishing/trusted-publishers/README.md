@@ -1,0 +1,3 @@
+# Trusted publisher keys
+
+Only independently reviewed Ed25519 public keys belong here, named <publisher-id>.pem. Maintain the author identity, verified fingerprint and review evidence in the approving pull request. Do not accept a key supplied only inside its release envelope. Never commit private keys. No publisher is pre-authorised by this initial implementation. Key rotation or identity reassignment requires independent review; the upgrade checker intentionally rejects changed keys. A trusted key confirms publisher provenance, not content ownership, safe runtime behaviour or device acceptance.

@@ -190,7 +190,25 @@ class MotionArcMigrationTest {
         assertEquals(GameplayAudio(60), store.read(system, "second"))
         assertEquals(GameplayAudio(80), store.read(SystemID.XBOX, "second"))
         assertEquals(GameplayAudio(), GameplayAudioSettings(context, "another").read(system, "first"))
+        val external = GameplayAudio(40, behaviour = GameplayAudioBehaviour.EXTERNAL_PRIORITY)
+        store.save("first", external)
+        assertEquals(external, store.read(system, "first"))
+        assertEquals(0, store.read(system, "first").effectivePercent)
+        assertEquals(GameplayAudio(60), store.read(system, "second"))
         store.save("first", null)
         assertEquals(GameplayAudio(60), store.read(system, "first"))
+    }
+
+    @Test
+    fun mixAndExternalPriorityNeverRequireExclusiveFocus() {
+        val focus = GameplayAudioFocus(context) {}
+        focus.acquire(GameplayAudioBehaviour.MIX)
+        assertEquals(70, focus.effectivePercent(GameplayAudio(70)))
+        focus.updateBehaviour(GameplayAudioBehaviour.EXTERNAL_PRIORITY)
+        assertEquals(0, focus.effectivePercent(GameplayAudio(70)))
+        focus.updateBehaviour(GameplayAudioBehaviour.MIX)
+        assertEquals(70, focus.effectivePercent(GameplayAudio(70)))
+        focus.release()
+        assertEquals(0, focus.effectivePercent(GameplayAudio(70)))
     }
 }

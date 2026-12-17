@@ -89,6 +89,17 @@ class CartdeckConsoleLayoutCoverageTest {
     }
 
     @Test
+    fun vitaInheritsTheSameGlobalLayoutChoicesAsOtherConsoles() {
+        val system = SystemID.PLAYSTATION_VITA
+        assertEquals(ArcControlMode.STANDARD, CartdeckLayoutMode.STANDARD.forSystem(system))
+        assertEquals(ArcControlMode.STANDARD_GRIPARC, CartdeckLayoutMode.GRIPARC.forSystem(system))
+        assertEquals(ArcControlMode.PIVOTARC, CartdeckLayoutMode.ONE_HAND.forSystem(system))
+        val inventory = StandaloneGripArcLayout.inventoryFor(TouchControllerID.PSX_DUALSHOCK, system)
+        assertNotNull(inventory)
+        assertTrue(inventory!!.controls.none { it.key in setOf("L2", "R2", "L3", "R3", "LS", "RS") })
+    }
+
+    @Test
     fun gameCubeHasItsOwnTouchControllerWithoutChangingPlayStation2() {
         val gameCube =
             GameSystem.all().firstOrNull { it.id == SystemID.GAMECUBE }

@@ -103,6 +103,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
         val display = rememberDisplaySettings(viewModel.cartridgeId)
         val border = display.effective.border(isLandscape)
         val appContext = LocalContext.current
+        val directionSize by rememberGripArcDirectionSize(viewModel.systemId)
         val resolved = rememberGameplayAppearance()
         val appearance = resolved.source
         val edition = resolved.edition
@@ -683,6 +684,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                     viewportBounds,
                                     isLandscape,
                                     pivotSettings.pspAnalogPrimary,
+                                    directionSize,
                                 ) {
                                     StandaloneGripArcLayout.resolveStandalone(
                                         standaloneInventory,
@@ -690,6 +692,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                         viewportBounds,
                                         isLandscape,
                                         pivotSettings.pspAnalogPrimary,
+                                        directionSize,
                                     )
                                 }
                             combinedPlacement?.let { GripArcFit.Fits(it.dock) }

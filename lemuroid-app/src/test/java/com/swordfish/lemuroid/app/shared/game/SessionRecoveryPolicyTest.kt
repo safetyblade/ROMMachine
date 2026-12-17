@@ -44,6 +44,26 @@ class SessionRecoveryPolicyTest {
     }
 
     @Test
+    fun unresolvedPs3LaunchReturnIsDiagnosableWithoutConfirmingCrash() {
+        val unresolved = SessionExitEvidence.Disposition.UNRESOLVED
+
+        fun candidate(
+            stage: String = "GUEST_INITIALIZATION",
+            intent: String? = null,
+            background: Boolean = false,
+            live: Boolean = false,
+            system: String = "ps3",
+        ) = SessionExitEvidence.unresolvedPs3Return(unresolved, system, stage, 123, intent, background, live)
+
+        assertTrue(candidate())
+        assertFalse(candidate(stage = "INTERACTIVE_GAMEPLAY"))
+        assertFalse(candidate(intent = "USER_EXIT"))
+        assertFalse(candidate(background = true))
+        assertFalse(candidate(live = true))
+        assertFalse(candidate(system = "vita"))
+    }
+
+    @Test
     fun missingExitDoesNotEstablishFailure() {
         assertEquals(SessionExitEvidence.Disposition.UNRESOLVED, disposition(null))
     }

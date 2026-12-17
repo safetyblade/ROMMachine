@@ -53,6 +53,15 @@ class SupportSubmissionTest {
     }
 
     @Test
+    fun submittedWithoutReceiptCannotBePersisted() {
+        val store = SupportSubmissionStore(context)
+        val report = SupportReport.create("settings", "Other", null)
+        store.transition(report.id, SupportSubmissionState.PENDING_SUBMISSION)
+        assertTrue(runCatching { store.transition(report.id, SupportSubmissionState.SUBMITTED) }.isFailure)
+        assertEquals(SupportSubmissionState.PENDING_SUBMISSION, store.load(report.id).state)
+    }
+
+    @Test
     fun staleSubmittingRecordResolvesToPendingOnLoad() {
         val report = SupportReport.create("settings", "Other", null)
         val stale =

@@ -3,11 +3,16 @@
 #include "WiiuRuntimeMetrics.h"
 
 namespace {
+std::atomic<int> session_gain_percent{0};
 bool failed(std::string* error, const char* operation, aaudio_result_t result) {
     if (error) *error = std::string("WIIU_AUDIO_") + operation + ":" +
         AAudio_convertResultToText(result);
     return false;
 }
+}
+
+void WiiuAudio::setGain(int percent) {
+    session_gain_percent.store(std::clamp(percent, 0, 100));
 }
 
 bool WiiuAudio::start(int32_t sampleRate, std::string* error) {
@@ -97,6 +102,12 @@ aaudio_data_callback_result_t WiiuAudio::render(AAudioStream*, void* user, void*
     }
     self->played_once_ = true;
     const auto count = self->fifo_.pop(stereo, frames);
+    const int gain = session_gain_percent.load();
+    if (gain != 100) {
+        for (size_t i = 0; i < count * 2; ++i) {
+            stereo[i] = static_cast<int16_t>(static_cast<int32_t>(stereo[i]) * gain / 100);
+        }
+    }
     WiiuMetrics::audio_played.fetch_add(count);
     WiiuMetrics::audio_underflow.fetch_add(static_cast<size_t>(frames) - count);
     WiiuMetrics::audio_buffered.store(static_cast<int>(self->fifo_.available()));

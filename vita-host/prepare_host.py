@@ -118,12 +118,42 @@ new = """        super.onConfigurationChanged(newConfig);
         refreshNativeDisplayRotation();"""
 if source.count(old) != 1:
     raise SystemExit("Unexpected Vita orientation callback")
-activity.write_text(source.replace(old, new))
+source = source.replace(old, new)
+old = "    public InputOverlay getmOverlay() {"
+if source.count(old) != 1:
+    raise SystemExit("Unexpected Vita guest surface accessor")
+activity.write_text(source.replace(old, """    public EmuSurface cartdeckGuestSurface() {
+        return mSurface;
+    }
+
+    public InputOverlay getmOverlay() {""", 1))
 
 # Preserve multi-finger native input, prevent stuck directions and clamp all
 # actual drawable bounds (including user-scaled controls) to the viewport.
 input_overlay = root / "android/app/src/main/java/org/vita3k/emulator/overlay/InputOverlay.java"
 source = input_overlay.read_text()
+replace_once(
+    "  public void draw(Canvas canvas)\n",
+    """  private boolean cartdeckSharedControls = false;
+
+  public void setCartdeckSharedControls(boolean enabled) {
+    if (enabled == cartdeckSharedControls) return;
+    releaseAllInputs();
+    cartdeckSharedControls = enabled;
+    invalidate();
+  }
+
+  public void draw(Canvas canvas)
+"""
+)
+replace_once(
+    "    super.draw(canvas);",
+    "    super.draw(canvas);\n    if (cartdeckSharedControls) return;"
+)
+replace_once(
+    "    if (mOverlayMask == 0)\n      return false;",
+    "    if (cartdeckSharedControls) return false;\n    if (mOverlayMask == 0)\n      return false;"
+)
 replace_once(
     "    if (mOverlayMask == 0)\n      return false;",
     """    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
@@ -230,13 +260,29 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 
 /** Original CARTDECK master geometry, adapted without changing native input bounds. */
-final class CartdeckControlArt {
-    private static final int BEZEL = 0xff0d1721;
-    private static final int BUTTON = 0xff111923;
-    private static final int SECONDARY = 0xff1c2430;
-    private static final int ACCENT = 0xff4ed8c4;
-    private static final int INK = 0xffedf6f2;
-    private static final int EDGE = 0xff626f7a;
+public final class CartdeckControlArt {
+    private static int BEZEL = 0xff0d1721;
+    private static int BUTTON = 0xff111923;
+    private static int SECONDARY = 0xff1c2430;
+    private static int ACCENT = 0xff4ed8c4;
+    private static int INK = 0xffedf6f2;
+    private static int EDGE = 0xff626f7a;
+
+    public static void configure(int bezel, int button, int secondary, int accent, int ink, int edge) {
+        BEZEL = bezel;
+        BUTTON = button;
+        SECONDARY = secondary;
+        ACCENT = accent;
+        INK = ink;
+        EDGE = edge;
+    }
+
+    private static int pressedFace() {
+        return Color.rgb(
+            (Color.red(BUTTON) + Color.red(ACCENT)) / 2,
+            (Color.green(BUTTON) + Color.green(ACCENT)) / 2,
+            (Color.blue(BUTTON) + Color.blue(ACCENT)) / 2);
+    }
 
     private final Bitmap bitmap;
     private final Canvas canvas;
@@ -286,7 +332,7 @@ final class CartdeckControlArt {
     }
 
     static Bitmap button(Bitmap original, int id, boolean pressed) {
-        final int face = pressed ? 0xff245c59 : BUTTON;
+        final int face = pressed ? pressedFace() : BUTTON;
         String glyph;
         boolean shoulder = false;
         switch (id) {
@@ -323,7 +369,7 @@ final class CartdeckControlArt {
     static Bitmap stick(Bitmap original, boolean base, boolean pressed) {
         CartdeckControlArt art = new CartdeckControlArt(original, 100, 100);
         art.circle(50, 50, 46, BEZEL, SECONDARY, 2);
-        art.circle(50, 47, 38, base ? SECONDARY : pressed ? 0xff245c59 : BUTTON, ACCENT, 1.8f);
+        art.circle(50, 47, 38, base ? SECONDARY : pressed ? pressedFace() : BUTTON, ACCENT, 1.8f);
         art.circle(50, 47, 32, BUTTON, EDGE, 1.5f);
         art.line(27, 33, 74, 33, 0x59edf6f2, 3);
         return art.bitmap;

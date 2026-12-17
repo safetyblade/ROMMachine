@@ -1,5 +1,8 @@
 package com.swordfish.lemuroid.app.shared.game
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -9,11 +12,40 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DisplaySettingsStoreTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun firstOpenToleratesAnotherProcessWinningDirectoryCreation() {
+        val path = temporary.root.resolve("first-open")
+        val directory =
+            object : File(path.path) {
+                override fun mkdirs(): Boolean {
+                    path.mkdirs()
+                    return false
+                }
+            }
+        val store = DisplaySettingsStore(directory)
+        val snapshot = runBlocking { withTimeout(5000) { store.observe(null).first() } }
+        assertEquals(null, snapshot.error)
+        store.setEngineOption(null, "dpad", "NDS", "LARGE", setOf("LARGE"))
+        assertEquals("LARGE", store.read(null).effective.engineOptions["dpad:NDS"])
+    }
+
+    @Test
+    fun unavailableDirectoryEmitsErrorWithoutOverwritingExistingFile() {
+        val path = temporary.newFile("blocked")
+        path.writeText("retained")
+        val store = DisplaySettingsStore(path)
+        val snapshot = runBlocking { withTimeout(5000) { store.observe(null).first() } }
+        assertNotNull(snapshot.error)
+        assertTrue(runCatching { store.set(null, "portraitBorder", "OFF") }.isFailure)
+        assertEquals("retained", path.readText())
+    }
 
     @Test fun legacyCartridgeQualityWinsOverNewGlobalChoiceAndCanBeRestored() {
         val root = temporary.newFolder()

@@ -7,7 +7,17 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 
 internal object MotionArcCapabilityRegistry {
-    enum class Host { DOLPHIN_LIBRETRO, PCSX_REARMED, PLAY_LIBRETRO, HAKUX, ARMSX2, XENIA, CEMU_GAMEPAD, CEMU_PRO }
+    enum class Host {
+        DOLPHIN_LIBRETRO,
+        PCSX_REARMED,
+        PLAY_LIBRETRO,
+        HAKUX,
+        ARMSX2,
+        XENIA,
+        CEMU_GAMEPAD,
+        CEMU_PRO,
+        VITA3K,
+    }
 
     fun libretroHost(core: CoreID?): Host? =
         when (core) {
@@ -27,6 +37,7 @@ internal object MotionArcCapabilityRegistry {
             NativeEngineRegistry.Host.ARMSX2_ANDROID -> Host.ARMSX2
             NativeEngineRegistry.Host.XENIA_ANDROID -> Host.XENIA
             NativeEngineRegistry.Host.CEMU_VULKAN -> cemuHost(wiiuPro)
+            NativeEngineRegistry.Host.VITA3K_ANDROID -> Host.VITA3K
             else -> null
         }
 
@@ -198,8 +209,35 @@ internal object MotionArcCapabilityRegistry {
         )
     }
 
+    val vita =
+        dualShock(SystemID.PLAYSTATION_VITA, Host.VITA3K, "vita").let { capability ->
+            capability.copy(
+                actions =
+                    capability.actions.filterNot {
+                        it.keyCode in KeyEvent.KEYCODE_BUTTON_L2..KeyEvent.KEYCODE_BUTTON_R2
+                    }.map {
+                        when (it.keyCode) {
+                            KeyEvent.KEYCODE_BUTTON_L1 -> it.copy(label = "L")
+                            KeyEvent.KEYCODE_BUTTON_R1 -> it.copy(label = "R")
+                            else -> it
+                        }
+                    },
+            )
+        }
+
     val nativeCapabilities =
-        listOf(ps1DualShock, playDualShock, gameCube, wiiClassic, originalXbox, armsx2, xenia, cemu(false), cemu(true))
+        listOf(
+            ps1DualShock,
+            playDualShock,
+            gameCube,
+            wiiClassic,
+            originalXbox,
+            armsx2,
+            xenia,
+            cemu(false),
+            cemu(true),
+            vita,
+        )
     private val capabilities = listOf(wiiRelativePointer) + nativeCapabilities
 
     private fun dualShock(

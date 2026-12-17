@@ -1,0 +1,60 @@
+name: CARTLINK reviewed plugin distribution
+on:
+  workflow_dispatch:
+    inputs:
+      release_path:
+        description: Signed release JSON path under cartlink-sdk/publishing/submissions
+        required: true
+        type: string
+      publisher_id:
+        description: Independently reviewed publisher ID
+        required: true
+        type: string
+      previous_path:
+        description: Prior signed release path under submissions (required for an upgrade)
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  distribution:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate SDK and publishing contracts
+        run: npm test
+        working-directory: cartlink-sdk
+      - name: Verify reviewed candidate and assemble distribution
+        env:
+          RELEASE_PATH: ${{ inputs.release_path }}
+          PUBLISHER_ID: ${{ inputs.publisher_id }}
+          PREVIOUS_PATH: ${{ inputs.previous_path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PUBLISHER_ID" =~ ^[a-z0-9][a-z0-9-]{1,47}$ ]]
+          prefix="$GITHUB_WORKSPACE/cartlink-sdk/publishing/submissions/"
+          keyprefix="$GITHUB_WORKSPACE/cartlink-sdk/publishing/trusted-publishers/"
+          release="$(realpath -e -- "$RELEASE_PATH")"
+          key="$(realpath -e -- "${keyprefix}${PUBLISHER_ID}.pem")"
+          [[ "$release" == "$prefix"* && "$release" == *.json && -f "$release" ]]
+          [[ "$key" == "$keyprefix"* && -f "$key" ]]
+          cli=cartlink-sdk/publishing/cli.mjs
+          if [[ -n "$PREVIOUS_PATH" ]]; then
+            previous="$(realpath -e -- "$PREVIOUS_PATH")"
+            [[ "$previous" == "$prefix"* && "$previous" == *.json && -f "$previous" ]]
+            node "$cli" upgrade "$previous" "$release" "$key" "$PUBLISHER_ID"
+          fi
+          node "$cli" distribute "$release" "$key" "$PUBLISHER_ID" "$RUNNER_TEMP/cartlink-distribution"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartlink-reviewed-plugin-distribution
+          path: ${{ runner.temp }}/cartlink-distribution/
+          if-no-files-found: error

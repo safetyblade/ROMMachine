@@ -87,6 +87,9 @@ class SupportSubmissionStore(context: Context) {
 
     fun save(submission: SupportSubmission) =
         synchronized(lock) {
+            require(submission.state != SupportSubmissionState.SUBMITTED || !submission.reference.isNullOrBlank()) {
+                "A submitted report requires a server receipt reference."
+            }
             val bytes = submission.toJson().toByteArray()
             require(bytes.size <= MAX_BYTES)
             check(directory.isDirectory || directory.mkdirs())

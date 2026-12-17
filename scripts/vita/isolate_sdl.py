@@ -167,6 +167,62 @@ Java_org_vita3k_emulator_overlay_InputOverlay_cartdeckRearTouch(JNIEnv *, jobjec
     return changed
 
 
+def patch_session_audio(root):
+    """Add a transient game-only gain without changing Vita configuration or saves."""
+    changed = []
+
+    def edit(name, replacements):
+        target = root / name
+        source = target.read_text()
+        for old, new in replacements:
+            if source.count(old) != 1:
+                raise ValueError(f"Unexpected Vita audio patch anchor in {name}: {old[:80]}")
+            source = source.replace(old, new, 1)
+        target.write_text(source)
+        changed.append(name)
+
+    edit("vita3k/audio/include/audio/state.h", [
+        ("    float global_volume = 1;",
+         "    float global_volume = 1;\n    std::atomic<float> cartdeck_gain{1.0f};"),
+        ("    void set_global_volume(float volume);",
+         "    void set_global_volume(float volume);\n    void set_cartdeck_gain(float gain);"),
+    ])
+    edit("vita3k/audio/src/audio.cpp", [
+        ("adapter->set_volume(out_port, volume * global_volume);",
+         "adapter->set_volume(out_port, volume * global_volume * cartdeck_gain.load());"),
+        ("adapter->set_volume(*port, port->volume * volume);",
+         "adapter->set_volume(*port, port->volume * volume * cartdeck_gain.load());"),
+        ("void AudioState::switch_state(const bool pause) {", """void AudioState::set_cartdeck_gain(float gain) {
+    const std::lock_guard lock(mutex);
+    cartdeck_gain.store(gain);
+    if (!adapter)
+        return;
+    for (const auto &[_, port] : out_ports)
+        adapter->set_volume(*port, port->volume * global_volume * gain);
+}
+
+void AudioState::switch_state(const bool pause) {"""),
+    ])
+    edit("vita3k/android/jni/native_config.cpp", [
+        ('extern "C" {', """extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_org_vita3k_emulator_NativeLib_cartdeckSetAudioGain(JNIEnv *, jobject, jint percent) {
+    auto *emuenv = get_emuenv();
+    if (!emuenv || percent < 0 || percent > 100)
+        return JNI_FALSE;
+    emuenv->audio.set_cartdeck_gain(percent / 100.0f);
+    return JNI_TRUE;
+}
+"""),
+    ])
+    edit("android/app/src/main/java/org/vita3k/emulator/NativeLib.kt", [
+        ("    external fun getGlobalConfig(): EmulatorConfig",
+         "    external fun getGlobalConfig(): EmulatorConfig\n    external fun cartdeckSetAudioGain(percent: Int): Boolean"),
+    ])
+    return changed
+
+
 def isolate(root, evidence):
     root = root.resolve()
     sdl = root / "external/sdl"
@@ -191,7 +247,7 @@ def isolate(root, evidence):
         raise ValueError("SDL JNI prefix missing")
     if "package dev.prestwich.cartdeck.vita.sdl;" not in activity.read_text():
         raise ValueError("SDL Java package missing")
-    vita_files = sorted(set(vita_files + patch_rear_touch(root)))
+    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root)))
     evidence.mkdir(parents=True, exist_ok=False)
     for directory, name, files in ((sdl, "sdl.patch", sdl_files), (root, "vita.patch", vita_files)):
         git(directory, "diff", "--check", "--", *files)

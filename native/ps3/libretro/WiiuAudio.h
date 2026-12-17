@@ -14,6 +14,7 @@ public:
     bool start(int32_t sampleRate, std::string* error);
     size_t write(const int16_t* stereo, size_t frames, std::string* error);
     void stop();
+    static void setGain(int percent);
     uint64_t submittedFrames() const {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         return submitted_;
