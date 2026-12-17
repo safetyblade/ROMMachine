@@ -1,0 +1,198 @@
+import {unsignedRelease,inspectRelease,MAX_RELEASE_BYTES} from "../publishing/release.mjs";
+import {newPack,newRecord,newInteractive,nextId,cardKinds,validatePack,serializePack,parsePack,importCsv,filterRecords,duplicateRecord,calculate,MAX_BYTES,slug} from "./model.mjs";
+
+const $=id=>document.getElementById(id);
+const storageKey="cartlink.creator.draft.v1";
+let pack=newPack(),selected=0,page=0,previewState={},previewRecord=null,storageWarning=false;
+const pageSize=25;
+try{
+  const raw=localStorage.getItem(storageKey);
+  if(raw&&new TextEncoder().encode(raw).length<=MAX_BYTES){
+    const draft=JSON.parse(raw);
+    // A draft may contain invalid text or numbers. Recover it for editing, not installation.
+    if(draft?.schemaVersion===1&&draft.type==="data"&&Array.isArray(draft.records)&&draft.records.length<=5000&&Array.isArray(draft.games)&&draft.records.every(r=>r&&typeof r==="object"&&!Array.isArray(r)&&typeof r.id==="string"&&(!r.attributes||Array.isArray(r.attributes))))pack=draft;
+  }
+}catch{storageWarning=true}
+function element(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function button(text,click){const b=element("button",text,"secondary");b.type="button";b.onclick=click;return b}
+function notice(text){$("notice").textContent=text}
+function persist(){
+  try{const raw=JSON.stringify(pack);if(new TextEncoder().encode(raw).length>MAX_BYTES)throw Error("Draft exceeds local size limit");localStorage.setItem(storageKey,raw);$("draft-state").textContent="Saved locally"}
+  catch{$("draft-state").textContent="Draft not saved · export to preserve work";storageWarning=true}
+}
+function field(label,value,onChange,{type="text",max,options,step,min,maxNumber}={}){
+  const wrap=element("label",label);let input;
+  if(options){input=element("select");for(const opt of options){const o=element("option",typeof opt==="string"?opt:opt.label);o.value=typeof opt==="string"?opt:opt.value;input.append(o)}}
+  else {input=element(type==="textarea"?"textarea":"input");if(type!=="textarea")input.type=type;if(max)input.maxLength=max;if(step!==undefined)input.step=step;if(min!==undefined)input.min=min;if(maxNumber!==undefined)input.max=maxNumber}
+  input.value=value??"";
+  input.addEventListener(options?"change":"input",()=>onChange(type==="number"?(input.value===""?null:Number(input.value)):input.value));
+  wrap.append(input);return wrap;
+}
+function changed({list=false,reset=true}={}){
+  if(reset)previewState={};
+  persist();if(list)renderLibrary();renderPreview();renderValidation();
+}
+function renderManifest(){
+  const root=$("manifest-fields");root.replaceChildren();
+  for(const [key,label,max] of [["name","Plugin name",64],["id","Plugin ID (pack-…)",53],["version","Version",32],["license","Source / rights declaration",160]]){
+    root.append(field(label,pack[key],v=>{pack[key]=v;changed({reset:false})},{max}));
+  }
+  root.append(field("Supported game titles (one per line)",pack.games.join("\n"),v=>{pack.games=v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);changed({reset:false})},{type:"textarea"}));
+}
+function renderLibrary(){
+  const filter=$("filter"),old=filter.value;filter.replaceChildren();for(const c of ["",...new Set(pack.records.map(r=>r.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b))){const o=element("option",c||"All categories");o.value=c;filter.append(o)}filter.value=[...filter.options].some(o=>o.value===old)?old:"";
+  const found=filterRecords(pack.records,$("search").value,filter.value);const pages=Math.max(1,Math.ceil(found.length/pageSize));page=Math.min(page,pages-1);
+  $("record-count").textContent=found.length+" of "+pack.records.length+" records · page "+(page+1)+"/"+pages;
+  $("prev").disabled=page===0;$("next").disabled=page>=pages-1;
+  const root=$("records");root.replaceChildren();for(const r of found.slice(page*pageSize,(page+1)*pageSize)){
+    const i=pack.records.indexOf(r),b=element("button",r.title||"Untitled","record"+(i===selected?" active":""));b.type="button";b.setAttribute("aria-pressed",String(i===selected));b.append(element("small",(r.category||"Uncategorised")+" · "+(r.interactive?.kind||"reference")));b.onclick=()=>{selected=i;previewState={};renderLibrary();renderEditor();renderPreview()};root.append(b);
+  }
+  if(!found.length)root.append(element("p","No matching records.","muted"));
+}
+function numeric(label,object,key,opts={}){
+  return field(label,object[key],v=>{object[key]=v;changed()},{type:"number",step:"any",...opts});
+}
+function textField(label,object,key,max,opts={}){
+  return field(label,object[key],v=>{object[key]=v;changed({list:key==="title"||key==="category"})},{max,...opts});
+}
+function rowEditor(root,label,rows,limit,create,draw){
+  root.append(element("h3",label));
+  for(const [i,row] of rows.entries()){
+    const card=element("div",undefined,"item-row");card.append(element("small",label+" "+(i+1),"muted"));
+    const fields=element("div",undefined,"field-row");draw(fields,row);card.append(fields);
+    const actions=element("div",undefined,"actions");
+    const up=button("↑",()=>{[rows[i-1],rows[i]]=[rows[i],rows[i-1]];changed();renderEditor()});up.disabled=i===0;up.setAttribute("aria-label","Move "+label+" "+(i+1)+" up");
+    const down=button("↓",()=>{[rows[i+1],rows[i]]=[rows[i],rows[i+1]];changed();renderEditor()});down.disabled=i===rows.length-1;down.setAttribute("aria-label","Move "+label+" "+(i+1)+" down");
+    actions.append(up,down,button("Remove",()=>{rows.splice(i,1);changed();renderEditor()}));card.append(actions);root.append(card);
+  }
+  const add=button("Add "+label.toLowerCase(),()=>{rows.push(create());changed();renderEditor()});add.disabled=rows.length>=limit;root.append(add);
+}
+function renderEditor(){
+  const root=$("record-editor"),r=pack.records[selected];root.replaceChildren();$("duplicate").disabled=$("delete").disabled=!r;
+  if(!r){root.append(element("p","Add a record or load an example pack.","muted"));return}
+  root.append(textField("Record ID",r,"id",100),textField("Category",r,"category",32),textField("Title",r,"title",80),textField("Reference body (plain text)",r,"body",400,{type:"textarea"}));
+  root.append(field("Card type",r.interactive?.kind||"reference",v=>{
+    if(r.interactive&&!confirm("Replace this card's structured fields?")){renderEditor();return}
+    let id=slug(r.id);const used=new Set(pack.records.filter(x=>x!==r).map(x=>x.interactive?.id));let n=2,seed=id;while(used.has(id))id=seed.slice(0,56)+"-"+n++;
+    if(v==="reference")delete r.interactive;else r.interactive=newInteractive(v,id);changed({list:true});renderEditor();
+  },{options:cardKinds.map(k=>({value:k,label:k[0].toUpperCase()+k.slice(1)}))}));
+  if(!Array.isArray(r.attributes))r.attributes=[];
+  rowEditor(root,"Attribute",r.attributes,8,()=>({k:"Label",v:"Value"}),(f,a)=>f.append(textField("Label",a,"k",36),textField("Value",a,"v",96)));
+  const c=r.interactive;if(!c)return;
+  root.append(element("h3","Interactive card"),textField("Stable card ID",c,"id",64));
+  switch(c.kind){
+    case "combo":
+      if(!Array.isArray(c.steps))c.steps=[];
+      rowEditor(root,"Step",c.steps,24,()=>({input:"A",note:""}),(f,a)=>f.append(textField("Input",a,"input",32),textField("Note (optional)",a,"note",64)));break;
+    case "checklist":
+      if(!Array.isArray(c.entries))c.entries=[];
+      rowEditor(root,"Objective",c.entries,16,()=>({id:nextId(c.entries,"task"),label:"New objective"}),(f,a)=>f.append(textField("ID",a,"id",64),textField("Objective",a,"label",80)));break;
+    case "map":
+      if(!Array.isArray(c.markers))c.markers=[];
+      root.append(textField("Region",c,"region",64),element("p","Coordinates run from 0 to 1, top-left origin.","muted"));
+      rowEditor(root,"Marker",c.markers,16,()=>({id:nextId(c.markers,"point"),label:"Destination",x:.5,y:.5}),(f,a)=>f.append(textField("ID",a,"id",64),textField("Label",a,"label",64),numeric("X",a,"x",{min:0,maxNumber:1}),numeric("Y",a,"y",{min:0,maxNumber:1})));break;
+    case "progress":
+      root.append(textField("Progress label",c,"label",64),numeric("Target",c,"target",{step:1,min:1,maxNumber:1e6}),numeric("Starting count",c,"initial",{step:1,min:0,maxNumber:c.target}));break;
+    case "calculator":
+      root.append(field("Operation",c.operation,v=>{c.operation=v;changed()},{options:["add","subtract","multiply","divide","percent"]}),textField("Left label",c,"left",32),textField("Right label",c,"right",32),textField("Unit (optional)",c,"unit",16),numeric("Initial left",c,"initialLeft"),numeric("Initial right",c,"initialRight"));break;
+    case "comparison":
+      if(!Array.isArray(c.values))c.values=[];
+      root.append(textField("Unit (optional)",c,"unit",16));
+      rowEditor(root,"Option",c.values,8,()=>({label:"Option",value:0}),(f,a)=>f.append(textField("Label",a,"label",48),numeric("Value",a,"value")));break;
+  }
+}
+function bar(fraction){const box=element("div",undefined,"bar"),fill=element("span");fill.style.width=Math.max(0,Math.min(100,Number(fraction)*100||0))+"%";box.append(fill);return box}
+function previewAction(text,fn){return button(text,()=>{fn();renderPreview()})}
+function renderPreview(){
+  const root=$("card-preview"),r=pack.records[selected];root.replaceChildren();if(!r){root.append(element("p","Select a record to preview."));return}
+  if(previewRecord!==r){previewRecord=r;previewState={}}
+  root.append(element("h3",r.title||"Untitled"),element("small",r.category||"Reference","muted"),element("p",r.body||"Reference text"));
+  for(const a of r.attributes||[])root.append(element("p",String(a.k??"")+": "+String(a.v??"")));
+  const c=r.interactive;if(!c)return;
+  const actions=element("div",undefined,"actions");
+  switch(c.kind){
+    case "combo":{
+      const steps=c.steps||[],i=Math.min(previewState.step||0,steps.length);root.append(element("p","Practice steps · "+i+"/"+steps.length),element("h3",i===steps.length?"Sequence complete":steps[i]?.input),element("p",steps[i]?.note||"Manual practice guide","muted"));
+      const prev=previewAction("Previous",()=>previewState.step=Math.max(0,i-1));prev.disabled=i===0;const next=previewAction("Next",()=>previewState.step=Math.min(steps.length,i+1));next.disabled=i===steps.length;actions.append(prev,next,previewAction("Reset",()=>previewState.step=0));break;
+    }
+    case "checklist":{
+      const entries=c.entries||[],done=previewState.done||(previewState.done=new Set());root.append(element("p",entries.filter(e=>done.has(e.id)).length+"/"+entries.length+" complete"),bar(entries.length?entries.filter(e=>done.has(e.id)).length/entries.length:0));
+      for(const e of entries){const label=element("label",undefined,"check"),input=element("input");input.type="checkbox";input.checked=done.has(e.id);input.onchange=()=>{if(input.checked)done.add(e.id);else done.delete(e.id);renderPreview()};label.append(input,document.createTextNode(e.label||"Objective"));root.append(label)}
+      actions.append(previewAction("Reset checklist",()=>previewState.done=new Set()));break;
+    }
+    case "map":{
+      const markers=c.markers||[],i=Math.min(previewState.marker||0,Math.max(0,markers.length-1));root.append(element("p",c.region||"Region"));const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 200 100");svg.setAttribute("class","map");svg.setAttribute("role","img");svg.setAttribute("aria-label","Schematic marker preview");
+      for(const [j,m] of markers.entries()){const dot=document.createElementNS(svg.namespaceURI,"circle");dot.setAttribute("cx",String(8+184*Math.max(0,Math.min(1,Number(m.x)||0))));dot.setAttribute("cy",String(8+84*Math.max(0,Math.min(1,Number(m.y)||0))));dot.setAttribute("r",i===j?"6":"3");dot.setAttribute("fill",i===j?"#f4cf7a":"#a5d5f6");svg.append(dot)}
+      root.append(svg,element("p","Destination: "+(markers[i]?.label||"None")),element("small","Schematic only · no live location","muted"));
+      if(markers.length){actions.append(previewAction("Previous",()=>previewState.marker=(i+markers.length-1)%markers.length),previewAction("Next destination",()=>previewState.marker=(i+1)%markers.length))}break;
+    }
+    case "progress":{
+      const target=Math.max(1,Number(c.target)||1),initial=Math.max(0,Math.min(target,Number(c.initial)||0)),count=previewState.count??initial;root.append(element("p",(c.label||"Progress")+": "+count+"/"+target),bar(count/target));
+      actions.append(previewAction("−1",()=>previewState.count=Math.max(0,count-1)),previewAction("+1",()=>previewState.count=Math.min(target,count+1)),previewAction("Reset",()=>previewState.count=initial));break;
+    }
+    case "calculator":{
+      const result=element("p",undefined,"valid");const update=()=>{const a=("a" in previewState?previewState.a:c.initialLeft),b=("b" in previewState?previewState.b:c.initialRight),v=calculate(c.operation,a,b);result.textContent=v===null?"Enter valid numbers":Number(v.toFixed(4))+" "+(c.unit||"")};
+      root.append(element("p",c.operation==="percent"?"Right percent of left":c.operation||"Operation"),field(c.left||"Left",("a" in previewState?previewState.a:c.initialLeft),v=>{previewState.a=v;update()},{type:"number",step:"any"}),field(c.right||"Right",("b" in previewState?previewState.b:c.initialRight),v=>{previewState.b=v;update()},{type:"number",step:"any"}),result);update();actions.append(previewAction("Reset",()=>{delete previewState.a;delete previewState.b}));break;
+    }
+    case "comparison":{
+      const rows=c.values||[],sorted=previewState.rank?[...rows].sort((a,b)=>b.value-a.value):rows,max=Math.max(1,...rows.map(v=>Math.abs(v.value)||0));
+      for(const v of sorted)root.append(element("p",v.label+": "+v.value+" "+(c.unit||"")),bar(Math.abs(v.value)/max));
+      actions.append(previewAction(previewState.rank?"Original order":"Sort highest first",()=>previewState.rank=!previewState.rank));break;
+    }
+  }
+  root.append(actions);
+}
+function renderValidation(){
+  const errors=validatePack(pack),summary=$("validation-summary"),root=$("errors");summary.className=errors.length?"invalid":"valid";summary.textContent=errors.length?errors.length+" issue(s) — export blocked.":"Valid data pack · ready to export.";
+  root.replaceChildren();for(const e of errors.slice(0,100))root.append(element("li",e.where+": "+e.message));if(errors.length>100)root.append(element("li","Additional issues: "+(errors.length-100)));
+  $("export").disabled=errors.length>0;
+}
+function renderAll(){renderManifest();renderLibrary();renderEditor();renderPreview();renderValidation()}
+function replacePack(next){pack=next;selected=0;page=0;previewState={};$("search").value="";$("filter").value="";persist();renderAll()}
+function download(filename,content,mime){const url=URL.createObjectURL(new Blob([content],{type:mime}));const a=element("a");a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function readFile(input,fn){const file=input.files?.[0];if(!file)return;try{if(file.size>MAX_BYTES)throw Error("File exceeds 2 MiB.");await fn(await file.text());}catch(e){notice(e.message)}finally{input.value=""}}
+$("new-pack").onclick=()=>{if(confirm("Replace your current draft? Export it first if needed.")){replacePack(newPack());notice("New local draft created.")}};
+$("load-example").onclick=async()=>{if(!confirm("Replace the draft with original example cards?"))return;try{const r=await fetch("../example-interactive-pack.json");if(!r.ok)throw Error("Example file unavailable.");replacePack(parsePack(await r.text()));notice("Six original example cards loaded.")}catch(e){notice(e.message)}};
+$("export").onclick=()=>{try{download(pack.id+".json",serializePack(pack),"application/json");notice("Exported "+pack.records.length+" records. Import the JSON into CARTLINK.")}catch(e){notice(e.message);renderValidation()}};
+$("import-json").onchange=e=>readFile(e.target,raw=>{const next=parsePack(raw);if(confirm("Replace the draft with "+next.name+"?")){replacePack(next);notice("JSON pack imported.")}});
+$("import-csv").onchange=e=>readFile(e.target,raw=>{const added=importCsv(raw,pack.records),next={...pack,records:[...pack.records,...added]};if(new TextEncoder().encode(JSON.stringify(next)).length>MAX_BYTES)throw Error("Combined pack exceeds 2 MiB.");selected=pack.records.length;pack=next;page=Math.floor(selected/pageSize);previewState={};$("search").value="";$("filter").value="";persist();renderAll();notice("Imported "+added.length+" CSV records.")});
+$("csv-template").onclick=()=>download("cartlink-records.csv",'id,category,title,body\r\nexample,Reference,Example record,"Original reference information"\r\n',"text/csv");
+$("search").oninput=$("filter").onchange=()=>{page=0;renderLibrary()};$("prev").onclick=()=>{page--;renderLibrary()};$("next").onclick=()=>{page++;renderLibrary()};
+$("add-record").onclick=()=>{if(pack.records.length>=5000){notice("Maximum 5,000 records.");return}const r=newRecord(nextId(pack.records,"record"));pack.records.push(r);selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value="";changed({list:true});renderEditor()};
+$("duplicate").onclick=()=>{if(!pack.records[selected]||pack.records.length>=5000)return;pack.records.push(duplicateRecord(pack.records[selected],pack.records));selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value="";changed({list:true});renderEditor()};
+$("delete").onclick=()=>{if(pack.records[selected]&&confirm("Delete this record?")){pack.records.splice(selected,1);selected=Math.max(0,Math.min(selected,pack.records.length-1));changed({list:true});renderEditor()}};
+$("mode").onchange=()=>{$("preview-stage").className="stage "+$("mode").value};
+$("validate").onclick=()=>{renderValidation();notice($("validation-summary").textContent)};
+renderAll();if(storageWarning)notice("Local storage may be unavailable. Export a copy to retain your work.");
+
+// Publisher data is intentionally not included in plugin drafts or persisted.
+const publisher={id:"",name:"",source:"",rightsConfirmed:false,notes:""};
+for(const [key,label,max] of [["id","Publisher ID",48],["name","Publisher display name",80],["source","Content source / provenance",200],["notes","Release notes",400]]){
+ $("publisher-fields").append(field(label,publisher[key],v=>{publisher[key]=v},{max}));
+}
+$("rights-confirmed").onchange=e=>{publisher.rightsConfirmed=e.target.checked};
+async function digestPayload(raw){
+ if(!globalThis.crypto?.subtle)throw Error("Secure browser cryptography unavailable. Use the publishing CLI.");
+ const hash=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+ return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+}
+const releaseStatus=message=>{$("publishing-status").textContent=message};
+$("prepare-release").onclick=async()=>{
+ const button=$("prepare-release");button.disabled=true;
+ try{
+  const raw=serializePack(pack);
+  const declaration={...publisher};
+  const r=unsignedRelease(raw,declaration,await digestPayload(raw));
+  download(r.plugin.id+"-"+r.plugin.version+".release.json",JSON.stringify(r,null,2),"application/json");
+  releaseStatus("Unsigned release candidate exported. Sign with the publisher key and submit for independent review.");
+ }catch(e){releaseStatus(e.message)}finally{button.disabled=false}
+};
+$("inspect-release").onchange=async e=>{
+ const input=e.target,file=input.files?.[0];if(!file)return;
+ try{
+  if(file.size>MAX_RELEASE_BYTES)throw Error("Release exceeds 16 MiB.");
+  const release=inspectRelease(JSON.parse(await file.text()));
+  if(await digestPayload(release.payload.content)!==release.payload.sha256)throw Error("SHA-256 mismatch.");
+  releaseStatus(release.plugin.name+" v"+release.plugin.version+": contract and digest valid. "+(release.signature?"Signature present, not authenticated in Creator.":"Unsigned; publisher not authenticated.")+" Device acceptance not established.");
+ }catch(err){releaseStatus(err.message)}finally{input.value=""}
+};

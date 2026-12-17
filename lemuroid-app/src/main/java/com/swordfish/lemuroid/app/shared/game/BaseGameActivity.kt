@@ -593,16 +593,20 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             } else {
                 companionState.quick = refreshedPrefs.effectiveShortcutVisible
             }
-            if (!refreshedPrefs.isActive || data?.hasExtra("cartlink.clear") == true) {
+            val assignedCompanion =
+                com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.activeCompanion(this, game)?.id
+            if (assignedCompanion == null || data?.hasExtra("cartlink.clear") == true ||
+                companionState.reference?.let { it.companionId != assignedCompanion } == true
+            ) {
                 companionState.reference = null
             }
             val refJson = data?.getStringExtra(com.swordfish.lemuroid.app.mobile.feature.main.PIN_REF_JSON)
             val parsedRef = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference.fromJson(refJson)
             val title = data?.getStringExtra(PIN_TITLE)
             val body = data?.getStringExtra(PIN_BODY)
-            if (parsedRef != null) {
+            if (parsedRef != null && parsedRef.companionId == assignedCompanion) {
                 companionState.reference = parsedRef
-            } else if (title != null && body != null) {
+            } else if (parsedRef == null && assignedCompanion == "pokedeck" && title != null && body != null) {
                 companionState.reference =
                     com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference(
                         title = title,

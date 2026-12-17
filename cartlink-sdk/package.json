@@ -1,0 +1,17 @@
+{
+  "name": "cartlink-provider-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./cartlink.d.ts",
+      "import": "./cartlink.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node --test cartlink.test.mjs creator/creator.test.mjs publishing/release.test.mjs publishing/distribution.test.mjs",
+    "build:creator": "node creator/build.mjs",
+    "plugin:release": "node publishing/cli.mjs"
+  }
+}

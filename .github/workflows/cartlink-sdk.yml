@@ -1,0 +1,30 @@
+name: CARTLINK SDK
+on:
+  pull_request:
+    paths:
+      - 'cartlink-sdk/**'
+      - '.github/workflows/cartlink-sdk.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'cartlink-sdk/**'
+      - '.github/workflows/cartlink-sdk.yml'
+permissions:
+  contents: read
+jobs:
+  sdk-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+        working-directory: cartlink-sdk
+      - run: npm run build:creator
+        working-directory: cartlink-sdk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartlink-creator-offline
+          path: cartlink-sdk/creator/dist/cartlink-creator.html
+          if-no-files-found: error
