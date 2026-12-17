@@ -76,11 +76,19 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                 Text("Practice steps · $step/${card.steps.size}", style = MaterialTheme.typography.labelMedium)
                 if (step < card.steps.size) {
                     Text(card.steps[step].input, style = MaterialTheme.typography.titleLarge)
-                    if (card.steps[step].note.isNotBlank()) Text(card.steps[step].note, style = MaterialTheme.typography.bodySmall)
+                    if (card.steps[step].note.isNotBlank()) {
+                        Text(card.steps[step].note, style = MaterialTheme.typography.bodySmall)
+                    }
                 } else Text("Sequence complete", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { update((step - 1).coerceAtLeast(0).toString()) }, enabled = step > 0) { Text("Previous") }
-                    TextButton(onClick = { update((step + 1).toString()) }, enabled = step < card.steps.size) { Text("Next") }
+                    TextButton(
+                        onClick = { update((step - 1).coerceAtLeast(0).toString()) },
+                        enabled = step > 0,
+                    ) { Text("Previous") }
+                    TextButton(
+                        onClick = { update((step + 1).toString()) },
+                        enabled = step < card.steps.size,
+                    ) { Text("Next") }
                     TextButton(onClick = { update("0") }) { Text("Reset") }
                 }
                 Text("Manual practice guide · no gameplay input capture", style = MaterialTheme.typography.labelSmall)
@@ -108,14 +116,26 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     drawRect(surface)
                     for (i in 1..3) {
                         val f = i / 4f
-                        drawLine(ink.copy(alpha = 0.18f), Offset(size.width * f, 0f), Offset(size.width * f, size.height))
-                        drawLine(ink.copy(alpha = 0.18f), Offset(0f, size.height * f), Offset(size.width, size.height * f))
+                        drawLine(
+                            ink.copy(alpha = 0.18f),
+                            Offset(size.width * f, 0f),
+                            Offset(size.width * f, size.height),
+                        )
+                        drawLine(
+                            ink.copy(alpha = 0.18f),
+                            Offset(0f, size.height * f),
+                            Offset(size.width, size.height * f),
+                        )
                     }
                     val inset = 8.dp.toPx()
                     card.markers.forEach { marker ->
                         val x = inset + marker.x.toFloat() * (size.width - 2 * inset).coerceAtLeast(0f)
                         val y = inset + marker.y.toFloat() * (size.height - 2 * inset).coerceAtLeast(0f)
-                        drawCircle(if (marker.id == selected.id) accent else ink, if (marker.id == selected.id) 6.dp.toPx() else 3.dp.toPx(), Offset(x, y))
+                        drawCircle(
+                            if (marker.id == selected.id) accent else ink,
+                            if (marker.id == selected.id) 6.dp.toPx() else 3.dp.toPx(),
+                            Offset(x, y),
+                        )
                     }
                 }
                 Text("Destination: ${selected.label}", style = MaterialTheme.typography.bodyMedium)
@@ -142,7 +162,10 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                 }
                 Row {
                     TextButton(onClick = { update((count - 1).toString()) }, enabled = count > 0) { Text("−1") }
-                    TextButton(onClick = { update((count + 1).toString()) }, enabled = count < card.target) { Text("+1") }
+                    TextButton(
+                        onClick = { update((count + 1).toString()) },
+                        enabled = count < card.target,
+                    ) { Text("+1") }
                     TextButton(onClick = { update(card.initial.toString()) }) { Text("Reset") }
                 }
             }
@@ -158,14 +181,26 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     else -> "% of (right percent of left)"
                 }
                 Text(operation, style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(value = left, onValueChange = { update(it.filter { c -> c in "0123456789.-" }.take(20) + "|" + right) },
+                OutlinedTextField(
+                    value = left,
+                    onValueChange = { update(it.filter { c -> c in "0123456789.-" }.take(20) + "|" + right) },
                     label = { Text(card.left) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(value = right, onValueChange = { update(left + "|" + it.filter { c -> c in "0123456789.-" }.take(20)) },
+                OutlinedTextField(
+                    value = right,
+                    onValueChange = { update(left + "|" + it.filter { c -> c in "0123456789.-" }.take(20)) },
                     label = { Text(card.right) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                val result = left.toDoubleOrNull()?.let { a -> right.toDoubleOrNull()?.let { b -> CartlinkCardContract.calculate(card.operation, a, b) } }
-                Text(if (result == null) "Enter valid numbers" else "${String.format(Locale.ROOT, "%.4f", result).trimEnd('0').trimEnd('.')} ${card.unit}",
+                val result = left.toDoubleOrNull()?.let { a ->
+                    right.toDoubleOrNull()?.let { b -> CartlinkCardContract.calculate(card.operation, a, b) }
+                }
+                val resultText = if (result == null) {
+                    "Enter valid numbers"
+                } else {
+                    val formatted = String.format(Locale.ROOT, "%.4f", result).trimEnd('0').trimEnd('.')
+                    "$formatted ${card.unit}"
+                }
+                Text(resultText,
                     style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = { update("") }) { Text("Reset") }
             }
@@ -178,7 +213,10 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     Text("${row.label}: ${row.value} ${card.unit}", style = MaterialTheme.typography.bodySmall)
                     Canvas(Modifier.fillMaxWidth().height(6.dp)) {
                         drawRect(surface)
-                        drawRect(accent, size = Size(size.width * (kotlin.math.abs(row.value) / max).toFloat(), size.height))
+                        drawRect(
+                            accent,
+                            size = Size(size.width * (kotlin.math.abs(row.value) / max).toFloat(), size.height),
+                        )
                     }
                 }
                 Text("Bar length represents magnitude", style = MaterialTheme.typography.labelSmall)
