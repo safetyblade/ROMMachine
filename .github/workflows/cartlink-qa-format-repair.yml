@@ -1,0 +1,57 @@
+name: CARTLINK scoped format repair
+# One-off repair of the already diagnosed CARTLINK source-format failures.
+# No other branch, path or future push is authorised.
+on:
+  push:
+    branches: [engineering/finish-qa-04]
+    paths: ['.github/workflows/cartlink-qa-format-repair.yml']
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.repository == 'safetyblade/ROMMachine' && github.ref == 'refs/heads/engineering/finish-qa-04'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+          persist-credentials: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash scripts/ci/bootstrap_gradle.sh
+      - name: Format and independently check
+        run: |
+          set -euo pipefail
+          "$GRADLE_BIN" ktlintFormat --continue --no-daemon --no-configuration-cache --max-workers=2
+          "$GRADLE_BIN" ktlintCheck --continue --no-daemon --no-configuration-cache --max-workers=2
+      - name: Commit only scoped formatter output
+        run: |
+          set -euo pipefail
+          git diff --check
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            case "$file" in
+              lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/main/Cartlink*.kt|lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/main/CompanionResources.kt|lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/game/BaseGameActivity.kt|lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/main/Cartlink*.kt|lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/main/FinishQa01CartlinkVerificationTest.kt|lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/main/Stage3BTo3DVerificationTest.kt|lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/console/FinishQa03VerificationTest.kt) ;;
+              *) echo "::error::Unexpected formatter path: $file"; exit 1 ;;
+            esac
+          done < <(git diff --name-only)
+          git fetch origin engineering/finish-qa-04
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -m "CL-QA: apply repository Kotlin formatter to CARTLINK changes"
+          git push origin HEAD:refs/heads/engineering/finish-qa-04
+      - name: Preserve diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cartlink-format-repair-diagnostics
+          path: '**/build/reports/ktlint/'
+          if-no-files-found: warn
