@@ -485,6 +485,10 @@ internal object StandaloneGripArcLayout {
     private val dualShockLandscape =
         playStationLandscape + mapOf("AnalogL" to Seat(82, 242, 74f), "AnalogR" to Seat(648, 275, 62f))
 
+    // Vita has two analogue sticks and one shoulder button per side, not DualShock triggers.
+    private val vitaPortrait = dualShockPortrait - setOf("L2", "R2")
+    private val vitaLandscape = dualShockLandscape - setOf("L2", "R2")
+
     private val sonyHostPortrait =
         dualShockPortrait + mapOf("LS" to Seat(148, 285), "RS" to Seat(205, 310))
     private val sonyHostLandscape =
@@ -1174,6 +1178,9 @@ internal object StandaloneGripArcLayout {
         val wiiu = native.controller == TouchControllerID.WII_CLASSIC && !wiiClassic
         val wiiuPro = wiiu && native.controls.none { it.key == "Screen" }
         val sonyHost = native.controller == TouchControllerID.PSX_DUALSHOCK && native.controls.any { it.key == "LS" }
+        val vita =
+            native.controller == TouchControllerID.PSX_DUALSHOCK &&
+                native.controls.map { it.key }.toSet() == vitaPortrait.keys
         val height =
             if (landscape) {
                 390f
@@ -1267,6 +1274,7 @@ internal object StandaloneGripArcLayout {
                             )
                     }
                 }
+                vita -> if (landscape) vitaLandscape else vitaPortrait
                 sonyHost -> if (landscape) sonyHostLandscape else sonyHostPortrait
                 wonderSwan -> if (landscape) wonderSwanLandscape else wonderSwanPortrait
                 native.controller == TouchControllerID.ARCADE_2 ->

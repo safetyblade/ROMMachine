@@ -652,6 +652,41 @@ class GripArcRenderingTest {
     }
 
     @Test
+    fun vitaGripArcFitsSharedHostWithoutUnsupportedDualShockSeats() {
+        val inventory =
+            checkNotNull(
+                StandaloneGripArcLayout.inventoryFor(
+                    TouchControllerID.PSX_DUALSHOCK,
+                    SystemID.PLAYSTATION_VITA,
+                ),
+            )
+        val expected = setOf("L", "R", "D", "X", "A", "B", "Y", "Select", "Menu", "Start", "AnalogL", "AnalogR")
+        assertEquals(expected, inventory.controls.map { it.key }.toSet())
+        val fixtures =
+            listOf(
+                Triple(PivotArcBounds(8f, 8f, 385f, 844f), PivotArcBounds(22f, 70f, 371f, 290f), false),
+                Triple(PivotArcBounds(8f, 8f, 844f, 385f), PivotArcBounds(225f, 25f, 627f, 251f), true),
+            )
+        for ((safe, viewport, landscape) in fixtures) {
+            val placement =
+                checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape)) {
+                    "Vita shared layout must fit landscape=$landscape"
+                }
+            assertTrue(placement.complete)
+            assertEquals(expected, placement.controls.keys)
+            assertEquals(inventory.inputIds, placement.observedInputIds)
+            assertEquals(setOf(1, 2, 3, 4), placement.dock.targets.keys)
+            val targets = placement.controls.values.toList() + placement.dock.targets.values
+            assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+            assertTrue(
+                targets.indices.all { index ->
+                    (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                },
+            )
+        }
+    }
+
+    @Test
     fun n64GripArcFitsCompactMeasuredHandsetWithoutDroppingControls() {
         val inventory =
             checkNotNull(StandaloneGripArcLayout.inventoryFor(TouchControllerID.N64, SystemID.N64))
