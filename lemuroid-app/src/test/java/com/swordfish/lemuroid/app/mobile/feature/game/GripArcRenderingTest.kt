@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.viewmodel.dispatchPadKitDirection
 import com.swordfish.lemuroid.lib.library.GameSystem
@@ -699,6 +700,93 @@ class GripArcRenderingTest {
         val dualShock = checkNotNull(NativeControlInventory.forController(TouchControllerID.PSX_DUALSHOCK))
         assertTrue(dualShock.controls.any { it.key == "L2" })
         assertTrue(dualShock.controls.any { it.key == "R2" })
+    }
+
+    @Test
+    fun vitaMotionArcFitsBothApprovedStickDesignsAndPreservesEveryNativeInput() {
+        val inventory = VitaControlContract.inventory()
+        val cases =
+            listOf(
+                Triple(PivotArcBounds(8f, 8f, 385f, 844f), PivotArcBounds(22f, 76f, 371f, 272.3125f), false),
+                Triple(PivotArcBounds(8f, 24f, 352f, 700f), PivotArcBounds(22f, 76f, 338f, 253.75f), false),
+                Triple(PivotArcBounds(8f, 8f, 844f, 385f), PivotArcBounds(225f, 25f, 627f, 251.125f), true),
+                Triple(PivotArcBounds(24f, 8f, 696f, 352f), PivotArcBounds(138f, 25f, 582f, 274.75f), true),
+            )
+        for ((safe, preferred, landscape) in cases) {
+            for (stick in MotionArcCapabilityRegistry.Stick.entries) {
+                val profile =
+                    MotionArcCapabilityRegistry.NativeProfile(
+                        enabled = true,
+                        preset = MotionArcCapabilityRegistry.Preset.CUSTOM,
+                        customStick = stick,
+                    )
+                val viewport =
+                    checkNotNull(
+                        VitaControllerGeometry.fit(
+                            inventory,
+                            safe,
+                            preferred,
+                            landscape,
+                            profile,
+                            null,
+                            PivotArcSettings(),
+                        ),
+                    ) { "Vita MotionARC must fit landscape=$landscape stick=$stick safe=$safe" }
+                val definition = MotionArcDualEntryLayout.native(landscape, stick, SystemID.PLAYSTATION_VITA)
+                val fit = checkNotNull(MotionArcDualEntryLayout.fit(safe, viewport, landscape, definition))
+                val replaced = if (stick == MotionArcCapabilityRegistry.Stick.LEFT) "AnalogL" else "AnalogR"
+                val expected = VitaControlContract.seatKeys - replaced + setOf("AimEntry", "ActionEntry")
+                assertEquals(expected, fit.bounds.keys)
+                assertEquals(expected, fit.visuals.keys)
+                assertTrue(viewport.inside(safe, tolerance = 0f))
+                assertEquals(16f / 9f, viewport.width / viewport.height, 0.001f)
+                val targets = fit.bounds.values.toList()
+                assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+                assertTrue(targets.all { it.width >= 48f && it.height >= 48f })
+                assertTrue(
+                    targets.indices.all { index ->
+                        (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun vitaPivotArcUsesApprovedPortraitGeometryAndRestoresSavedModeAfterRotation() {
+        val inventory = VitaControlContract.inventory()
+        val pivot =
+            checkNotNull(
+                PivotArcSoloProfiles.forNativeHost(SystemID.PLAYSTATION_VITA, TouchControllerID.PSX_DUALSHOCK),
+            )
+        val safe = PivotArcBounds(8f, 32f, 385f, 820f)
+        val preferred = PivotArcBounds(22f, 76f, 371f, 272.3125f)
+        val expected = VitaControlContract.seatKeys + setOf("HoldA", "HoldB", "HoldX", "HoldY")
+        assertEquals(expected, pivot.seats.map { it.id }.toSet())
+        for (hand in PivotArcHand.entries) {
+            val settings = PivotArcSettings(hand = hand)
+            val viewport =
+                checkNotNull(VitaControllerGeometry.fit(inventory, safe, preferred, false, null, pivot, settings))
+            val fit =
+                PivotArcSoloSolver.resolve(pivot, safe, viewport, hand == PivotArcHand.LEFT, 0f, 0f, false)
+                    as PivotArcResolution.Fits
+            assertEquals(expected, fit.placement.controls.keys)
+            val targets = fit.placement.controls.values.toList()
+            assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+            assertTrue(
+                targets.indices.all { index ->
+                    (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                },
+            )
+        }
+        val saved = GripArcProfile(mode = ArcControlMode.PIVOTARC)
+        assertEquals(ArcControlMode.STANDARD, VitaControllerGeometry.orientationMode(saved.mode, true))
+        assertEquals(ArcControlMode.PIVOTARC, VitaControllerGeometry.orientationMode(saved.mode, false))
+        assertEquals(ArcControlMode.PIVOTARC, saved.mode)
+        assertEquals(
+            ArcControlMode.STANDARD_GRIPARC,
+            VitaControllerGeometry.orientationMode(ArcControlMode.STANDARD_GRIPARC, true),
+        )
     }
 
     @Test
