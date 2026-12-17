@@ -68,6 +68,7 @@ internal fun XboxGameControls(
     nativeMotionArc: MotionArcNativeSession? = null,
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     onLayoutFallback: (() -> Unit)? = null,
+    onControlModeReleased: () -> Unit = {},
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
@@ -123,7 +124,7 @@ internal fun XboxGameControls(
             }.collectAsState(TouchControllerSettingsManager.Settings()).value
         val root = remember { mutableStateOf<Rect?>(null) }
         val video = remember { mutableStateOf<Rect?>(null) }
-        val measuredVitaVideo = remember { mutableStateOf<Rect?>(null) }
+        val measuredVitaVideo = remember(landscape) { mutableStateOf<Rect?>(null) }
         val bounds = remember(landscape) { mutableStateMapOf<String, Rect>() }
         val observe: (String, Rect) -> Unit =
             remember(bounds) {
@@ -132,9 +133,17 @@ internal fun XboxGameControls(
         val assignmentMode = gripArcAssignmentMode(controllerId, wiiuPro = wiiuPro)
         var useStandardForSession by remember(game) { mutableStateOf(false) }
         val savedArc = game?.let { rememberGripArcProfile(it, assignmentMode).value }
-        val legacyArc = savedArc.takeUnless { useStandardForSession }
         val hostSystem =
             pivotSystem ?: if (controllerId == TouchControllerID.XBOX360) SystemID.XBOX360 else SystemID.XBOX
+        val vitaHost = hostSystem == SystemID.PLAYSTATION_VITA
+        val legacyArc =
+            savedArc.takeUnless { useStandardForSession }?.let { profile ->
+                if (vitaHost) {
+                    profile.copy(mode = VitaControllerGeometry.orientationMode(profile.mode, landscape))
+                } else {
+                    profile
+                }
+            }
         val cartridge = game?.cartridgeId
         val motionStore = remember(context) { MotionArcSettings(context) }
         var selection by remember(cartridge, nativeMotionArc) {
@@ -160,6 +169,9 @@ internal fun XboxGameControls(
         val useMotionArc = capability != null && !physicalControllerConnected && !isTv
         val motionProfile = capability?.let(selection::profile)
         val arc = legacyArc.takeUnless { useMotionArc }
+        DisposableEffect(controllerType, landscape, motionProfile) {
+            onDispose { onControlModeReleased() }
+        }
         val standalone = supportsStandaloneGripActions(hostSystem) && StandaloneGripArcLayout.supports(controllerId)
         val gripChassis = standalone && arc?.mode == ArcControlMode.STANDARD_GRIPARC && !physicalControllerConnected
         val hardwareBorder = gripChassis || border == DisplaySettingsStore.Border.STANDARD
@@ -188,7 +200,16 @@ internal fun XboxGameControls(
         val origin = root.value
         val safeDrawing = WindowInsets.safeDrawing
         val safeGestures = WindowInsets.safeGestures
-        val fitVita = hostSystem == SystemID.PLAYSTATION_VITA && authoredDeck && !useMotionArc
+        val pivotSettings = rememberPivotArcSettings().value
+        val pivotProfile =
+            if (arc?.mode == ArcControlMode.PIVOTARC && pivotGate != null && !physicalControllerConnected && !isTv) {
+                PivotArcSoloProfiles.forNativeHost(hostSystem, controllerId)
+            } else {
+                null
+            }
+        val fitVita =
+            vitaHost && (authoredDeck || useMotionArc || pivotProfile != null) &&
+                !physicalControllerConnected && !isTv
         val preferredVita = measuredVitaVideo.value
         val vitaSafe =
             if (fitVita && origin != null) {
@@ -201,8 +222,19 @@ internal fun XboxGameControls(
                     origin.width / scale -
                         maxOf(safeDrawing.getRight(density, direction), safeGestures.getRight(density, direction)) /
                         scale - 8f,
-                    origin.height / scale -
-                        maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)) / scale - 8f,
+                    if (pivotProfile != null) {
+                        pivotChassisBottom(
+                            origin.height / scale -
+                                maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)) / scale - 8f,
+                            chassisWindowBottom,
+                            windowView.rootView.height,
+                            maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)),
+                            scale,
+                        )
+                    } else {
+                        origin.height / scale -
+                            maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)) / scale - 8f
+                    },
                 )
             } else {
                 null
@@ -218,8 +250,16 @@ internal fun XboxGameControls(
                         (preferredVita.bottom - origin.top) / scale,
                     )
                 val fitted =
-                    remember(inventory, vitaSafe, preferred, landscape) {
-                        StandaloneGripArcLayout.fitVitaAperture(inventory, vitaSafe, preferred, landscape)
+                    remember(inventory, vitaSafe, preferred, landscape, motionProfile, pivotProfile, pivotSettings) {
+                        VitaControllerGeometry.fit(
+                            inventory,
+                            vitaSafe,
+                            preferred,
+                            landscape,
+                            motionProfile,
+                            pivotProfile,
+                            pivotSettings,
+                        )
                     }
                 fitted?.let {
                     Rect(
@@ -246,7 +286,9 @@ internal fun XboxGameControls(
             }
         }
         val motionFit =
-            if (useMotionArc && origin != null && viewport != null && motionProfile != null) {
+            if (useMotionArc && origin != null && viewport != null && motionProfile != null &&
+                (!fitVita || vitaViewport != null)
+            ) {
                 val scale = density.density
                 val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
                 val safe =
@@ -345,15 +387,8 @@ internal fun XboxGameControls(
             onDispose { pivotGate?.setGripEnabled(false) }
         }
         val latchedSlots = pivotGate?.gripLatches?.collectAsState()?.value.orEmpty()
-        val pivotSettings = rememberPivotArcSettings().value
-        val pivotProfile =
-            if (arc?.mode == ArcControlMode.PIVOTARC && pivotGate != null && !physicalControllerConnected && !isTv) {
-                PivotArcSoloProfiles.forNativeHost(hostSystem, controllerId)
-            } else {
-                null
-            }
         val pivotPlacement =
-            if (pivotProfile != null && viewport != null && origin != null) {
+            if (pivotProfile != null && viewport != null && origin != null && (!fitVita || vitaViewport != null)) {
                 val scale = density.density
                 val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
                 val safe =
@@ -427,7 +462,8 @@ internal fun XboxGameControls(
                 bounds
             }
         val unavailable =
-            (useMotionArc && motionFit == null && origin != null && viewport != null) ||
+            (fitVita && origin != null && preferredVita != null && vitaViewport == null) ||
+                (useMotionArc && motionFit == null && origin != null && viewport != null) ||
                 (vitaStandard && placement == null && origin != null && viewport != null) ||
                 arc != null && arc.mode != ArcControlMode.STANDARD &&
                 (arc.mode != ArcControlMode.STANDARD_GRIPARC || placement == null) &&

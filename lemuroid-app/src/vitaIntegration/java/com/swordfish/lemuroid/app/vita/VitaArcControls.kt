@@ -76,6 +76,7 @@ internal class VitaArcControls(
                         nativeMotionArc = motion,
                         nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
                         onLayoutFallback = onFallback,
+                        onControlModeReleased = ::release,
                         onViewport = ::placeGuest,
                     )
                 }

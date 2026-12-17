@@ -1130,6 +1130,9 @@ internal object StandaloneGripArcLayout {
         safe: PivotArcBounds,
         preferred: PivotArcBounds,
         landscape: Boolean,
+        accepts: (PivotArcBounds) -> Boolean = {
+            resolveStandaloneBaseline(native, safe, it, landscape) != null
+        },
     ): PivotArcBounds? {
         if (native.controller != TouchControllerID.PSX_DUALSHOCK ||
             native.controls.map { it.key }.toSet() != VitaControlContract.seatKeys ||
@@ -1137,9 +1140,8 @@ internal object StandaloneGripArcLayout {
         ) {
             return null
         }
-        fun fits(aperture: PivotArcBounds): Boolean =
-            aperture.inside(safe, tolerance = 0f) &&
-                resolveStandaloneBaseline(native, safe, aperture, landscape) != null
+
+        fun fits(aperture: PivotArcBounds): Boolean = aperture.inside(safe, tolerance = 0f) && accepts(aperture)
 
         // The explicit minimum prevents declaring a postage-stamp viewport a successful fit.
         val minimum = if (landscape) 192f else 160f
