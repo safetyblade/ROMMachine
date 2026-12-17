@@ -83,7 +83,8 @@ internal class CartlinkTrainerMatcher(
         }
         if (!held.add(event.code)) return null
         if (bindings[step.action] != event.code) return null
-        if (direction !in step.directions) return null
+        val currentDirection = direction ?: return null
+        if (currentDirection !in step.directions) return null
         if (step.motion.isNotEmpty()) {
             val recent = history.filter { event.atMs - it.second in 0..step.windowMs.toLong() }
             // Require a fresh exact suffix, never an unordered or stale motion.

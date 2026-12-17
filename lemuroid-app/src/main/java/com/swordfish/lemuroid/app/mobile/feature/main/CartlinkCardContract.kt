@@ -126,7 +126,7 @@ internal object CartlinkCardContract {
                                     val action = command.getString("action")
                                     val window = command.getInt("windowMs")
                                     val gap = command.getInt("gapMs")
-                                    require(action in setOf("LP", "MP", "HP", "LK", "MK", "HK"))
+                                    require(action in setOf("LP", "MP", "HP", "LK", "MK", "HK", "P", "K"))
                                     require(window in 1..1500 && gap in 1..2000)
                                     require(directions.distinct().size == directions.size)
                                     require(motion.isEmpty() || motion.last() in directions)

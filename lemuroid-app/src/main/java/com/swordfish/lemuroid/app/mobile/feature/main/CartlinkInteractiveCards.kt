@@ -108,7 +108,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                         if (target != null && event.port == 0 && event.kind == "button" &&
                             event.down == true && CartlinkTrainerMatcher.bindable(event.code)
                         ) {
-                            bindings = bindings.filterValues { it != event.code } + (target to event.code)
+                            bindings = bindings + (target to event.code)
                             capture = null
                         } else if (auto) {
                             val position = saved.toIntOrNull()?.coerceIn(0, card.steps.size) ?: 0
@@ -169,11 +169,14 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     }
                     if (!auto) {
                         Text("Bind actions using gameplay buttons. Inputs still reach the game.")
+                        if (plan.actions.any { it == "P" || it == "K" }) {
+                            Text("P / K: bind one preferred punch or kick strength.")
+                        }
                         plan.actions.forEach { action ->
                             TextButton(onClick = { capture = action }) {
                                 Text(
                                     if (capture == action) "Press $action now"
-                                    else "$action · ${bindings[action]?.toString() ?: "Unbound"}",
+                                    else "$action · ${bindings[action]?.let(android.view.KeyEvent::keyCodeToString) ?: "Unbound"}",
                                 )
                             }
                         }
