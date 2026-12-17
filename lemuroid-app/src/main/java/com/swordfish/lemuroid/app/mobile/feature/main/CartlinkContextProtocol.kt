@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /** Read-only, session-scoped capability discovery. No ROM paths, memory or save access. */
 internal object CartlinkContextProtocol {
-    private val allowed = setOf("capabilities", "game", "selection", "runtime", "input")
+    private val allowed = setOf("capabilities", "game", "selection", "runtime", "input", "battle")
 
     fun fightingEdition(title: String): String? {
         val name = title.lowercase()
@@ -33,6 +33,7 @@ internal object CartlinkContextProtocol {
         manualGeneration: Boolean,
         ruleset: String?,
         savedPartySnapshot: String? = null,
+        liveBattleSnapshot: String? = null,
     ): String? {
         if (raw.toByteArray().size > 2048 || nonce.isBlank()) return null
         if (companionId != CartlinkRegistry.POKEDECK_ID && companionId != CartlinkRegistry.FIGHTDEX_ID) return null
@@ -49,11 +50,16 @@ internal object CartlinkContextProtocol {
             }?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf {
                 it.optString("source") == "cartridge-save-snapshot" && !it.optBoolean("live", true)
             }
+            val battle = liveBattleSnapshot?.takeIf {
+                companionId == CartlinkRegistry.POKEDECK_ID && it.toByteArray().size <= 1024
+            }?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf {
+                it.optString("source") == "native-battle-snapshot" && it.optBoolean("live", false)
+            }
             val data = JSONObject()
             when (topic) {
                 "capabilities" -> {
                     data.put("game", true).put("selection", false)
-                        .put("runtime", savedParty != null).put("input", false)
+                        .put("runtime", savedParty != null).put("input", false).put("battle", battle != null)
                         .put("source", "cartridge-metadata")
                 }
                 "game" -> {
@@ -68,6 +74,11 @@ internal object CartlinkContextProtocol {
                         data.put("generationSource", if (manualGeneration) "manual" else if (generation != null) "inferred" else "unknown")
                         data.put("ruleset", ruleset?.take(32) ?: "standard")
                     }
+                }
+                "battle" -> if (battle != null) {
+                    for (key in battle.keys()) data.put(key, battle.get(key))
+                } else {
+                    data.put("available", false).put("reason", "no-live-battle-provider")
                 }
                 "runtime" -> if (savedParty != null) {
                     for (key in savedParty.keys()) data.put(key, savedParty.get(key))

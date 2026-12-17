@@ -49,6 +49,9 @@ import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.inputevents.InputEvent
 import gg.padkit.inputstate.InputState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +78,36 @@ class BaseGameScreenViewModel(
     @Volatile private var cartlinkEmeraldVerified = false
     @Volatile private var cartlinkPartySnapshot: String? = null
     @Volatile private var cartlinkSnapshotProfile: String? = null
+
+    internal suspend fun cartlinkLiveBattle(): String? {
+        if (!cartlinkEmeraldVerified) return null
+        val identity =
+            com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(appContext)
+        if (identity.profileId != cartlinkSnapshotProfile ||
+            identity.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+        ) return null
+        val view = retroGameView.retroGameView ?: return null
+        // Existing GL queue, bounded wait; older host AARs fail closed.
+        val values =
+            withTimeoutOrNull(120L) {
+                suspendCancellableCoroutine<IntArray?> { continuation ->
+                    try {
+                        view.queueEvent {
+                            if (continuation.isActive) {
+                                val snapshot =
+                                    runCatching {
+                                        view.javaClass.getMethod("cartlinkEmeraldBattle").invoke(view) as? IntArray
+                                    }.getOrNull()
+                                continuation.resume(snapshot)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        continuation.resume(null)
+                    }
+                }
+            }
+        return values?.let { com.swordfish.lemuroid.app.mobile.feature.main.CartlinkLiveBattle.decode(it) }
+    }
 
     internal fun cartlinkSavedParty(): String? {
         val active = com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(appContext).profileId

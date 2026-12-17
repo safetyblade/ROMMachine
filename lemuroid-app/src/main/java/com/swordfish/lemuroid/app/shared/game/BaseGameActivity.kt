@@ -59,6 +59,7 @@ import javax.inject.Inject
 @OptIn(DelicateCoroutinesApi::class)
 abstract class BaseGameActivity : ImmersiveActivity() {
     private val companionState = CompanionState()
+    private var cartlinkMenuOpening = false
     protected lateinit var game: Game
     private lateinit var system: GameSystem
     protected lateinit var systemCoreConfig: SystemCoreConfig
@@ -296,7 +297,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         currentTiltConfiguration: TiltConfiguration,
         tiltConfigurations: List<TiltConfiguration>,
     ) {
-        if (baseGameScreenViewModel.loadingState.value) {
+        if (baseGameScreenViewModel.loadingState.value || cartlinkMenuOpening) {
             return
         }
 
@@ -359,7 +360,6 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                 // TODO PADS... Make sure to avoid passing this if a physical pad is connected.
                 this.putExtra(GameMenuContract.EXTRA_TILT_ALL_CONFIGS, tiltConfigurations.toTypedArray())
             }
-        baseGameScreenViewModel.releaseForMenu()
         val cartlinkPrefs = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore.load(this, game)
         if (cartlinkPrefs.assignedCompanionId == "pokedeck" &&
             cartlinkPrefs.setting("pokedeck", "saved-party") == "true" &&
@@ -374,9 +374,35 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         intent.putExtra(CONSULT, companionState.consult)
         intent.putExtra("cartlink.quick", companionState.quick)
         intent.putExtra("cartlink.pinned", companionState.reference != null)
-        companionState.consult = false
-        startActivityForResult(intent, DIALOG_REQUEST)
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        val wantsBattle =
+            cartlinkPrefs.assignedCompanionId == "pokedeck" &&
+                cartlinkPrefs.setting("pokedeck", "live-battle") == "true" &&
+                eligible(this, game) &&
+                com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
+                com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
+        fun openMenu() {
+            baseGameScreenViewModel.releaseForMenu()
+            companionState.consult = false
+            startActivityForResult(intent, DIALOG_REQUEST)
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        }
+        if (!wantsBattle) {
+            openMenu()
+        } else {
+            cartlinkMenuOpening = true
+            lifecycleScope.launch {
+                try {
+                    baseGameScreenViewModel.cartlinkLiveBattle()?.let {
+                        intent.putExtra("cartlink.liveBattleSnapshot", it)
+                    }
+                    if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        openMenu()
+                    }
+                } finally {
+                    cartlinkMenuOpening = false
+                }
+            }
+        }
     }
 
     protected abstract fun getDialogClass(): Class<out Activity>

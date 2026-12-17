@@ -448,6 +448,25 @@ internal fun CartlinkCompanionSelector(
                                 )
                             }
                         }
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Detect current battle")
+                                    Text(
+                                        "Optional · supported GBA editions. Manual search remains available.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                Switch(
+                                    checked = prefs.setting(spec.id, "live-battle") == "true",
+                                    onCheckedChange = { enabled ->
+                                        onPrefsChanged(
+                                            prefs.withSetting(spec.id, "live-battle", if (enabled) "true" else null),
+                                        )
+                                    },
+                                )
+                            }
+                        }
                         if (CartlinkCapability.GENERATION_RULESET in spec.capabilities) {
                             HorizontalDivider()
                             Text(
@@ -521,6 +540,7 @@ internal fun Consult(
     onUnpinReference: (() -> Unit)? = null,
     onPrefsUpdated: ((CartlinkCartridgePrefs) -> Unit)? = null,
     savedPartySnapshot: String? = null,
+    liveBattleSnapshot: String? = null,
 ) {
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
@@ -777,6 +797,10 @@ internal fun Consult(
                                             prefs.assignedCompanionId == currentSpec.id &&
                                             prefs.setting(currentSpec.id, "saved-party") == "true"
                                         ) savedPartySnapshot else null,
+                                        if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                            prefs.assignedCompanionId == currentSpec.id &&
+                                            prefs.setting(currentSpec.id, "live-battle") == "true"
+                                        ) liveBattleSnapshot else null,
                                     )
                                     if (contextReply != null) {
                                         runCatching { sender.postMessage(WebMessage(contextReply)) }

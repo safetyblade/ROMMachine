@@ -105,6 +105,7 @@ fun GameMenuHomeScreen(
         Consult(
             game = game,
             savedPartySnapshot = intent?.getStringExtra("cartlink.savedPartySnapshot"),
+            liveBattleSnapshot = intent?.getStringExtra("cartlink.liveBattleSnapshot"),
             close = {
                 onCompanionFullScreenChanged(false)
                 onResult {}

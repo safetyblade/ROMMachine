@@ -76,6 +76,13 @@ internal object CartlinkEmeraldParty {
         }
         return Slot(index ?: return null, party.takeIf { it >= 0 } ?: return null)
     }
+    internal fun speciesLookup(species: Int): String? =
+        when (species) {
+            in 1..251 -> species.toString()
+            in 277..411 -> hoenn.getOrNull(species - 277)
+            else -> null
+        }
+
     private fun decodeMon(a: ByteArray, o: Int, slot: Int): JSONObject? {
         val flags = u8(a, o + 19)
         if (flags and 1 != 0 || flags and 2 == 0) return null
@@ -94,11 +101,7 @@ internal object CartlinkEmeraldParty {
         val egg = flags and 4 != 0 || u32(plain, misc + 4) and 0x40000000L != 0L
         if (egg) return JSONObject().put("slot", slot).put("egg", true)
         val species = u16(plain, growth)
-        val lookup = when (species) {
-            in 1..251 -> species.toString()
-            in 277..411 -> hoenn.getOrNull(species - 277) ?: return null
-            else -> return null
-        }
+        val lookup = speciesLookup(species) ?: return null
         val level = u8(a, o + 84)
         val hp = u16(a, o + 86)
         val maxHp = u16(a, o + 88)
