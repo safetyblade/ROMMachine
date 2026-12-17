@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
@@ -646,24 +647,6 @@ class VitaGameplayActivity : Emulator() {
         Map<com.swordfish.lemuroid.app.shared.input.InputKey, com.swordfish.lemuroid.app.shared.input.RetroKey>
     )? = null
 
-    private fun nativeKey(key: Int): Int? =
-        when (key) {
-            android.view.KeyEvent.KEYCODE_BUTTON_A -> android.view.KeyEvent.KEYCODE_BUTTON_B
-            android.view.KeyEvent.KEYCODE_BUTTON_B -> android.view.KeyEvent.KEYCODE_BUTTON_A
-            android.view.KeyEvent.KEYCODE_BUTTON_X -> android.view.KeyEvent.KEYCODE_BUTTON_Y
-            android.view.KeyEvent.KEYCODE_BUTTON_Y -> android.view.KeyEvent.KEYCODE_BUTTON_X
-            android.view.KeyEvent.KEYCODE_BUTTON_START,
-            android.view.KeyEvent.KEYCODE_BUTTON_SELECT,
-            android.view.KeyEvent.KEYCODE_BUTTON_L1,
-            android.view.KeyEvent.KEYCODE_BUTTON_R1,
-            android.view.KeyEvent.KEYCODE_DPAD_UP,
-            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
-            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
-            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> key
-            else -> null
-        }
-
     private fun translated(
         event: android.view.KeyEvent,
         key: Int,
@@ -892,7 +875,7 @@ class VitaGameplayActivity : Emulator() {
                 val device = event.device ?: return true
                 val resolver = bindings ?: return true
                 val mapped = resolver(device).entries.firstOrNull { it.key.keyCode == event.keyCode }?.value?.keyCode
-                nativeKey(mapped ?: return true) ?: return true
+                VitaControlContract.nativeAndroidKey(mapped ?: return true) ?: return true
             }
         val outgoing = translated(event, target)
         pressedControllerKeys[identity] = outgoing

@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.mobile.feature.game
 
 import android.view.KeyEvent
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WonderSwanPivotInput
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.layouts.pceSixButtonLabels
 import com.swordfish.touchinput.radial.settings.NativeControlIcon
@@ -486,8 +487,8 @@ internal object StandaloneGripArcLayout {
         playStationLandscape + mapOf("AnalogL" to Seat(82, 242, 74f), "AnalogR" to Seat(648, 275, 62f))
 
     // Vita has two analogue sticks and one shoulder button per side, not DualShock triggers.
-    private val vitaPortrait = dualShockPortrait - setOf("L2", "R2")
-    private val vitaLandscape = dualShockLandscape - setOf("L2", "R2")
+    private val vitaPortrait = dualShockPortrait.filterKeys { it in VitaControlContract.seatKeys }
+    private val vitaLandscape = dualShockLandscape.filterKeys { it in VitaControlContract.seatKeys }
 
     private val sonyHostPortrait =
         dualShockPortrait + mapOf("LS" to Seat(148, 285), "RS" to Seat(205, 310))
@@ -837,19 +838,7 @@ internal object StandaloneGripArcLayout {
             TouchControllerID.MELONDS, TouchControllerID.DESMUME -> NativeControlInventory.forHoldTray(controller)
             TouchControllerID.PSP, TouchControllerID.PSX_DUALSHOCK, TouchControllerID.NINTENDO_3DS -> {
                 if (controller == TouchControllerID.PSX_DUALSHOCK && system == SystemID.PLAYSTATION_VITA) {
-                    NativeControlInventory.forController(controller)?.let { inventory ->
-                        inventory.copy(
-                            controls =
-                                inventory.controls.filterNot {
-                                    it.key in setOf("L2", "R2", "LS", "RS", "L3", "R3")
-                                }.map { seat ->
-                                    when (seat.key) {
-                                        "L", "R" -> seat.copy(label = seat.key, pressCode = null)
-                                        else -> seat.copy(pressCode = null)
-                                    }
-                                },
-                        )
-                    }
+                    VitaControlContract.inventory()
                 } else if (controller == TouchControllerID.PSX_DUALSHOCK &&
                     system in setOf(SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3)
                 ) {
@@ -1180,7 +1169,7 @@ internal object StandaloneGripArcLayout {
         val sonyHost = native.controller == TouchControllerID.PSX_DUALSHOCK && native.controls.any { it.key == "LS" }
         val vita =
             native.controller == TouchControllerID.PSX_DUALSHOCK &&
-                native.controls.map { it.key }.toSet() == vitaPortrait.keys
+                native.controls.map { it.key }.toSet() == VitaControlContract.seatKeys
         val height =
             if (landscape) {
                 390f

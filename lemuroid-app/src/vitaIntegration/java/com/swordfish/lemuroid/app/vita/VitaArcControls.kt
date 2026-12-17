@@ -10,6 +10,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -214,11 +215,11 @@ internal class VitaArcControls(
         down: Boolean,
     ) {
         val id =
-            when (key) {
-                KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.b
-                KeyEvent.KEYCODE_BUTTON_B -> InputOverlay.ControlId.a
-                KeyEvent.KEYCODE_BUTTON_X -> InputOverlay.ControlId.y
-                KeyEvent.KEYCODE_BUTTON_Y -> InputOverlay.ControlId.x
+            when (VitaControlContract.nativeAndroidKey(key)) {
+                KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.a
+                KeyEvent.KEYCODE_BUTTON_B -> InputOverlay.ControlId.b
+                KeyEvent.KEYCODE_BUTTON_X -> InputOverlay.ControlId.x
+                KeyEvent.KEYCODE_BUTTON_Y -> InputOverlay.ControlId.y
                 KeyEvent.KEYCODE_BUTTON_L1 -> InputOverlay.ControlId.l1
                 KeyEvent.KEYCODE_BUTTON_R1 -> InputOverlay.ControlId.r1
                 KeyEvent.KEYCODE_BUTTON_SELECT -> InputOverlay.ControlId.select

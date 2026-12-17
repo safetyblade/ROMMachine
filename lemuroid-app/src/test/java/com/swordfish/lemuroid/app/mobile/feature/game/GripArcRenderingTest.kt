@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.viewmodel.dispatchPadKitDirection
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -55,6 +56,7 @@ import gg.padkit.inputstate.InputState
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -649,6 +651,50 @@ class GripArcRenderingTest {
                 assertTrue(fitted.controls.values.none { it.intersects(viewport.inset(1.5f)) })
             }
         }
+    }
+
+    @Test
+    fun vitaNativeInventoryAndTransportUseExactlySupportedInputs() {
+        val inventory = VitaControlContract.inventory()
+        val expected = setOf("D", "A", "B", "X", "Y", "L", "R", "Select", "Start", "Menu", "AnalogL", "AnalogR")
+        assertEquals(expected, inventory.controls.map { it.key }.toSet())
+        assertEquals(
+            inventory,
+            StandaloneGripArcLayout.inventoryFor(TouchControllerID.PSX_DUALSHOCK, SystemID.PLAYSTATION_VITA),
+        )
+        assertTrue(inventory.controls.all { it.pressCode == null })
+        assertEquals(
+            setOf(
+                ComposeTouchLayouts.MOTION_SOURCE_DPAD,
+                ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK,
+                ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK,
+            ),
+            inventory.controls.mapNotNull { it.motionSource }.toSet(),
+        )
+        val buttons = inventory.controls.mapNotNull { it.keyCode }.toSet() - KeyEvent.KEYCODE_BUTTON_MODE
+        val labels = StandaloneGripArcLayout.actionLabels(inventory)
+        assertEquals(buttons, labels.keys)
+        assertEquals("Circle", labels[KeyEvent.KEYCODE_BUTTON_A])
+        assertEquals("Cross", labels[KeyEvent.KEYCODE_BUTTON_B])
+        assertEquals("Triangle", labels[KeyEvent.KEYCODE_BUTTON_X])
+        assertEquals("Square", labels[KeyEvent.KEYCODE_BUTTON_Y])
+        assertEquals("L", labels[KeyEvent.KEYCODE_BUTTON_L1])
+        assertEquals("R", labels[KeyEvent.KEYCODE_BUTTON_R1])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_B, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_B))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_Y, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_X))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_X, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_Y))
+        assertTrue(buttons.all { VitaControlContract.nativeAndroidKey(it) != null })
+        for (unsupported in listOf(
+            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+            KeyEvent.KEYCODE_BUTTON_MODE,
+        )) {
+            assertNull(VitaControlContract.nativeAndroidKey(unsupported))
+        }
+        val dualShock = checkNotNull(NativeControlInventory.forController(TouchControllerID.PSX_DUALSHOCK))
+        assertTrue(dualShock.controls.any { it.key == "L2" })
+        assertTrue(dualShock.controls.any { it.key == "R2" })
     }
 
     @Test
