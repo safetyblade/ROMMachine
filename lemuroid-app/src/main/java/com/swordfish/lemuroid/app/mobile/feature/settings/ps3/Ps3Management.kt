@@ -825,13 +825,15 @@ internal fun Ps3Management(
                                 scope.launch {
                                     val diagnostic = withContext(Dispatchers.IO) { Ps3LaunchReceipt.read(storage.root) }
                                     if (diagnostic == null) {
-                                        launchReportFeedback = "No retained game launch report for this engine. Launch a game first."
+                                        launchReportFeedback = "No saved launch report. Launch a game with this engine first."
                                     } else {
                                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                                         if (clipboard == null) {
                                             launchReportFeedback = "Clipboard unavailable. Retry from this screen."
                                         } else {
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("PS3 launch report", diagnostic))
+                                            clipboard.setPrimaryClip(
+                                                ClipData.newPlainText("PS3 launch report", diagnostic),
+                                            )
                                             launchReportFeedback = "Last launch report copied."
                                         }
                                     }
@@ -842,7 +844,7 @@ internal fun Ps3Management(
                             Text("Copy last PS3 launch report")
                         }
                         Text(
-                            launchReportFeedback ?: "Retains the last game launch for the selected engine, including an exit before video.",
+                            launchReportFeedback ?: "Last launch retained for this engine, including exits before video.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

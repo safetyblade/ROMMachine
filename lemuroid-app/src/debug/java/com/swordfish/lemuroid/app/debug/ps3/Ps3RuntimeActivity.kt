@@ -163,16 +163,19 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         fun update(state: String) {
             if (compilation) compilationProcessorState = state else mainProcessorState = state
         }
-        Thread({
-            update("ENTERED")
-            val result = runCatching { Ps3Native.process(compilation) }
-            update(if (result.isSuccess) "RETURNED_${result.getOrNull()}" else "THREW")
-            runOnUiThread {
-                if (!leaving && !failure) {
-                    fail(IllegalStateException("ARMSX3 $label service exited unexpectedly", result.exceptionOrNull()))
+        Thread(
+            {
+                update("ENTERED")
+                val result = runCatching { Ps3Native.process(compilation) }
+                update(if (result.isSuccess) "RETURNED_${result.getOrNull()}" else "THREW")
+                runOnUiThread {
+                    if (!leaving && !failure) {
+                        fail(IllegalStateException("ARMSX3 $label service exited unexpectedly", result.exceptionOrNull()))
+                    }
                 }
-            }
-        }, "cartdeck-ps3-$label").apply { isDaemon = true }.start()
+            },
+            "cartdeck-ps3-$label",
+        ).apply { isDaemon = true }.start()
     }
 
     private fun recordHostPhase(phase: String) {
@@ -797,8 +800,12 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             com.swordfish.lemuroid.app.shared.game.ThermalStatusMonitor.read(applicationContext)
                         }
                     val armsNativeEvidence =
-                        if (retro) null else withContext(Dispatchers.IO) {
-                            Ps3Native.compileState() to Ps3Native.rsxThreadId()
+                        if (retro) {
+                            null
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                Ps3Native.compileState() to Ps3Native.rsxThreadId()
+                            }
                         }
                     report =
                         buildString {
