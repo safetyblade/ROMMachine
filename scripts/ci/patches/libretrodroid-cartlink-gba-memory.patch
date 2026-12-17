@@ -7,7 +7,7 @@ new file mode 100644
 +#include <array>
 +#include <cstdint>
 +#include <cstddef>
-+#include "../../libretro-common/include/libretro.h"
++#include "libretro/libretro-common/include/libretro.h"
 +
 +namespace libretrodroid {
 +// Fixed Emerald observation. No caller-supplied addresses or exported pointers.
