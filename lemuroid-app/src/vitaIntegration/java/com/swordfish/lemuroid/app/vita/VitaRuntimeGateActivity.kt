@@ -55,6 +55,7 @@ import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaLifecyclePolicy
 import com.swordfish.lemuroid.app.shared.game.vita.VitaPresentationSettings
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
@@ -672,16 +673,18 @@ class VitaGameplayActivity : Emulator() {
     private var arcInstallFailed = false
     private var arcResumed = false
     private var arcRearBounds: android.graphics.Rect? = null
-    private var arcPhysical = false
+    private var arcPhysicalDevice: Int? = null
+    private var arcNativeRunning = false
+    private var arcInputWasVisible = false
     private val arcPresence by lazy { GameplayControllerPresence(this, maxPorts = 1) }
 
     private fun refreshArcControls() {
         val overlay = getmOverlay() ?: return
-        if (arcFallback) return
+        if (arcFallback || quitRequested || isFinishing || isDestroyed) return
         overlay.setCartdeckSharedControls(true)
         val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
         arcControls?.let { current ->
-            current.setPhysicalControllerConnected(arcPhysical)
+            current.setPhysicalControllerConnected(arcPhysicalDevice != null)
             return
         }
         if (!arcResumed || !hasWindowFocus() || arcInstallFailed ||
@@ -727,7 +730,7 @@ class VitaGameplayActivity : Emulator() {
             }
         arcControls = candidate
         runCatching {
-            candidate.setPhysicalControllerConnected(arcPhysical)
+            candidate.setPhysicalControllerConnected(arcPhysicalDevice != null)
             candidate.install()
             applyControllerPresentation()
         }.onFailure {
@@ -750,11 +753,31 @@ class VitaGameplayActivity : Emulator() {
     }
 
     private fun gameplayControlsVisible(): Boolean =
-        arcResumed && hasWindowFocus() && observedRunning && !quitRequested &&
-            !cartdeckMenuOpen && !NativeLib.isImeActive() && !NativeLib.isAppPaused()
+        VitaLifecyclePolicy.allowsGameplay(
+            resumed = arcResumed,
+            focused = hasWindowFocus(),
+            running = arcNativeRunning,
+            quitting = quitRequested,
+            menuOpen = cartdeckMenuOpen,
+            nativeAcceptsInput =
+                arcNativeRunning &&
+                    runCatching { !NativeLib.isImeActive() && !NativeLib.isAppPaused() }.getOrDefault(false),
+        )
+
+    private fun retrySharedControls() {
+        releaseGameplayInputs()
+        arcFallback = false
+        arcInstallFailed = false
+        getmOverlay()?.setCartdeckSharedControls(true)
+        arcControls?.rebindLayout()
+        if (arcNativeRunning) refreshArcControls()
+        refreshArcVisibility()
+    }
 
     private fun refreshArcVisibility() {
         val visible = gameplayControlsVisible()
+        if (arcInputWasVisible && !visible) releaseGameplayInputs()
+        arcInputWasVisible = visible
         arcControls?.setVisible(visible)
         rearPad?.let { pad ->
             val bounds = arcRearBounds
@@ -858,13 +881,12 @@ class VitaGameplayActivity : Emulator() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         releaseGameplayInputs()
-        arcControls?.invalidateViewport()
+        arcControls?.rebindLayout()
         arcInstallFailed = false
         super.onConfigurationChanged(newConfig)
         getmOverlay()?.post {
             if (!isFinishing && !isDestroyed) {
-                refreshControllerOverlayScope()
-                getmOverlay()?.refreshControls()
+                retrySharedControls()
                 positionRearPad()
             }
         }
@@ -874,7 +896,7 @@ class VitaGameplayActivity : Emulator() {
     private var cartdeckMenuOpen = false
 
     override fun openPauseMenuFromController() {
-        if (cartdeckMenuOpen || quitRequested || !observedRunning) return
+        if (cartdeckMenuOpen || quitRequested || !arcNativeRunning || !arcResumed) return
         releaseGameplayInputs()
         if (!NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, true)) return
         if (!NativeLib.setInputIntercepted(true)) {
@@ -923,21 +945,27 @@ class VitaGameplayActivity : Emulator() {
         if (exit) {
             restartRequested = data?.getBooleanExtra("cartdeck.reopen", false) == true
             requestNativeQuit()
+        } else if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.retryControls", false) == true) {
+            retrySharedControls()
         }
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU ||
-            (event.keyCode == KeyEvent.KEYCODE_BACK && !NativeLib.isImeActive())
-        ) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) openPauseMenuFromController()
-            return true
-        }
-        if (cartdeckMenuOpen) return true
         val controller =
             event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
                 event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU ||
+            (event.keyCode == KeyEvent.KEYCODE_BACK && !NativeLib.isImeActive())
+        ) {
+            val allowed = !controller || VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)
+            if (allowed && event.action == KeyEvent.ACTION_UP && !event.isCanceled) openPauseMenuFromController()
+            return true
+        }
+        if (cartdeckMenuOpen) return true
         if (!controller) return super.dispatchKeyEvent(event)
+        if (!gameplayControlsVisible() || !VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)) {
+            return true
+        }
         val identity = event.deviceId to event.keyCode
         if (event.action == android.view.KeyEvent.ACTION_UP) {
             val held = pressedControllerKeys.remove(identity) ?: return true
@@ -945,6 +973,8 @@ class VitaGameplayActivity : Emulator() {
         }
         if (event.action != android.view.KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         val existing = pressedControllerKeys[identity]
+        // A key held through a pause or mapping change cannot restart via repeat.
+        if (!VitaLifecyclePolicy.acceptsKeyDown(existing != null, event.repeatCount)) return true
         val target =
             existing?.keyCode ?: run {
                 val device = event.device ?: return true
@@ -962,7 +992,9 @@ class VitaGameplayActivity : Emulator() {
         val held = pressedControllerKeys.values.toList()
         pressedControllerKeys.clear()
         held.forEach { down ->
-            super.dispatchKeyEvent(android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP))
+            runCatching {
+                super.dispatchKeyEvent(android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP))
+            }
         }
     }
 
@@ -1046,9 +1078,10 @@ class VitaGameplayActivity : Emulator() {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.actionMasked != MotionEvent.ACTION_MOVE) {
             return super.dispatchGenericMotionEvent(event)
         }
-        if (runCatching { NativeLib.isAppPaused() }.getOrDefault(true)) {
+        if (!VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)) return true
+        if (!gameplayControlsVisible()) {
             releaseJoystickAxes()
-            return super.dispatchGenericMotionEvent(event)
+            return true
         }
         val resolver = bindings ?: return true
         val device = event.device ?: return true
@@ -1057,7 +1090,8 @@ class VitaGameplayActivity : Emulator() {
         try {
             lastJoystickEvents.put(event.deviceId, MotionEvent.obtain(event))?.recycle()
             // The isolated SDL frontend exposes this exact public physical pad route.
-            return SDLControllerManager.handleJoystickMotionEvent(outgoing)
+            SDLControllerManager.handleJoystickMotionEvent(outgoing)
+            return true
         } finally {
             outgoing.recycle()
         }
@@ -1068,11 +1102,13 @@ class VitaGameplayActivity : Emulator() {
         lastJoystickEvents.clear()
         for (event in held) {
             try {
-                val neutral = calibratedJoystick(event, neutral = true)
-                try {
-                    SDLControllerManager.handleJoystickMotionEvent(neutral)
-                } finally {
-                    neutral.recycle()
+                runCatching {
+                    val neutral = calibratedJoystick(event, neutral = true)
+                    try {
+                        SDLControllerManager.handleJoystickMotionEvent(neutral)
+                    } finally {
+                        neutral.recycle()
+                    }
                 }
             } finally {
                 event.recycle()
@@ -1108,7 +1144,14 @@ class VitaGameplayActivity : Emulator() {
         object : Runnable {
             override fun run() {
                 if (isFinishing || isDestroyed) return
-                if (runCatching { NativeLib.isAppRunning() }.getOrDefault(false)) {
+                val running = runCatching { NativeLib.isAppRunning() }.getOrDefault(false)
+                if (!running && arcNativeRunning) {
+                    arcNativeRunning = false
+                    releaseGameplayInputs()
+                    refreshArcVisibility()
+                }
+                if (running) {
+                    arcNativeRunning = true
                     if (!observedRunning) {
                         GameSessionCheckpoint(this@VitaGameplayActivity).observe(
                             "NATIVE_RUNNING",
@@ -1150,11 +1193,16 @@ class VitaGameplayActivity : Emulator() {
         audioFocus.acquire(audioSelection.behaviour)
         applyAudioGain()
         applyControllerPresentation()
+        arcControls?.rebindLayout()
         arcPresence.start { devices ->
-            arcPhysical = devices.isNotEmpty()
-            if (observedRunning) refreshArcControls()
+            val selected = VitaLifecyclePolicy.selectedDevice(devices.map { it.id to arcPresence.port(it.id) })
+            if (selected != arcPhysicalDevice) {
+                releaseGameplayInputs()
+                arcPhysicalDevice = selected
+            }
+            if (arcNativeRunning) refreshArcControls()
         }
-        if (observedRunning) refreshArcControls()
+        if (arcNativeRunning) refreshArcControls()
         mappingJob?.cancel()
         mappingJob =
             lifecycleScope.launch {
@@ -1184,6 +1232,7 @@ class VitaGameplayActivity : Emulator() {
         if (quitRequested) return
         releaseGameplayInputs()
         quitRequested = true
+        refreshArcVisibility()
         EngineShutdownDeadline.arm(applicationContext)
         if (!runCatching { NativeLib.requestAppQuit() }.getOrDefault(false)) {
             setResult(Activity.RESULT_CANCELED)
@@ -1201,10 +1250,16 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onDestroy() {
+        arcResumed = false
+        arcPresence.stop()
         mappingJob?.cancel()
         releaseGameplayInputs()
-        handler.removeCallbacks(probe)
+        handler.removeCallbacksAndMessages(null)
         removeArcControls()
+        rearPad?.let { pad ->
+            (pad.parent as? android.view.ViewGroup)?.removeView(pad)
+        }
+        rearPad = null
         super.onDestroy()
     }
 }
@@ -1306,6 +1361,10 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                             val next = VitaPresentationSettings.nextOpacity(opacity)
                             if (controls.saveOpacity(game?.cartridgeId, next)) opacity = next
                         }
+                        GameMenuLink("Restore CARTDECK controls") {
+                            setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.retryControls", true))
+                            finish()
+                        }
                         GameMenuLink("Controller mapping") {
                             startActivity(
                                 Intent(this@VitaCartdeckMenuActivity, ControllerSettingsActivity::class.java)
@@ -1351,6 +1410,7 @@ private class VitaRearPadView(
     private val send: (Int, Int, Float, Float) -> Boolean,
 ) : android.view.View(context) {
     private val contacts = mutableMapOf<Int, Pair<Float, Float>>()
+    private var freshGestureRequired = true
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
     init {
@@ -1409,6 +1469,13 @@ private class VitaRearPadView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            release()
+            // Do not reuse an ID whose native cancellation has not yet succeeded.
+            if (contacts.isNotEmpty()) return true
+            freshGestureRequired = false
+        }
+        if (freshGestureRequired) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> update(event, event.actionIndex, 0)
             MotionEvent.ACTION_MOVE -> repeat(event.pointerCount) { update(event, it, 1) }
@@ -1420,6 +1487,7 @@ private class VitaRearPadView(
     }
 
     fun release() {
+        freshGestureRequired = true
         contacts.toMap().forEach { (id, position) ->
             if (send(3, id, position.first, position.second)) contacts.remove(id)
         }

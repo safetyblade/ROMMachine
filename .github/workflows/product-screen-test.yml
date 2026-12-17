@@ -103,6 +103,7 @@ jobs:
             --tests '*CartdeckViewportPolicyTest' \
             --tests '*VitaViewportGeometryTest' \
             --tests '*VitaPresentationSettingsTest' \
+            --tests '*VitaLifecyclePolicyTest' \
             --tests '*NativeViewportPolicyTest' \
             --tests '*GripArcRenderingTest' \
             --tests '*DisplaySettingsScreenTest' \

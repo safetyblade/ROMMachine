@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.RelativeLayout
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -43,6 +44,9 @@ internal class VitaArcControls(
     private var physicalController by mutableStateOf(false)
     private var appearance by mutableStateOf(ShelfStore.readSavedAppearance(host))
     private var controlOpacity by mutableStateOf(1f)
+    private var layoutGeneration by mutableStateOf(0)
+    private val pressedVirtualKeys = mutableSetOf<Int>()
+    private var releasing = false
     private var allocation: VitaViewportGeometry.Allocation? = null
     private var lastRootAperture: Rect? = null
     private var lastFrontEvent: MotionEvent? = null
@@ -55,7 +59,7 @@ internal class VitaArcControls(
     private val motion =
         MotionArcNativeSession(
             gate,
-            canBegin = { visible && hasViewport && !physicalController },
+            canBegin = ::virtualInputReady,
         ) { stick, x, y ->
             sendStick(if (stick == MotionArcCapabilityRegistry.Stick.LEFT) 1 else 2, x, y)
         }.also { session -> gate.onNeutralized = session::gateCleared }
@@ -70,7 +74,10 @@ internal class VitaArcControls(
                         if (VitaViewportGeometry.contact(event.x, event.y, width, height, true) == null) {
                             return@setOnTouchListener false
                         }
-                        overlay.cartdeckSelectFrontTouch()
+                        this@VitaArcControls.overlay.cartdeckSelectFrontTouch()
+                    }
+                    if (event.actionMasked != MotionEvent.ACTION_DOWN && lastFrontEvent == null) {
+                        return@setOnTouchListener false
                     }
                     val accepted = guest.cartdeckFrontTouch(event)
                     lastFrontEvent?.recycle()
@@ -79,8 +86,10 @@ internal class VitaArcControls(
                             event.actionMasked == MotionEvent.ACTION_CANCEL
                         ) {
                             null
-                        } else {
+                        } else if (accepted) {
                             MotionEvent.obtainNoHistory(event)
+                        } else {
+                            null
                         }
                     accepted
                 }
@@ -89,27 +98,36 @@ internal class VitaArcControls(
     private val deck =
         ComposeView(host).apply {
             setContent {
-                GameMenuTheme(appearance) {
-                    XboxGameControls(
-                        onInput = ::input,
-                        controllerId = TouchControllerID.PSX_DUALSHOCK,
-                        physicalControllerConnected = physicalController,
-                        game = game,
-                        canUseGrip = { visible && hasViewport && !physicalController },
-                        onGripMenu = onMenu,
-                        presentationAspect = 16f / 9f,
-                        pivotSystem = SystemID.PLAYSTATION_VITA,
-                        pivotGate = gate,
-                        onTogglePivotHold = gate::toggleHold,
-                        nativeMotionArc = motion,
-                        nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
-                        onLayoutFallback = onFallback,
-                        onControlModeReleased = ::release,
-                        appearanceOverride = appearance,
-                        controlOpacity = controlOpacity,
-                        onViewportUnavailable = ::invalidateViewport,
-                        onViewport = ::placeGuest,
-                    )
+                val generation = layoutGeneration
+                key(generation) {
+                    GameMenuTheme(appearance) {
+                        XboxGameControls(
+                            onInput = ::input,
+                            controllerId = TouchControllerID.PSX_DUALSHOCK,
+                            physicalControllerConnected = physicalController,
+                            game = game,
+                            canUseGrip = ::virtualInputReady,
+                            onGripMenu = onMenu,
+                            presentationAspect = 16f / 9f,
+                            pivotSystem = SystemID.PLAYSTATION_VITA,
+                            pivotGate = gate,
+                            onTogglePivotHold = { key ->
+                                if (virtualInputReady()) gate.toggleHold(key)
+                            },
+                            nativeMotionArc = motion,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
+                            onLayoutFallback = onFallback,
+                            onControlModeReleased = ::release,
+                            appearanceOverride = appearance,
+                            controlOpacity = controlOpacity,
+                            onViewportUnavailable = {
+                                if (generation == layoutGeneration) invalidateViewport()
+                            },
+                            onViewport = { bounds ->
+                                if (generation == layoutGeneration) placeGuest(bounds)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -154,7 +172,7 @@ internal class VitaArcControls(
 
     fun setPhysicalControllerConnected(value: Boolean) {
         if (closed || physicalController == value) return
-        release()
+        rebindLayout()
         physicalController = value
         if (installed) overlay.setCartdeckVirtualPadActive(!value)
     }
@@ -218,6 +236,16 @@ internal class VitaArcControls(
         clearAllocation()
     }
 
+    /** Force a fresh Compose measurement and discard old pointer recognisers. */
+    fun rebindLayout() {
+        if (closed) return
+        release()
+        invalidateViewport()
+        layoutGeneration++
+    }
+
+    private fun virtualInputReady(): Boolean = visible && hasViewport && !physicalController && !releasing
+
     private fun params(bounds: VitaViewportGeometry.Pixels): RelativeLayout.LayoutParams =
         RelativeLayout.LayoutParams(bounds.width, bounds.height).apply {
             addRule(RelativeLayout.ALIGN_PARENT_LEFT)
@@ -235,8 +263,21 @@ internal class VitaArcControls(
     }
 
     fun release() {
-        gate.clear()
-        overlay.releaseAllInputs()
+        if (closed || releasing) return
+        releasing = true
+        try {
+            gate.clear()
+            pressedVirtualKeys.toList().forEach { sendButton(it, false) }
+            sendStick(1, 0f, 0f)
+            sendStick(2, 0f, 0f)
+            overlay.releaseAllInputs()
+            cancelFrontContacts()
+        } finally {
+            releasing = false
+        }
+    }
+
+    private fun cancelFrontContacts() {
         lastFrontEvent?.let { event ->
             lastFrontEvent = null
             try {
@@ -266,7 +307,7 @@ internal class VitaArcControls(
     }
 
     private fun input(events: List<InputEvent>) {
-        if (!visible || !hasViewport || physicalController) return
+        if (!virtualInputReady()) return
         for (event in events) {
             when (event) {
                 is InputEvent.Button ->
@@ -301,6 +342,8 @@ internal class VitaArcControls(
         x: Float,
         y: Float,
     ) {
+        if (closed || (!virtualInputReady() && (x != 0f || y != 0f))) return
+        if (!x.isFinite() || !y.isFinite()) return
         val axis = (source - 1) * 2
         overlay.setAxis(axis, (x.coerceIn(-1f, 1f) * 32767).toInt().toShort())
         overlay.setAxis(axis + 1, (y.coerceIn(-1f, 1f) * 32767).toInt().toShort())
@@ -310,6 +353,7 @@ internal class VitaArcControls(
         key: Int,
         down: Boolean,
     ) {
+        if (closed || (down && !virtualInputReady())) return
         val id =
             when (VitaControlContract.nativeAndroidKey(key)) {
                 KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.a
@@ -326,6 +370,11 @@ internal class VitaArcControls(
                 KeyEvent.KEYCODE_DPAD_RIGHT -> InputOverlay.ControlId.dright
                 else -> return
             }
+        if (down) {
+            if (!pressedVirtualKeys.add(key)) return
+        } else if (!pressedVirtualKeys.remove(key)) {
+            return
+        }
         overlay.setButton(id, down)
     }
 }
