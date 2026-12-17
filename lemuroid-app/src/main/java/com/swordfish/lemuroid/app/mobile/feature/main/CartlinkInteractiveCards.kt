@@ -122,6 +122,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                                     next == 0 -> spar.emit(CartlinkSparEvent.INPUT_RESET)
                                     next == card.steps.size -> spar.emit(CartlinkSparEvent.SEQUENCE_MATCHED)
                                     next > position -> spar.emit(CartlinkSparEvent.STEP_MATCHED)
+                                    else -> Unit
                                 }
                             }
                         }

@@ -129,8 +129,13 @@ internal fun CartlinkPlaylistBody(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
                 manual()
-                update(progress.skip(card).encode())
-                spar.emit(CartlinkSparEvent.SKIPPED)
+                val advanced = progress.skip(card)
+                update(advanced.encode())
+                if (advanced.index == card.entries.size) {
+                    spar.emit(CartlinkSparEvent.PLAYLIST_FINISHED, advanced.matched)
+                } else {
+                    spar.emit(CartlinkSparEvent.SKIPPED)
+                }
             }) { Text("Skip") }
             TextButton(onClick = {
                 manual()
