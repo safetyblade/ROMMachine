@@ -52,10 +52,10 @@ import com.swordfish.lemuroid.app.shared.game.GameplayAudio
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
-import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput

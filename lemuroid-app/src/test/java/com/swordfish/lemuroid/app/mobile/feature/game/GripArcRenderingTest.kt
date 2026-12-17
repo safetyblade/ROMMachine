@@ -685,11 +685,15 @@ class GripArcRenderingTest {
         assertEquals(KeyEvent.KEYCODE_BUTTON_Y, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_X))
         assertEquals(KeyEvent.KEYCODE_BUTTON_X, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_Y))
         assertTrue(buttons.all { VitaControlContract.nativeAndroidKey(it) != null })
-        for (unsupported in listOf(
-            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
-            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
-            KeyEvent.KEYCODE_BUTTON_MODE,
-        )) {
+        val unsupportedKeys =
+            listOf(
+                KeyEvent.KEYCODE_BUTTON_L2,
+                KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL,
+                KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_MODE,
+            )
+        for (unsupported in unsupportedKeys) {
             assertNull(VitaControlContract.nativeAndroidKey(unsupported))
         }
         val dualShock = checkNotNull(NativeControlInventory.forController(TouchControllerID.PSX_DUALSHOCK))
