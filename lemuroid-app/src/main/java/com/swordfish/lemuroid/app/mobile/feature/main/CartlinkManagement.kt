@@ -180,6 +180,67 @@ internal fun CartlinkManagement(
                     },
                 )
             }
+            for (spec in CartlinkRegistry.companions) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(spec.iconRes),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                spec.displayName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(spec.summary, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Available universally in the Game Menu and gameplay shortcut. " +
+                                "Pin or dock reference cards natively while you play.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            enabled = !pending,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = {
+                                pending = true
+                                message = ""
+                                scope.launch {
+                                    try {
+                                        if (authorise() && CartlinkPackStore.allowed(context)) {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(spec.trustedOrigin)),
+                                            )
+                                        } else {
+                                            message = "Approval required"
+                                        }
+                                    } catch (_: ActivityNotFoundException) {
+                                        message = "Open ${spec.trustedOrigin} in a browser."
+                                    } catch (_: SecurityException) {
+                                        message = "Browser access is restricted."
+                                    } finally {
+                                        pending = false
+                                    }
+                                }
+                            },
+                        ) { Text("Open ${spec.displayName}") }
+                    }
+                }
+            }
+            if (message.isNotEmpty()) Text(message)
             if (CartlinkPackStore.allowed(context)) {
                 Text("Community web companions", style = MaterialTheme.typography.titleLarge)
                 Text(
@@ -327,67 +388,6 @@ internal fun CartlinkManagement(
                     }
                 }
             }
-            for (spec in CartlinkRegistry.companions) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(spec.iconRes),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Text(
-                                spec.displayName,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Text(spec.summary, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Available universally in the Game Menu and gameplay shortcut. " +
-                                "Pin or dock reference cards natively while you play.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(
-                            enabled = !pending,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            onClick = {
-                                pending = true
-                                message = ""
-                                scope.launch {
-                                    try {
-                                        if (authorise()) {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(spec.trustedOrigin)),
-                                            )
-                                        } else {
-                                            message = "Approval required"
-                                        }
-                                    } catch (_: ActivityNotFoundException) {
-                                        message = "Open ${spec.trustedOrigin} in a browser."
-                                    } catch (_: SecurityException) {
-                                        message = "Browser access is restricted."
-                                    } finally {
-                                        pending = false
-                                    }
-                                }
-                            },
-                        ) { Text("Open ${spec.displayName}") }
-                    }
-                }
-            }
-            if (message.isNotEmpty()) Text(message)
         }
     }
 }
