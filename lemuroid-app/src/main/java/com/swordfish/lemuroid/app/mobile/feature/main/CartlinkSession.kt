@@ -270,9 +270,12 @@ internal fun CartlinkCompanionSelector(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val junior = ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR
     val recommendations =
-        remember(game.cartridgeId, game.title, game.customName) {
-            CartlinkRegistry.installedRecommendations(context, game)
+        remember(game.cartridgeId, game.title, game.customName, junior) {
+            CartlinkRegistry.installedRecommendations(context, game).filter { (spec, _) ->
+                !junior || spec.juniorAllowed
+            }
         }
     val assignedId = prefs.assignedCompanionId
     val selectedGen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
@@ -507,7 +510,9 @@ internal fun Consult(
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
-    val assignedInitial = remember(game.cartridgeId) { CartlinkPreferencesStore.activeCompanion(context, game) }
+    val assignedInitial = remember(game.cartridgeId, isJunior) {
+        CartlinkPreferencesStore.activeCompanion(context, game)?.takeIf { !isJunior || it.juniorAllowed }
+    }
     var activeSpec by remember(game.cartridgeId) { mutableStateOf(assignedInitial) }
     var showSelector by remember(game.cartridgeId, initialShowSelector) {
         mutableStateOf(initialShowSelector || assignedInitial == null)
@@ -604,6 +609,8 @@ internal fun Consult(
                     onUnpinReference = onUnpinReference,
                 )
             }
+        } else if (isJunior && !currentSpec.juniorAllowed) {
+            Text("This companion is unavailable for the active profile.", modifier = Modifier.padding(12.dp))
         } else if (currentSpec.id.startsWith("pack-")) {
             val pack = remember(currentSpec.id) { CartlinkPackStore.find(context, currentSpec.id) }
             if (pack == null) {
@@ -726,7 +733,7 @@ internal fun Consult(
                                 val payload = message.data ?: return
                                 if (!ready) {
                                     if (payload == "ready/2/$nonce" ||
-                                        (!currentSpec.externalWeb && payload == "ready/1/$nonce")
+                                        (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
                                     ) {
                                         ready = true
                                         if (payload == "ready/2/$nonce") {
@@ -784,7 +791,7 @@ internal fun Consult(
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return
-                                if (currentSpec.externalWeb &&
+                                if ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) &&
                                     (parsed.protocolVersion != 2 || searchKinds.isEmpty())
                                 ) {
                                     return
@@ -832,7 +839,7 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready || (currentSpec.externalWeb && searchKinds.isEmpty())) {
+                    if (!ready || ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) && searchKinds.isEmpty())) {
                         errorDetail =
                             "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true
