@@ -18,36 +18,40 @@ internal data class CartlinkWebManifest(
     val license: String,
 ) {
     val host: String get() = URI(entryUrl).host
-    fun spec() = CartlinkCompanionSpec(
-        id = id,
-        displayName = name,
-        summary = "Community web companion · $version · $host",
-        iconRes = R.drawable.cartdeck_brand_cartlink,
-        trustedOrigin = "https://$host/",
-        allowedSubresourceHosts = mapOf(host to listOf("/")),
-        capabilities = setOf(
-            CartlinkCapability.INTERACTIVE_PANEL,
-            CartlinkCapability.FULL_SCREEN_WORKSPACE,
-            CartlinkCapability.PINNED_REFERENCE,
-            CartlinkCapability.DOCKED_REFERENCE,
-        ),
-        supportedModes = CartlinkPresentationMode.entries.toSet(),
-        protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
-        juniorAllowed = false,
-        requiresConfiguration = false,
-        compatibilityMatcher = { game ->
-            val matched = games.any {
-                it.equals(game.displayName(), true) || it.equals(game.title, true)
-            }
-            CartlinkRecommendation(
-                if (matched) CartlinkMatchKind.RECOMMENDED else CartlinkMatchKind.AVAILABLE,
-                if (matched) "Game matched" else "Available for manual assignment",
-            )
-        },
-        entryUrl = entryUrl,
-        externalWeb = true,
-        webCapabilities = capabilities,
-    )
+
+    fun spec() =
+        CartlinkCompanionSpec(
+            id = id,
+            displayName = name,
+            summary = "Community web companion · $version · $host",
+            iconRes = R.drawable.cartdeck_brand_cartlink,
+            trustedOrigin = "https://$host/",
+            allowedSubresourceHosts = mapOf(host to listOf("/")),
+            capabilities =
+                setOf(
+                    CartlinkCapability.INTERACTIVE_PANEL,
+                    CartlinkCapability.FULL_SCREEN_WORKSPACE,
+                    CartlinkCapability.PINNED_REFERENCE,
+                    CartlinkCapability.DOCKED_REFERENCE,
+                ),
+            supportedModes = CartlinkPresentationMode.entries.toSet(),
+            protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
+            juniorAllowed = false,
+            requiresConfiguration = false,
+            compatibilityMatcher = { game ->
+                val matched =
+                    games.any {
+                        it.equals(game.displayName(), true) || it.equals(game.title, true)
+                    }
+                CartlinkRecommendation(
+                    if (matched) CartlinkMatchKind.RECOMMENDED else CartlinkMatchKind.AVAILABLE,
+                    if (matched) "Game matched" else "Available for manual assignment",
+                )
+            },
+            entryUrl = entryUrl,
+            externalWeb = true,
+            webCapabilities = capabilities,
+        )
 }
 
 /** Community web installs are deliberately limited to public static hosting tenants for v1. */
@@ -68,22 +72,34 @@ internal object CartlinkWebStore {
         require(hosts.any { host.endsWith(".$it") && host.length > it.length + 1 }) {
             "Use a public Vercel, Netlify, Cloudflare Pages or GitHub Pages tenant."
         }
-        require(uri.rawPath.orEmpty().matches(Regex("/[a-zA-Z0-9._~/-]*")) &&
-            !uri.path.split("/").any { it == "." || it == ".." })
+        require(
+            uri.rawPath.orEmpty().matches(Regex("/[a-zA-Z0-9._~/-]*")) &&
+                !uri.path.split("/").any { it == "." || it == ".." },
+        )
         return uri
     }
 
     fun parse(raw: String): CartlinkWebManifest {
         require(raw.toByteArray().size <= MAX_BYTES)
         val obj = JSONObject(raw)
-        require(obj.keys().asSequence().toSet() == setOf(
-            "schemaVersion", "type", "id", "name", "version", "entryUrl", "games", "capabilities", "license",
-        ))
+        require(
+            obj.keys().asSequence().toSet() ==
+                setOf(
+                    "schemaVersion", "type", "id", "name", "version", "entryUrl", "games", "capabilities", "license",
+                ),
+        )
         require(obj.getInt("schemaVersion") == 1 && obj.getString("type") == "web")
-        fun clean(s: String, max: Int): String {
-            require(s.isNotBlank() && s.length <= max && s.none {
-                it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
-            })
+
+        fun clean(
+            s: String,
+            max: Int,
+        ): String {
+            require(
+                s.isNotBlank() && s.length <= max &&
+                    s.none {
+                        it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
+                    },
+            )
             return s
         }
         val id = obj.getString("id")
@@ -96,9 +112,15 @@ internal object CartlinkWebStore {
         val capabilities = (0 until caps.length()).map { caps.getString(it) }.toSet()
         require(capabilities.size == caps.length() && capabilityNames.containsAll(capabilities))
         require("search" in capabilities && "pin" in capabilities) { "Search and pin capabilities required" }
-        return CartlinkWebManifest(id, clean(obj.getString("name"), 64), clean(obj.getString("version"), 32),
-            url, (0 until games.length()).map { clean(games.getString(it), 100) },
-            capabilities, clean(obj.getString("license"), 160))
+        return CartlinkWebManifest(
+            id,
+            clean(obj.getString("name"), 64),
+            clean(obj.getString("version"), 32),
+            url,
+            (0 until games.length()).map { clean(games.getString(it), 100) },
+            capabilities,
+            clean(obj.getString("license"), 160),
+        )
     }
 
     fun download(url: String): String {
@@ -111,17 +133,18 @@ internal object CartlinkWebStore {
             connection.setRequestProperty("Accept", "application/json")
             require(connection.responseCode == 200) { "Manifest request failed; redirects are not allowed." }
             require(connection.contentLength <= MAX_BYTES)
-            val raw = connection.inputStream.use { stream ->
-                val bytes = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val n = stream.read(buffer)
-                    if (n < 0) break
-                    require(bytes.size() + n <= MAX_BYTES)
-                    bytes.write(buffer, 0, n)
+            val raw =
+                connection.inputStream.use { stream ->
+                    val bytes = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(4096)
+                    while (true) {
+                        val n = stream.read(buffer)
+                        if (n < 0) break
+                        require(bytes.size() + n <= MAX_BYTES)
+                        bytes.write(buffer, 0, n)
+                    }
+                    bytes.toString(Charsets.UTF_8.name())
                 }
-                bytes.toString(Charsets.UTF_8.name())
-            }
             require(parse(raw).host == uri.host) { "Manifest and entry must use the same origin." }
             return raw
         } finally {
@@ -130,24 +153,34 @@ internal object CartlinkWebStore {
     }
 
     private fun directory(context: Context) = File(context.filesDir, "cartdeck/cartlink-web")
+
     fun list(context: Context): List<CartlinkWebManifest> {
         if (!CartlinkPackStore.allowed(context)) return emptyList()
         return directory(context).listFiles().orEmpty().filter { it.name.endsWith(".json") && it.length() <= MAX_BYTES }
             .take(32).mapNotNull { runCatching { parse(it.readText()) }.getOrNull() }.sortedBy { it.name }
     }
 
-    fun find(context: Context, id: String?): CartlinkWebManifest? {
+    fun find(
+        context: Context,
+        id: String?,
+    ): CartlinkWebManifest? {
         if (!CartlinkPackStore.allowed(context) || id == null || !idPattern.matches(id)) return null
         val file = File(directory(context), "$id.json")
         if (!file.isFile || file.length() > MAX_BYTES) return null
         return runCatching { parse(file.readText()) }.getOrNull()
     }
 
-    fun isInstalled(context: Context, id: String): Boolean =
+    fun isInstalled(
+        context: Context,
+        id: String,
+    ): Boolean =
         CartlinkPackStore.allowed(context) && idPattern.matches(id) && File(directory(context), "$id.json").isFile
 
     @Synchronized
-    fun install(context: Context, raw: String): CartlinkWebManifest {
+    fun install(
+        context: Context,
+        raw: String,
+    ): CartlinkWebManifest {
         require(CartlinkPackStore.allowed(context))
         val manifest = parse(raw)
         val installed = list(context)
@@ -169,7 +202,10 @@ internal object CartlinkWebStore {
         return manifest
     }
 
-    fun remove(context: Context, id: String) {
+    fun remove(
+        context: Context,
+        id: String,
+    ) {
         require(CartlinkPackStore.allowed(context) && idPattern.matches(id))
         AtomicFile(File(directory(context), "$id.json")).delete()
     }

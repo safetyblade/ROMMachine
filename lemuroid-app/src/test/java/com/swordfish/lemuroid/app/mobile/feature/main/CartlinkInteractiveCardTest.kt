@@ -14,23 +14,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class CartlinkInteractiveCardTest {
-    private val examples = listOf(
-        """{"id":"combo","kind":"combo","steps":[{"input":"A"}]}""",
-        """{"id":"check","kind":"checklist","entries":[{"id":"a","label":"Task"}]}""",
-        """{"id":"map","kind":"map","region":"Region","markers":[{"id":"a","label":"Point","x":0.2,"y":0.8}]}""",
-        """{"id":"progress","kind":"progress","label":"Count","target":10,"initial":2}""",
-
+    private val examples =
+        listOf(
+            """{"id":"combo","kind":"combo","steps":[{"input":"A"}]}""",
+            """{"id":"check","kind":"checklist","entries":[{"id":"a","label":"Task"}]}""",
+            """{"id":"map","kind":"map","region":"Region","markers":[{"id":"a","label":"Point","x":0.2,"y":0.8}]}""",
+            """{"id":"progress","kind":"progress","label":"Count","target":10,"initial":2}""",
             """{"id":"calc","kind":"calculator","operation":"multiply",""" +
-            """"left":"A","right":"B","initialLeft":2,"initialRight":3}""",
-        """{"id":"compare","kind":"comparison","values":[{"label":"A","value":2}]}""",
-    )
+                """"left":"A","right":"B","initialLeft":2,"initialRight":3}""",
+            """{"id":"compare","kind":"comparison","values":[{"label":"A","value":2}]}""",
+        )
 
     @Test
     fun allKindsRoundTripThroughNativePinProtocolAndSavedReference() {
         for (example in examples) {
             val payload =
                 """{"v":2,"type":"reference","nonce":"n","companionId":"pokedeck",""" +
-                """"title":"Example","body":"Fallback","interactive":$example}"""
+                    """"title":"Example","body":"Fallback","interactive":$example}"""
             val card = CartlinkProtocol.parseMessage(payload, "n", CartlinkRegistry.pokedeck)
             assertNotNull(card)
             val reference = requireNotNull(card)

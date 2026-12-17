@@ -132,26 +132,28 @@ internal fun generation(
 
 /** Only an exact recognised title is treated as a known edition; hacks stay unverified. */
 internal fun inferredPokemonEdition(game: Game): String? {
-    val title = game.displayName().lowercase()
-        .replace("pokémon", "pokemon")
-        .replace(Regex("\\s*\\((usa|europe|japan|world|australia|en|english)\\)\\s*$"), "")
-        .trim().removeSuffix(" version").trim()
-    val editions = mapOf(
-        "pokemon red" to "red-blue", "pokemon blue" to "red-blue", "pokemon yellow" to "yellow",
-        "pokemon gold" to "gold-silver", "pokemon silver" to "gold-silver", "pokemon crystal" to "crystal",
-        "pokemon ruby" to "ruby-sapphire", "pokemon sapphire" to "ruby-sapphire", "pokemon emerald" to "emerald",
-        "pokemon firered" to "firered-leafgreen", "pokemon fire red" to "firered-leafgreen",
-        "pokemon leafgreen" to "firered-leafgreen", "pokemon leaf green" to "firered-leafgreen",
-        "pokemon diamond" to "diamond-pearl", "pokemon pearl" to "diamond-pearl", "pokemon platinum" to "platinum",
-        "pokemon heartgold" to "heartgold-soulsilver", "pokemon soulsilver" to "heartgold-soulsilver",
-        "pokemon black" to "black-white", "pokemon white" to "black-white",
-        "pokemon black 2" to "black-2-white-2", "pokemon white 2" to "black-2-white-2",
-        "pokemon x" to "x-y", "pokemon y" to "x-y", "pokemon omega ruby" to "omega-ruby-alpha-sapphire",
-        "pokemon alpha sapphire" to "omega-ruby-alpha-sapphire",
-        "pokemon sun" to "sun-moon",
-        "pokemon moon" to "sun-moon",
-        "pokemon ultra sun" to "ultra-sun-ultra-moon", "pokemon ultra moon" to "ultra-sun-ultra-moon",
-    )
+    val title =
+        game.displayName().lowercase()
+            .replace("pokémon", "pokemon")
+            .replace(Regex("\\s*\\((usa|europe|japan|world|australia|en|english)\\)\\s*$"), "")
+            .trim().removeSuffix(" version").trim()
+    val editions =
+        mapOf(
+            "pokemon red" to "red-blue", "pokemon blue" to "red-blue", "pokemon yellow" to "yellow",
+            "pokemon gold" to "gold-silver", "pokemon silver" to "gold-silver", "pokemon crystal" to "crystal",
+            "pokemon ruby" to "ruby-sapphire", "pokemon sapphire" to "ruby-sapphire", "pokemon emerald" to "emerald",
+            "pokemon firered" to "firered-leafgreen", "pokemon fire red" to "firered-leafgreen",
+            "pokemon leafgreen" to "firered-leafgreen", "pokemon leaf green" to "firered-leafgreen",
+            "pokemon diamond" to "diamond-pearl", "pokemon pearl" to "diamond-pearl", "pokemon platinum" to "platinum",
+            "pokemon heartgold" to "heartgold-soulsilver", "pokemon soulsilver" to "heartgold-soulsilver",
+            "pokemon black" to "black-white", "pokemon white" to "black-white",
+            "pokemon black 2" to "black-2-white-2", "pokemon white 2" to "black-2-white-2",
+            "pokemon x" to "x-y", "pokemon y" to "x-y", "pokemon omega ruby" to "omega-ruby-alpha-sapphire",
+            "pokemon alpha sapphire" to "omega-ruby-alpha-sapphire",
+            "pokemon sun" to "sun-moon",
+            "pokemon moon" to "sun-moon",
+            "pokemon ultra sun" to "ultra-sun-ultra-moon", "pokemon ultra moon" to "ultra-sun-ultra-moon",
+        )
     return editions[title]
 }
 
@@ -206,9 +208,10 @@ internal fun CartridgeCompanion(game: Game) {
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
     var expanded by remember { mutableStateOf(false) }
     val assignedSpec = CartlinkRegistry.installedById(context, prefs.assignedCompanionId)
-    val recommended = CartlinkRegistry.installedRecommendations(context, game).firstOrNull {
-        it.second.kind == CartlinkMatchKind.RECOMMENDED
-    }
+    val recommended =
+        CartlinkRegistry.installedRecommendations(context, game).firstOrNull {
+            it.second.kind == CartlinkMatchKind.RECOMMENDED
+        }
     val gen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
     val ruleset = prefs.setting(CartlinkRegistry.POKEDECK_ID, "ruleset") ?: "standard"
     val rulesetLabel = ruleset.replaceFirstChar { it.uppercase() }
@@ -614,13 +617,14 @@ internal fun Consult(
             key(currentSpec.id, resolvedGen, ruleset, attempt) {
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
-                val edition = remember(game.cartridgeId, game.displayName(), manualGen) {
-                    if (manualGen == null || manualGen == inferredGeneration(game)) {
-                        inferredPokemonEdition(game)
-                    } else {
-                        null
+                val edition =
+                    remember(game.cartridgeId, game.displayName(), manualGen) {
+                        if (manualGen == null || manualGen == inferredGeneration(game)) {
+                            inferredPokemonEdition(game)
+                        } else {
+                            null
+                        }
                     }
-                }
                 val workspace = settings(context, game).name
                 val target =
                     remember(origin, resolvedGen, ruleset, nonce, edition, workspace) {
@@ -682,9 +686,17 @@ internal fun Consult(
                     searchRequest++
                     searchResults = null
                     runCatching {
-                        channel.postMessage(WebMessage(CartlinkSearchProtocol.search(
-                            nonce, searchRequest, searchQuery, searchKind, searchOffset,
-                        )))
+                        channel.postMessage(
+                            WebMessage(
+                                CartlinkSearchProtocol.search(
+                                    nonce,
+                                    searchRequest,
+                                    searchQuery,
+                                    searchKind,
+                                    searchOffset,
+                                ),
+                            ),
+                        )
                     }
                 }
 
@@ -727,7 +739,9 @@ internal fun Consult(
                                 }
                                 if (!activeProfileMayUseCompanion(context) ||
                                     (currentSpec.externalWeb && !CartlinkWebStore.isInstalled(context, currentSpec.id))
-                                ) return
+                                ) {
+                                    return
+                                }
                                 when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
                                     is CartlinkSearchEvent.State -> {
                                         searchKinds = event.kinds
@@ -741,7 +755,9 @@ internal fun Consult(
                                     is CartlinkSearchEvent.Results -> {
                                         if (event.requestId == searchRequest && event.query == searchQuery &&
                                             event.kind == searchKind && event.offset == searchOffset
-                                        ) searchResults = event
+                                        ) {
+                                            searchResults = event
+                                        }
                                         return
                                     }
                                     null -> Unit
@@ -755,7 +771,9 @@ internal fun Consult(
                                     ) ?: return
                                 if (currentSpec.externalWeb &&
                                     (parsed.protocolVersion != 2 || searchKinds.isEmpty())
-                                ) return
+                                ) {
+                                    return
+                                }
                                 if (--remainingPins < 0) return
                                 val enriched =
                                     PokeDeckReferenceEnricher.enrich(
@@ -985,8 +1003,10 @@ internal fun Consult(
                                                     isMainFrame = request.isForMainFrame,
                                                 )
                                             if (allowed &&
-                                                (!currentSpec.externalWeb ||
-                                                    CartlinkWebStore.isInstalled(context, currentSpec.id))
+                                                (
+                                                    !currentSpec.externalWeb ||
+                                                        CartlinkWebStore.isInstalled(context, currentSpec.id)
+                                                )
                                             ) {
                                                 return resources.fetch(uri)
                                             }

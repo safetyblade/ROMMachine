@@ -15,11 +15,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class CartlinkWebStoreTest {
-    private val sample = """
+    private val sample =
+        """
         {"schemaVersion":1,"type":"web","id":"test-provider","name":"Test Provider",
         "version":"1.0","entryUrl":"https://example-provider.vercel.app/reference.html",
         "games":["Example Game"],"capabilities":["search","pin","reference"],"license":"CC0"}
-    """.trimIndent()
+        """.trimIndent()
 
     @Test
     fun validProviderUsesItsOwnOriginAndRequiresV2() {
@@ -87,8 +88,8 @@ class CartlinkWebStoreTest {
         val spec = CartlinkWebStore.parse(sample).spec()
         val raw =
             """{"v":2,"type":"reference","nonce":"n",""" +
-            """"companionId":"test-provider","title":"A","body":"B",""" +
-            """"imageUrl":"https://example-provider.vercel.app/a.png"}"""
+                """"companionId":"test-provider","title":"A","body":"B",""" +
+                """"imageUrl":"https://example-provider.vercel.app/a.png"}"""
         assertNull(CartlinkProtocol.parseMessage(raw, "n", spec, true))
     }
 }

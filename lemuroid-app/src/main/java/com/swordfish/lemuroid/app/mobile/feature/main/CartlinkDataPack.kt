@@ -47,29 +47,36 @@ internal data class CartlinkDataPack(
     val license: String,
     val records: List<CartlinkPackRecord>,
 ) {
-    fun spec() = CartlinkCompanionSpec(
-        id = id,
-        displayName = name,
-        summary = "Installed data pack · $version",
-        iconRes = R.drawable.cartdeck_brand_cartlink,
-        trustedOrigin = "",
-        allowedSubresourceHosts = emptyMap(),
-        capabilities = setOf(CartlinkCapability.INTERACTIVE_PANEL, CartlinkCapability.FULL_SCREEN_WORKSPACE,
-            CartlinkCapability.PINNED_REFERENCE, CartlinkCapability.DOCKED_REFERENCE),
-        supportedModes = CartlinkPresentationMode.entries.toSet(),
-        protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
-        juniorAllowed = false,
-        requiresConfiguration = false,
-        compatibilityMatcher = { game ->
-            val matched = games.any {
-                it.equals(game.displayName(), ignoreCase = true) || it.equals(game.title, ignoreCase = true)
-            }
-            CartlinkRecommendation(
-                if (matched) CartlinkMatchKind.RECOMMENDED else CartlinkMatchKind.AVAILABLE,
-                if (matched) "Game matched" else "Available for manual assignment",
-            )
-        },
-    )
+    fun spec() =
+        CartlinkCompanionSpec(
+            id = id,
+            displayName = name,
+            summary = "Installed data pack · $version",
+            iconRes = R.drawable.cartdeck_brand_cartlink,
+            trustedOrigin = "",
+            allowedSubresourceHosts = emptyMap(),
+            capabilities =
+                setOf(
+                    CartlinkCapability.INTERACTIVE_PANEL,
+                    CartlinkCapability.FULL_SCREEN_WORKSPACE,
+                    CartlinkCapability.PINNED_REFERENCE,
+                    CartlinkCapability.DOCKED_REFERENCE,
+                ),
+            supportedModes = CartlinkPresentationMode.entries.toSet(),
+            protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
+            juniorAllowed = false,
+            requiresConfiguration = false,
+            compatibilityMatcher = { game ->
+                val matched =
+                    games.any {
+                        it.equals(game.displayName(), ignoreCase = true) || it.equals(game.title, ignoreCase = true)
+                    }
+                CartlinkRecommendation(
+                    if (matched) CartlinkMatchKind.RECOMMENDED else CartlinkMatchKind.AVAILABLE,
+                    if (matched) "Game matched" else "Available for manual assignment",
+                )
+            },
+        )
 }
 
 internal object CartlinkPackStore {
@@ -93,10 +100,17 @@ internal object CartlinkPackStore {
         require(raw.toByteArray().size <= MAX_BYTES)
         val obj = JSONObject(raw)
         require(obj.getInt("schemaVersion") == 1 && obj.getString("type") == "data")
-        fun clean(value: String, max: Int): String {
-            require(value.isNotBlank() && value.length <= max && value.none {
-                it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
-            }) { "Invalid text field" }
+
+        fun clean(
+            value: String,
+            max: Int,
+        ): String {
+            require(
+                value.isNotBlank() && value.length <= max &&
+                    value.none {
+                        it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
+                    },
+            ) { "Invalid text field" }
             return value
         }
         val id = obj.getString("id")
@@ -105,36 +119,46 @@ internal object CartlinkPackStore {
         require(games.length() in 1..100)
         val records = obj.getJSONArray("records")
         require(records.length() in 1..5000)
-        val parsed = (0 until records.length()).map { i ->
-            val row = records.getJSONObject(i)
-            val rid = row.getString("id")
-            require(recordId.matches(rid))
-            val attrs = row.optJSONArray("attributes")
-            require((attrs?.length() ?: 0) <= 8)
-            CartlinkPackRecord(
-                rid, clean(row.getString("category"), 32), clean(row.getString("title"), 80),
-                clean(row.getString("body"), 400),
-                (0 until (attrs?.length() ?: 0)).map { n ->
-                    val a = requireNotNull(attrs).getJSONObject(n)
-                    clean(a.getString("k"), 36) to clean(a.getString("v"), 96)
-                },
-                if (row.has("interactive")) {
-                    row.getJSONObject("interactive").toString().also {
-                        require(CartlinkCardContract.parse(it) != null)
-                        require(it.toByteArray().size <= 3000)
-                    }
-                } else null,
-            )
-        }
+        val parsed =
+            (0 until records.length()).map { i ->
+                val row = records.getJSONObject(i)
+                val rid = row.getString("id")
+                require(recordId.matches(rid))
+                val attrs = row.optJSONArray("attributes")
+                require((attrs?.length() ?: 0) <= 8)
+                CartlinkPackRecord(
+                    rid,
+                    clean(row.getString("category"), 32),
+                    clean(row.getString("title"), 80),
+                    clean(row.getString("body"), 400),
+                    (0 until (attrs?.length() ?: 0)).map { n ->
+                        val a = requireNotNull(attrs).getJSONObject(n)
+                        clean(a.getString("k"), 36) to clean(a.getString("v"), 96)
+                    },
+                    if (row.has("interactive")) {
+                        row.getJSONObject("interactive").toString().also {
+                            require(CartlinkCardContract.parse(it) != null)
+                            require(it.toByteArray().size <= 3000)
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
         require(parsed.map { it.id }.distinct().size == parsed.size) { "Duplicate record IDs" }
-        return CartlinkDataPack(id, clean(obj.getString("name"), 64), clean(obj.getString("version"), 32),
+        return CartlinkDataPack(
+            id,
+            clean(obj.getString("name"), 64),
+            clean(obj.getString("version"), 32),
             (0 until games.length()).map { clean(games.getString(it), 100) },
-            clean(obj.getString("license"), 160), parsed)
+            clean(obj.getString("license"), 160),
+            parsed,
+        )
     }
 
     private fun directory(context: Context) = File(context.filesDir, "cartdeck/cartlink-packs")
-    fun allowed(context: Context): Boolean =
-        ProfileRuntimeResolver.activeIdentity(context).kind != ProfileKind.JUNIOR
+
+    fun allowed(context: Context): Boolean = ProfileRuntimeResolver.activeIdentity(context).kind != ProfileKind.JUNIOR
 
     fun list(context: Context): List<CartlinkDataPack> {
         if (!allowed(context)) return emptyList()
@@ -144,16 +168,24 @@ internal object CartlinkPackStore {
             }.sortedBy { it.name }
     }
 
-    fun isInstalled(context: Context, id: String): Boolean =
-        allowed(context) && pluginId.matches(id) && File(directory(context), "$id.json").isFile
+    fun isInstalled(
+        context: Context,
+        id: String,
+    ): Boolean = allowed(context) && pluginId.matches(id) && File(directory(context), "$id.json").isFile
 
-    fun find(context: Context, id: String?): CartlinkDataPack? {
+    fun find(
+        context: Context,
+        id: String?,
+    ): CartlinkDataPack? {
         if (!allowed(context) || id == null || !pluginId.matches(id)) return null
         val file = File(directory(context), "$id.json")
         return runCatching { file.inputStream().use { parse(readBounded(it)) } }.getOrNull()
     }
 
-    fun install(context: Context, raw: String): CartlinkDataPack {
+    fun install(
+        context: Context,
+        raw: String,
+    ): CartlinkDataPack {
         require(allowed(context))
         val pack = parse(raw)
         val dir = directory(context).apply { mkdirs() }
@@ -172,31 +204,42 @@ internal object CartlinkPackStore {
         return pack
     }
 
-    fun remove(context: Context, id: String) {
+    fun remove(
+        context: Context,
+        id: String,
+    ) {
         require(allowed(context) && pluginId.matches(id))
         AtomicFile(File(directory(context), "$id.json")).delete()
     }
 }
 
 @Composable
-internal fun CartlinkPackPanel(pack: CartlinkDataPack, gameKey: String, pin: (CartlinkReference) -> Unit) {
+internal fun CartlinkPackPanel(
+    pack: CartlinkDataPack,
+    gameKey: String,
+    pin: (CartlinkReference) -> Unit,
+) {
     val context = LocalContext.current
-    val prefs = remember(gameKey, pack.id) {
-        context.getSharedPreferences("cartlink-pack-$gameKey-${pack.id}", 0)
-    }
+    val prefs =
+        remember(gameKey, pack.id) {
+            context.getSharedPreferences("cartlink-pack-$gameKey-${pack.id}", 0)
+        }
     var query by remember(prefs) { mutableStateOf(prefs.getString("query", "").orEmpty()) }
     var category by remember(prefs) { mutableStateOf(prefs.getString("category", "").orEmpty()) }
     var selected by remember(prefs) { mutableStateOf(prefs.getString("selected", "").orEmpty()) }
     var limit by remember(query, category) { mutableStateOf(30) }
     val categories = remember(pack) { pack.records.map { it.category }.distinct().sorted() }
-    val matches = remember(pack, query, category) {
-        pack.records.filter {
-            (category.isBlank() || it.category == category) &&
-                (it.title.contains(query, true) || it.id.contains(query, true) || it.body.contains(query, true))
+    val matches =
+        remember(pack, query, category) {
+            pack.records.filter {
+                (category.isBlank() || it.category == category) &&
+                    (it.title.contains(query, true) || it.id.contains(query, true) || it.body.contains(query, true))
+            }
         }
-    }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text("${pack.name} · ${pack.version}", style = MaterialTheme.typography.titleMedium)
         Text("Offline data pack · ${pack.license}", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(value = query, onValueChange = {
@@ -217,9 +260,17 @@ internal fun CartlinkPackPanel(pack: CartlinkDataPack, gameKey: String, pin: (Ca
             record.attributes.forEach { (k, v) -> Text("$k: $v") }
             OutlinedButton(onClick = {
                 if (activeProfileMayUseCompanion(context) && CartlinkPackStore.find(context, pack.id) != null) {
-                    pin(CartlinkReference(companionId = pack.id, title = record.title,
-                        subtitle = record.category, body = record.body, attributes = record.attributes,
-                        protocolVersion = 2, interactiveCard = record.interactiveCard))
+                    pin(
+                        CartlinkReference(
+                            companionId = pack.id,
+                            title = record.title,
+                            subtitle = record.category,
+                            body = record.body,
+                            attributes = record.attributes,
+                            protocolVersion = 2,
+                            interactiveCard = record.interactiveCard,
+                        ),
+                    )
                 }
             }) { Text("Pin reference") }
         }

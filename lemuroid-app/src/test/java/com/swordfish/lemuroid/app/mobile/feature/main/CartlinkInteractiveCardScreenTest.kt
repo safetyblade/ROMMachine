@@ -26,16 +26,18 @@ class CartlinkInteractiveCardScreenTest {
     fun comboAndProgressControlsUpdateVisibleState() {
         val store = compose.activity.getSharedPreferences("cl-c-ui-test", 0)
         store.edit().clear().commit()
-        val combo = CartlinkReference(
-            title = "Combo",
-            body = "",
-            interactiveCard = """{"id":"combo","kind":"combo","steps":[{"input":"A"},{"input":"B"}]}""",
-        )
-        val progress = CartlinkReference(
-            title = "Progress",
-            body = "",
-            interactiveCard = """{"id":"progress","kind":"progress","label":"Objectives","target":5,"initial":1}""",
-        )
+        val combo =
+            CartlinkReference(
+                title = "Combo",
+                body = "",
+                interactiveCard = """{"id":"combo","kind":"combo","steps":[{"input":"A"},{"input":"B"}]}""",
+            )
+        val progress =
+            CartlinkReference(
+                title = "Progress",
+                body = "",
+                interactiveCard = """{"id":"progress","kind":"progress","label":"Objectives","target":5,"initial":1}""",
+            )
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalCartlinkCardPreferences provides store) {

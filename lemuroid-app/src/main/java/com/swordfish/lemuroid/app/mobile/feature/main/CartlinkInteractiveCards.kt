@@ -33,20 +33,31 @@ internal val LocalCartlinkCardPreferences = compositionLocalOf<SharedPreferences
 
 /** Small per-profile/cartridge interaction store, bounded to 32 card revisions. */
 internal object CartlinkCardState {
-    fun key(provider: String, card: CartlinkCard, raw: String): String =
+    fun key(
+        provider: String,
+        card: CartlinkCard,
+        raw: String,
+    ): String =
         MessageDigest.getInstance("SHA-256").digest("$provider:${card.id}:$raw".toByteArray())
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-    private fun load(store: SharedPreferences?): JSONObject = runCatching {
-        val raw = store?.getString("interactive", "{}") ?: "{}"
-        require(raw.length <= 32_768)
-        JSONObject(raw)
-    }.getOrDefault(JSONObject())
+    private fun load(store: SharedPreferences?): JSONObject =
+        runCatching {
+            val raw = store?.getString("interactive", "{}") ?: "{}"
+            require(raw.length <= 32_768)
+            JSONObject(raw)
+        }.getOrDefault(JSONObject())
 
-    fun read(store: SharedPreferences?, key: String): String? =
-        load(store).optString(key).takeIf { it.isNotEmpty() && it.length <= 2048 }
+    fun read(
+        store: SharedPreferences?,
+        key: String,
+    ): String? = load(store).optString(key).takeIf { it.isNotEmpty() && it.length <= 2048 }
 
-    fun write(store: SharedPreferences?, key: String, value: String) {
+    fun write(
+        store: SharedPreferences?,
+        key: String,
+        value: String,
+    ) {
         if (store == null || value.length > 2048) return
         val obj = load(store)
         obj.remove(key)
@@ -64,6 +75,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
     val store = LocalCartlinkCardPreferences.current
     val stateKey = remember(reference.companionId, raw) { CartlinkCardState.key(reference.companionId, card, raw) }
     var saved by remember(store, stateKey) { mutableStateOf(CartlinkCardState.read(store, stateKey).orEmpty()) }
+
     fun update(value: String) {
         saved = value
         CartlinkCardState.write(store, stateKey, value)
@@ -79,7 +91,9 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     if (card.steps[step].note.isNotBlank()) {
                         Text(card.steps[step].note, style = MaterialTheme.typography.bodySmall)
                     }
-                } else Text("Sequence complete", style = MaterialTheme.typography.titleMedium)
+                } else {
+                    Text("Sequence complete", style = MaterialTheme.typography.titleMedium)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
                         onClick = { update((step - 1).coerceAtLeast(0).toString()) },
@@ -173,35 +187,46 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                 val parts = saved.split("|")
                 val left = parts.getOrNull(0)?.takeIf { parts.size == 2 } ?: card.initialLeft.toString()
                 val right = parts.getOrNull(1)?.takeIf { parts.size == 2 } ?: card.initialRight.toString()
-                val operation = when (card.operation) {
-                    "add" -> "+"
-                    "subtract" -> "−"
-                    "multiply" -> "×"
-                    "divide" -> "÷"
-                    else -> "% of (right percent of left)"
-                }
+                val operation =
+                    when (card.operation) {
+                        "add" -> "+"
+                        "subtract" -> "−"
+                        "multiply" -> "×"
+                        "divide" -> "÷"
+                        else -> "% of (right percent of left)"
+                    }
                 Text(operation, style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(
                     value = left,
                     onValueChange = { update(it.filter { c -> c in "0123456789.-" }.take(20) + "|" + right) },
-                    label = { Text(card.left) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    label = { Text(card.left) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
                 OutlinedTextField(
                     value = right,
                     onValueChange = { update(left + "|" + it.filter { c -> c in "0123456789.-" }.take(20)) },
-                    label = { Text(card.right) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                val result = left.toDoubleOrNull()?.let { a ->
-                    right.toDoubleOrNull()?.let { b -> CartlinkCardContract.calculate(card.operation, a, b) }
-                }
-                val resultText = if (result == null) {
-                    "Enter valid numbers"
-                } else {
-                    val formatted = String.format(Locale.ROOT, "%.4f", result).trimEnd('0').trimEnd('.')
-                    "$formatted ${card.unit}"
-                }
-                Text(resultText,
-                    style = MaterialTheme.typography.titleMedium)
+                    label = { Text(card.right) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                val result =
+                    left.toDoubleOrNull()?.let { a ->
+                        right.toDoubleOrNull()?.let { b -> CartlinkCardContract.calculate(card.operation, a, b) }
+                    }
+                val resultText =
+                    if (result == null) {
+                        "Enter valid numbers"
+                    } else {
+                        val formatted = String.format(Locale.ROOT, "%.4f", result).trimEnd('0').trimEnd('.')
+                        "$formatted ${card.unit}"
+                    }
+                Text(
+                    resultText,
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 TextButton(onClick = { update("") }) { Text("Reset") }
             }
             is CartlinkCard.Comparison -> {

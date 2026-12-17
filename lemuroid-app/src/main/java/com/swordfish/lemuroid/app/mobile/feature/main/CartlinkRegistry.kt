@@ -129,15 +129,20 @@ internal object CartlinkRegistry {
 
     fun byId(id: String?): CartlinkCompanionSpec? = companions.firstOrNull { it.id == id }
 
-    fun installedById(context: Context, id: String?): CartlinkCompanionSpec? =
+    fun installedById(
+        context: Context,
+        id: String?,
+    ): CartlinkCompanionSpec? =
         byId(id) ?: CartlinkPackStore.find(context, id)?.spec() ?: CartlinkWebStore.find(context, id)?.spec()
 
     fun installedRecommendations(
         context: Context,
         game: Game,
     ): List<Pair<CartlinkCompanionSpec, CartlinkRecommendation>> =
-        (companions + CartlinkPackStore.list(context).map { it.spec() } +
-            CartlinkWebStore.list(context).map { it.spec() })
+        (
+            companions + CartlinkPackStore.list(context).map { it.spec() } +
+                CartlinkWebStore.list(context).map { it.spec() }
+        )
             .map { it to it.compatibilityMatcher(game) }
             .sortedBy { if (it.second.kind == CartlinkMatchKind.RECOMMENDED) 0 else 1 }
 
@@ -165,7 +170,9 @@ internal object CartlinkRegistry {
         if (uri.scheme != "https" || method != "GET") return false
         if (spec.externalWeb &&
             (uri.encodedAuthority != spec.originUri.host || uri.userInfo != null || uri.port != -1)
-        ) return false
+        ) {
+            return false
+        }
         val authority = uri.encodedAuthority ?: return false
         val path = uri.path.orEmpty()
         if (isMainFrame) {
@@ -286,11 +293,14 @@ internal data class CartlinkReference(
                     sequences = seqs,
                     tags = tags,
                     protocolVersion = obj.optInt("v", CartlinkRegistry.PROTOCOL_VERSION_V1),
-                    interactiveCard = if (obj.has("interactive")) {
-                        obj.getJSONObject("interactive").toString().also {
-                            require(CartlinkCardContract.parse(it) != null)
-                        }
-                    } else null,
+                    interactiveCard =
+                        if (obj.has("interactive")) {
+                            obj.getJSONObject("interactive").toString().also {
+                                require(CartlinkCardContract.parse(it) != null)
+                            }
+                        } else {
+                            null
+                        },
                 )
             }.getOrNull()
         }
@@ -440,11 +450,14 @@ internal object CartlinkProtocol {
                             tags.add(tag)
                         }
                     }
-                    val interactive = if (obj.has("interactive")) {
-                        obj.getJSONObject("interactive").toString().also {
-                            require(CartlinkCardContract.parse(it) != null)
+                    val interactive =
+                        if (obj.has("interactive")) {
+                            obj.getJSONObject("interactive").toString().also {
+                                require(CartlinkCardContract.parse(it) != null)
+                            }
+                        } else {
+                            null
                         }
-                    } else null
                     require(
                         body.isNotBlank() || attrs.isNotEmpty() || items.isNotEmpty() ||
                             tableRows.isNotEmpty() || sequences.isNotEmpty() || tags.isNotEmpty() ||
@@ -559,7 +572,9 @@ internal object PokeDeckReferenceEnricher {
         // Versioned cards already carry selected, context-labelled fields. Only enrich legacy pins.
         if (spec.id != CartlinkRegistry.POKEDECK_ID ||
             reference.protocolVersion != CartlinkRegistry.PROTOCOL_VERSION_V1
-        ) return reference
+        ) {
+            return reference
+        }
         val dexId =
             Regex("#(\\d+)")
                 .find(reference.subtitle.orEmpty() + " " + reference.body)

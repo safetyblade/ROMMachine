@@ -89,15 +89,16 @@ internal class CompanionState {
                     index = 0
                 }
                 val cardId = value.interactiveCard?.let { CartlinkCardContract.parse(it)?.id }
-                val existing = cards.indexOfFirst {
-                    val sameIdentity =
-                        if (cardId != null) {
-                            it.interactiveCard?.let { raw -> CartlinkCardContract.parse(raw)?.id } == cardId
-                        } else {
-                            it.interactiveCard == null && it.title == value.title && it.subtitle == value.subtitle
-                        }
-                    it.companionId == value.companionId && sameIdentity
-                }
+                val existing =
+                    cards.indexOfFirst {
+                        val sameIdentity =
+                            if (cardId != null) {
+                                it.interactiveCard?.let { raw -> CartlinkCardContract.parse(raw)?.id } == cardId
+                            } else {
+                                it.interactiveCard == null && it.title == value.title && it.subtitle == value.subtitle
+                            }
+                        it.companionId == value.companionId && sameIdentity
+                    }
                 if (existing >= 0) {
                     cards = cards.mapIndexed { i, card -> if (i == existing) value else card }
                     index = existing
@@ -121,20 +122,29 @@ internal class CompanionState {
         persist()
     }
 
-    fun bindWorkspace(context: Context, game: Game, key: String) {
+    fun bindWorkspace(
+        context: Context,
+        game: Game,
+        key: String,
+    ) {
         if (workspaceKey == key) return
         val initial = if (workspaceKey == null) reference else null
         workspaceKey = key
         workspace = context.getSharedPreferences("cartlink-workspace-$key", 0)
         val assigned = CartlinkPreferencesStore.activeCompanion(context, game)?.id
-        cards = if (assigned == null) emptyList() else runCatching {
-            val raw = workspace?.getString("cards", "[]") ?: "[]"
-            require(raw.length <= 70_000)
-            val array = JSONArray(raw)
-            (0 until minOf(array.length(), 8)).mapNotNull {
-                CartlinkReference.fromJson(array.optString(it))
-            }.filter { it.companionId == assigned }
-        }.getOrDefault(emptyList())
+        cards =
+            if (assigned == null) {
+                emptyList()
+            } else {
+                runCatching {
+                    val raw = workspace?.getString("cards", "[]") ?: "[]"
+                    require(raw.length <= 70_000)
+                    val array = JSONArray(raw)
+                    (0 until minOf(array.length(), 8)).mapNotNull {
+                        CartlinkReference.fromJson(array.optString(it))
+                    }.filter { it.companionId == assigned }
+                }.getOrDefault(emptyList())
+            }
         index = (workspace?.getInt("index", 0) ?: 0).coerceAtMost(cards.lastIndex).coerceAtLeast(0)
         if (initial != null && initial.companionId == assigned) reference = initial else persist()
     }
@@ -145,6 +155,7 @@ internal class CompanionState {
         cards.forEach { array.put(it.toJson()) }
         store.edit().putString("cards", array.toString()).putInt("index", index).apply()
     }
+
     var hidden by mutableStateOf(false)
     var locked by mutableStateOf(false)
 
@@ -181,16 +192,18 @@ internal fun ReferenceOverlay(
         remember(workspaceKey, orientation) {
             context.getSharedPreferences("reference-" + workspaceKey + "-" + orientation, 0)
         }
-    val card = state.reference?.takeIf {
-        CartlinkRegistry.byId(it.companionId) != null ||
-            CartlinkPackStore.isInstalled(context, it.companionId) ||
-            CartlinkWebStore.isInstalled(context, it.companionId)
-    }
+    val card =
+        state.reference?.takeIf {
+            CartlinkRegistry.byId(it.companionId) != null ||
+                CartlinkPackStore.isInstalled(context, it.companionId) ||
+                CartlinkWebStore.isInstalled(context, it.companionId)
+        }
     var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
-    val interactions = remember(workspaceKey) {
-        context.getSharedPreferences("cartlink-interactive-$workspaceKey", 0)
-    }
+    val interactions =
+        remember(workspaceKey) {
+            context.getSharedPreferences("cartlink-interactive-$workspaceKey", 0)
+        }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = maxWidth >= 600.dp && maxHeight >= 360.dp
         val top = !side && maxHeight >= 560.dp && maxWidth >= 320.dp

@@ -12,12 +12,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class CartlinkDataPackTest {
-    private val example = """
+    private val example =
+        """
         {"schemaVersion":1,"type":"data","id":"pack-test-example","name":"Example","version":"1",
         "games":["Example Game"],"license":"CC0","records":[
         {"id":"first","category":"Moves","title":"Sample","body":"Original example",
         "attributes":[{"k":"Goal","v":"Practice"}]}]}
-    """.trimIndent()
+        """.trimIndent()
 
     @Test
     fun parseAndValidatePack() {

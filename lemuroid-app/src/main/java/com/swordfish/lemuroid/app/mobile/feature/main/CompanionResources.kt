@@ -36,6 +36,7 @@ internal class CompanionResources(
         }
         return headers
     }
+
     private val budget = AtomicLong(96L * 1024 * 1024)
 
     fun fetch(uri: Uri): WebResourceResponse {
@@ -53,15 +54,17 @@ internal class CompanionResources(
         }
 
         val cacheKey = uri.toString()
-        if (!restrictedExternal) cacheGet(cacheKey)?.let { cached ->
-            return WebResourceResponse(
-                cached.mime,
-                cached.encoding,
-                200,
-                "OK",
-                mapOf("Access-Control-Allow-Origin" to corsOrigin),
-                cached.bytes.inputStream(),
-            )
+        if (!restrictedExternal) {
+            cacheGet(cacheKey)?.let { cached ->
+                return WebResourceResponse(
+                    cached.mime,
+                    cached.encoding,
+                    200,
+                    "OK",
+                    mapOf("Access-Control-Allow-Origin" to corsOrigin),
+                    cached.bytes.inputStream(),
+                )
+            }
         }
 
         val limit = if (uri.host == primaryHost) 12 * 1024 * 1024 else 4 * 1024 * 1024
