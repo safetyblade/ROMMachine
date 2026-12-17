@@ -36,6 +36,33 @@ jobs:
           $settings
           $expected = if ('${{ matrix.arch }}' -eq 'arm64') { 'aarch64|arm64' } else { 'amd64|x86_64' }
           if ($settings -notmatch "os\.arch\s*=\s*($expected)\b") { throw 'Wrong JVM architecture' }
+      - name: Build pinned mGBA and native host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone https://github.com/mgba-emu/mgba.git "$env:RUNNER_TEMP/mgba"
+          if ($LASTEXITCODE) { throw 'clone failed' }
+          git -C "$env:RUNNER_TEMP/mgba" checkout --detach 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
+          if ($LASTEXITCODE) { throw 'checkout failed' }
+          $arch = if ('${{ matrix.arch }}' -eq 'arm64') { 'ARM64' } else { 'x64' }
+          cmake -S "$env:RUNNER_TEMP/mgba" -B "$env:RUNNER_TEMP/mgba-build" -A $arch -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DLIBMGBA_ONLY=ON -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF
+          if ($LASTEXITCODE) { throw 'mGBA configure failed' }
+          cmake --build "$env:RUNNER_TEMP/mgba-build" --config Release --target mgba_libretro
+          if ($LASTEXITCODE) { throw 'mGBA build failed' }
+          cmake -S cartdeck-windows/native -B "$env:RUNNER_TEMP/host-build" -A $arch "-DMGBA_SOURCE=$env:RUNNER_TEMP/mgba"
+          if ($LASTEXITCODE) { throw 'host configure failed' }
+          cmake --build "$env:RUNNER_TEMP/host-build" --config Release
+          if ($LASTEXITCODE) { throw 'host build failed' }
+          $pkg = New-Item -ItemType Directory -Force cartdeck-windows/native-package
+          $dll = @(Get-ChildItem "$env:RUNNER_TEMP/mgba-build" -Recurse -Filter mgba_libretro.dll)
+          if ($dll.Count -ne 1) { throw 'Expected exactly one mGBA DLL' }
+          Copy-Item $dll[0].FullName $pkg.FullName
+          Copy-Item "$env:RUNNER_TEMP/host-build/Release/cartdeck-gba-host.exe" $pkg.FullName
+          Copy-Item "$env:RUNNER_TEMP/mgba/LICENSE" "$($pkg.FullName)/MGBA-LICENSE"
+          python cartdeck-windows/native/make_fixture.py "$env:RUNNER_TEMP/fixture.gba"
+          if ($LASTEXITCODE) { throw 'fixture generation failed' }
+          & "$($pkg.FullName)/cartdeck-gba-host.exe" "$($pkg.FullName)/mgba_libretro.dll" "$env:RUNNER_TEMP/fixture.gba" "$env:RUNNER_TEMP/fixture.sav" --smoke
+          if ($LASTEXITCODE) { throw 'mGBA execution proof failed' }
       - name: Build development installer
         working-directory: cartdeck-windows
         run: gradle --no-daemon check packageMsi

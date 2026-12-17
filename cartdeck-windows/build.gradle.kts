@@ -10,6 +10,7 @@ dependencies {
     implementation(compose.material3)
 }
 tasks.processResources {
+    from("native-package") { into("native-runtime") }
     from("../design/cartdeck-v03") {
         include("**/*.svg", "**/*.json")
         into("canonical-design/v03")
