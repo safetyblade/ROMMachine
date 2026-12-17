@@ -41,6 +41,7 @@ jobs:
           git -C upstream submodule update --init external/sdl
           python3 scripts/vita/isolate_sdl.py upstream vita-host-evidence
           python3 vita-host/prepare_host.py upstream
+          python3 vita-host/test_control_ownership.py upstream
           git -C upstream diff --binary -- android/app/src/main/java > vita-host-evidence/android-host.patch
           git -C upstream rev-parse HEAD > vita-host-evidence/source-sha.txt
           sdkmanager --install 'platforms;android-35' 'build-tools;34.0.0'
