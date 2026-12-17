@@ -123,6 +123,7 @@ internal fun XboxGameControls(
             }.collectAsState(TouchControllerSettingsManager.Settings()).value
         val root = remember { mutableStateOf<Rect?>(null) }
         val video = remember { mutableStateOf<Rect?>(null) }
+        val measuredVitaVideo = remember { mutableStateOf<Rect?>(null) }
         val bounds = remember(landscape) { mutableStateMapOf<String, Rect>() }
         val observe: (String, Rect) -> Unit =
             remember(bounds) {
@@ -182,12 +183,68 @@ internal fun XboxGameControls(
             remember(game, standalone) {
                 if (game != null && !standalone) runCatching { GripArcManifest.load(context) }.getOrNull() else null
             }
-        val viewport = video.value
         var chassisWindowBottom by remember { mutableFloatStateOf(0f) }
         val windowView = LocalView.current
         val origin = root.value
         val safeDrawing = WindowInsets.safeDrawing
         val safeGestures = WindowInsets.safeGestures
+        val fitVita = hostSystem == SystemID.PLAYSTATION_VITA && authoredDeck && !useMotionArc
+        val preferredVita = measuredVitaVideo.value
+        val vitaSafe =
+            if (fitVita && origin != null) {
+                val scale = density.density
+                val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
+                PivotArcBounds(
+                    maxOf(safeDrawing.getLeft(density, direction), safeGestures.getLeft(density, direction)) /
+                        scale + 8f,
+                    maxOf(safeDrawing.getTop(density), safeGestures.getTop(density)) / scale + 8f,
+                    origin.width / scale -
+                        maxOf(safeDrawing.getRight(density, direction), safeGestures.getRight(density, direction)) /
+                        scale - 8f,
+                    origin.height / scale -
+                        maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)) / scale - 8f,
+                )
+            } else {
+                null
+            }
+        val vitaViewport =
+            if (fitVita && origin != null && preferredVita != null && vitaSafe != null && inventory != null) {
+                val scale = density.density
+                val preferred =
+                    PivotArcBounds(
+                        (preferredVita.left - origin.left) / scale,
+                        (preferredVita.top - origin.top) / scale,
+                        (preferredVita.right - origin.left) / scale,
+                        (preferredVita.bottom - origin.top) / scale,
+                    )
+                val fitted =
+                    remember(inventory, vitaSafe, preferred, landscape) {
+                        StandaloneGripArcLayout.fitVitaAperture(inventory, vitaSafe, preferred, landscape)
+                    }
+                fitted?.let {
+                    Rect(
+                        origin.left + it.left * scale,
+                        origin.top + it.top * scale,
+                        origin.left + it.right * scale,
+                        origin.top + it.bottom * scale,
+                    )
+                }
+            } else {
+                null
+            }
+        val viewport = if (fitVita) vitaViewport ?: preferredVita else video.value
+        androidx.compose.runtime.LaunchedEffect(fitVita, viewport) {
+            if (fitVita && viewport != null) {
+                NativeViewportPolicy.inwardPixels(
+                    viewport.left,
+                    viewport.top,
+                    viewport.right,
+                    viewport.bottom,
+                )?.let { pixels ->
+                    onViewport(AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom))
+                }
+            }
+        }
         val motionFit =
             if (useMotionArc && origin != null && viewport != null && motionProfile != null) {
                 val scale = density.density
@@ -419,7 +476,7 @@ internal fun XboxGameControls(
             if (gripChassis || border != DisplaySettingsStore.Border.OFF) {
                 CartdeckConsoleShell(
                     tokens = tokens,
-                    videoBounds = video.value,
+                    videoBounds = viewport,
                     rootBounds = root.value,
                     isLandscape = landscape,
                     controlBounds = measuredBounds.values.toList(),
@@ -434,7 +491,7 @@ internal fun XboxGameControls(
                 )
             }
             if (border != DisplaySettingsStore.Border.OFF) {
-                SmartVisualSurround(display.effective.surroundArt, video.value, root.value)
+                SmartVisualSurround(display.effective.surroundArt, viewport, root.value)
             }
             if (standalone && hardwareBorder && placement != null) {
                 StandaloneGripArcHardware(placement, tokens, landscape, showGrip = gripChassis)
@@ -442,7 +499,7 @@ internal fun XboxGameControls(
             if (motionFit == null && (!standalone || placement == null) && (hardwareBorder || activePivot)) {
                 CartdeckHardwareSeats(
                     rootBounds = root.value,
-                    videoBounds = video.value,
+                    videoBounds = viewport,
                     inputBounds = measuredBounds,
                     tokens = tokens,
                     edition = edition,
@@ -530,16 +587,20 @@ internal fun XboxGameControls(
                                         measured.left + fit.right,
                                         measured.top + fit.bottom,
                                     )
-                                if (video.value != fitted) video.value = fitted
-                                NativeViewportPolicy.inwardPixels(
-                                    fitted.left,
-                                    fitted.top,
-                                    fitted.right,
-                                    fitted.bottom,
-                                )?.let { pixels ->
-                                    onViewport(
-                                        AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom),
-                                    )
+                                if (fitVita) {
+                                    if (measuredVitaVideo.value != fitted) measuredVitaVideo.value = fitted
+                                } else {
+                                    if (video.value != fitted) video.value = fitted
+                                    NativeViewportPolicy.inwardPixels(
+                                        fitted.left,
+                                        fitted.top,
+                                        fitted.right,
+                                        fitted.bottom,
+                                    )?.let { pixels ->
+                                        onViewport(
+                                            AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom),
+                                        )
+                                    }
                                 }
                             }
                         },

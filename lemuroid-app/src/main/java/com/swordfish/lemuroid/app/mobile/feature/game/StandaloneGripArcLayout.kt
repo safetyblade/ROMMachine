@@ -1119,6 +1119,53 @@ internal object StandaloneGripArcLayout {
                 )
             }
 
+    /**
+     * Vita fits the existing approved Sony seat geometry before committing a guest aperture.
+     * Keep the preferred aperture whenever the whole deck fits. On smaller phones reserve
+     * more of the measured safe area for controls; never move individual seats or drop inputs.
+     * The native surface/rear touch split is applied by the Vita host after this measurement.
+     */
+    internal fun fitVitaAperture(
+        native: NativeControlInventory,
+        safe: PivotArcBounds,
+        preferred: PivotArcBounds,
+        landscape: Boolean,
+    ): PivotArcBounds? {
+        if (native.controller != TouchControllerID.PSX_DUALSHOCK ||
+            native.controls.map { it.key }.toSet() != VitaControlContract.seatKeys ||
+            !safe.isFiniteArea() || !preferred.isFiniteArea()
+        ) {
+            return null
+        }
+        fun fits(aperture: PivotArcBounds): Boolean =
+            aperture.inside(safe, tolerance = 0f) &&
+                resolveStandaloneBaseline(native, safe, aperture, landscape) != null
+
+        if (fits(preferred)) return preferred
+
+        // Search the same 16:9 glass, anchored to the existing top and horizontal centre.
+        // The explicit minimum prevents declaring a postage-stamp viewport a successful fit.
+        val minimum = if (landscape) 192f else 160f
+        val aspect = 16f / 9f
+        var width = minOf(preferred.width, safe.width, safe.height * aspect)
+        while (width >= minimum) {
+            val height = width / aspect
+            val center = preferred.centerX.coerceIn(safe.left + width / 2f, safe.right - width / 2f)
+            val top = preferred.top.coerceIn(safe.top, safe.bottom - height)
+            val candidate = PivotArcBounds(center - width / 2f, top, center + width / 2f, top + height)
+            if (fits(candidate)) return candidate
+            // Landscape uses the existing bottom utility rail. Move only the entire aperture
+            // up when needed; the left/right controller constellations are unchanged.
+            if (landscape && top > safe.top) {
+                val raised = PivotArcBounds(candidate.left, safe.top, candidate.right, safe.top + height)
+                if (fits(raised)) return raised
+            }
+            if (width == minimum) break
+            width = (width - 8f).coerceAtLeast(minimum)
+        }
+        return null
+    }
+
     /** The approved C07-A fit is the lower bound; sizing never trades away a working target. */
     internal fun resolveStandaloneBaseline(
         native: NativeControlInventory,

@@ -702,6 +702,43 @@ class GripArcRenderingTest {
     }
 
     @Test
+    fun vitaMeasuredAperturePreservesApprovedSeatGeometryInBothOrientations() {
+        val inventory = VitaControlContract.inventory()
+        val cases =
+            listOf(
+                Triple(PivotArcBounds(8f, 8f, 385f, 844f), PivotArcBounds(22f, 76f, 371f, 272.3125f), false),
+                Triple(PivotArcBounds(8f, 24f, 352f, 700f), PivotArcBounds(22f, 76f, 338f, 253.75f), false),
+                Triple(PivotArcBounds(8f, 8f, 844f, 385f), PivotArcBounds(225f, 25f, 627f, 251.125f), true),
+                Triple(PivotArcBounds(24f, 8f, 696f, 352f), PivotArcBounds(138f, 25f, 582f, 274.75f), true),
+            )
+        for ((safe, preferred, landscape) in cases) {
+            val viewport =
+                checkNotNull(StandaloneGripArcLayout.fitVitaAperture(inventory, safe, preferred, landscape)) {
+                    "Approved Vita deck must fit safe=$safe preferred=$preferred landscape=$landscape"
+                }
+            val placement =
+                checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape))
+            assertTrue(viewport.inside(safe, tolerance = 0f))
+            assertTrue(viewport.width <= preferred.width + 0.001f)
+            assertEquals(16f / 9f, viewport.width / viewport.height, 0.001f)
+            assertTrue(placement.complete)
+            assertEquals(inventory.inputIds, placement.observedInputIds)
+            assertEquals(VitaControlContract.seatKeys, placement.controls.keys)
+            assertEquals(setOf(1, 2, 3, 4), placement.dock.targets.keys)
+            assertEquals(viewport, placement.standaloneGeometry?.viewport)
+            val targets = placement.controls.values.toList() + placement.dock.targets.values
+            assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+            assertTrue(
+                targets.indices.all { index ->
+                    (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                },
+            )
+        }
+        val impossible = PivotArcBounds(0f, 0f, 120f, 120f)
+        assertNull(StandaloneGripArcLayout.fitVitaAperture(inventory, impossible, impossible, false))
+    }
+
+    @Test
     fun vitaGripArcFitsSharedHostWithoutUnsupportedDualShockSeats() {
         val inventory =
             checkNotNull(
