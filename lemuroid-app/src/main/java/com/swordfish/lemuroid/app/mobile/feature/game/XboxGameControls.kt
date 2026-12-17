@@ -706,7 +706,7 @@ internal fun XboxGameControls(
                         )
                     }
                 }
-                Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) {
+                val controlLayer: @Composable () -> Unit = {
                     if (motionFit != null) {
                         MotionArcNativeControls(motionFit, hardwareBorder, tokens, hostSystem, wiiuPro)
                     }
@@ -759,11 +759,20 @@ internal fun XboxGameControls(
                         )
                     }
                 }
+                if (vitaHost) {
+                    Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) { controlLayer() }
+                } else {
+                    controlLayer()
+                }
             }
         }
         if (motionFit != null && motionProfile != null && capability != null) {
             CompositionLocalProvider(LocalLemuroidPadTheme provides theme) {
-                Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) {
+                if (directionSystem == SystemID.PLAYSTATION_VITA) {
+                    Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) {
+                        MotionArcNativeEntries(motionFit, motionProfile, nativeMotionArc, capability)
+                    }
+                } else {
                     MotionArcNativeEntries(motionFit, motionProfile, nativeMotionArc, capability)
                 }
             }

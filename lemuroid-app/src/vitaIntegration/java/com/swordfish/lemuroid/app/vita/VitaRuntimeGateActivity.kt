@@ -1296,7 +1296,9 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                             )
                         }
                         val controls =
-                            androidx.compose.runtime.remember { VitaPresentationSettings(this@VitaCartdeckMenuActivity) }
+                            androidx.compose.runtime.remember {
+                                VitaPresentationSettings(this@VitaCartdeckMenuActivity)
+                            }
                         var opacity by androidx.compose.runtime.remember(game?.cartridgeId) {
                             mutableStateOf(controls.readOpacity(game?.cartridgeId))
                         }
