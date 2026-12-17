@@ -276,11 +276,11 @@ class GameViewModelTouchControls(
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_DPAD -> {
-                retroGameView.retroGameView?.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, xAxis, yAxis)
+                retroGameView.forwardObservedMotion(GLRetroView.MOTION_SOURCE_DPAD, xAxis, yAxis)
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK -> {
-                retroGameView.retroGameView?.sendMotionEvent(
+                retroGameView.forwardObservedMotion(
                     MOTION_SOURCE_ANALOG_LEFT,
                     xAxis,
                     yAxis,
@@ -288,7 +288,7 @@ class GameViewModelTouchControls(
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK -> {
-                retroGameView.retroGameView?.sendMotionEvent(
+                retroGameView.forwardObservedMotion(
                     MOTION_SOURCE_ANALOG_RIGHT,
                     xAxis,
                     yAxis,
@@ -296,16 +296,16 @@ class GameViewModelTouchControls(
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_DPAD_AND_LEFT_STICK -> {
-                retroGameView.retroGameView?.sendMotionEvent(
+                retroGameView.forwardObservedMotion(
                     MOTION_SOURCE_ANALOG_LEFT,
                     xAxis,
                     yAxis,
                 )
-                retroGameView.retroGameView?.sendMotionEvent(MOTION_SOURCE_DPAD, xAxis, yAxis)
+                retroGameView.forwardObservedMotion(MOTION_SOURCE_DPAD, xAxis, yAxis)
             }
 
             ComposeTouchLayouts.MOTION_SOURCE_RIGHT_DPAD -> {
-                retroGameView.retroGameView?.sendMotionEvent(
+                retroGameView.forwardObservedMotion(
                     MOTION_SOURCE_ANALOG_RIGHT,
                     xAxis,
                     yAxis,

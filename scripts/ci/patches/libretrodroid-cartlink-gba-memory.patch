@@ -1,0 +1,194 @@
+diff --git a/libretrodroid/src/main/cpp/cartlink_gba_memory.h b/libretrodroid/src/main/cpp/cartlink_gba_memory.h
+new file mode 100644
+--- /dev/null
++++ b/libretrodroid/src/main/cpp/cartlink_gba_memory.h
+@@ -0,0 +1,72 @@
++#pragma once
++#include <array>
++#include <cstdint>
++#include <cstddef>
++#include "libretro/libretro-common/include/libretro.h"
++
++namespace libretrodroid {
++// Fixed Emerald observation. No caller-supplied addresses or exported pointers.
++class CartlinkGbaMemory {
++    const uint8_t* ewram = nullptr;
++    const uint8_t* iwram = nullptr;
++    bool gbaCore = false;
++    static unsigned u16(const uint8_t* p) { return unsigned(p[0]) | (unsigned(p[1]) << 8); }
++    static unsigned u32(const uint8_t* p) { return u16(p) | (u16(p + 2) << 16); }
++public:
++    using Snapshot = std::array<int, 11>;
++    void configure(bool value) { gbaCore = value; ewram = nullptr; iwram = nullptr; }
++    bool accept(const retro_memory_map* map) {
++        if (!gbaCore) return false;
++        ewram = nullptr; iwram = nullptr;
++        if (!map || !map->descriptors || map->num_descriptors > 64) return false;
++        for (unsigned i = 0; i < map->num_descriptors; ++i) {
++            const auto& d = map->descriptors[i];
++            if (!d.ptr || d.offset || d.disconnect || d.select != 0xff000000u ||
++                (d.flags & RETRO_MEMDESC_CONST)) continue;
++            if (d.start == 0x02000000u && d.len == 0x40000u) {
++                if (ewram) { ewram = nullptr; iwram = nullptr; return false; }
++                ewram = static_cast<const uint8_t*>(d.ptr);
++            } else if (d.start == 0x03000000u && d.len == 0x8000u) {
++                if (iwram) { ewram = nullptr; iwram = nullptr; return false; }
++                iwram = static_cast<const uint8_t*>(d.ptr);
++            }
++        }
++        return ewram && iwram;
++    }
++    // Called under existing core lock between retro_run calls.
++    Snapshot read() const {
++        Snapshot out{};
++        out[0] = -1;
++        if (!gbaCore || !ewram || !iwram) return out;
++        // Retail English Emerald symbol map; app must verify ROM identity.
++        if (!(iwram[0x26f9] & 2)) { out[0] = 0; return out; }
++        out[0] = 2;
++        const unsigned flags = u32(ewram + 0x22fec);
++        const unsigned count = ewram[0x2406c];
++        if (ewram[0x2433a] != 0 ||
++            (flags & (2u | 32u | 64u | 128u | 512u | (1u << 22) | (1u << 24) | (1u << 25))) ||
++            (count != 2 && count != 4) || ((flags & 1u) != (count == 4 ? 1u : 0u))) return out;
++        const unsigned absent = ewram[0x24210];
++        unsigned seen = 0, n = 0;
++        for (unsigned i = 0; i < count; ++i) {
++            const unsigned position = ewram[0x24076 + i];
++            if (position >= count || (seen & (1u << position))) return out;
++            seen |= 1u << position;
++            if (!(position & 1u) || (absent & (1u << i))) continue;
++            const auto* mon = ewram + 0x24084 + i * 0x58;
++            const auto species = u16(mon);
++            const auto level = mon[0x2a];
++            const auto hp = u16(mon + 0x28), maxHp = u16(mon + 0x2c);
++            if (!((species >= 1 && species <= 251) || (species >= 277 && species <= 411)) ||
++                level < 1 || level > 100 || maxHp < 1 || maxHp > 714 || hp > maxHp || n >= 2) return out;
++            if (!hp) continue;
++            const unsigned p = 3 + n * 4;
++            out[p] = species; out[p + 1] = level; out[p + 2] = hp; out[p + 3] = maxHp;
++            ++n;
++        }
++        if (!n) return out;
++        out[0] = 1; out[1] = n; out[2] = (flags & 8u) ? 1 : 0;
++        return out;
++    }
++};
++}
+diff --git a/libretrodroid/src/main/cpp/environment.h b/libretrodroid/src/main/cpp/environment.h
+--- a/libretrodroid/src/main/cpp/environment.h
++++ b/libretrodroid/src/main/cpp/environment.h
+@@ -34,6 +34,9 @@
+ #include "cartdeck_av_timing.h"
+ 
+-class Environment {
+-public:
++#include "cartlink_gba_memory.h"
++
++class Environment {
++public:
++    libretrodroid::CartlinkGbaMemory cartlinkGbaMemory;
+     static Environment& getInstance()
+     {
+diff --git a/libretrodroid/src/main/cpp/environment.cpp b/libretrodroid/src/main/cpp/environment.cpp
+--- a/libretrodroid/src/main/cpp/environment.cpp
++++ b/libretrodroid/src/main/cpp/environment.cpp
+@@ -42,5 +42,6 @@
+ }
+ 
+ void Environment::deinitialize() {
++    cartlinkGbaMemory.configure(false);
+     callback_get_current_framebuffer = nullptr;
+     hw_context_reset = nullptr;
+@@ -225,6 +226,8 @@
+ }
+ 
+ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
+     switch (cmd) {
++        case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
++            return cartlinkGbaMemory.accept(static_cast<const retro_memory_map*>(data));
+         case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+             *((bool*) data) = true;
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.h b/libretrodroid/src/main/cpp/libretrodroid.h
+--- a/libretrodroid/src/main/cpp/libretrodroid.h
++++ b/libretrodroid/src/main/cpp/libretrodroid.h
+@@ -68,5 +68,6 @@
+     void resetCheat();
+ 
++    std::array<int, 11> cartlinkEmeraldBattle();
+     std::pair<int8_t*, size_t> serializeState();
+     bool unserializeState(int8_t *data, size_t size);
+ 
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/main/cpp/libretrodroid.cpp
+--- a/libretrodroid/src/main/cpp/libretrodroid.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroid.cpp
+@@ -277,5 +277,7 @@
+     Audio::setPerformanceCountersEnabled(!cartdeck::isDolphinCorePath(soFilePath));
+ 
+     Environment::getInstance().initialize(systemDir, savesDir, &callback_get_current_framebuffer);
++    const auto cartlinkCoreName = soFilePath.substr(soFilePath.find_last_of('/') + 1);
++    Environment::getInstance().cartlinkGbaMemory.configure(cartlinkCoreName == "libmgba_libretro_android.so");
+     Environment::getInstance().setLanguage(language);
+     Environment::getInstance().setEnableVirtualFileSystem(enableVirtualFileSystem);
+@@ -405,6 +407,7 @@
+ }
+ 
+ void LibretroDroid::destroy() {
+     std::lock_guard<std::mutex> lock(coreLock);
++    Environment::getInstance().cartlinkGbaMemory.configure(false);
+ 
+     LOGD("Performing libretrodroid destroy");
+@@ -565,5 +568,15 @@
+ }
+ 
++std::array<int, 11> LibretroDroid::cartlinkEmeraldBattle() {
++    std::unique_lock<std::mutex> lock(coreLock, std::try_to_lock);
++    if (!lock.owns_lock() || !core || !video || !input) {
++        std::array<int, 11> unavailable{};
++        unavailable[0] = -1;
++        return unavailable;
++    }
++    return Environment::getInstance().cartlinkGbaMemory.read();
++}
++
+ void LibretroDroid::reset() {
+     std::lock_guard<std::mutex> lock(coreLock);
+ 
+diff --git a/libretrodroid/src/main/cpp/libretrodroidjni.cpp b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+--- a/libretrodroid/src/main/cpp/libretrodroidjni.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+@@ -27,5 +27,11 @@
+ #include <optional>
+ 
+ #include "libretrodroid.h"
++extern "C" JNIEXPORT jintArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_cartlinkEmeraldBattle(JNIEnv* env, jclass) {
++    const auto values = libretrodroid::LibretroDroid::getInstance().cartlinkEmeraldBattle();
++    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
++    if (result) env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
++    return result;
++}
+ #include "log.h"
+ #include "core.h"
+diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -112,5 +112,7 @@
+     public static native long[] audioPerformanceCounters();
+ 
++    public static native int[] cartlinkEmeraldBattle();
++
+     public static native void reset();
+ 
+     public static native void setRumbleEnabled(boolean enabled);
+diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt b/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
+--- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
++++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
+@@ -163,5 +163,8 @@
+     }
+ 
++    // Fixed native snapshot; callers schedule this on the emulation thread.
++    fun cartlinkEmeraldBattle(): IntArray = LibretroDroid.cartlinkEmeraldBattle()
++
+     fun serializeState(useEmulationThread: Boolean = true): ByteArray {
+         return runOnEmulationThread(useEmulationThread) {
+             LibretroDroid.serializeState()

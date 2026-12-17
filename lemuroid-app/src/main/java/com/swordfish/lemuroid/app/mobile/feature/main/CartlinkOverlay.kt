@@ -74,12 +74,39 @@ internal class CompanionState {
     private var index by mutableStateOf(0)
     private var workspace: SharedPreferences? = null
     private var workspaceKey: String? = null
-    val pinCount: Int get() = cards.size
-    val pinPosition: Int get() = if (cards.isEmpty()) 0 else index + 1
+    private var followCard by mutableStateOf<CartlinkReference?>(null)
+    private var followEnabled = false
+    private var followDismissed = false
+    private var followSelected by mutableStateOf(false)
+
+    val followSampling: Boolean get() = followEnabled && !followDismissed
+    val displayReference: CartlinkReference?
+        get() = if (followSelected || cards.isEmpty()) followCard ?: reference else reference
+    val pinCount: Int get() = cards.size + if (followCard != null) 1 else 0
+    val pinPosition: Int
+        get() = if (displayReference == null) 0 else if (displayReference === followCard) cards.size + 1 else index + 1
+
+    fun configureFollow(enabled: Boolean) {
+        if (followEnabled != enabled) {
+            followEnabled = enabled
+            followDismissed = false
+            followSelected = false
+        }
+        if (!enabled) clearFollow()
+    }
+
+    fun updateFollow(card: CartlinkReference) {
+        if (followSampling && followCard != card) followCard = card
+    }
+
+    fun clearFollow() {
+        followCard = null
+    }
 
     var reference: CartlinkReference?
         get() = cards.getOrNull(index)
         set(value) {
+            followSelected = false
             if (value == null) {
                 cards = emptyList()
                 index = 0
@@ -111,11 +138,25 @@ internal class CompanionState {
         }
 
     fun nextPin() {
-        if (cards.isNotEmpty()) index = (index + 1) % cards.size
+        if (cards.isEmpty()) return
+        if (followSelected) {
+            followSelected = false
+            index = 0
+        } else if (index == cards.lastIndex && followCard != null) {
+            followSelected = true
+        } else {
+            index = (index + 1) % cards.size
+        }
         persist()
     }
 
     fun removeCurrentPin() {
+        if (followCard != null && (followSelected || cards.isEmpty())) {
+            followDismissed = true
+            followSelected = false
+            clearFollow()
+            return
+        }
         if (cards.isEmpty()) return
         cards = cards.filterIndexed { i, _ -> i != index }
         index = index.coerceAtMost(cards.lastIndex).coerceAtLeast(0)
@@ -177,6 +218,7 @@ internal fun ReferenceOverlay(
     game: Game,
     state: CompanionState,
     enabled: Boolean,
+    trainerInput: CartlinkRuntimeInput? = null,
     play: @Composable () -> Unit,
     open: () -> Unit,
 ) {
@@ -187,13 +229,15 @@ internal fun ReferenceOverlay(
     }
     val workspaceKey = settings(context, game).name
     LaunchedEffect(workspaceKey) { state.bindWorkspace(context, game, workspaceKey) }
+    val trainerEdition = CartlinkContextProtocol.fightingEdition(game.title)
+    val trainer = trainerInput?.let { CartlinkTrainerHost(it, trainerEdition) }
     val orientation = LocalConfiguration.current.orientation
     val store =
         remember(workspaceKey, orientation) {
             context.getSharedPreferences("reference-" + workspaceKey + "-" + orientation, 0)
         }
     val card =
-        state.reference?.takeIf {
+        state.displayReference?.takeIf {
             CartlinkRegistry.byId(it.companionId) != null ||
                 CartlinkPackStore.isInstalled(context, it.companionId) ||
                 CartlinkWebStore.isInstalled(context, it.companionId)
@@ -234,7 +278,10 @@ internal fun ReferenceOverlay(
                 } else {
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(dockHeight)
                 }
-            CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+            CompositionLocalProvider(
+                LocalCartlinkCardPreferences provides interactions,
+                LocalCartlinkTrainerHost provides trainer,
+            ) {
                 CartlinkDockedHousing(
                     card = card,
                     dockedTop = top,
@@ -324,7 +371,10 @@ internal fun ReferenceOverlay(
                     }
                 }
             } else {
-                CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
+                CompositionLocalProvider(
+                LocalCartlinkCardPreferences provides interactions,
+                LocalCartlinkTrainerHost provides trainer,
+            ) {
                     CartlinkNativeReferenceCard(
                         card = card,
                         docked = false,

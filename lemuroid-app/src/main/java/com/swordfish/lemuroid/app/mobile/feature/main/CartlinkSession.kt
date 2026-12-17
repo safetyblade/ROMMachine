@@ -270,9 +270,12 @@ internal fun CartlinkCompanionSelector(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val junior = ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR
     val recommendations =
-        remember(game.cartridgeId, game.title, game.customName) {
-            CartlinkRegistry.installedRecommendations(context, game)
+        remember(game.cartridgeId, game.title, game.customName, junior) {
+            CartlinkRegistry.installedRecommendations(context, game).filter { (spec, _) ->
+                !junior || spec.juniorAllowed
+            }
         }
     val assignedId = prefs.assignedCompanionId
     val selectedGen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
@@ -431,6 +434,75 @@ internal fun CartlinkCompanionSelector(
                             }
                         }
 
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Share last saved party")
+                                    Text(
+                                        "Supported exact editions only. Not live battle data.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                Switch(
+                                    checked = prefs.setting(spec.id, "saved-party") == "true",
+                                    onCheckedChange = { enabled ->
+                                        onPrefsChanged(
+                                            prefs.withSetting(spec.id, "saved-party", if (enabled) "true" else null),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Detect current battle")
+                                    Text(
+                                        "Optional · supported GBA editions. Manual search remains available.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                Switch(
+                                    checked = prefs.setting(spec.id, "live-battle") == "true",
+                                    onCheckedChange = { enabled ->
+                                        onPrefsChanged(
+                                            prefs.withSetting(spec.id, "live-battle", if (enabled) "true" else null)
+                                                .let {
+                                                    if (enabled) {
+                                                        it
+                                                    } else {
+                                                        it.withSetting(spec.id, "follow-encounter", null)
+                                                    }
+                                                },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            val detectionEnabled = prefs.setting(spec.id, "live-battle") == "true"
+                            val follow = detectionEnabled && prefs.setting(spec.id, "follow-encounter") == "true"
+                            Text("Display mode", style = MaterialTheme.typography.labelMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !follow,
+                                    onClick = { onPrefsChanged(prefs.withSetting(spec.id, "follow-encounter", null)) },
+                                    label = { Text("Manual") },
+                                )
+                                FilterChip(
+                                    selected = follow,
+                                    enabled = detectionEnabled,
+                                    onClick = {
+                                        onPrefsChanged(prefs.withSetting(spec.id, "follow-encounter", "true"))
+                                    },
+                                    label = { Text("Follow Encounter") },
+                                )
+                            }
+                            Text(
+                                "Automatic card is separate. Manual pins are never replaced.",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                         if (CartlinkCapability.GENERATION_RULESET in spec.capabilities) {
                             HorizontalDivider()
                             Text(
@@ -503,11 +575,15 @@ internal fun Consult(
     onUnlockReference: (() -> Unit)? = null,
     onUnpinReference: (() -> Unit)? = null,
     onPrefsUpdated: ((CartlinkCartridgePrefs) -> Unit)? = null,
+    savedPartySnapshot: String? = null,
+    liveBattleSnapshot: String? = null,
 ) {
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
-    val assignedInitial = remember(game.cartridgeId) { CartlinkPreferencesStore.activeCompanion(context, game) }
+    val assignedInitial = remember(game.cartridgeId, isJunior) {
+        CartlinkPreferencesStore.activeCompanion(context, game)?.takeIf { !isJunior || it.juniorAllowed }
+    }
     var activeSpec by remember(game.cartridgeId) { mutableStateOf(assignedInitial) }
     var showSelector by remember(game.cartridgeId, initialShowSelector) {
         mutableStateOf(initialShowSelector || assignedInitial == null)
@@ -604,6 +680,8 @@ internal fun Consult(
                     onUnpinReference = onUnpinReference,
                 )
             }
+        } else if (isJunior && !currentSpec.juniorAllowed) {
+            Text("This companion is unavailable for the active profile.", modifier = Modifier.padding(12.dp))
         } else if (currentSpec.id.startsWith("pack-")) {
             val pack = remember(currentSpec.id) { CartlinkPackStore.find(context, currentSpec.id) }
             if (pack == null) {
@@ -639,7 +717,7 @@ internal fun Consult(
                             .appendQueryParameter("cartlink", "1")
                             .appendQueryParameter("embed", "1")
                             .apply {
-                                if (!currentSpec.externalWeb) {
+                                if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
                                     appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
                                     if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset)
                                 }
@@ -726,7 +804,7 @@ internal fun Consult(
                                 val payload = message.data ?: return
                                 if (!ready) {
                                     if (payload == "ready/2/$nonce" ||
-                                        (!currentSpec.externalWeb && payload == "ready/1/$nonce")
+                                        (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
                                     ) {
                                         ready = true
                                         if (payload == "ready/2/$nonce") {
@@ -741,6 +819,29 @@ internal fun Consult(
                                     (currentSpec.externalWeb && !CartlinkWebStore.isInstalled(context, currentSpec.id))
                                 ) {
                                     return
+                                }
+                                if (isJunior && !currentSpec.juniorAllowed) return
+                                if (!currentSpec.externalWeb &&
+                                    (currentSpec.id == CartlinkRegistry.POKEDECK_ID ||
+                                        currentSpec.id == CartlinkRegistry.FIGHTDEX_ID)
+                                ) {
+                                    val contextReply = CartlinkContextProtocol.reply(
+                                        payload, nonce, currentSpec.id, game.systemId,
+                                        game.title, game.displayName(), edition, resolvedGen,
+                                        manualGen != null, ruleset,
+                                        if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                            prefs.assignedCompanionId == currentSpec.id &&
+                                            prefs.setting(currentSpec.id, "saved-party") == "true"
+                                        ) savedPartySnapshot else null,
+                                        if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                            prefs.assignedCompanionId == currentSpec.id &&
+                                            prefs.setting(currentSpec.id, "live-battle") == "true"
+                                        ) liveBattleSnapshot else null,
+                                    )
+                                    if (contextReply != null) {
+                                        runCatching { sender.postMessage(WebMessage(contextReply)) }
+                                        return
+                                    }
                                 }
                                 when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
                                     is CartlinkSearchEvent.State -> {
@@ -769,7 +870,7 @@ internal fun Consult(
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return
-                                if (currentSpec.externalWeb &&
+                                if ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) &&
                                     (parsed.protocolVersion != 2 || searchKinds.isEmpty())
                                 ) {
                                     return
@@ -817,7 +918,8 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready || (currentSpec.externalWeb && searchKinds.isEmpty())) {
+                    val requiresSearch = currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                    if (!ready || (requiresSearch && searchKinds.isEmpty())) {
                         errorDetail =
                             "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true

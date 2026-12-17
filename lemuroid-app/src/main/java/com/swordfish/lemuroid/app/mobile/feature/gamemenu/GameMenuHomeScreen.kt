@@ -104,6 +104,8 @@ fun GameMenuHomeScreen(
         val isPinned = intent?.getBooleanExtra("cartlink.pinned", false) == true
         Consult(
             game = game,
+            savedPartySnapshot = intent?.getStringExtra("cartlink.savedPartySnapshot"),
+            liveBattleSnapshot = intent?.getStringExtra("cartlink.liveBattleSnapshot"),
             close = {
                 onCompanionFullScreenChanged(false)
                 onResult {}

@@ -263,6 +263,7 @@ class GameViewModelRetroGameView(
 
     private val controllerLightingSession = CartdeckReactiveLightingSession(scope)
     val controllerActivityStrength: StateFlow<Float> = controllerLightingSession.strength
+    internal val cartlinkInput = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRuntimeInput()
     private val mappedButtonActivity =
         CartdeckMappedInputActivityGate { controllerLightingSession.onControllerActivity() }
 
@@ -284,11 +285,20 @@ class GameViewModelRetroGameView(
         mappedKey: Int,
         action: Int,
         eventTimeMs: Long? = null,
+        port: Int = 0,
     ) {
         if (eventTimeMs != null) {
             perfProbe.recordInputDispatchLatency(android.os.SystemClock.uptimeMillis() - eventTimeMs)
         }
         mappedButtonActivity.observe(source, mappedKey, action)
+        cartlinkInput.button(port, mappedKey, action)
+    }
+
+    fun forwardObservedMotion(source: Int, x: Float, y: Float, port: Int = 0) {
+        retroGameView?.let { view ->
+            view.sendMotionEvent(source, x, y, port)
+            cartlinkInput.motion(port, source, x, y)
+        }
     }
 
     private val retroGameViewFlow = MutableStateFlow<GLRetroView?>(null)
@@ -973,6 +983,7 @@ class GameViewModelRetroGameView(
 
     override fun onPause(owner: LifecycleOwner) {
         isViewResumed = false
+        cartlinkInput.configure(false)
         resetTiming = true
         perfProbe.onPause()
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
@@ -981,6 +992,7 @@ class GameViewModelRetroGameView(
 
     override fun onDestroy(owner: LifecycleOwner) {
         isViewResumed = false
+        cartlinkInput.configure(false)
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
         super.onDestroy(owner)
     }
