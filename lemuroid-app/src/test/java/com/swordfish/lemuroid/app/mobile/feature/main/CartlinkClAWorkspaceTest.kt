@@ -70,7 +70,11 @@ class CartlinkClAWorkspaceTest {
     fun assignedWorkspaceRestoresMultiplePinsAndSelection() {
         val context = RuntimeEnvironment.getApplication()
         val target = game("Pokemon Emerald")
-        CartlinkPreferencesStore.save(context, target, CartlinkCartridgePrefs().withAssignedCompanion(CartlinkRegistry.POKEDECK_ID))
+        CartlinkPreferencesStore.save(
+            context,
+            target,
+            CartlinkCartridgePrefs().withAssignedCompanion(CartlinkRegistry.POKEDECK_ID),
+        )
         val key = settings(context, target).name
         context.getSharedPreferences("cartlink-workspace-$key", 0).edit().clear().commit()
         val first = CompanionState()
@@ -88,11 +92,19 @@ class CartlinkClAWorkspaceTest {
 
     @Test
     fun searchEventsRequireNonceAndBoundedTypedRecords() {
-        val state = """{"v":2,"type":"search-state","nonce":"session","query":"mud","kind":"pokemon","kinds":[{"id":"pokemon","label":"Pokémon"}]}"""
+        val state =
+            """{"v":2,"type":"search-state","nonce":"session","query":"mud",""" +
+            """"kind":"pokemon","kinds":[{"id":"pokemon","label":"Pokémon"}]}"""
         assertEquals("pokemon", (CartlinkSearchProtocol.parse(state, "session") as CartlinkSearchEvent.State).kind)
         assertNull(CartlinkSearchProtocol.parse(state, "wrong"))
-        val results = """{"v":2,"type":"search-results","nonce":"session","requestId":1,"query":"mud","kind":"pokemon","offset":0,"total":1,"results":[{"id":"mudkip","title":"Mudkip"}],"error":""}"""
-        assertEquals("mudkip", (CartlinkSearchProtocol.parse(results, "session") as CartlinkSearchEvent.Results).results.single().id)
+        val results =
+            """{"v":2,"type":"search-results","nonce":"session","requestId":1,""" +
+            """"query":"mud","kind":"pokemon","offset":0,"total":1,""" +
+            """"results":[{"id":"mudkip","title":"Mudkip"}],"error":""}"""
+        assertEquals(
+            "mudkip",
+            (CartlinkSearchProtocol.parse(results, "session") as CartlinkSearchEvent.Results).results.single().id,
+        )
         assertNull(CartlinkSearchProtocol.parse(results.replace("mudkip", "../mudkip"), "session"))
         assertNull(CartlinkSearchProtocol.parse(results.replace("\"total\":1", "\"total\":0"), "session"))
     }
