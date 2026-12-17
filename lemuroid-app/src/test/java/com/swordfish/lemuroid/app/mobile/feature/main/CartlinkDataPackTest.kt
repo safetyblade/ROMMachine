@@ -31,9 +31,21 @@ class CartlinkDataPackTest {
     @Test
     fun rejectReservedIdsWrongSchemaAndExcessRecords() {
         assertTrue(runCatching { CartlinkPackStore.parse(example.replace("pack-test-example", "pokedeck")) }.isFailure)
-        assertTrue(runCatching { CartlinkPackStore.parse(example.replace("\"type\":\"data\"", "\"type\":\"web\"")) }.isFailure)
-        assertTrue(runCatching { CartlinkPackStore.parse(example.replace("\"schemaVersion\":1", "\"schemaVersion\":2")) }.isFailure)
-        assertTrue(runCatching { CartlinkPackStore.readBounded(ByteArray(CartlinkPackStore.MAX_BYTES + 1).inputStream()) }.isFailure)
+        assertTrue(
+            runCatching {
+                CartlinkPackStore.parse(example.replace("\"type\":\"data\"", "\"type\":\"web\""))
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                CartlinkPackStore.parse(example.replace("\"schemaVersion\":1", "\"schemaVersion\":2"))
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                CartlinkPackStore.readBounded(ByteArray(CartlinkPackStore.MAX_BYTES + 1).inputStream())
+            }.isFailure,
+        )
     }
 
     @Test
