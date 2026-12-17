@@ -160,9 +160,11 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun startArmsx3Processor(compilation: Boolean) {
         val label = if (compilation) "compiler" else "main-processor"
+
         fun update(state: String) {
             if (compilation) compilationProcessorState = state else mainProcessorState = state
         }
+
         Thread(
             {
                 update("ENTERED")
@@ -170,7 +172,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 update(if (result.isSuccess) "RETURNED_${result.getOrNull()}" else "THREW")
                 runOnUiThread {
                     if (!leaving && !failure) {
-                        fail(IllegalStateException("ARMSX3 $label service exited unexpectedly", result.exceptionOrNull()))
+                        val message = "ARMSX3 $label service exited unexpectedly"
+                        fail(IllegalStateException(message, result.exceptionOrNull()))
                     }
                 }
             },
