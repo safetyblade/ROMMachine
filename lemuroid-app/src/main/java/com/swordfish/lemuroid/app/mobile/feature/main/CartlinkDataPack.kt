@@ -61,7 +61,9 @@ internal data class CartlinkDataPack(
         juniorAllowed = false,
         requiresConfiguration = false,
         compatibilityMatcher = { game ->
-            val matched = games.any { it.equals(game.displayName(), ignoreCase = true) || it.equals(game.title, ignoreCase = true) }
+            val matched = games.any {
+                it.equals(game.displayName(), ignoreCase = true) || it.equals(game.title, ignoreCase = true)
+            }
             CartlinkRecommendation(
                 if (matched) CartlinkMatchKind.RECOMMENDED else CartlinkMatchKind.AVAILABLE,
                 if (matched) "Game matched" else "Available for manual assignment",
