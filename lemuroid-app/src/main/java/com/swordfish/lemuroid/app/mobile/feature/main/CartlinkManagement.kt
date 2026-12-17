@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -249,6 +250,17 @@ internal fun CartlinkManagement(
             }
             if (message.isNotEmpty()) Text(message)
             if (CartlinkPackStore.allowed(context)) {
+                key(packs, webPlugins) {
+                    CartlinkDirectoryPanel(
+                        authorise = authorise,
+                        onInstalled = {
+                            packs = CartlinkPackStore.list(context)
+                            webPlugins = CartlinkWebStore.list(context)
+                            message = "Reviewed plugin installed. Assign it from the Game Menu."
+                        },
+                        enabled = !pending,
+                    )
+                }
                 Text("Community web companions", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Install from an HTTPS manifest hosted on Vercel, Netlify, Cloudflare Pages or GitHub Pages. " +

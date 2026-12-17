@@ -12,3 +12,13 @@ const out=resolve(root,"dist");mkdirSync(out,{recursive:true});
 writeFileSync(resolve(out,"catalogue.json"),JSON.stringify({schemaVersion:1,entries,publishers,revoked:config.revoked},null,2));
 for(const file of ["index.html","directory-ui.mjs"])writeFileSync(resolve(out,file),readFileSync(resolve(root,file)));
 console.log("Directory built:",entries.length,"reviewed listings");
+
+ // Native trust is anchored to the signed APK and this build-time verified registry.
+ const nativeEntries=entries.map(e=>({id:e.id,version:e.version,type:e.type,publisher:e.publisher,sha256:e.sha256,payload:JSON.parse(e.release).payload.content}));
+ if(nativeEntries.length>1000)throw Error("Native catalogue exceeds 1,000 listings");
+ const native=JSON.stringify({schemaVersion:1,entries:nativeEntries},null,2)+"\n";
+ if(Buffer.byteLength(native,"utf8")>16*1024*1024)throw Error("Native catalogue exceeds 16 MiB");
+ const asset=resolve(root,"../../lemuroid-app/src/main/assets/cartlink-community-catalogue.json");
+ if(process.argv.includes("--write-native")){mkdirSync(dirname(asset),{recursive:true});writeFileSync(asset,native)}
+ else if(readFileSync(asset,"utf8")!==native)throw Error("Native catalogue stale: run npm run build:directory -- --write-native and review the asset");
+ console.log("Native reviewed catalogue verified:",nativeEntries.length,"listings");

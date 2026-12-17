@@ -110,6 +110,7 @@ jobs:
             --tests '*FinishQa01CartlinkVerificationTest' \
             --tests '*CartlinkClAWorkspaceTest' \
             --tests '*CartlinkDataPackTest' \
+            --tests '*CartlinkCommunityDirectoryTest' \
             --tests '*CartlinkWebStoreTest' \
             --tests '*CartlinkInteractiveCardTest' \
             --tests '*CartlinkInteractiveCardScreenTest' \
