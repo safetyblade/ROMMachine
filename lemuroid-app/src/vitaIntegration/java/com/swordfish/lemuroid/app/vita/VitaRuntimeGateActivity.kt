@@ -696,6 +696,10 @@ class VitaGameplayActivity : Emulator() {
                     ::openPauseMenuFromController,
                     onRearBounds = { bounds ->
                         arcRearBounds = bounds
+                        if (bounds == null) {
+                            rearPad?.release()
+                            rearPad?.visibility = android.view.View.GONE
+                        }
                         positionRearPad()
                     },
                     onFallback = {
@@ -707,6 +711,11 @@ class VitaGameplayActivity : Emulator() {
                                 getmOverlay()?.setCartdeckSharedControls(false)
                                 refreshControllerOverlayScope()
                                 positionRearPad()
+                                android.widget.Toast.makeText(
+                                    this,
+                                    "Native recovery controls active for this session. Reopen to restore CARTDECK.",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
                             }
                         }
                     },

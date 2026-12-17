@@ -39,7 +39,8 @@ internal class VitaArcControls(
     private var closed = false
     private var installed = false
     private var physicalController by mutableStateOf(false)
-    val hasViewport: Boolean get() = viewport != null && !closed
+    val hasViewport: Boolean
+        get() = viewport != null && !closed
     private var viewport: Rect? = null
     private var frontDownTime: Long? = null
     private val gate = PivotArcHeldInputGate { action, code -> sendButton(code, action == KeyEvent.ACTION_DOWN) }
@@ -61,7 +62,7 @@ internal class VitaArcControls(
                         MotionEvent.ACTION_DOWN -> frontDownTime = event.downTime
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> frontDownTime = null
                     }
-                    guest.onTouch(guest, event)
+                    guest.cartdeckFrontTouch(event)
                 }
             }
         }
@@ -172,7 +173,7 @@ internal class VitaArcControls(
             val event =
                 MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
             try {
-                guest.onTouch(guest, event)
+                guest.cartdeckFrontTouch(event)
             } finally {
                 event.recycle()
             }

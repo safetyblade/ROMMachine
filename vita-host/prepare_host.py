@@ -147,6 +147,10 @@ replace_once(
     invalidate();
   }
 
+  public boolean isCartdeckSharedControls() {
+    return cartdeckSharedControls;
+  }
+
   public void setCartdeckVirtualPadActive(boolean active) {
     if (!cartdeckSharedControls || active == cartdeckVirtualPadRequested) return;
     releaseAllInputs();
@@ -231,6 +235,30 @@ replace_once(
 """
 )
 input_overlay.write_text(source)
+
+# SDL receives front-touch events only through the explicit CARTDECK front pad
+# while CARTDECK owns presentation. Native recovery keeps upstream dispatch.
+surface = root / "android/app/src/main/java/org/vita3k/emulator/EmuSurface.java"
+source = surface.read_text()
+replace_once(
+    """    @Override
+    public boolean onTouch(View v, MotionEvent event) {
+        if(mOverlay.onTouch(v, event)){""",
+    """    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return !mOverlay.isCartdeckSharedControls() && super.dispatchTouchEvent(event);
+    }
+
+    public boolean cartdeckFrontTouch(MotionEvent event) {
+        return mOverlay.isCartdeckSharedControls() && super.onTouch(this, event);
+    }
+
+    @Override
+    public boolean onTouch(View v, MotionEvent event) {
+        if (mOverlay.isCartdeckSharedControls()) return false;
+        if(mOverlay.onTouch(v, event)){"""
+)
+surface.write_text(source)
 
 # Render the established CARTDECK control masters into bitmaps at runtime.
 # Upstream uses BitmapFactory (not VectorDrawable), so keep its exact hit
