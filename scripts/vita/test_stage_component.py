@@ -34,9 +34,12 @@ class StageComponentTest(unittest.TestCase):
             asset.write_text(name)
         (self.source / "COPYING.txt").write_text("license fixture")
 
-    def stage(self, library="libc.so"):
+    def stage(self, library="libc.so", omit=None):
         symbols = "\n".join("FUNC GLOBAL DEFAULT 5 " + name for name in
-                            ("Java_org_vita3k_emulator_NativeLib_init", "SDL_main"))
+                            ("Java_org_vita3k_emulator_NativeLib_init", "SDL_main",
+                             "Java_org_vita3k_emulator_NativeLib_cartdeckGuestRunning",
+                             "Java_org_vita3k_emulator_NativeLib_cartdeckPresented")
+                            if name != omit)
         responses = [stage_component.REVISION, stage_component.VCPKG, " abc external/sdl",
                      f"(NEEDED) Shared library: [{library}]", symbols]
         with patch.object(stage_component, "output", side_effect=responses):
@@ -57,6 +60,12 @@ class StageComponentTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected Android dependency closure"):
             self.stage("libSDL3.so")
         self.assertFalse(self.destination.exists())
+
+    def test_rejects_host_without_presentation_signals(self):
+        for signal in ("cartdeckGuestRunning", "cartdeckPresented"):
+            with self.subTest(signal=signal), self.assertRaisesRegex(ValueError, signal):
+                self.stage(omit=f"Java_org_vita3k_emulator_NativeLib_{signal}")
+            self.assertFalse(self.destination.exists())
 
     def test_rejects_4k_only_binary(self):
         data = arm64_elf()

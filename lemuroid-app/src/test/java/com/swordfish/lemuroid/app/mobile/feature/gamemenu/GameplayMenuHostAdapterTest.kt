@@ -15,6 +15,7 @@ class GameplayMenuHostAdapterTest {
             GameplayMenuHostKind.ARMSX2,
             GameplayMenuHostKind.CEMU,
             GameplayMenuHostKind.PS3,
+            GameplayMenuHostKind.VITA3K,
         ).forEach { kind ->
             val capabilities = GameplayMenuHostProfiles.capabilities(kind)
             assertTrue(capabilities.canPause)

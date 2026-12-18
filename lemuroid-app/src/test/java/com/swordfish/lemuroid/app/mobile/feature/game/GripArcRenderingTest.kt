@@ -40,10 +40,15 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
+import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
+import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.viewmodel.dispatchPadKitDirection
+import com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.touchinput.radial.LemuroidPadTheme
 import com.swordfish.touchinput.radial.LocalLemuroidPadTheme
 import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
@@ -81,6 +86,99 @@ class GripArcRenderingTest {
     @Config(qualifiers = "w740dp-h360dp-mdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun standaloneLandscapeFixturesUseTheProductionRenderer() = renderStandaloneFixtures(true)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun vitaPortraitProductionDeck() = captureVitaDeck(false)
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun vitaLandscapeProductionDeck() = captureVitaDeck(true)
+
+    /** Exercise the host's real Compose entry point, including its measured viewport callback. */
+    private fun captureVitaDeck(wide: Boolean) {
+        val game =
+            Game(
+                fileName = "TEST",
+                fileUri = "cartdeck-vita://title/TEST",
+                title = "Controller test",
+                systemId = SystemID.PLAYSTATION_VITA.dbname,
+                developer = null,
+                coverFrontUrl = null,
+                lastIndexedAt = 0,
+            )
+        val profiles = GripArcProfileStore(compose.activity)
+        val motion = MotionArcSettings(compose.activity)
+        val gate = PivotArcHeldInputGate { _, _ -> }
+        val session = MotionArcNativeSession(gate) { _, _, _ -> }
+        val width = if (wide) 740 else 393
+        val height = if (wide) 360 else 852
+        val orientation = if (wide) "landscape" else "portrait"
+        val output = File("build/reports/gc01-menu-screens/griparc/vita")
+        output.mkdirs()
+        var mode by mutableStateOf("")
+        var viewport: android.graphics.Rect? = null
+        compose.setContent {
+            if (mode.isNotEmpty()) {
+                androidx.compose.runtime.key(mode) {
+                    Box(Modifier.requiredSize(width.dp, height.dp).testTag("vita-deck")) {
+                        XboxGameControls(
+                            onInput = {},
+                            controllerId = TouchControllerID.PSX_DUALSHOCK,
+                            game = game,
+                            presentationAspect = 16f / 9f,
+                            pivotSystem = SystemID.PLAYSTATION_VITA,
+                            pivotGate = gate,
+                            nativeMotionArc = session,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
+                            onLayoutFallback = { error("Unexpected recovery for $mode") },
+                            onViewportUnavailable = { viewport = null },
+                            onViewport = { viewport = it },
+                        )
+                    }
+                }
+            }
+        }
+        for ((name, layout) in listOf(
+            "standard" to ArcControlMode.STANDARD,
+            "grip" to ArcControlMode.STANDARD_GRIPARC,
+            "motion" to ArcControlMode.STANDARD,
+            "pivot" to ArcControlMode.PIVOTARC,
+        )) {
+            compose.runOnIdle {
+                viewport = null
+                check(profiles.saveLayout(game, layout))
+                val profile = MotionArcCapabilityRegistry.NativeProfile(enabled = name == "motion")
+                check(
+                    motion.save(
+                        game.cartridgeId,
+                        MotionArcSettings.Selection()
+                            .withProfile(MotionArcCapabilityRegistry.vita, profile),
+                    ),
+                )
+                mode = name
+            }
+            compose.waitForIdle()
+            val bounds = compose.onNodeWithTag("vita-deck").getUnclippedBoundsInRoot()
+            compose.runOnIdle {
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                canvas.translate(-bounds.left.value, -bounds.top.value)
+                compose.activity.window.decorView.draw(canvas)
+                File(output, "$orientation-$name.png").outputStream().use {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+                val glass = checkNotNull(viewport) { "No measured $orientation $name aperture" }
+                val pixels = VitaViewportGeometry.Pixels(glass.left, glass.top, glass.right, glass.bottom)
+                val fitted = checkNotNull(VitaViewportGeometry.allocate(pixels, 0, 0, 0, 0, width, height, 1f))
+                assertEquals(fitted.guest, fitted.front)
+                assertTrue(fitted.front.bottom < fitted.rear.top)
+                assertEquals(layout, profiles.read(game).mode)
+            }
+        }
+    }
 
     /**
      * C01 regression: GameCube landscape must fit the reference handheld

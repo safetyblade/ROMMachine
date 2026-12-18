@@ -52,6 +52,10 @@ def stage(binary, source, vcpkg, destination, isolation_evidence=None):
     if "Java_org_vita3k_emulator_NativeLib_init" not in exports or "SDL_main" not in exports:
         raise ValueError("Vita3K Android frontend or SDL entry point is missing")
 
+    for signal in ("cartdeckGuestRunning", "cartdeckPresented"):
+        if f"Java_org_vita3k_emulator_NativeLib_{signal}" not in exports:
+            raise ValueError(f"Vita presentation signal missing: {signal}")
+
     destination.mkdir()
     library = destination / "jniLibs/arm64-v8a/libVita3K.so"
     library.parent.mkdir(parents=True)

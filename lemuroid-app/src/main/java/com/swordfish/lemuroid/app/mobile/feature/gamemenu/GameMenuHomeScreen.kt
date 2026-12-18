@@ -74,32 +74,6 @@ fun GameMenuHomeScreen(
         onConsultChanged(consult.value)
     }
     val confirm = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    val showAppearance = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    if (showAppearance.value) {
-        val currentAppearance =
-            androidx.compose.runtime.remember {
-                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(context)
-            }
-        val activeIdentity =
-            androidx.compose.runtime.remember {
-                com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(context)
-            }
-        com.swordfish.lemuroid.app.mobile.feature.shelf.CustomisationStudioDialog(
-            appearance = currentAppearance,
-            onDismiss = { showAppearance.value = false },
-            onSave = { updated ->
-                scope.launch {
-                    com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore(context).update {
-                        it.copy(appearance = updated)
-                    }
-                }
-            },
-            initialDestination = com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination.CREATOR,
-            initialCreatorDomain = com.swordfish.lemuroid.app.mobile.feature.shelf.CreatorDomain.HARDWARE,
-            playerName = activeIdentity.displayName,
-            playerKind = activeIdentity.kind,
-        )
-    }
     if (consult.value) {
         val isPinned = intent?.getBooleanExtra("cartlink.pinned", false) == true
         Consult(
@@ -162,7 +136,7 @@ fun GameMenuHomeScreen(
     }
     SharedGameMenuHome(capabilities, extras = {
         GameMenuLink("Restart game") { confirm.value = true }
-        GameMenuLink("Appearance") { showAppearance.value = true }
+        GameMenuAppearanceLink()
         if (available) {
             val activeCompanion =
                 androidx.compose.runtime.remember(game.cartridgeId) {
@@ -385,4 +359,37 @@ fun GameMenuControlsScreen(
             },
         )
     }
+}
+
+@Composable
+internal fun GameMenuAppearanceLink() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val showAppearance = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (showAppearance.value) {
+        val currentAppearance =
+            androidx.compose.runtime.remember {
+                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore.readSavedAppearance(context)
+            }
+        val activeIdentity =
+            androidx.compose.runtime.remember {
+                com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(context)
+            }
+        com.swordfish.lemuroid.app.mobile.feature.shelf.CustomisationStudioDialog(
+            appearance = currentAppearance,
+            onDismiss = { showAppearance.value = false },
+            onSave = { updated ->
+                scope.launch {
+                    com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore(context).update {
+                        it.copy(appearance = updated)
+                    }
+                }
+            },
+            initialDestination = com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination.CREATOR,
+            initialCreatorDomain = com.swordfish.lemuroid.app.mobile.feature.shelf.CreatorDomain.HARDWARE,
+            playerName = activeIdentity.displayName,
+            playerKind = activeIdentity.kind,
+        )
+    }
+    GameMenuLink("Appearance") { showAppearance.value = true }
 }

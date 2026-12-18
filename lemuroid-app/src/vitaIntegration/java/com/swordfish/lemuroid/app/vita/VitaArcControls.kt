@@ -32,7 +32,7 @@ internal class VitaArcControls(
     private val game: Game,
     private val onMenu: () -> Unit,
     private val onRearBounds: (Rect?) -> Unit,
-    private val onFallback: () -> Unit,
+    private val onFallback: (() -> Boolean) -> Unit,
 ) {
     private val overlay = requireNotNull(host.getmOverlay())
     private val guest = requireNotNull(host.cartdeckGuestSurface())
@@ -102,21 +102,23 @@ internal class VitaArcControls(
                 key(generation) {
                     GameMenuTheme(appearance) {
                         XboxGameControls(
-                            onInput = ::input,
+                            onInput = { events -> if (generation == layoutGeneration) input(events) },
                             controllerId = TouchControllerID.PSX_DUALSHOCK,
                             physicalControllerConnected = physicalController,
                             game = game,
-                            canUseGrip = ::virtualInputReady,
-                            onGripMenu = onMenu,
+                            canUseGrip = { generation == layoutGeneration && virtualInputReady() },
+                            onGripMenu = { if (generation == layoutGeneration && virtualInputReady()) onMenu() },
                             presentationAspect = 16f / 9f,
                             pivotSystem = SystemID.PLAYSTATION_VITA,
                             pivotGate = gate,
                             onTogglePivotHold = { key ->
-                                if (virtualInputReady()) gate.toggleHold(key)
+                                if (generation == layoutGeneration && virtualInputReady()) gate.toggleHold(key)
                             },
                             nativeMotionArc = motion,
                             nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
-                            onLayoutFallback = onFallback,
+                            onLayoutFallback = {
+                                onFallback { !closed && generation == layoutGeneration }
+                            },
                             onControlModeReleased = ::release,
                             appearanceOverride = appearance,
                             controlOpacity = controlOpacity,
@@ -136,7 +138,7 @@ internal class VitaArcControls(
         View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncFrontVisibility() }
     private val deckLayoutListener =
         View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            lastRootAperture?.let(::placeGuest)
+            if (deck.isLaidOut && !closed) lastRootAperture?.let(::placeGuest)
         }
 
     fun install() {
@@ -254,11 +256,14 @@ internal class VitaArcControls(
             topMargin = bounds.top
         }
 
-    fun setVisible(value: Boolean) {
-        if (closed || visible == value) return
-        if (!value) release()
+    fun setVisible(
+        value: Boolean,
+        retainDeck: Boolean = false,
+    ) {
+        if (closed) return
+        if (visible && !value) release()
         visible = value
-        deck.visibility = if (value) View.VISIBLE else View.INVISIBLE
+        deck.visibility = if (value || retainDeck) View.VISIBLE else View.INVISIBLE
         syncFrontVisibility()
     }
 

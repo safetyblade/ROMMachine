@@ -223,6 +223,63 @@ Java_org_vita3k_emulator_NativeLib_cartdeckSetAudioGain(JNIEnv *, jobject, jint 
     return changed
 
 
+def patch_presentation(root):
+    """Report execution and guest-bearing presents separately from session setup."""
+    changes = {
+        "vita3k/android/jni/native_session.cpp": [
+            ('extern "C" {', """extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_org_vita3k_emulator_NativeLib_cartdeckGuestRunning(JNIEnv *, jobject) {
+    auto *controller = get_app_session_controller();
+    return controller && controller->is_running() ? JNI_TRUE : JNI_FALSE;
+}"""),
+        ],
+        "vita3k/renderer/include/renderer/vulkan/screen_renderer.h": [
+            ("    vk::CommandBuffer current_cmd_buffer;", """    vk::CommandBuffer current_cmd_buffer;
+    bool cartdeck_guest_image = false;"""),
+        ],
+        "vita3k/renderer/src/vulkan/screen_renderer.cpp": [
+            ("static std::atomic<bool> has_surface{ false };", """static std::atomic<bool> has_surface{ false };
+static std::atomic<uint64_t> cartdeck_presented_extent{ 0 };
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_vita3k_emulator_NativeLib_cartdeckPresented(JNIEnv *, jobject, jint width, jint height) {
+    if (width <= 0 || height <= 0 || !has_surface.load())
+        return JNI_FALSE;
+    const auto expected = (static_cast<uint64_t>(width) << 32) | static_cast<uint32_t>(height);
+    return cartdeck_presented_extent.load() == expected ? JNI_TRUE : JNI_FALSE;
+}"""),
+            ("    has_surface.store(surface_present,", """    cartdeck_presented_extent.store(0);
+    has_surface.store(surface_present,"""),
+            ("    filter->render(false, image_view, layout, viewport);", """    filter->render(false, image_view, layout, viewport);
+    cartdeck_guest_image = true;"""),
+            ("void ScreenRenderer::swap_window() {", """void ScreenRenderer::swap_window() {
+    const bool guest_image = cartdeck_guest_image;
+    cartdeck_guest_image = false;"""),
+            ("        result = state.general_queue.presentKHR(&present_info);", """        result = state.general_queue.presentKHR(&present_info);
+#ifdef __ANDROID__
+        if (guest_image && (result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR))
+            cartdeck_presented_extent.store((static_cast<uint64_t>(extent.width) << 32) | extent.height);
+#endif"""),
+        ],
+        "android/app/src/main/java/org/vita3k/emulator/NativeLib.kt": [
+            ("    external fun isAppRunning(): Boolean", """    external fun isAppRunning(): Boolean
+    external fun cartdeckGuestRunning(): Boolean
+    external fun cartdeckPresented(width: Int, height: Int): Boolean"""),
+        ],
+    }
+    for name, replacements in changes.items():
+        path = root / name
+        source = path.read_text()
+        for old, new in replacements:
+            if source.count(old) != 1:
+                raise ValueError(f"Unexpected Vita presentation anchor in {name}: {old}")
+            source = source.replace(old, new, 1)
+        path.write_text(source)
+    return list(changes)
+
+
 def isolate(root, evidence):
     root = root.resolve()
     sdl = root / "external/sdl"
@@ -247,7 +304,7 @@ def isolate(root, evidence):
         raise ValueError("SDL JNI prefix missing")
     if "package dev.prestwich.cartdeck.vita.sdl;" not in activity.read_text():
         raise ValueError("SDL Java package missing")
-    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root)))
+    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root) + patch_presentation(root)))
     evidence.mkdir(parents=True, exist_ok=False)
     for directory, name, files in ((sdl, "sdl.patch", sdl_files), (root, "vita.patch", vita_files)):
         git(directory, "diff", "--check", "--", *files)
