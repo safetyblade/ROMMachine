@@ -27,3 +27,15 @@ adb exec-out run-as "$app" cat "files/native/ps3/$engine/last-game-launch.proper
 * ARMSX3 phase peaks sample cumulative process high-water RSS at native boundaries. Zero means no measurement. Compare successive peaks with the live progress, worker and cache counters. The Vulkan ring sizes describe initial allocation requests. GPU residency and peak RSS need device readings.
 * RPCS3 reports boot acceptance, VM state, loop calls and returns, RSX flips and vblanks, hardware callbacks, repeat callbacks, successful presents, their elapsed span, submitted audio and input reads. A span can include pauses and stalls. Counters alone cannot verify motion, audio or player control.
 * Report shutdown timeouts separately from clean exits. Record both cold and warm results when available. Preserve user data and omit personal paths and media from shared reports.
+
+## PS-TECH-04 startup recovery
+
+Use the same CDHB00001 package on each engine. A healthy launch should move from native boot through the first guest image without any recovery prompt. If it stops advancing, leave the app in the foreground long enough to capture the wait.
+
+* After 60 seconds without new startup work, CARTDECK records the native step, thread states and a filtered log excerpt. The two CPU times in each thread sample are user and system ticks. Missing thread IDs, logs or kernel wait information can occur on Android.
+* At 120 seconds of inactivity, use **Copy diagnostics** before retrying. **Keep waiting** preserves the current run. A new milestone dismisses recovery automatically. Background time, native pause and time without a display surface do not count. Check cancellation, return to Shelf and relaunch separately.
+* Compare `dispatch_posted`, `dispatch_entered`, `dispatch_completed`, `ppu_wakes` and `ppu_commands`. A queued callback can be pending even with both Android services running. Check `analysis_units`, `module_checks`, `modules_loaded`, `work_done` and `work_total` alongside the last step. A one-worker game can omit speculative probes with `direct_module_load=1`. Firmware boot and restore retain the full path.
+* `vk_present_success` includes overlay refreshes. Only successfully presented frames carrying a guest flip and source image increment `vk_guest_present_success` in this ARMSX3 build. Confirm motion on the device. Compare the fresh receipt after rotation and relaunch with the initial one.
+* If a failure precedes a capture, the filtered log excerpt can still appear in the failure report. ARMSX3 writes `guest/cache/ARMSX3.log` under the engine root. RPCS3 writes `native-core.log`. Keep the original logs private.
+
+For a host-only regression, run `python3 scripts/ps3/check_startup_handoff.py <prepared-armsx3-source>` after applying the pinned Android adapter. This compiles the dispatcher, counters and Vulkan attribution code against a controlled test harness. The real Android build is still required.

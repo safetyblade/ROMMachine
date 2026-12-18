@@ -50,6 +50,31 @@ internal object Ps3LaunchReceipt {
             "spu_jit_peak_kib",
             "vk_initial_attrib_mib",
             "vk_initial_interpreter_mib",
+            "startup_step",
+            "startup_step_ms",
+            "startup_idle_ms",
+            "dispatch_posted",
+            "dispatch_entered",
+            "dispatch_completed",
+            "dispatch_errors",
+            "ppu_wakes",
+            "ppu_commands",
+            "analysis_units",
+            "module_checks",
+            "modules_loaded",
+            "guest_flip_requests",
+            "vk_guest_present_success",
+            "ppu_thread_id",
+            "direct_module_load",
+            "work_total",
+            "work_done",
+            "files_total",
+            "files_done",
+            "initial_thread_sample",
+            "startup_capture",
+            "ppu_thread_sample",
+            "rsx_thread_sample",
+            "startup_log",
             "vk_present_success",
             "scan_peak_kib",
             "compile_peak_kib",
@@ -121,7 +146,8 @@ internal object Ps3LaunchReceipt {
                 sample.lineSequence().forEach { line ->
                     val key = line.substringBefore('=')
                     if (key in sampleKeys) {
-                        setProperty("sample.$key", SupportReport.sanitise(line.substringAfter('=')).take(512))
+                        val limit = if (key == "startup_log") 2048 else 512
+                        setProperty("sample.$key", SupportReport.sanitise(line.substringAfter('=')).take(limit))
                     }
                 }
             }

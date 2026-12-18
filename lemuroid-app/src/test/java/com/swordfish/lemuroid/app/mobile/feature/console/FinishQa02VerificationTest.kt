@@ -325,6 +325,43 @@ class FinishQa02VerificationTest {
     }
 
     @Test
+    fun ps3StartupRecoveryKeepsTheRunningAttemptAvailable() {
+        var continued = false
+        compose.setContent {
+            CartridgeLibraryTheme(appearanceFor("ember-carbon")) {
+                CartdeckSafeSaveTheme {
+                    Ps3SetupAndRecoveryScreen(
+                        title = "CDHB00001",
+                        engineId = "armsx3",
+                        isSetupMode = false,
+                        cause = Ps3RecoveryCause.STARTUP_WAIT,
+                        message = "Starting the main PPU thread · 120s",
+                        diagnosticReport = "startup_step=PPU_WAKE",
+                        canRetry = true,
+                        canTryAlternateEngine = true,
+                        canImportFirmware = false,
+                        onRetry = {},
+                        onTryAlternateEngine = {},
+                        onOpenSetup = {},
+                        onImportFirmware = {},
+                        onCopyReport = {},
+                        onReportProblem = {},
+                        onReturnToShelf = {},
+                        onKeepWaiting = { continued = true },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Retry ARMSX3").assertExists()
+        compose.onNodeWithText("Try RPCS3 Libretro (separate firmware & saves)").assertExists()
+        compose.onNodeWithText("Report a Problem").assertExists()
+        compose.onNodeWithText("Return to Shelf").assertExists()
+        assertTrue(compose.onAllNodesWithText("Resume").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Keep waiting").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(continued) }
+    }
+
+    @Test
     fun ps3FailedLaunchRecoveryExcludesGameplayControls() {
         val cause =
             Ps3RecoveryClassifier.classify(

@@ -105,22 +105,28 @@ def apply_startup_budget(root):
         workers, deferred_dirs, cache_hits, compile_attempts, linked, shader_workers,
         attrib_mib, interpreter_mib, presents,
         scan_hwm, compile_hwm, link_hwm, finish_hwm, rings_hwm,
-        spu_cache_workers, spu_workers, spu_cache_hwm, spu_jit_hwm, count
+        spu_cache_workers, spu_workers, spu_cache_hwm, spu_jit_hwm,
+        dispatch_posted, dispatch_entered, dispatch_completed, dispatch_errors,
+        ppu_wakes, ppu_commands, analysis_units, module_checks, modules_loaded,
+        guest_flips, guest_presents, ppu_tid, direct_load, count
     };
     void set(metric key, u64 value);
     void increment(metric key);
     void peak(metric key);
+    void mark(const char* literal);
 }
 
 struct GameInfo;"""),
     ])
     patch("system_utils.cpp", [
-        ('#include <charconv>', '#include <charconv>\n#include <sys/resource.h>'),
+        ('#include <charconv>', '#include <charconv>\n#include <sys/resource.h>\n#include "system_progress.hpp"'),
         ('LOG_CHANNEL(sys_log, "SYS");', '''LOG_CHANNEL(sys_log, "SYS");
 
 namespace cartdeck_ps3
 {
     static std::atomic<u64> values[count]{};
+    static std::atomic<const char*> step{"BOOT_REQUEST"};
+    void mark(const char* literal) { step.store(literal, std::memory_order_release); }
     void set(metric key, u64 value) { values[key].store(value, std::memory_order_relaxed); }
     void increment(metric key) { values[key].fetch_add(1, std::memory_order_relaxed); }
     void peak(metric key)
@@ -140,11 +146,19 @@ const char* _armsx3_cartdeckStartupReport()
         "llvm_worker_limit", "deferred_precompile_dirs", "ppu_cache_hits", "ppu_compile_attempts",
         "ppu_linked_objects", "shader_workers", "vk_initial_attrib_mib", "vk_initial_interpreter_mib",
         "vk_present_success", "scan_peak_kib", "compile_peak_kib", "link_peak_kib", "jit_peak_kib", "rings_peak_kib",
-        "spu_cache_workers", "spu_jit_workers", "spu_cache_peak_kib", "spu_jit_peak_kib"
+        "spu_cache_workers", "spu_jit_workers", "spu_cache_peak_kib", "spu_jit_peak_kib",
+        "dispatch_posted", "dispatch_entered", "dispatch_completed", "dispatch_errors",
+        "ppu_wakes", "ppu_commands", "analysis_units", "module_checks", "modules_loaded",
+        "guest_flip_requests", "vk_guest_present_success", "ppu_thread_id", "direct_module_load"
     };
     static_assert(sizeof(keys) / sizeof(keys[0]) == cartdeck_ps3::count);
     thread_local std::string report;
-    report.clear();
+    report = "startup_step=";
+    report += cartdeck_ps3::step.load(std::memory_order_acquire);
+    report += "\\nwork_total=" + std::to_string(g_progr_ptotal.load());
+    report += "\\nwork_done=" + std::to_string(g_progr_pdone.load());
+    report += "\\nfiles_total=" + std::to_string(g_progr_ftotal.load());
+    report += "\\nfiles_done=" + std::to_string(g_progr_fdone.load()) + "\\n";
     for (unsigned i = 0; i < cartdeck_ps3::count; ++i)
     {
         report += keys[i];
@@ -163,18 +177,54 @@ const char* _armsx3_cartdeckStartupReport()
          'const s32 by_cores = std::min<s32>(0x7fff, rpcs3::utils::get_max_threads());'),
         ('std::min<u32>(software_thread_limit, cpu_thread_limit)',
          'std::min<u32>({software_thread_limit, cpu_thread_limit, rpcs3::utils::get_max_threads()})'),
-        ('\tppu_precompile(dir_queue, &module_list, false);', '''\t// Only speculative files are deferred. The main executable and every loaded
-\t// PRX are initialized below. sys_prx and sys_overlay compile on demand.
-\tif (!dev_flash_located && !Emu.IsVsh() && rpcs3::utils::get_max_threads() == 1)
+        # Decide before the check-only JIT pass. A one-worker game that
+        # won't walk directories has no use for its cache predictions.
+        # Preserve VSH, firmware, restore fixups and actual PRX initialization.
+        ('\t// Check main module cache\n\tif (!_main.segs.empty())', """\tconst std::string mount_point = vfs::get("/dev_flash/");
+\tconst bool firmware_boot = Emu.IsPathInsideDir(Emu.GetBoot(), mount_point);
+\tconst bool direct_load = !firmware_boot && !Emu.IsVsh() && !Emu.DeserialManager()
+\t\t&& rpcs3::utils::get_max_threads() == 1;
+\tcartdeck_ps3::set(cartdeck_ps3::direct_load, direct_load);
+\tcartdeck_ps3::mark("MODULE_DISCOVERY");
+\tif (!direct_load && !_main.segs.empty())"""),
+        ('\tconst std::string mount_point = vfs::get("/dev_flash/");\n\n\tbool dev_flash_located',
+         '\tbool dev_flash_located'),
+        ('!Emu.GetCat().ends_with(\'P\') && Emu.IsPathInsideDir(Emu.GetBoot(), mount_point)',
+         '!Emu.GetCat().ends_with(\'P\') && firmware_boot'),
+        ('\t// Check preloaded libraries cache\n\tif (!compile_fw)', '\tif (!direct_load && !compile_fw)'),
+        ('\tppu_precompile(dir_queue, &module_list, false);', """\tif (direct_load)
 \t{
 \t\tcartdeck_ps3::set(cartdeck_ps3::deferred_dirs, dir_queue.size());
-\t\tdir_queue.clear();
 \t}
 \telse
 \t{
+\t\tcartdeck_ps3::mark("DIRECTORY_SCAN");
 \t\tppu_precompile(dir_queue, &module_list, false);
 \t}
-\tcartdeck_ps3::peak(cartdeck_ps3::scan_hwm);'''),
+\tcartdeck_ps3::peak(cartdeck_ps3::scan_hwm);"""),
+        ('\t\tppu_initialize(_main);', """\t\tcartdeck_ps3::mark("MAIN_MODULE");
+\t\tppu_initialize(_main);
+\t\tcartdeck_ps3::increment(cartdeck_ps3::modules_loaded);"""),
+        ('\t\tppu_initialize(*ptr);', """\t\t// Main is also in module_list for directory exclusion.
+\t\tif (ptr == &_main) continue;
+\t\tcartdeck_ps3::mark("PRELOADED_PRX");
+\t\tppu_initialize(*ptr);
+\t\tcartdeck_ps3::increment(cartdeck_ps3::modules_loaded);"""),
+        ('\tppu_initialize_patch_helpers();',
+         '\tcartdeck_ps3::mark("PATCH_HELPERS");\n\tppu_initialize_patch_helpers();'),
+        ('\t_main.validate(0);', '\tcartdeck_ps3::mark("VALIDATE_EXECUTABLE");\n\t_main.validate(0);'),
+        ('\t\t\t// Check object file', '\t\t\tcartdeck_ps3::increment(cartdeck_ps3::module_checks);\n\t\t\t// Check object file'),
+        ('\t\t\tppu_initialize();', """\t\t\tcartdeck_ps3::increment(cartdeck_ps3::ppu_commands);
+\t\t\tcartdeck_ps3::set(cartdeck_ps3::ppu_tid, ::gettid());
+\t\t\tcartdeck_ps3::mark("ANALYSE_EXECUTABLE");
+\t\t\tppu_initialize();"""),
+        ('#include "PPUThread.h"', '#include "PPUThread.h"\n#include <unistd.h>'),
+        ('\t\t\tspu_cache::initialize();', """\t\t\tcartdeck_ps3::mark("SPU_CACHE");
+\t\t\tspu_cache::initialize();
+\t\t\tcartdeck_ps3::mark("PROGRESS_DRAIN");"""),
+        ('\t\t\tEmu.FixGuestTime();', '\t\t\tcartdeck_ps3::mark("GUEST_CLOCK");\n\t\t\tEmu.FixGuestTime();'),
+        ('\t\t\tif (lv2_obj::is_scheduler_ready())',
+         '\t\t\tcartdeck_ps3::mark("SCHEDULER_WAIT");\n\t\t\tif (lv2_obj::is_scheduler_ready())'),
         ('\t// Multithreaded load_object\n\tatomic_t<bool> compiled_new = false;',
          '''\t// On constrained phones validate cached objects now but reopen each at
 \t// link time. Avoid retaining the whole uncompressed cache during compilation.
@@ -235,10 +285,79 @@ const char* _armsx3_cartdeckStartupReport()
         ('\t// Initialize optional allocation information with placeholders',
          '\tcartdeck_ps3::peak(cartdeck_ps3::rings_hwm);\n\t// Initialize optional allocation information with placeholders'),
     ])
+    patch("Cell/PPUAnalyser.cpp", [
+        include,
+        ('\t\tif (check_aborted && check_aborted())',
+         '\t\tif (check_aborted) cartdeck_ps3::increment(cartdeck_ps3::analysis_units);\n'
+         '\t\tif (check_aborted && check_aborted())'),
+    ])
+    patch("System.cpp", [
+        ('\t\tcpu.state.notify_one();\n\t\tsignalled_thread = true;',
+         '\t\tcartdeck_ps3::increment(cartdeck_ps3::ppu_wakes);\n'
+         '\t\tcpu.state.notify_all();\n\t\tsignalled_thread = true;'),
+        ('\tlv2_obj::make_scheduler_ready();',
+         '\tcartdeck_ps3::mark("SCHEDULER_RELEASE");\n\tlv2_obj::make_scheduler_ready();'),
+        ('\tm_state.compare_and_swap_test(system_state::starting, system_state::running);',
+         '\tif (m_state.compare_and_swap_test(system_state::starting, system_state::running))\n'
+         '\t\tcartdeck_ps3::mark("RUNNING");'),
+    ])
+    # Renderer initialization and Emu.Run can race. Recheck the handoff
+    # in the existing RSX startup wait, post once and retain the core's
+    # stop-generation check. Do not run under the caller's locks.
+    patch("RSX/RSXThread.cpp", [
+        ('\t\t\tm_renderer->on_init();', '\t\t\tcartdeck_ps3::mark("RSX_INIT");\n\t\t\tm_renderer->on_init();'),
+        ("""\t\tif (Emu.IsStarting())
+\t\t{
+\t\t\tEmu.CallFromMainThread([]
+\t\t\t{
+\t\t\t\tEmu.RunPPU();
+\t\t\t});
+\t\t}""", """\t\tbool requested = false;
+\t\tcartdeck_ps3::mark("RSX_READY");
+\t\tauto request_ppu = [&requested]()
+\t\t{
+\t\t\tif (requested || !Emu.IsStarting()) return;
+\t\t\trequested = true;
+\t\t\tcartdeck_ps3::mark("DISPATCH_PENDING");
+\t\t\tcartdeck_ps3::increment(cartdeck_ps3::dispatch_posted);
+\t\t\tEmu.CallFromMainThread([]
+\t\t\t{
+\t\t\t\tif (!Emu.IsStarting()) return;
+\t\t\t\tcartdeck_ps3::increment(cartdeck_ps3::dispatch_entered);
+\t\t\t\tcartdeck_ps3::mark("PPU_WAKE");
+\t\t\t\ttry
+\t\t\t\t{
+\t\t\t\t\tEmu.RunPPU();
+\t\t\t\t\tcartdeck_ps3::increment(cartdeck_ps3::dispatch_completed);
+\t\t\t\t}
+\t\t\t\tcatch (...)
+\t\t\t\t{
+\t\t\t\t\tcartdeck_ps3::increment(cartdeck_ps3::dispatch_errors);
+\t\t\t\t\tthrow;
+\t\t\t\t}
+\t\t\t});
+\t\t};
+\t\trequest_ppu();"""),
+        ('\t\twhile (!rsx_thread_running || Emu.IsPausedOrReady())\n\t\t{',
+         '\t\twhile (!rsx_thread_running || Emu.IsPausedOrReady())\n\t\t{\n\t\t\trequest_ppu();'),
+    ])
+    # Queueing and vkQueuePresent may run on different frames. Carry
+    # provenance with the exact frame context through deferred presentation.
+    patch("RSX/VK/VKGSRenderTypes.hpp", [
+        ('\t\tu32 present_image = -1;', '\t\tu32 present_image = -1;\n\t\tbool cartdeck_guest_image = false;'),
+    ])
     patch("RSX/VK/VKPresent.cpp", [
+        ('\tif (!info.emu_flip)\n\t{\n\t\t// Native UI flips',
+         '\tif (info.emu_flip) cartdeck_ps3::increment(cartdeck_ps3::guest_flips);\n'
+         '\tif (!info.emu_flip)\n\t{\n\t\t// Native UI flips'),
+        ('\tqueue_swap_request();', '\tm_current_frame->cartdeck_guest_image = info.emu_flip && image_to_flip;\n\tqueue_swap_request();'),
+        ('\tctx->swap_command_buffer = nullptr;', '\tctx->cartdeck_guest_image = false;\n\tctx->swap_command_buffer = nullptr;'),
         include,
         ('\t\tswitch (VkResult error = present_result)', '''\t\tif (present_result == VK_SUCCESS || present_result == VK_SUBOPTIMAL_KHR)
+\t\t{
 \t\t\tcartdeck_ps3::increment(cartdeck_ps3::presents);
+\t\t\tif (ctx->cartdeck_guest_image) cartdeck_ps3::increment(cartdeck_ps3::guest_presents);
+\t\t}
 \t\tswitch (VkResult error = present_result)'''),
     ])
     subprocess.run(["git", "-C", str(root), "diff", "--check", "--", *changed], check=True)

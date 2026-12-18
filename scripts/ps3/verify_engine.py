@@ -33,6 +33,9 @@ for symbol in required:
 if engine == 'armsx3':
     with file.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as binary:
         assert binary.find(b'CARTDECK ARMSX3 memory-safe compile limit: %u') >= 0, 'ARMSX3 memory guard absent'
+        for marker in (b'vk_guest_present_success', b'dispatch_entered', b'ppu_commands', b'ANALYSE_EXECUTABLE',
+                       b'SCHEDULER_RELEASE', b'direct_module_load'):
+            assert binary.find(marker) >= 0, f'ARMSX3 guest startup marker absent: {marker!r}'
 if engine == 'rpcs3-libretro':
     # Bind the compiled core to the Android Vulkan boot protocol, not just its generic libretro ABI.
     with file.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as binary:
