@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
 import java.util.concurrent.TimeUnit
 
 private enum class Phase { Idle, Starting, Running, Paused, Stopping }
-private class Session(private val panel: FramePanel, private val store: GameStore,
+private class Session(private val panel: FramePanel, private val store: GameStore, private val registry: WindowsEngineRegistry,
     private val status: (String)->Unit, private val phaseChanged: (Phase)->Unit,
     private val onRecent: (GameSelection)->Unit) {
     @Volatile private var process: Process? = null
@@ -76,10 +76,7 @@ private class Session(private val panel: FramePanel, private val store: GameStor
                     require(store.identify(game.rom).digest==game.digest) { "ROM changed since selection" }
                     if(resume) require(store.state(game).isFile) { "No committed resume checkpoint" }
                     val runtime=Files.createTempDirectory("cartdeck-gba-").toFile();dir=runtime
-                    for (name in listOf("cartdeck-gba-host.exe", "mgba_libretro.dll", "GameInputRedist.dll", "GameInputRawInputProxy.exe")) {
-                        val stream = javaClass.getResourceAsStream("/native-runtime/$name") ?: error("Native component missing: $name")
-                        stream.use { input -> File(runtime, name).outputStream().use { input.copyTo(it) } }
-                    }
+                    registry.stage("gba",runtime)
                     val args=mutableListOf(File(runtime,"cartdeck-gba-host.exe").absolutePath,File(runtime,"mgba_libretro.dll").absolutePath,game.rom.absolutePath,store.save(game).absolutePath)
                     if(resume)args.add("--resume")
                     val p=ProcessBuilder(args).start()
@@ -152,13 +149,15 @@ fun main() = application {
         else -> error("Unsupported architecture")
     }
     val store=remember { GameStore() }
+    val registry=remember(arch) { WindowsEngineRegistry(arch) }
+    val gbaCapability=remember(registry) { registry.capability("gba") }
     var selected by remember { mutableStateOf(store.recent()) }
     var phase by remember { mutableStateOf(Phase.Idle) }
     var cartlink by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Select a locally owned GBA ROM") }
     val panel = remember { FramePanel() }
-    val session=remember { Session(panel,store,{ value -> SwingUtilities.invokeLater { status=value } },{phase=it},{selected=it}) }
+    val session=remember { Session(panel,store,registry,{ value -> SwingUtilities.invokeLater { status=value } },{phase=it},{selected=it}) }
     fun pick(save:Boolean=false): File? {
         val chooser=JFileChooser()
         val result=if(save)chooser.showSaveDialog(panel) else chooser.showOpenDialog(panel)
@@ -222,8 +221,8 @@ fun main() = application {
                         Text("CARTDECK • " + arch.name, style = MaterialTheme.typography.headlineSmall)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Button(enabled=phase==Phase.Idle,onClick={ pick()?.let { file -> action { selected=store.identify(file);cartlink=false;status="Selected: ${selected?.title}" } } }) { Text("Select GBA") }
-                            Button(enabled=phase==Phase.Idle&&selected!=null,onClick={openGame(false)}) { Text("Play") }
-                            Button(enabled=phase==Phase.Idle&&selected?.let{store.state(it).isFile}==true,onClick={openGame(true)}) { Text("Resume") }
+                            Button(enabled=phase==Phase.Idle&&selected!=null&&gbaCapability.available,onClick={openGame(false)}) { Text("Play") }
+                            Button(enabled=phase==Phase.Idle&&gbaCapability.available&&selected?.let{store.state(it).isFile}==true,onClick={openGame(true)}) { Text("Resume") }
                             Button(enabled=phase==Phase.Running||phase==Phase.Paused,onClick={session.pauseResume()}) { Text(if(phase==Phase.Paused)"Continue" else "Pause") }
                             Button(enabled=phase!=Phase.Idle&&phase!=Phase.Stopping,onClick={session.stop()}) { Text("Exit game") }
                             OutlinedButton(onClick={toggleFullscreen()}) { Text("Fullscreen (F11)") }
@@ -240,6 +239,7 @@ fun main() = application {
                             OutlinedButton(enabled=selected!=null,onClick={cartlink=!cartlink;if(cartlink){if(phase==Phase.Running)session.pauseResume();selected?.let{notes=store.loadNotes(it)}}}) { Text("CARTLINK") }
                         }
                         Text(selected?.title ?: "Select a GBA cartridge")
+                        Text(gbaCapability.reason,style=MaterialTheme.typography.bodySmall)
                         Text(status)
                         Text("F10: pause/continue · F11: fullscreen · Esc: leave fullscreen", style=MaterialTheme.typography.bodySmall)
                     }
