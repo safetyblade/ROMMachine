@@ -4,37 +4,23 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import androidx.compose.ui.awt.SwingPanel
 import dev.prestwich.cartdeck.core.HostArchitecture
-import java.awt.Graphics
 import java.awt.KeyboardFocusManager
 import java.awt.KeyEventDispatcher
 import java.awt.event.KeyEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
-import java.awt.image.BufferedImage
 import java.io.File
 import java.io.DataInputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import javax.swing.JFileChooser
-import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
-
-private class FramePanel : JPanel() {
-    var frame: BufferedImage? = null
-    override fun paintComponent(g: Graphics) {
-        super.paintComponent(g)
-        val image = frame ?: return
-        val scale = minOf(width / 240.0, height / 160.0)
-        val w = (240 * scale).toInt()
-        val h = (160 * scale).toInt()
-        g.drawImage(image, (width-w)/2, (height-h)/2, w, h, null)
-    }
-}
 
 private class Session(private val panel: FramePanel, private val status: (String)->Unit) {
     @Volatile private var process: Process? = null
@@ -67,6 +53,7 @@ private class Session(private val panel: FramePanel, private val status: (String
         if (active) return
         active = true
         stopping = false
+        panel.present(null)
         thread(isDaemon = true) {
             var dir: File? = null
             try {
@@ -83,14 +70,11 @@ private class Session(private val panel: FramePanel, private val status: (String
                 if (stopping) send(p,81,false,0) else send(p,73,focused,0)
                 status("GBA host started — waiting for frame")
                 DataInputStream(p.inputStream.buffered()).use { input ->
-                    val pixels = IntArray(240*160)
+                    val reader = GbaFrameReader(input)
                     var first = true
                     try {
                         while(true) {
-                            for(i in pixels.indices) pixels[i] = Integer.reverseBytes(input.readInt())
-                            val image = BufferedImage(240,160,BufferedImage.TYPE_INT_ARGB)
-                            image.setRGB(0,0,240,160,pixels,0,240)
-                            SwingUtilities.invokeLater { panel.frame=image;panel.repaint() }
+                            panel.present(reader.next())
                             if(first){status("GBA running — Z/X, arrows, A/S, Enter, Shift");first=false}
                         }
                     } catch (_: java.io.EOFException) {}
@@ -98,7 +82,7 @@ private class Session(private val panel: FramePanel, private val status: (String
                 val code=p.waitFor()
                 status(if(code==0) "Session closed" else "Native host failed ($code)")
             } catch (e: Exception) { status("Runtime failure: " + (e.message ?: "unknown")) }
-            finally { process?.destroy(); process=null; dir?.deleteRecursively(); active=false }
+            finally { process?.destroy(); process=null; dir?.deleteRecursively(); panel.present(null); active=false }
         }
     }
     fun stop() {
@@ -114,12 +98,42 @@ fun main() = application {
         else -> error("Unsupported architecture")
     }
     var status by remember { mutableStateOf("Select a locally owned GBA ROM") }
-    val panel = remember { FramePanel().apply { background=java.awt.Color.BLACK } }
+    val panel = remember { FramePanel() }
     val session=remember { Session(panel) { value -> SwingUtilities.invokeLater { status=value } } }
-    Window(onCloseRequest = { session.stop(); exitApplication() }, title = "CARTDECK") {
+    val windowState = rememberWindowState(width = 960.dp, height = 720.dp)
+    val placement = remember { FullscreenPlacement() }
+    var scale by remember { mutableStateOf(ViewportScale.Fit) }
+
+    Window(onCloseRequest = { session.stop(); exitApplication() }, title = "CARTDECK", state = windowState) {
+        val fullscreen = windowState.placement == WindowPlacement.Fullscreen
+        fun toggleFullscreen() {
+            // Preserve the running host and existing Swing surface. Neutralise
+            // inputs while the OS changes window mode, then restore actual focus.
+            session.focus(false)
+            windowState.placement = placement.toggle(windowState.placement)
+            SwingUtilities.invokeLater { session.focus(window.isFocused) }
+        }
         DisposableEffect(window) {
             val manager=KeyboardFocusManager.getCurrentKeyboardFocusManager()
-            val dispatcher=KeyEventDispatcher { session.key(it) }
+            var fullscreenKeyHeld = false
+            val dispatcher=KeyEventDispatcher { event ->
+                when {
+                    event.keyCode == KeyEvent.VK_F11 -> {
+                        if (event.id == KeyEvent.KEY_RELEASED) fullscreenKeyHeld = false
+                        if (window.isFocused && event.id == KeyEvent.KEY_PRESSED && !fullscreenKeyHeld) {
+                            fullscreenKeyHeld = true
+                            toggleFullscreen()
+                        }
+                        window.isFocused || fullscreenKeyHeld
+                    }
+                    event.keyCode == KeyEvent.VK_ESCAPE &&
+                        windowState.placement == WindowPlacement.Fullscreen &&
+                        window.isFocused && event.id == KeyEvent.KEY_PRESSED -> {
+                        toggleFullscreen(); true
+                    }
+                    else -> session.key(event)
+                }
+            }
             val listener=object: WindowAdapter() {
                 override fun windowGainedFocus(e: WindowEvent) { session.focus(true) }
                 override fun windowLostFocus(e: WindowEvent) { session.focus(false) }
@@ -129,15 +143,24 @@ fun main() = application {
             onDispose { session.focus(false);manager.removeKeyEventDispatcher(dispatcher);window.removeWindowFocusListener(listener) }
         }
         MaterialTheme(colorScheme = darkColorScheme()) {
-            Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("CARTDECK • " + arch.name, style = MaterialTheme.typography.headlineSmall)
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Button(onClick={ val picker=JFileChooser(); if(picker.showOpenDialog(panel)==JFileChooser.APPROVE_OPTION) session.start(picker.selectedFile) }) { Text("Open GBA") }
-                        Button(onClick={session.stop()}) { Text("Stop") }
+            Surface(Modifier.fillMaxSize(), color = if (fullscreen) Color.Black else MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxSize().padding(if(fullscreen) 0.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if(fullscreen) 0.dp else 8.dp)) {
+                    if (!fullscreen) {
+                        Text("CARTDECK • " + arch.name, style = MaterialTheme.typography.headlineSmall)
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(onClick={ val picker=JFileChooser(); if(picker.showOpenDialog(panel)==JFileChooser.APPROVE_OPTION) session.start(picker.selectedFile) }) { Text("Open GBA") }
+                            Button(onClick={session.stop()}) { Text("Stop") }
+                            OutlinedButton(onClick={toggleFullscreen()}) { Text("Fullscreen (F11)") }
+                            OutlinedButton(onClick={
+                                scale = if(scale == ViewportScale.Fit) ViewportScale.Integer else ViewportScale.Fit
+                                panel.scaling = scale
+                            }) { Text(if(scale == ViewportScale.Fit) "Scale: Fit" else "Scale: Integer") }
+                        }
+                        Text(status)
+                        Text("F11: fullscreen/windowed · Esc: leave fullscreen", style=MaterialTheme.typography.bodySmall)
                     }
-                    Text(status)
-                    SwingPanel(factory={panel}, modifier=Modifier.fillMaxWidth().weight(1f))
+                    SwingPanel(background=Color.Black, factory={panel}, modifier=Modifier.fillMaxWidth().weight(1f))
                 }
             }
         }

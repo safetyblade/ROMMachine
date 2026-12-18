@@ -8,6 +8,7 @@ dependencies {
     implementation(project(":core"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    testImplementation(kotlin("test-junit"))
 }
 tasks.processResources {
     from("native-package") { into("native-runtime") }
@@ -26,3 +27,5 @@ compose.desktop {
         }
     }
 }
+
+tasks.test { testLogging { events("passed", "failed", "skipped"); showStandardStreams = true } }
