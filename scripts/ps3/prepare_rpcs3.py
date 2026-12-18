@@ -45,11 +45,25 @@ text = core.read_text()
 old = '        s_pkg_install_only = true;'
 assert text.count(old) == 1
 core.write_text(text.replace(old, '        bool cartdeck_package_installed = true;\n        if (environ_cb) environ_cb(0x4344504bU, &cartdeck_package_installed);\n' + old))
+# Android begins with software presentation enabled. Once the frontend accepts
+# Vulkan hardware rendering, defer guest boot to context_reset and use its images.
+text = core.read_text()
+old = """        if (!(readback && *readback == '1') && setup_vulkan_hw_render())
+            g_libretro_vulkan_hw = true;"""
+new = """        if (!(readback && *readback == '1') && setup_vulkan_hw_render())
+        {
+            g_libretro_vulkan_hw = true;
+            g_libretro_software_present = false;
+            if (log_cb) log_cb(RETRO_LOG_INFO, "CARTDECK: Android Vulkan hardware presentation selected\\n");
+        }"""
+assert text.count(old) == 1
+core.write_text(text.replace(old, new))
+
 # Vulkan context_reset is void. A rejected guest otherwise leaves retro_run
 # returning immediately forever while the host shows blank frames.
 text = core.read_text()
 old = "static void vk_context_reset()\n{\n    vk_fetch_interface();\n    if (!s_vk_iface)\n    {\n        if (log_cb)\n            log_cb(RETRO_LOG_ERROR, \"RPCS3: Vulkan: the frontend gave a context but no Vulkan interface\\n\");\n        return;\n    }\n\n    if (pending_game_boot && !game_loaded)\n    {\n        if (do_boot_game())\n        {\n            game_loaded = true;\n            start_pause_watchdog();\n        }\n        pending_game_boot = false;\n    }\n}"
-new = "static void vk_context_reset()\n{\n    vk_fetch_interface();\n    if (!s_vk_iface)\n    {\n        if (log_cb)\n            log_cb(RETRO_LOG_ERROR, \"RPCS3: Vulkan: the frontend gave a context but no Vulkan interface\\n\");\n        bool cartdeck_booted = false;\n        if (environ_cb) environ_cb(0x43444254U, &cartdeck_booted);\n        return;\n    }\n\n    if (pending_game_boot && !game_loaded)\n    {\n        if (do_boot_game())\n        {\n            game_loaded = true;\n            start_pause_watchdog();\n        }\n        pending_game_boot = false;\n        if (environ_cb) environ_cb(0x43444254U, &game_loaded);\n    }\n}"
+new = "static void vk_context_reset()\n{\n    vk_fetch_interface();\n    if (!s_vk_iface)\n    {\n        if (log_cb)\n            log_cb(RETRO_LOG_ERROR, \"RPCS3: Vulkan: the frontend gave a context but no Vulkan interface\\n\");\n        bool cartdeck_booted = false;\n        if (environ_cb) environ_cb(0x43444254U, &cartdeck_booted);\n        return;\n    }\n\n    if (pending_game_boot && !game_loaded)\n    {\n        if (do_boot_game())\n        {\n            game_loaded = true;\n            start_pause_watchdog();\n        }\n        pending_game_boot = false;\n    }\n    if (environ_cb) environ_cb(0x43444254U, &game_loaded);\n    if (log_cb) log_cb(RETRO_LOG_INFO, \"CARTDECK: Vulkan guest boot receipt=%d\\n\", game_loaded ? 1 : 0);\n}"
 assert text.count(old) == 1
 core.write_text(text.replace(old, new))
 

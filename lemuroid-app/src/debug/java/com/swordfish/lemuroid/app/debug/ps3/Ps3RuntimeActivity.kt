@@ -1242,6 +1242,14 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 appendLine("host_phase=$hostPhase")
                 appendLine("boot_result=$rawBootResult")
                 append(report)
+                if (retro && loaded && hostPhase == "LIBRETRO_NATIVE_RETURN") {
+                    val finalNativeReport = runCatching { Ps3Libretro.nativeReport() }.getOrNull()
+                    if (!finalNativeReport.isNullOrBlank()) {
+                        appendLine()
+                        appendLine("final_native_report:")
+                        append(finalNativeReport)
+                    }
+                }
                 if (nativeLogTail.isNotBlank()) {
                     appendLine()
                     appendLine("native_core_log_tail:")

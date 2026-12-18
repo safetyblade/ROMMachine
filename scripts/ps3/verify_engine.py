@@ -2,6 +2,7 @@
 """Verify the real source-built execution ELF and bind its build provenance."""
 import hashlib
 import json
+import mmap
 import pathlib
 import re
 import subprocess
@@ -29,6 +30,12 @@ symbols = subprocess.check_output(['readelf', '--dyn-syms', '--wide', str(file)]
 required = ['_armsx3_initialize', '_armsx3_boot', '_armsx3_surfaceEvent', '_armsx3_overlayPadData', '_armsx3_installFw', '_armsx3_getFramePeriodNs', '_armsx3_cartdeckSetAudioGain', '_armsx3_setPrivateCacheDir', '_armsx3_setSocInfo', '_armsx3_getPlayCompileState', '_armsx3_getRsxThreadTid'] if engine == 'armsx3' else ['retro_init', 'retro_run', 'retro_load_game', 'retro_set_input_state', 'retro_set_audio_sample_batch']
 for symbol in required:
     assert any(line.endswith(' ' + symbol) and ' UND ' not in line for line in symbols.splitlines()), symbol
+if engine == 'rpcs3-libretro':
+    # Bind the compiled core to the Android Vulkan boot protocol, not just its generic libretro ABI.
+    with file.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as binary:
+        for marker in (b'CARTDECK: Android Vulkan hardware presentation selected',
+                       b'CARTDECK: Vulkan guest boot receipt=%d'):
+            assert binary.find(marker) >= 0, f'RPCS3 boot protocol marker absent: {marker!r}'
 h = hashlib.sha256()
 with file.open('rb') as stream:
     while chunk := stream.read(1048576):
