@@ -8,6 +8,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.DualScreen
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
 internal fun Activity.applyGameplayOrientation(
@@ -32,13 +33,23 @@ internal fun Activity.applyGameplayOrientation(
     if (requestedOrientation != requested) requestedOrientation = requested
 }
 
+internal fun Activity.applyLibretroOrientation(game: Game) {
+    val choice =
+        if (game.systemId == SystemID.NDS.dbname || game.systemId == SystemID.NINTENDO_3DS.dbname) {
+            val namespace = DualScreen.namespace(game.systemId)
+            val display = DisplaySettingsStore(this).readSafely(game.cartridgeId.takeIf { it.isNotBlank() })
+            display.effective.engineOptions["$namespace:${DualScreen.ORIENTATION}"]
+        } else {
+            null
+        }
+    applyGameplayOrientation(game, choice)
+}
+
 class GameActivity : BaseGameActivity() {
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
-        val namespace = DualScreen.namespace(game.systemId)
-        val display = DisplaySettingsStore(this).readSafely(game.cartridgeId.takeIf { it.isNotBlank() })
-        applyGameplayOrientation(game, display.effective.engineOptions["$namespace:${DualScreen.ORIENTATION}"])
+        applyLibretroOrientation(game)
     }
 
     @Composable

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -407,7 +409,7 @@ internal fun ReferenceOverlay(
                     modifier =
                         movable
                             .then(drag)
-                            .heightIn(min = 42.dp)
+                            .heightIn(min = 48.dp)
                             .semantics { contentDescription = label },
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
@@ -481,6 +483,7 @@ internal fun ReferenceOverlay(
  * Hardware-integrated docked companion display using the active CARTDECK chassis,
  * surface pattern/finish, bezel and accent palette so docking feels native to the handheld.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CartlinkDockedHousing(
     card: CartlinkReference,
@@ -650,8 +653,8 @@ internal fun CartlinkDockedHousing(
                     ) {
                         if (!locked && controlsExpanded && info?.compact != true) {
                             HorizontalDivider()
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 if (info != null) {

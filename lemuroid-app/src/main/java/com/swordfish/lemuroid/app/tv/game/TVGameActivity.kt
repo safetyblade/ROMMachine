@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.Lifecycle
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.game.applyLibretroOrientation
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
@@ -37,6 +38,11 @@ class TVGameActivity : BaseGameActivity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing) applyLibretroOrientation(game)
     }
 
     override fun onPause() {
