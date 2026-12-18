@@ -123,7 +123,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private val viewportAudit = NativeRendererAudit.Tracker(NativeViewportPolicy.Host.CEMU)
     private var physicalConnected by mutableStateOf(false)
     private var proController by mutableStateOf(false)
-    private var frameAspect = 16f / 9f
+    private var frameAspect by mutableStateOf(NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.CEMU))
     private var message by mutableStateOf("Preparing Wii U content…")
     private var showLoadingScreen by mutableStateOf(true)
     private var presentationRecorded = false
@@ -354,7 +354,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 },
                                 physicalControllerConnected = physicalConnected,
                                 presentationAspect =
-                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.CEMU),
+                                frameAspect,
                                 game = game,
                                 canUseGrip = { loaded && started && !menuOpen && hostForeground && !leaving },
                                 onGripMenu = ::openMenu,
@@ -368,6 +368,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                     if (old.width != viewport.width() || old.height != viewport.height() ||
                                         old.leftMargin != viewport.left || old.topMargin != viewport.top
                                     ) {
+                                        clearGamePadPointer()
                                         renderSurface.layoutParams =
                                             FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
                                                 leftMargin = viewport.left
@@ -572,7 +573,15 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         val width = Regex("image_width=(\\d+)").find(report)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                         val height = Regex("image_height=(\\d+)").find(report)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                         if (width > 0 && height > 0) {
-                            frameAspect = width.toFloat() / height
+                            val nextAspect =
+                                NativeViewportPolicy.presentationAspect(
+                                    NativeViewportPolicy.Host.CEMU,
+                                    width.toFloat() / height,
+                                )
+                            if (frameAspect != nextAspect) {
+                                clearGamePadPointer()
+                                frameAspect = nextAspect
+                            }
                             viewportAudit.nativeImage(width, height)
                         }
                         val frames =

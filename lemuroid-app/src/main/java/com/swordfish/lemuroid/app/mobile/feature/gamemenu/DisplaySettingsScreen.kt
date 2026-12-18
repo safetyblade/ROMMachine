@@ -38,6 +38,7 @@ import com.swordfish.lemuroid.app.shared.game.AuthenticDisplayBridge
 import com.swordfish.lemuroid.app.shared.game.ColourTreatment
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.DualScreen
 import com.swordfish.lemuroid.app.shared.game.ImageQuality
 import com.swordfish.lemuroid.app.shared.game.NativeSmartVisual
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
@@ -636,6 +637,18 @@ fun DisplaySettingsScreen(
                     Text("No additional layout or overscan controls reported by this core.")
                 }
                 for (option in presentationOptions) {
+                    if (DualScreen.supports(option.key)) {
+                        DualScreenSettings(
+                            game.systemId,
+                            namespace,
+                            option,
+                            store,
+                            cartridge,
+                            snapshot,
+                            editable,
+                        ) { message = it }
+                        continue
+                    }
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(option.title, style = MaterialTheme.typography.titleSmall)
@@ -681,6 +694,10 @@ fun DisplaySettingsScreen(
             } else {
                 Text("Additional layout controls depend on the selected game and renderer.")
             }
+            Text(
+                "Standard uses the hardware border. Game First uses Minimal or Off. " +
+                    "With virtual controls hidden, landscape is Maximised.",
+            )
             for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
                 Text(
                     if (landscape) "Landscape border" else "Portrait border",
@@ -857,4 +874,67 @@ private fun SmartVisualLookGuide(quality: ImageQuality) {
             }
         }
     }
+}
+
+@Composable
+private fun DualScreenSettings(
+    system: String,
+    namespace: String,
+    option: DisplayEngineOptions.Option,
+    store: DisplaySettingsStore,
+    cartridge: String?,
+    snapshot: DisplaySettingsStore.Snapshot,
+    editable: Boolean,
+    onMessage: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val defaults = rememberDisplaySettings(null)
+    val console = DualScreen.namespace(system)
+    val layouts =
+        listOf("Auto") +
+            option.values.map(DualScreen::label)
+                .filter { it == "Stacked" || it == "Side-by-side" || DualScreen.hybrid(it) }.distinct()
+    for (scopeId in listOf(null, cartridge).distinct()) {
+        val settings = if (scopeId == null) defaults else snapshot
+        Text(
+            if (scopeId == null) "Console defaults" else "This cartridge",
+            style = MaterialTheme.typography.titleSmall,
+        )
+        for ((key, choices) in listOf(
+            DualScreen.ORIENTATION to DualScreen.orientations,
+            DualScreen.LAYOUT to layouts,
+        )) {
+            val orientation = key == DualScreen.ORIENTATION
+            Text(if (orientation) "Orientation" else "Screen layout")
+            val selected =
+                if (orientation) {
+                    settings.effective.engineOptions["$console:$key"] ?: "Follow Controls"
+                } else {
+                    DualScreen.selection(settings, system, namespace, option.key)
+                }
+            if (selected == "Follow Controls") Text("Following Controls orientation")
+            for (choice in choices) {
+                GameMenuLink(
+                    choice + if (choice == selected) " · selected" else "",
+                    enabled = editable,
+                ) {
+                    scope.launch {
+                        onMessage(
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    store.setEngineOption(scopeId, console, key, choice, choices.toSet())
+                                }.fold(
+                                    { "Saved. Return to gameplay to apply." },
+                                    { "Display choice was not saved." },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    Text(
+        "Auto uses stacked screens in portrait. In landscape, touch controls must fit beside both screens.",
+    )
 }

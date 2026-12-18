@@ -1,5 +1,8 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeGestures
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -83,6 +87,34 @@ internal fun XboxGameControls(
         pivotSystem ?: game?.let { selected ->
             SystemID.entries.firstOrNull { it.dbname == selected.systemId }
         } ?: if (controllerId == TouchControllerID.XBOX360) SystemID.XBOX360 else SystemID.XBOX
+    // SDL hosts already arbitrate their own window requests. Other native menus
+    // can change Controls without pausing the Activity, including during pad play.
+    if (directionSystem != SystemID.XBOX && directionSystem != SystemID.PLAYSTATION_VITA) {
+        DisposableEffect(context, game) {
+            val activity =
+                generateSequence<Context>(context) { (it as? ContextWrapper)?.baseContext }
+                    .filterIsInstance<Activity>().firstOrNull()
+            val global = PivotArcSettingsStore(context)
+            val profiles = GripArcProfileStore(context)
+
+            fun applyOrientation() {
+                if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                    activity.applyGameplayOrientation(game)
+                }
+            }
+            val listener =
+                SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                    if (key == null || key.endsWith("orientation")) applyOrientation()
+                }
+            global.register(listener)
+            profiles.listen(listener)
+            applyOrientation()
+            onDispose {
+                profiles.unlisten(listener)
+                global.unregister(listener)
+            }
+        }
+    }
     val directionSize by rememberGripArcDirectionSize(directionSystem)
     val scope = rememberCoroutineScope()
     val display = rememberDisplaySettings(game?.cartridgeId)
@@ -611,16 +643,24 @@ internal fun XboxGameControls(
                             )
                         )
                 val dedicatedHardwareLayout =
-                    landscape && (hardwareBorder || authoredStandard || useMotionArc) &&
+                    landscape &&
                         (arc == null || arc.mode == ArcControlMode.STANDARD || gripArcLandscape)
                 ConstraintLayout(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        if (landscape) {
+                            Modifier.fillMaxSize().windowInsetsPadding(
+                                safeDrawing,
+                            )
+                        } else {
+                            Modifier.fillMaxSize()
+                        },
                     constraintSet =
                         GameScreenLayout.buildConstraintSet(
                             landscape,
                             !dedicatedHardwareLayout,
                             CartdeckViewportPolicy.PortraitMode.STANDARD,
                             hardwareLandscape = dedicatedHardwareLayout,
+                            gameFirst = !hardwareBorder,
                             gripArcLandscape = gripArcLandscape || (landscape && useMotionArc),
                             motionArcLandscape = landscape && useMotionArc,
                             nativeMotionArc = useMotionArc,

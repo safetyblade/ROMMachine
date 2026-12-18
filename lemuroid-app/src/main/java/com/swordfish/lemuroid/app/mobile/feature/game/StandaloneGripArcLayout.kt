@@ -1651,6 +1651,24 @@ internal object StandaloneGripArcLayout {
     }
 
     /** Build the placement (caps, visuals, seats, dock, geometry) from resolved target bounds. */
+    internal fun dualLandscape(
+        native: NativeControlInventory,
+        safe: PivotArcBounds,
+        glass: PivotArcBounds,
+        directionSize: GripArcDirectionSize,
+    ): GripArcCombinedPlacement? {
+        val threeDS = native.controller == TouchControllerID.NINTENDO_3DS
+        val seats = if (threeDS) threeDsLandscape else dsLandscape
+        if (native.controls.map { it.key }.toSet() != seats.keys) return null
+        val fitted = DualDeck.targets(safe, glass, threeDS) ?: return null
+        val base =
+            placementFromFitted(
+                native, seats, if (threeDS) threeDsProgramLandscape else dsProgramLandscape,
+                fitted, safe, safe, glass, 730f, 390f, AUTHORED_LANDSCAPE_FIT,
+            )
+        return GripArcMaximumSize.withDirectionSize(base, base, true, directionSize)
+    }
+
     private fun placementFromFitted(
         native: NativeControlInventory,
         nativeSeats: Map<String, Seat>,

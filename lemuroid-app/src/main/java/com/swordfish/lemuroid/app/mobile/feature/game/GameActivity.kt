@@ -1,25 +1,44 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
+import android.app.Activity
 import android.content.pm.ActivityInfo
-import android.os.Bundle
 import androidx.compose.runtime.Composable
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuActivity
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
+import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.DualScreen
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+
+internal fun Activity.applyGameplayOrientation(
+    game: Game?,
+    displayChoice: String? = null,
+) {
+    val preference =
+        when (displayChoice) {
+            "Force Portrait" -> ControlsOrientation.PORTRAIT
+            "Force Landscape" -> ControlsOrientation.LANDSCAPE
+            "Auto" -> ControlsOrientation.AUTOMATIC
+            else ->
+                game?.let { GripArcProfileStore(this).orientationOverride(it) }
+                    ?: PivotArcSettingsStore(this).read().orientation
+        }
+    val requested =
+        when (preference) {
+            ControlsOrientation.AUTOMATIC -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            ControlsOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            ControlsOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    if (requestedOrientation != requested) requestedOrientation = requested
+}
 
 class GameActivity : BaseGameActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onResume() {
+        super.onResume()
         if (isFinishing) return
-        val orientation =
-            GripArcProfileStore(this).orientationOverride(game) ?: PivotArcSettingsStore(this).read().orientation
-        val requested =
-            when (orientation) {
-                ControlsOrientation.AUTOMATIC -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                ControlsOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                ControlsOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
-        if (requestedOrientation != requested) requestedOrientation = requested
+        val namespace = DualScreen.namespace(game.systemId)
+        val display = DisplaySettingsStore(this).readSafely(game.cartridgeId.takeIf { it.isNotBlank() })
+        applyGameplayOrientation(game, display.effective.engineOptions["$namespace:${DualScreen.ORIENTATION}"])
     }
 
     @Composable

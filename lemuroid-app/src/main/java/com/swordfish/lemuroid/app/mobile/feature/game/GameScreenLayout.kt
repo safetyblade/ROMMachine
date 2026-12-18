@@ -140,6 +140,7 @@ object GameScreenLayout {
         standalonePortraitBottomReserve: Dp = 0.dp,
         motionArcLandscape: Boolean = false,
         nativeMotionArc: Boolean = false,
+        gameFirst: Boolean = false,
     ): ConstraintSet {
         return when {
             !isLandscape ->
@@ -163,6 +164,7 @@ object GameScreenLayout {
                     standaloneGripRailInset,
                     motionArcLandscape,
                     nativeMotionArc,
+                    gameFirst,
                 )
         }
     }
@@ -311,8 +313,15 @@ object GameScreenLayout {
         standaloneGripRailInset: Dp,
         motionArcLandscape: Boolean,
         nativeMotionArc: Boolean,
+        gameFirst: Boolean,
     ): ConstraintSet {
-        val insets = landscapeHardwareInsets(availableWidth, availableHeight)
+        val standard = landscapeHardwareInsets(availableWidth, availableHeight)
+        val insets =
+            if (gameFirst && !gripArcLandscape && !motionArcLandscape) {
+                standard.copy(sideInset = 4.dp, screenHorizontal = 3.dp, screenVertical = 0.dp)
+            } else {
+                standard
+            }
         return ConstraintSet {
             val gameView = createRefFor(CONSTRAINTS_GAME_VIEW)
             val leftPad = createRefFor(CONSTRAINTS_LEFT_PAD)
