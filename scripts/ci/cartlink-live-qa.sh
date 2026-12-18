@@ -17,4 +17,4 @@ function collect_evidence() {
 trap collect_evidence EXIT
 adb shell am instrument -w -e class com.swordfish.lemuroid.app.mobile.feature.main.CartlinkDeviceTest \
    "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/results.txt"
-grep -q 'OK (2 tests)' "$out/results.txt"
+grep -q 'OK (4 tests)' "$out/results.txt"

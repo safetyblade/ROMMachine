@@ -1,6 +1,9 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
+import android.app.UiAutomation
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -11,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -22,9 +26,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
+import com.swordfish.lemuroid.app.mobile.feature.game.ControlsOrientation
+import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
+import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.game.xbox.XboxOrientation
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.touchinput.radial.settings.TouchControllerID
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -183,6 +194,100 @@ class CartlinkDeviceTest {
             }
         } finally {
             capture(provider.id)
+        }
+    }
+
+    @Test fun rotateXbox() = rotate(false)
+
+    @Test fun rotateXbox360() = rotate(true)
+
+    private fun rotate(x360: Boolean) {
+        val app = ui.activity
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = instrumentation.uiAutomation
+        val side = if (x360) "xenia" else "hakux"
+        val game =
+            Game(
+                id = 2, fileName = "qa", fileUri = "file:///qa/$side", title = "QA",
+                systemId = (if (x360) SystemID.XBOX360 else SystemID.XBOX).dbname,
+                developer = null, coverFrontUrl = null, lastIndexedAt = 1L, cartridgeId = "rotation-$side",
+            )
+        val provider = CartlinkRegistry.fightdex
+        val raw = instrumentation.context.assets.open("fight.json").bufferedReader().use { it.readText() }
+        val json = JSONArray(raw).getJSONObject(0)
+        val card = requireNotNull(CartlinkProtocol.parseMessage(json.toString(), json.getString("nonce"), provider))
+        CartlinkPreferencesStore.save(app, game, CartlinkCartridgePrefs().withAssignedCompanion(provider.id))
+        val state = CompanionState()
+        state.bindWorkspace(app, game, settings(app, game).name)
+        check(state.commitPin(card))
+        val preferences = GripArcProfileStore(app)
+        app.intent.putExtra("cartdeck.game", game)
+
+        fun mode(value: ControlsOrientation?) {
+            check(preferences.saveOrientation(game, value))
+            ui.runOnUiThread { XboxOrientation.apply(app) }
+        }
+        val viewports = java.util.concurrent.ConcurrentHashMap<Int, Rect>()
+        var pad by mutableStateOf(false)
+        try {
+            mode(ControlsOrientation.AUTOMATIC)
+            check(device.setRotation(UiAutomation.ROTATION_FREEZE_0))
+            ui.setContent {
+                CartridgeLibraryTheme(ShelfAppearance()) {
+                    ReferenceOverlay(game, state, true, play = {
+                        val orientation = LocalConfiguration.current.orientation
+                        androidx.compose.runtime.key(orientation, pad) {
+                            XboxGameControls(
+                                onInput = {},
+                                controllerId = if (x360) TouchControllerID.XBOX360 else TouchControllerID.XBOX,
+                                physicalControllerConnected = pad,
+                                game = game,
+                                presentationAspect = if (x360) 16f / 9 else 4f / 3,
+                            ) { viewports[orientation] = Rect(it) }
+                        }
+                    }, open = {})
+                }
+            }
+
+            fun frame(
+                landscape: Boolean,
+                tag: String,
+            ) {
+                val key = if (landscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+                ui.waitUntil(15000) {
+                    app.resources.configuration.orientation == key && viewports[key]?.isEmpty == false
+                }
+                ui.waitForIdle()
+                val viewport = requireNotNull(viewports[key])
+                val root = app.window.decorView
+                check(Rect(0, 0, root.width, root.height).contains(viewport))
+                println("$side $tag ${root.width}x${root.height} $viewport")
+                check(ui.activity === app && state.reference == card)
+                capture(side + tag)
+                viewports.remove(
+                    if (landscape) Configuration.ORIENTATION_PORTRAIT else Configuration.ORIENTATION_LANDSCAPE,
+                )
+            }
+            frame(false, "start")
+            ui.onNodeWithText("Next").performScrollTo().performClick()
+            check(device.setRotation(UiAutomation.ROTATION_FREEZE_90))
+            frame(true, "side")
+            ui.onNodeWithText("Entry 1 · Reps 1/3").performScrollTo().assertIsDisplayed()
+            check(device.setRotation(UiAutomation.ROTATION_FREEZE_0))
+            frame(false, "return")
+            ui.onNodeWithText("Entry 1 · Reps 1/3").performScrollTo().assertIsDisplayed()
+            mode(ControlsOrientation.LANDSCAPE)
+            frame(true, "fixed")
+            ui.runOnIdle {
+                viewports.clear()
+                pad = true
+            }
+            frame(true, "pad")
+            mode(ControlsOrientation.PORTRAIT)
+            frame(false, "upright")
+        } finally {
+            mode(null)
+            device.setRotation(UiAutomation.ROTATION_UNFREEZE)
         }
     }
 }
