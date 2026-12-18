@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -484,20 +485,90 @@ class FinishQa01CartlinkVerificationTest {
         assertTrue(receipt.saved(pin))
         val restored = CompanionState()
         var opens = 0
+        var width = 0
+        var height = 0
         compose.setContent {
             CartridgeLibraryTheme(ShelfAppearance()) {
-                ReferenceOverlay(target, restored, true, play = { Box(Modifier.fillMaxSize()) }, open = { opens++ })
+                ReferenceOverlay(target, restored, true, play = {
+                    Box(
+                        Modifier.fillMaxSize().onSizeChanged {
+                            width = it.width
+                            height = it.height
+                        },
+                    )
+                }, open = { opens++ })
             }
         }
         compose.waitForIdle()
         compose.onNodeWithText("Athenian Slash", substring = true).performScrollTo().assertIsDisplayed()
         savePng("xbox-soulcalibur-playlist")
+        val dockedWidth = width
+        assertTrue(dockedWidth > height && height > 0)
+        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("Float").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Float").assertDoesNotExist()
+        assertTrue("Floating width $width must exceed reserved width $dockedWidth", width > dockedWidth)
+        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("Dock").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(dockedWidth, width)
         compose.waitUntil(5000) { org.json.JSONObject(receipt.previous()!!).getString("stage") == "rendered" }
         compose.onNodeWithText("Next").performScrollTo().performClick()
         compose.onNodeWithText("Entry 1 · Reps 1/3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Mini").performScrollTo().performClick()
+        compose.onNodeWithText("Athenian Slash", substring = true).performClick()
+        compose.onNodeWithText("Entry 1/6 · Reps 1/3").assertIsDisplayed()
+        compose.onNodeWithText("Medium").performClick()
+        compose.onNodeWithText("Large").performClick()
+        compose.onNodeWithText("Small").assertIsDisplayed()
+        val upright = width
+        compose.onNodeWithText("Turn").performClick()
+        compose.onNodeWithText("0°").assertIsDisplayed()
+        assertTrue(width > upright)
+        savePng("xbox-mini-turned")
+        compose.onNodeWithText("0°").performClick()
+        compose.waitForIdle()
+        assertEquals(upright, width)
+        val root =
+            org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowViewRootImpl>(
+                context.window.decorView.parent,
+            )
+        root.callWindowFocusChanged(false)
+        compose.onNodeWithText("Rotate").performClick()
+        compose.onNodeWithText("Pause").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(6200)
+        compose.onNodeWithText("Entry 1/6 · Reps 1/3").assertIsDisplayed()
+        root.callWindowFocusChanged(true)
+        compose.waitForIdle()
+        assertTrue(context.window.decorView.hasWindowFocus())
+        compose.mainClock.advanceTimeBy(6200)
+        compose.onNodeWithText("Matched 0 · Manual 1", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Pause").performClick()
+        compose.onNodeWithText("Rotate").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(6200)
+        compose.onNodeWithText("Matched 0 · Manual 1", substring = true).assertIsDisplayed()
+        savePng("xbox-mini-repetitions")
+        compose.onNodeWithText("Full").performClick()
+        compose.onNodeWithText("Entry 1 · Reps 1/3").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Skip").performScrollTo().performClick()
         compose.onNodeWithText("Angel Step Launch", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Open").performScrollTo().performClick()
+        compose.onNodeWithText("Open").assertIsDisplayed().performClick()
         assertEquals(1, opens)
+    }
+
+    @Test
+    fun rotatingInformationShowsOtherPinsWithoutChangingSelection() {
+        val main = CartlinkReference(title = "Metang", body = "Manual estimate", attributes = listOf("Type" to "Steel"))
+        val other = CartlinkReference(title = "Ralts", body = "Stats")
+        val state = CompanionState()
+        state.reference = other
+        state.reference = main
+        val pages = infoPages(main, state.otherPins())
+        assertEquals(listOf("Type · Steel", "Manual estimate", "Stats"), pages.map { it.detail })
+        assertEquals(other.title, pages.last().title)
+        assertEquals(main, state.reference)
+        assertEquals(2, state.pinPosition)
     }
 }

@@ -129,6 +129,17 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                         }
                     }
                 }
+                if (LocalCartlinkInfo.current?.compact == true) {
+                    val current = card.steps.getOrNull(step)
+                    CartlinkInfoPanel(
+                        reference,
+                        listOf(
+                            current?.let { it.input + " · " + it.note } ?: "Input sequence complete",
+                            "Practice steps · $step/${card.steps.size}",
+                        ),
+                    )
+                    return@Column
+                }
                 Text("Practice steps · $step/${card.steps.size}", style = MaterialTheme.typography.labelMedium)
                 if (step < card.steps.size) {
                     Text(card.steps[step].input, style = MaterialTheme.typography.titleLarge)
