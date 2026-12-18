@@ -51,6 +51,8 @@ import com.swordfish.lemuroid.app.shared.game.NativeSessionJournal
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Content
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchReceipt
+import com.swordfish.lemuroid.app.shared.game.ps3.Ps3MemoryTrace
+import com.swordfish.lemuroid.app.shared.game.ps3.Ps3RuntimeSample
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
@@ -788,6 +790,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 }
                 val playInterval = com.swordfish.lemuroid.app.gemrating.GemPlayInterval()
                 val checkpoint = GameSessionCheckpoint(applicationContext)
+                val memoryTrace = Ps3MemoryTrace()
+                val startupCheckpoint = NativeReportCheckpoint(1000L)
                 var ps3TickCount = 0L
                 while (!leaving && loaded && !failure) {
                     delay(500)
@@ -798,9 +802,22 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         withContext(Dispatchers.IO) {
                             if (retro) -1 to 0L else Ps3Native.state() to Ps3Native.framePeriod()
                         }
+                    val nativeReport =
+                        withContext(Dispatchers.IO) {
+                            if (retro) Ps3Libretro.nativeReport() else Ps3Native.startupReport()
+                        }
+                    if (leaving || failure) break
+                    val sample = Ps3RuntimeSample(nativeReport)
+                    if (retro && runActive && sample.bootAccepted && !bootAccepted) {
+                        bootAccepted = true
+                        rawBootResult = "ACCEPTED_BY_CORE"
+                        launchMachine.onBootAccepted(android.os.SystemClock.elapsedRealtime())
+                        recordHostPhase("LIBRETRO_BOOT_ACCEPTED")
+                    }
                     lastState =
                         if (retro) {
-                            if (runActive) "RUN_ACTIVE" else "RUN_INACTIVE"
+                            sample.guestState?.let { "${Ps3Engine.armsx3StateName(it)} ($it)" }
+                                ?: "AWAITING_GUEST_STATE"
                         } else {
                             "${Ps3Engine.armsx3StateName(state)} ($state)"
                         }
@@ -809,6 +826,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             com.swordfish.lemuroid.app.shared.game.ThermalStatusMonitor.read(applicationContext)
                         }
                     val memorySample = withContext(Dispatchers.IO) { memoryEvidence() }
+                    val memoryHistory = memoryTrace.record(android.os.SystemClock.elapsedRealtime(), memorySample)
                     val armsNativeEvidence =
                         if (retro) {
                             null
@@ -848,25 +866,26 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             appendLine("profile=${storage.profiles().firstOrNull { it.selected }?.id}")
                             appendLine("thermal=${thermal?.summary() ?: "UNAVAILABLE"}")
                             append(memorySample)
+                            appendLine("trace_sec_rss_avail_heap_kib=$memoryHistory")
+                            appendLine(nativeReport)
                             appendLine("gameplay=UNVERIFIED")
                         }
                     if (retro) {
-                        report += withContext(Dispatchers.IO) { Ps3Libretro.nativeReport() }
                         withContext(Dispatchers.IO) { completeFirmwareInstall(report) }
                     }
                     val rawProgress = com.armsx3.core.ProgressRepository.message
-                    val presented = retro && Regex("presented_image_callbacks=[1-9][0-9]*").containsMatchIn(report)
+                    val presented = retro && (sample.presented || sample.legacyImage) && runActive
                     val activeFrame: Boolean
                     if (retro) {
-                        activeFrame = presented && runActive
-                        if (!operational && runActive) {
+                        activeFrame = presented
+                        if (!operational && runActive && sample.bootAccepted) {
                             val retroStage =
-                                if (Regex("(?m)^host_stage=3$").containsMatchIn(report)) {
+                                if (sample.running) {
                                     com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.GUEST_RUNNING
                                 } else {
                                     com.swordfish.lemuroid.app.shared.game.ps3.Ps3LaunchStage.GUEST_INITIALIZATION
                                 }
-                            advanceLaunchStage(retroStage)
+                            if (launchStage != retroStage) advanceLaunchStage(retroStage)
                             message = retroStage.playerLabel
                         }
                     } else if (booting && acceptedAtSample && !leaving) {
@@ -894,18 +913,19 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                             decision.playerStatus
                                         }
                                 }
-                                activeFrame = decision.hasFrameTiming
+                                activeFrame = decision.hasFrameTiming && sample.armsQueueReady
                             }
                         }
                     } else {
-                        activeFrame = Ps3Engine.hasFrameTiming(acceptedAtSample, state, framePeriod)
+                        activeFrame =
+                            sample.armsQueueReady && Ps3Engine.hasFrameTiming(acceptedAtSample, state, framePeriod)
                         if (!operational && booting) {
                             message = rawProgress.ifBlank { launchStage.playerLabel }
                         }
                     }
                     if (generation != surfaceGeneration) continue
                     if (activeFrame && surfaceAttached && !operational && foreground && !leaving && !failure) {
-                        if (retro && !awaitingNewSurface) {
+                        if (retro && sample.presented && !awaitingNewSurface) {
                             frameEvidence = "NATIVE_PRESENT"
                         } else if (frameEvidence != "SURFACE_BUFFER") {
                             probeFirstBuffer()
@@ -922,9 +942,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     if (activeFrame && surfaceAttached && foreground && !menu && booting) {
                         ps3TickCount++
                     }
-                    val stage = "$state:$activeFrame"
+                    val stage = "$lastState:$launchStage:$activeFrame"
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (reportCheckpoint.due(now, stage)) {
+                    val checkpointRate = if (presentationObserved) reportCheckpoint else startupCheckpoint
+                    if (checkpointRate.due(now, stage)) {
                         val interval =
                             playInterval.sample(
                                 now,
@@ -965,7 +986,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     thermal?.let { put("thermalStatus", it.summary()) }
                                 }
                             checkpoint.observe(
-                                if (presented) "PRESENTED" else launchMachine.lastVerifiedStage.diagnosticCode,
+                                if (operational) "PRESENTED" else launchMachine.lastVerifiedStage.diagnosticCode,
                                 fields,
                             )
                         }
@@ -1078,7 +1099,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                     runActive = false
                                 }
                             }
-                        rawBootResult = result
+                        if (!bootAccepted) rawBootResult = result
                         recordHostPhase("LIBRETRO_NATIVE_RETURN")
                         val pkgInstalled =
                             packageTitle != null &&
@@ -1196,7 +1217,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             !ready -> "FIRMWARE_REQUIRED"
             !surfaceAttached -> "WAITING_FOR_SURFACE"
             operational -> if (frameEvidence == "NATIVE_PRESENT") "PRESENTED" else "SURFACE_BUFFER_OBSERVED"
-            bootAccepted || runActive -> "WAITING_FOR_FRAME"
+            bootAccepted -> "WAITING_FOR_FRAME"
+            runActive -> "WAITING_FOR_BOOT"
             else -> "PREPARING_MEDIA"
         }
 
@@ -1208,12 +1230,18 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 appendLine("system_total_memory_kib=${info.totalMem / 1024}")
                 appendLine("system_available_memory_kib=${info.availMem / 1024}")
                 appendLine("system_low_memory=${info.lowMemory}")
+                appendLine("system_low_threshold_kib=${info.threshold / 1024}")
+                appendLine("native_heap_allocated_kib=${android.os.Debug.getNativeHeapAllocatedSize() / 1024}")
             }
             runCatching {
                 File("/proc/self/status").useLines { lines ->
                     lines.forEach { line ->
                         val key =
                             when {
+                                line.startsWith("RssAnon:") -> "process_rss_anon_kib"
+                                line.startsWith("RssFile:") -> "process_rss_file_kib"
+                                line.startsWith("RssShmem:") -> "process_rss_shmem_kib"
+                                line.startsWith("VmSwap:") -> "process_swap_kib"
                                 line.startsWith("VmRSS:") -> "process_rss_kib"
                                 line.startsWith("VmHWM:") -> "process_peak_rss_kib"
                                 else -> null
@@ -1237,7 +1265,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             "nativePresentation" to stageName(),
             "nativeState" to lastState,
             "frameProgress" to frameEvidence,
-            "runtimeReceipt" to "firmware=${storage.firmwareStatus()} | boot=${bootAccepted || runActive}",
+            "runtimeReceipt" to "firmware=${storage.firmwareStatus()} | boot=$bootAccepted",
         )
 
     private fun checkpointSession() {
@@ -1672,14 +1700,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun leave(reopen: Boolean = false) {
         if (leaving || firmwareInstalling) return
         leaving = true
-        persistLaunchReceipt(
-            when {
-                failure -> "FAILED"
-                reopen -> "RELAUNCH_REQUESTED"
-                presentationObserved -> "EXIT_AFTER_PRESENTATION"
-                else -> "EXIT_BEFORE_PRESENTATION"
-            },
-        )
+        persistLaunchReceipt()
         GameSessionCheckpoint(applicationContext).shutdown(if (reopen) "RELAUNCH" else "USER_EXIT")
         nativeAudio?.close()
         EngineShutdownDeadline.arm(applicationContext)
@@ -1703,6 +1724,14 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             val deadline = android.os.SystemClock.elapsedRealtime() + 15000
             while (!stopped.get() && android.os.SystemClock.elapsedRealtime() < deadline) delay(50)
             if (stopped.get()) {
+                persistLaunchReceipt(
+                    when {
+                        failure -> "FAILED"
+                        reopen -> "RELAUNCH_REQUESTED"
+                        presentationObserved -> "EXIT_AFTER_PRESENTATION"
+                        else -> "EXIT_BEFORE_PRESENTATION"
+                    },
+                )
                 if (::storage.isInitialized) {
                     val snapshot = "shutdown=HOST_STOPPED\n$report".take(16384)
                     com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.shutdown(
@@ -1718,6 +1747,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 failure = true
                 message =
                     "PS3 native shutdown timed out. Existing in-game saves were retained; check the engine report."
+                persistLaunchReceipt("SHUTDOWN_TIMEOUT")
                 report = "PS3_SHUTDOWN_TIMEOUT; native_save_flush=UNVERIFIED\n$report"
                 withContext(Dispatchers.IO) { File(storage.root, "last-report.txt").writeText(report) }
             }

@@ -32,6 +32,9 @@ namespace {
 std::atomic<bool> stop_requested{false};
 std::array<std::atomic<uint32_t>, 7> pressed_buttons{};
 std::atomic<unsigned> frame_count{0};
+std::atomic<int> guest_state{-1};
+std::atomic<uint64_t> rsx_flips{0}, rsx_vblanks{0}, hardware_frames{0}, repeat_frames{0};
+std::atomic<uint64_t> input_polls{0}, active_input_reads{0}, first_present_us{0}, last_present_us{0};
 std::atomic<unsigned> image_width{0}, image_height{0};
 std::atomic<uint64_t> submitted_audio{0};
 std::atomic<bool> frontend_paused{false};
@@ -150,7 +153,6 @@ struct WiiuSession {
     CoreApi core;
     WiiuAudio audio;
     bool got_hw = false;
-    bool got_video = false;
     bool loaded = false;
     bool initialized = false;
     bool context_reset_called = false;
@@ -164,6 +166,14 @@ bool environment(unsigned command, void* data) {
     auto* s = active;
     if (!s) return false;
     switch (command) {
+        case 0x43445354U: {
+            if (!data) return false;
+            const auto* sample = static_cast<const uint64_t*>(data);
+            guest_state.store(static_cast<int>(sample[0]));
+            rsx_flips.store(sample[1]);
+            rsx_vblanks.store(sample[2]);
+            return true;
+        }
         case 0x43444254U:
             if (!data) return false;
             guest_boot_status.store(*static_cast<bool*>(data) ? 1 : -1);
@@ -176,6 +186,10 @@ bool environment(unsigned command, void* data) {
             if (!data) return false;
             firmware_install_status.store(*static_cast<bool*>(data) ? 1 : -1);
             if (!*static_cast<bool*>(data)) stop_requested.store(true);
+            return true;
+        case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+            if (!data) return false;
+            *static_cast<bool*>(data) = true;
             return true;
         case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
             if (!data) return false;
@@ -201,6 +215,10 @@ bool environment(unsigned command, void* data) {
                 if (opt->default_value) s->options[opt->key] = opt->default_value;
             }
             s->options["rpcs3_renderer"] = "vulkan";
+            // The core defaults to one LLVM context per CPU, concurrent
+            // with RSX pipeline compilation and Android's Vulkan driver.
+            s->options["rpcs3_llvm_threads"] = "1";
+            s->options["rpcs3_shader_compiler_threads"] = "2";
             {
                 std::ifstream user(s->system + "/rpcs3/cartdeck-user.txt");
                 std::string id;
@@ -288,19 +306,28 @@ bool environment(unsigned command, void* data) {
 void video(const void* data, unsigned width, unsigned height, size_t) {
     auto* s = active;
     if (!s || stop_requested.load()) return;
-    if (data != RETRO_HW_FRAME_BUFFER_VALID) {
-        // A blank/repeat frame is NOT proof of visible game output.
-        if (!s->presenter.presentBlank(&s->error)) stop_requested.store(true);
+    if (!data) {
+        // A null libretro callback means duplicate. Leave the last buffer
+        // on screen and keep the acquired image for the next real callback.
+        repeat_frames.fetch_add(1);
         return;
     }
-    s->got_video = true;
+    if (data != RETRO_HW_FRAME_BUFFER_VALID) {
+        s->error = "PS3_UNEXPECTED_SOFTWARE_IMAGE";
+        stop_requested.store(true);
+        return;
+    }
+    hardware_frames.fetch_add(1);
     image_width.store(width);
     image_height.store(height);
     const auto previous = s->presenter.presentedFrames();
     if (!s->presenter.present(width, height, &s->error))
         stop_requested.store(true);
-    else
-        frame_count.fetch_add(s->presenter.presentedFrames() - previous);
+    else if (s->presenter.presentedFrames() != previous) {
+        const auto now = WiiuMetrics::nowUs();
+        if (frame_count.fetch_add(1) == 0) first_present_us.store(now);
+        last_present_us.store(now);
+    }
 }
 size_t audioBatch(const int16_t* data, size_t frames) {
     if (!active || stop_requested.load() || frontend_paused.load()) return 0;
@@ -318,19 +345,24 @@ void audio(int16_t left, int16_t right) {
     const int16_t stereo[] = {left, right};
     audioBatch(stereo, 1);
 }
-void inputPoll() {}
+void inputPoll() { input_polls.fetch_add(1); }
 int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port >= 7) return 0;
     if (device == RETRO_DEVICE_KEYBOARD && !index && id == RETROK_TAB) return tab_down.load();
-    if (device == RETRO_DEVICE_ANALOG && index < 2 && id < 2)
-        return axes[port][index * 2 + id].load();
+    if (device == RETRO_DEVICE_ANALOG && index < 2 && id < 2) {
+        const auto axis = axes[port][index * 2 + id].load();
+        if (axis) active_input_reads.fetch_add(1);
+        return axis;
+    }
     if (device == RETRO_DEVICE_POINTER && !index) {
         if (id == RETRO_DEVICE_ID_POINTER_X) return pointer_x.load();
         if (id == RETRO_DEVICE_ID_POINTER_Y) return pointer_y.load();
         if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return pointer_down.load();
     }
     if (index || device != RETRO_DEVICE_JOYPAD || id >= 32) return 0;
-    return (pressed_buttons[port].load() & (1u << id)) ? 1 : 0;
+    const bool pressed = (pressed_buttons[port].load() & (1u << id)) != 0;
+    if (pressed) active_input_reads.fetch_add(1);
+    return pressed ? 1 : 0;
 }
 std::string jstringValue(JNIEnv* env, jstring str) {
     if (!str) return {};
@@ -451,7 +483,6 @@ std::string run(ANativeWindow* window, const std::string& root,
         }
     }
     if (session.error.empty()) {
-        host_stage.store(3);
         const auto description = session.presenter.deviceDescription();
         std::lock_guard<std::mutex> lock(diagnostics_mutex);
         gpu_diagnostics = description;
@@ -502,7 +533,7 @@ std::string run(ANativeWindow* window, const std::string& root,
                 screen_requests.fetch_sub(1);
                 tab_down.store(true);
             }
-            if (!session.presenter.acquire(&session.error)) {
+            if (!session.presenter.hasAcquiredFrame() && !session.presenter.acquire(&session.error)) {
                 if (session.error == "VULKAN_ACQUIRE_OUT_OF_DATE_RETRY") {
                     session.error.clear();
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -510,6 +541,7 @@ std::string run(ANativeWindow* window, const std::string& root,
                 }
                 break;
             }
+            host_stage.store(3);
             WiiuMetrics::run_calls.fetch_add(1);
             const auto runStart = WiiuMetrics::nowUs();
             WiiuMetrics::run_started_us.store(runStart);
@@ -519,10 +551,8 @@ std::string run(ANativeWindow* window, const std::string& root,
             WiiuMetrics::maximum(WiiuMetrics::max_run_us, elapsed);
             WiiuMetrics::run_returns.fetch_add(1);
             WiiuMetrics::run_started_us.store(0);
-            // RPCS3 may still be booting without any video callback. Consume the
-            // acquired swapchain image safely; don't deadlock on the next frame.
-            if (session.presenter.hasAcquiredFrame() &&
-                !session.presenter.presentBlank(&session.error)) break;
+            // No callback also leaves the image acquired. A new surface
+            // retires that acquisition along with the old swapchain.
             if (!session.error.empty()) break;
             const auto deadline = pacer.next(WiiuMetrics::nowUs(),
                 static_cast<uint64_t>(1000000.0 / WiiuMetrics::target_fps.load()));
@@ -664,7 +694,17 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_swordfish_lemuroid_app_debug_ps3_Ps3Libretro_nativeReport(
     JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(diagnostics_mutex);
+    const auto first = first_present_us.load();
+    const auto last = last_present_us.load();
     const auto out = "host_stage=" + std::to_string(host_stage.load()) +
+        "\nguest_system_state=" + std::to_string(guest_state.load()) +
+        "\nrsx_flips=" + std::to_string(rsx_flips.load()) +
+        "\nrsx_vblanks=" + std::to_string(rsx_vblanks.load()) +
+        "\nhardware_image_callbacks=" + std::to_string(hardware_frames.load()) +
+        "\nrepeat_callbacks=" + std::to_string(repeat_frames.load()) +
+        "\ninput_polls=" + std::to_string(input_polls.load()) +
+        "\nactive_input_reads=" + std::to_string(active_input_reads.load()) +
+        "\npresentation_span_ms=" + std::to_string(first && last > first ? (last - first) / 1000 : 0) +
         "\nrenderer_ready=" + std::to_string(renderer_ready.load()) +
         "\nguest_boot_status=" + std::to_string(guest_boot_status.load()) +
         "\npackage_installed=" + std::to_string(package_installed.load()) +

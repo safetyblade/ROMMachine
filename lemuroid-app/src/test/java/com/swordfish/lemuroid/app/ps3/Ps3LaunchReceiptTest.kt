@@ -22,6 +22,8 @@ class Ps3LaunchReceiptTest {
         assertTrue(report.contains("gameplay=UNVERIFIED"))
         assertTrue(report.contains("presentation_observed=false"))
         assertTrue(report.contains("sample.native_state=STARTING"))
+        assertTrue(report.contains("sample.spu_jit_peak_kib=23000"))
+        assertTrue(report.contains("sample.trace_sec_rss_avail_heap_kib=0,120,300,80|3,240,260,149"))
         assertFalse(report.contains("private-save"))
         assertFalse(report.contains("profile="))
         assertNull(Ps3LaunchReceipt.read(retro))
@@ -43,7 +45,9 @@ class Ps3LaunchReceiptTest {
             bootResult = "NOT_RETURNED",
             mediaKind = "FOLDER",
             presentationObserved = false,
-            sample = "native_state=STARTING\nprofile=00000001\npath=/data/private-save",
+            sample =
+                "native_state=STARTING\nprofile=00000001\npath=/data/private-save\n" +
+                    "spu_jit_peak_kib=23000\ntrace_sec_rss_avail_heap_kib=0,120,300,80|3,240,260,149",
         )
     }
 }

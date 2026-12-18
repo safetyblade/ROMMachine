@@ -26,6 +26,8 @@ internal object Ps3Native {
 
     external fun compileState(): Int
 
+    external fun startupReport(): String
+
     external fun rsxThreadId(): Int
 
     external fun surface(

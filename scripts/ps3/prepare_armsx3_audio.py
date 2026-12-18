@@ -77,5 +77,172 @@ void OboeBackend::onErrorAfterClose'''),
     subprocess.run(["git", "-C", str(root), "diff", "--check", "--", "rpcs3/Emu/system_utils.cpp"], check=True)
 
 
+    apply_startup_budget(root)
+
+
+def apply_startup_budget(root):
+    """Constrain speculative work. Do not change guest codegen, virtual memory or cache keys."""
+    changed = []
+
+    def patch(relative, edits):
+        path = root / "rpcs3/Emu" / relative
+        text = path.read_text()
+        for before, after in edits:
+            if text.count(before) != 1:
+                raise ValueError(f"Unexpected {relative} startup anchor: {before[:90]}")
+            text = text.replace(before, after)
+        path.write_text(text)
+        changed.append(str(path.relative_to(root)))
+
+    # The integration runs one game per isolated process. Snapshot cumulative
+    # process high-water marks at the actual native boundaries, including phases
+    # shorter than Android's sampling interval. They are not allocation totals.
+    patch("system_utils.hpp", [
+        ("struct GameInfo;", """namespace cartdeck_ps3
+{
+    enum metric : unsigned
+    {
+        workers, deferred_dirs, cache_hits, compile_attempts, linked, shader_workers,
+        attrib_mib, interpreter_mib, presents,
+        scan_hwm, compile_hwm, link_hwm, finish_hwm, rings_hwm,
+        spu_cache_workers, spu_workers, spu_cache_hwm, spu_jit_hwm, count
+    };
+    void set(metric key, u64 value);
+    void increment(metric key);
+    void peak(metric key);
+}
+
+struct GameInfo;"""),
+    ])
+    patch("system_utils.cpp", [
+        ('#include <charconv>', '#include <charconv>\n#include <sys/resource.h>'),
+        ('LOG_CHANNEL(sys_log, "SYS");', '''LOG_CHANNEL(sys_log, "SYS");
+
+namespace cartdeck_ps3
+{
+    static std::atomic<u64> values[count]{};
+    void set(metric key, u64 value) { values[key].store(value, std::memory_order_relaxed); }
+    void increment(metric key) { values[key].fetch_add(1, std::memory_order_relaxed); }
+    void peak(metric key)
+    {
+        rusage usage{};
+        if (::getrusage(RUSAGE_SELF, &usage) != 0 || usage.ru_maxrss <= 0) return;
+        const u64 current = static_cast<u64>(usage.ru_maxrss);
+        u64 old = values[key].load(std::memory_order_relaxed);
+        while (old < current && !values[key].compare_exchange_weak(old, current, std::memory_order_relaxed)) {}
+    }
+}
+
+extern "C" __attribute__((visibility("default"), used))
+const char* _armsx3_cartdeckStartupReport()
+{
+    static constexpr const char* keys[] = {
+        "llvm_worker_limit", "deferred_precompile_dirs", "ppu_cache_hits", "ppu_compile_attempts",
+        "ppu_linked_objects", "shader_workers", "vk_initial_attrib_mib", "vk_initial_interpreter_mib",
+        "vk_present_success", "scan_peak_kib", "compile_peak_kib", "link_peak_kib", "jit_peak_kib", "rings_peak_kib",
+        "spu_cache_workers", "spu_jit_workers", "spu_cache_peak_kib", "spu_jit_peak_kib"
+    };
+    static_assert(sizeof(keys) / sizeof(keys[0]) == cartdeck_ps3::count);
+    thread_local std::string report;
+    report.clear();
+    for (unsigned i = 0; i < cartdeck_ps3::count; ++i)
+    {
+        report += keys[i];
+        report += '=';
+        report += std::to_string(cartdeck_ps3::values[i].load(std::memory_order_relaxed));
+        report += '\\n';
+    }
+    return report.c_str();
+}'''),
+        ('return effective;', 'cartdeck_ps3::set(cartdeck_ps3::workers, effective);\n\t\treturn effective;'),
+    ])
+
+    patch("Cell/PPUThread.cpp", [
+        # The allocator also coordinates nested PRX and overlay compilation.
+        ('const s32 by_cores = std::min<s32>(0x7fff, utils::get_thread_count());',
+         'const s32 by_cores = std::min<s32>(0x7fff, rpcs3::utils::get_max_threads());'),
+        ('std::min<u32>(software_thread_limit, cpu_thread_limit)',
+         'std::min<u32>({software_thread_limit, cpu_thread_limit, rpcs3::utils::get_max_threads()})'),
+        ('\tppu_precompile(dir_queue, &module_list, false);', '''\t// Only speculative files are deferred. The main executable and every loaded
+\t// PRX are initialized below. sys_prx and sys_overlay compile on demand.
+\tif (!dev_flash_located && !Emu.IsVsh() && rpcs3::utils::get_max_threads() == 1)
+\t{
+\t\tcartdeck_ps3::set(cartdeck_ps3::deferred_dirs, dir_queue.size());
+\t\tdir_queue.clear();
+\t}
+\telse
+\t{
+\t\tppu_precompile(dir_queue, &module_list, false);
+\t}
+\tcartdeck_ps3::peak(cartdeck_ps3::scan_hwm);'''),
+        ('\t// Multithreaded load_object\n\tatomic_t<bool> compiled_new = false;',
+         '''\t// On constrained phones validate cached objects now but reopen each at
+\t// link time. Avoid retaining the whole uncompressed cache during compilation.
+\tconst bool stream_cache = rpcs3::utils::get_max_threads() == 1;
+\tatomic_t<bool> compiled_new = false;'''),
+        ('\t\t\t\t\t\tentry.object = std::move(object);',
+         '''\t\t\t\t\t\tif (!stream_cache) entry.object = std::move(object);
+\t\t\t\t\t\tcartdeck_ps3::increment(cartdeck_ps3::cache_hits);'''),
+        ('result = ppu_initialize2(jit, part, cache_path, obj_name);',
+         '''cartdeck_ps3::increment(cartdeck_ps3::compile_attempts);
+\t\t\t\t\t\tresult = ppu_initialize2(jit, part, cache_path, obj_name);
+\t\t\t\t\t\tcartdeck_ps3::peak(cartdeck_ps3::compile_hwm);'''),
+        ('\t// Initialize compiler instance\n\twhile (jits.size()', '''\t// Workers have joined. Drop analysis fragments before allocating linkers.
+\tconst bool compiled_parts = !workload.empty();
+\tworkload.clear();
+\t// Initialize compiler instance
+\twhile (jits.size()'''),
+        ('const bool divide_by_twenty = !workload.empty();', 'const bool divide_by_twenty = compiled_parts;'),
+        ('\t\t\t\t: jit->add(cache_path + entry.obj_name);', '''\t\t\t\t: jit->add(cache_path + entry.obj_name);
+\t\t\tif (ok) cartdeck_ps3::increment(cartdeck_ps3::linked);
+\t\t\tcartdeck_ps3::peak(cartdeck_ps3::link_hwm);'''),
+        ('\t\t\tjit->fin();', '\t\t\tjit->fin();\n\t\t\tcartdeck_ps3::peak(cartdeck_ps3::finish_hwm);'),
+    ])
+    patch("Cell/SPUCommonRecompiler.cpp", [
+        ('\tatomic_t<u32> pending_progress = 0;',
+         '\tcartdeck_ps3::set(cartdeck_ps3::spu_cache_workers, worker_count);\n\tatomic_t<u32> pending_progress = 0;'),
+        ('\t// Running out of JIT memory part-way',
+         '\tcartdeck_ps3::peak(cartdeck_ps3::spu_cache_hwm);\n\t// Running out of JIT memory part-way'),
+        ('const auto target = compiler->compile(std::move(func2));',
+         'const auto target = compiler->compile(std::move(func2));\n'
+         '\t\t\t\tcartdeck_ps3::peak(cartdeck_ps3::spu_jit_hwm);'),
+        ('\t\tstd::vector<u8> notify_compile(worker_count);',
+         '''\t\tworker_count = std::min<u32>(worker_count, rpcs3::utils::get_max_threads());
+\t\tcartdeck_ps3::set(cartdeck_ps3::spu_workers, worker_count);
+\t\tstd::vector<u8> notify_compile(worker_count);'''),
+    ])
+    include = ('#include "stdafx.h"', '#include "stdafx.h"\n#include "Emu/system_utils.hpp"')
+    patch("RSX/VK/VKPipelineCompiler.cpp", [
+        include,
+        ('\t\treturn num_worker_threads;', '''\t\tnum_worker_threads = std::min<int>(num_worker_threads, rpcs3::utils::get_max_threads());
+\t\tcartdeck_ps3::set(cartdeck_ps3::shader_workers, num_worker_threads);
+\t\treturn num_worker_threads;'''),
+    ])
+    # Match the pin's existing small growable rings. Keep the normal dynamic
+    # grow/reclaim path and the hardware view limit, which clamps to heap.size().
+    patch("RSX/VK/VKGSRender.cpp", [
+        include,
+        ('\t// VRAM allocation\n\t// This first set', '''\tconst u32 initial_ring_mib = rpcs3::utils::get_max_threads() == 1 ? 16u : 32u;
+\tcartdeck_ps3::set(cartdeck_ps3::attrib_mib, initial_ring_mib);
+\t// VRAM allocation
+\t// This first set'''),
+        ('attrib_ring_usage, VK_ATTRIB_RING_BUFFER_SIZE_M *', 'attrib_ring_usage, initial_ring_mib *'),
+        ('m_vertex_instructions_buffer.create(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, 64 *',
+         '''cartdeck_ps3::set(cartdeck_ps3::interpreter_mib, 2 * initial_ring_mib);
+\t\tm_vertex_instructions_buffer.create(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, initial_ring_mib *'''),
+        ('m_fragment_instructions_buffer.create(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, 64 *',
+         'm_fragment_instructions_buffer.create(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, initial_ring_mib *'),
+        ('\t// Initialize optional allocation information with placeholders',
+         '\tcartdeck_ps3::peak(cartdeck_ps3::rings_hwm);\n\t// Initialize optional allocation information with placeholders'),
+    ])
+    patch("RSX/VK/VKPresent.cpp", [
+        include,
+        ('\t\tswitch (VkResult error = present_result)', '''\t\tif (present_result == VK_SUCCESS || present_result == VK_SUBOPTIMAL_KHR)
+\t\t\tcartdeck_ps3::increment(cartdeck_ps3::presents);
+\t\tswitch (VkResult error = present_result)'''),
+    ])
+    subprocess.run(["git", "-C", str(root), "diff", "--check", "--", *changed], check=True)
+
+
 if __name__ == "__main__":
     apply(pathlib.Path(sys.argv[1]))

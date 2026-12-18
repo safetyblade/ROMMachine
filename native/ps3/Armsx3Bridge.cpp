@@ -105,3 +105,11 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(setGain)(JNIEnv* e, jobject, jint per
     try { symbol<void(*)(int)>("_armsx3_cartdeckSetAudioGain")(percent); }
     catch (const std::exception& x) { failure(e,x); }
 }
+
+// A manually rolled-back core can predate the startup counters. Never
+// manufacture zeros for a missing ABI or prevent that core from launching.
+extern "C" JNIEXPORT jstring JNICALL JNI_NAME(startupReport)(JNIEnv* e, jobject) {
+    using Report = const char* (*)();
+    static const auto read = reinterpret_cast<Report>(dlsym(library, "_armsx3_cartdeckStartupReport"));
+    return e->NewStringUTF(read ? read() : "arms_metrics=UNAVAILABLE\n");
+}

@@ -70,3 +70,47 @@ core.write_text(text.replace(old, new))
 changelog = root / 'CHANGELOG.md'
 text = changelog.read_text()
 changelog.write_text(text.replace('## November 2026\n', '## November 2026\n\n- CARTDECK adapter: preserve selected virtual users and their licences, report native firmware installation outcome for recovery, and report package installation before the frontend reopens the installed title in a fresh process, and distinguish Vulkan context creation from guest boot acceptance. Device gameplay remains unverified.\n', 1))
+
+# A successful BootGame request can be followed by an immediate stopped state.
+# Do not issue an accepted receipt or start a watchdog for a dead VM.
+text = core.read_text()
+old = "    system_state final_state = Emu.GetStatus();"
+assert text.count(old) == 1
+text = text.replace(old, old + '''
+    if (final_state == system_state::stopped)
+    {
+        if (log_cb) log_cb(RETRO_LOG_ERROR, "CARTDECK: RPCS3 stopped during guest boot\\n");
+        stop_failed_boot();
+        return false;
+    }''')
+
+# Mirror the counters on their respective producer threads. Do not
+# dereference the renderer from the frontend during teardown or exitspawn.
+rsx = root / 'rpcs3/Emu/RSX/RSXThread.cpp'
+body = rsx.read_text()
+for old, new in [
+    ('#include "RSXThread.h"', '#include "RSXThread.h"\n#include <atomic>\n'
+     'std::atomic<unsigned long long> cartdeck_flips{0}, cartdeck_vblanks{0};'),
+    ('\t\tvblank_count++;', '\t\tvblank_count++;\n\t\tcartdeck_vblanks.fetch_add(1, std::memory_order_relaxed);'),
+    ('int_flip_index += flip_notification_count;', 'int_flip_index += flip_notification_count;\n'
+     '\t\tcartdeck_flips.fetch_add(flip_notification_count, std::memory_order_relaxed);'),
+]:
+    assert body.count(old) == 1
+    body = body.replace(old, new)
+rsx.write_text(body)
+
+# Feed observed VM state and RSX progress independently of host retro_run calls.
+old = '#include "stdafx.h"'
+assert text.count(old) == 1
+text = text.replace(old, old + '\n#include <atomic>\nextern std::atomic<unsigned long long> cartdeck_flips, cartdeck_vblanks;')
+old = "    static u64 s_run_counter = 0;"
+assert text.count(old) == 1
+text = text.replace(old, '''    if (environ_cb)
+    {
+        uint64_t sample[3] = {static_cast<uint64_t>(Emu.GetStatus()),
+            cartdeck_flips.load(std::memory_order_relaxed), cartdeck_vblanks.load(std::memory_order_relaxed)};
+        environ_cb(0x43445354U, sample);
+    }
+
+''' + old)
+core.write_text(text)
