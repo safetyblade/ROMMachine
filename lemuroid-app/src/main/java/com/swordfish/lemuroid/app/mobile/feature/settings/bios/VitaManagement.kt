@@ -150,6 +150,10 @@ internal fun VitaManagement(
     var activeDetail by rememberSaveable {
         mutableStateOf(previewState?.activeProgressDetail ?: "")
     }
+    var siblings by remember { mutableStateOf(emptyList<VitaDocument>()) }
+    var completedPackage by remember { mutableStateOf(false) }
+    var selectedTitle by remember { mutableStateOf<String?>(null) }
+    var folderError by remember { mutableStateOf("") }
     var retryPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var needsLicense by rememberSaveable { mutableStateOf(previewState?.needsLicense ?: false) }
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -237,9 +241,16 @@ internal fun VitaManagement(
                         nativeTitles = VitaInstalledCatalogue.read(context)
                         if (target == VitaComponentTarget.INSTALL_GAME) {
                             retryPackage = null
+                            selectedTitle = result.data?.getStringExtra(VitaLaunchContract.EXTRA_TITLE_ID)
+                            completedPackage = true
                             parsedOutcome =
                                 parsedOutcome.copy(
-                                    completionNote = "Shelf cartridge reconciled. Choose Play in the Games tab.",
+                                    completionNote =
+                                        if (siblings.isEmpty()) {
+                                            "Shelf cartridge reconciled. Choose Play in the Games tab."
+                                        } else {
+                                            "VPK installed. Review the additional game data before playing."
+                                        },
                                 )
                         } else if (target == VitaComponentTarget.IMPORT_LICENSE && retryPackage != null) {
                             parsedOutcome =
@@ -318,97 +329,120 @@ internal fun VitaManagement(
         }
     }
 
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            val target = activeTarget
-            if (uri == null || target == null) {
+    fun reviewSelection(uri: Uri?) {
+        val target = activeTarget
+        if (uri == null || target == null) {
+            busy = false
+            activeTarget = null
+            authorisedForPending = false
+            lastOutcome =
+                ConsoleOperationOutcome(
+                    operationId = UUID.randomUUID().toString().take(8),
+                    operationName = target?.operationLabel ?: "PlayStation Vita file selection",
+                    consoleName = "PlayStation Vita",
+                    succeeded = false,
+                    cancelled = true,
+                    started = false,
+                    stage = "FILE_SELECTION",
+                    headline = "File selection cancelled",
+                    plainExplanation = "No files were modified.",
+                    completionNote = "Installation did not start.",
+                    recommendedNextAction = "Select a file when ready to continue.",
+                )
+        } else {
+            activeStage = "Validating"
+            activeDetail = "Inspecting selected file header and storage requirements…"
+            scope.launch {
+                if (authorise()) {
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                inspectVitaSelection(
+                                    context,
+                                    uri,
+                                    requireNotNull(target.operationExtra),
+                                )
+                            }
+                        }
+                    result.fold(
+                        onSuccess = { summary ->
+                            authorisedForPending = true
+                            pendingUri = uri.toString()
+                            inspection = summary
+                        },
+                        onFailure = { error ->
+                            lastOutcome =
+                                ConsoleOperationOutcome(
+                                    operationId = UUID.randomUUID().toString().take(8),
+                                    operationName = target.operationLabel,
+                                    consoleName = "PlayStation Vita",
+                                    succeeded = false,
+                                    started = true,
+                                    stage = "PREFLIGHT_VALIDATION",
+                                    headline = "Selected file did not pass validation.",
+                                    plainExplanation =
+                                        error.message
+                                            ?: "The selected file could not be verified before installation.",
+                                    completionNote = "Native installation did not start.",
+                                    recommendedNextAction = "Select a valid official package and try again.",
+                                    technicalDetails =
+                                        "${error.javaClass.simpleName}: ${error.message.orEmpty()}",
+                                    diagnosticReceipt = evidenceSummary,
+                                    canRetry = true,
+                                )
+                            busy = false
+                            activeTarget = null
+                            authorisedForPending = false
+                        },
+                    )
+                } else {
+                    lastOutcome =
+                        ConsoleOperationOutcome(
+                            operationId = UUID.randomUUID().toString().take(8),
+                            operationName = target.operationLabel,
+                            consoleName = "PlayStation Vita",
+                            succeeded = false,
+                            started = false,
+                            stage = "AUTHORISATION",
+                            headline = "Manager authorisation required.",
+                            plainExplanation =
+                                "Verify as a Manager profile to install or change Vita system files.",
+                            completionNote = "Operation did not start.",
+                            canRetry = true,
+                        )
+                    busy = false
+                    activeTarget = null
+                    authorisedForPending = false
+                }
+            }
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::reviewSelection)
+    val folderPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri == null) {
                 busy = false
                 activeTarget = null
-                authorisedForPending = false
-                lastOutcome =
-                    ConsoleOperationOutcome(
-                        operationId = UUID.randomUUID().toString().take(8),
-                        operationName = target?.operationLabel ?: "PlayStation Vita file selection",
-                        consoleName = "PlayStation Vita",
-                        succeeded = false,
-                        cancelled = true,
-                        started = false,
-                        stage = "FILE_SELECTION",
-                        headline = "File selection cancelled",
-                        plainExplanation = "No files were modified.",
-                        completionNote = "Installation did not start.",
-                        recommendedNextAction = "Select a file when ready to continue.",
-                    )
             } else {
-                activeStage = "Validating"
-                activeDetail = "Inspecting selected file header and storage requirements…"
                 scope.launch {
-                    if (authorise()) {
-                        val result =
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    inspectVitaSelection(
-                                        context,
-                                        uri,
-                                        requireNotNull(target.operationExtra),
-                                    )
-                                }
-                            }
-                        result.fold(
-                            onSuccess = { summary ->
-                                authorisedForPending = true
-                                pendingUri = uri.toString()
-                                inspection = summary
-                            },
-                            onFailure = { error ->
-                                lastOutcome =
-                                    ConsoleOperationOutcome(
-                                        operationId = UUID.randomUUID().toString().take(8),
-                                        operationName = target.operationLabel,
-                                        consoleName = "PlayStation Vita",
-                                        succeeded = false,
-                                        started = true,
-                                        stage = "PREFLIGHT_VALIDATION",
-                                        headline = "Selected file did not pass validation.",
-                                        plainExplanation =
-                                            error.message
-                                                ?: "The selected file could not be verified before installation.",
-                                        completionNote = "Native installation did not start.",
-                                        recommendedNextAction = "Select a valid official package and try again.",
-                                        technicalDetails =
-                                            "${error.javaClass.simpleName}: ${error.message.orEmpty()}",
-                                        diagnosticReceipt = evidenceSummary,
-                                        canRetry = true,
-                                    )
-                                busy = false
-                                activeTarget = null
-                                authorisedForPending = false
-                            },
-                        )
-                    } else {
-                        lastOutcome =
-                            ConsoleOperationOutcome(
-                                operationId = UUID.randomUUID().toString().take(8),
-                                operationName = target.operationLabel,
-                                consoleName = "PlayStation Vita",
-                                succeeded = false,
-                                started = false,
-                                stage = "AUTHORISATION",
-                                headline = "Manager authorisation required.",
-                                plainExplanation =
-                                    "Verify as a Manager profile to install or change Vita system files.",
-                                completionNote = "Operation did not start.",
-                                canRetry = true,
-                            )
-                        busy = false
-                        activeTarget = null
-                        authorisedForPending = false
-                    }
+                    runCatching { withContext(Dispatchers.IO) { vitaFolder(context, uri) } }
+                        .onSuccess { (vpk, archives) ->
+                            siblings = archives
+                            reviewSelection(vpk.uri)
+                        }.onFailure {
+                            folderError = it.message ?: "Cannot access this folder. Select the VPK separately."
+                            busy = false
+                            activeTarget = null
+                        }
                 }
             }
         }
 
-    fun startOperation(target: VitaComponentTarget) {
+    fun startOperation(
+        target: VitaComponentTarget,
+        folder: Boolean = false,
+    ) {
         if (busy || unavailable != null) return
         busy = true
         activeTarget = target
@@ -418,7 +452,13 @@ internal fun VitaManagement(
         activeStage = if (target.operationExtra == null) "Authorising" else "Selecting file"
         activeDetail = target.operationLabel
         if (target.operationExtra != null) {
-            picker.launch(arrayOf("*/*"))
+            if (target == VitaComponentTarget.INSTALL_GAME) {
+                siblings = emptyList()
+                completedPackage = false
+                selectedTitle = null
+                folderError = ""
+            }
+            if (folder) folderPicker.launch(null) else picker.launch(arrayOf("*/*"))
         } else {
             scope.launch {
                 if (authorise()) {
@@ -491,7 +531,16 @@ internal fun VitaManagement(
         AlertDialog(
             onDismissRequest = ::cancelSelection,
             title = { Text("Review PlayStation Vita installation") },
-            text = { Text(summary) },
+            text = {
+                Text(
+                    summary +
+                        if (currentTarget == VitaComponentTarget.INSTALL_GAME && siblings.isNotEmpty()) {
+                            "\nFound ${siblings.size} nearby ZIP(s). Review them separately after installation."
+                        } else {
+                            ""
+                        },
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     val selected = pendingUri
@@ -723,6 +772,30 @@ internal fun VitaManagement(
                     needsLicense = needsLicense,
                     hasRetryPackage = retryPackage != null,
                     onInstallGame = { startOperation(VitaComponentTarget.INSTALL_GAME) },
+                    onInstallFolder = { startOperation(VitaComponentTarget.INSTALL_GAME, true) },
+                    supplementary = {
+                        if (folderError.isNotEmpty()) Text(folderError)
+                        if (completedPackage && (siblings.isNotEmpty() || selectedTitle != null)) {
+                            Text("Optional game data · check the installed title before adding a ZIP.")
+                            if (selectedTitle == null) {
+                                nativeTitles.orEmpty().forEach { title ->
+                                    TextButton(
+                                        onClick = { selectedTitle = title.id },
+                                    ) { Text("${title.name} · ${title.id}") }
+                                }
+                            } else {
+                                TextButton(onClick = { selectedTitle = null }) { Text("Change title · $selectedTitle") }
+                                selectedTitle?.let { id ->
+                                    androidx.compose.runtime.key(id) {
+                                        VitaDataAction(id, authorise, !busy && actionsEnabled, siblings) {
+                                            onCatalogueChanged(false)
+                                            stateRevision++
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onRefreshTitles = { startOperation(VitaComponentTarget.REFRESH_TITLES) },
                     onImportLicense = { startOperation(VitaComponentTarget.IMPORT_LICENSE) },
                     onRetryPackage = {
@@ -1134,6 +1207,8 @@ private fun VitaGamesSection(
     needsLicense: Boolean,
     hasRetryPackage: Boolean,
     onInstallGame: () -> Unit,
+    onInstallFolder: () -> Unit,
+    supplementary: @Composable () -> Unit,
     onRefreshTitles: () -> Unit,
     onImportLicense: () -> Unit,
     onRetryPackage: () -> Unit,
@@ -1197,6 +1272,9 @@ private fun VitaGamesSection(
                         ) {
                             Text("Install Game")
                         }
+                        TextButton(onClick = onInstallFolder, enabled = !busy) {
+                            Text("Choose VPK folder with data ZIPs")
+                        }
                     } else {
                         Button(
                             onClick = onCompleteSetup,
@@ -1213,6 +1291,7 @@ private fun VitaGamesSection(
                     ) {
                         Text(if (needsLicense) "Select matching licence" else "Import licence (RIF/BIN)")
                     }
+                    supplementary()
                     if (hasRetryPackage && setupReady && !needsLicense && !busy) {
                         OutlinedButton(
                             onClick = onRetryPackage,

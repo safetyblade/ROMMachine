@@ -756,27 +756,47 @@ internal fun Consult(
                 var searchKind by remember { mutableStateOf("") }
                 var searchQuery by remember { mutableStateOf("") }
                 var searchOffset by remember { mutableStateOf(0) }
-                var searchRequest by remember { mutableStateOf(0) }
+                var sequence by remember { mutableStateOf(0) }
+                var pending by remember { mutableStateOf<CartlinkSearchProtocol.Request?>(null) }
+                var reading by remember { mutableStateOf(false) }
+                val focus = androidx.compose.ui.platform.LocalFocusManager.current
                 var searchResults by remember { mutableStateOf<CartlinkSearchEvent.Results?>(null) }
                 var searchRetry by remember { mutableStateOf(0) }
+
+                fun invalidateResults() {
+                    pending = null
+                    searchResults = null
+                    reading = false
+                    searchRetry++
+                }
 
                 fun sendSearch() {
                     val channel = port ?: return
                     if (!ready || failed || searchKind.isBlank()) return
-                    searchRequest++
+                    val request = CartlinkSearchProtocol.Request(++sequence, searchQuery, searchKind, searchOffset)
+                    pending = request
                     searchResults = null
                     runCatching {
                         channel.postMessage(
                             WebMessage(
                                 CartlinkSearchProtocol.search(
                                     nonce,
-                                    searchRequest,
+                                    request.id,
                                     searchQuery,
                                     searchKind,
                                     searchOffset,
                                 ),
                             ),
                         )
+                    }.onFailure { failed = true }
+                }
+
+                LaunchedEffect(pending) {
+                    val request = pending ?: return@LaunchedEffect
+                    delay(20_000)
+                    if (pending === request) {
+                        searchResults = request.timeout()
+                        pending = null
                     }
                 }
 
@@ -799,7 +819,12 @@ internal fun Consult(
                                 sender: WebMessagePort,
                                 message: WebMessage,
                             ) {
-                                if (sender !== port || --remaining < 0) {
+                                if (sender !== port) return
+                                if (--remaining < 0 || settings(context, game).name != workspace ||
+                                    !activeProfileMayUseCompanion(context)
+                                ) {
+                                    errorDetail = "The CARTLINK session ended. Resume and reopen the companion."
+                                    failed = true
                                     sender.close()
                                     return
                                 }
@@ -862,14 +887,12 @@ internal fun Consult(
                                         searchKind = event.kind
                                         searchQuery = event.query
                                         searchOffset = 0
-                                        searchResults = null
-                                        searchRetry++
+                                        invalidateResults()
                                         return
                                     }
                                     is CartlinkSearchEvent.Results -> {
-                                        if (event.requestId == searchRequest && event.query == searchQuery &&
-                                            event.kind == searchKind && event.offset == searchOffset
-                                        ) {
+                                        if (pending?.matches(event) == true) {
+                                            pending = null
                                             searchResults = event
                                         }
                                         return
@@ -977,7 +1000,9 @@ internal fun Consult(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
-                    if (ready && searchKinds.isNotEmpty()) {
+                    if (ready && searchKinds.isNotEmpty() && reading) {
+                        TextButton(onClick = { reading = false }) { Text("Back to search results") }
+                    } else if (ready && searchKinds.isNotEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -987,7 +1012,7 @@ internal fun Consult(
                                 onValueChange = {
                                     searchQuery = it.take(100).filterNot { ch -> ch.isISOControl() }
                                     searchOffset = 0
-                                    searchResults = null
+                                    invalidateResults()
                                 },
                                 label = { Text("Search companion") },
                                 singleLine = true,
@@ -1003,14 +1028,14 @@ internal fun Consult(
                                         onClick = {
                                             searchKind = kind.id
                                             searchOffset = 0
-                                            searchResults = null
+                                            invalidateResults()
                                         },
                                         label = { Text(kind.label) },
                                     )
                                 }
                             }
                             val result = searchResults
-                            if (searchQuery.isNotBlank()) {
+                            if (CartlinkSearchProtocol.showResults(currentSpec.id, searchQuery)) {
                                 if (result == null) {
                                     Text("Searching…", style = MaterialTheme.typography.bodySmall)
                                 } else if (result.error.isNotBlank()) {
@@ -1020,7 +1045,7 @@ internal fun Consult(
                                             Modifier.weight(1f),
                                             style = MaterialTheme.typography.bodySmall,
                                         )
-                                        TextButton(onClick = { searchRetry++ }) { Text("Retry") }
+                                        TextButton(onClick = { invalidateResults() }) { Text("Retry") }
                                     }
                                 } else {
                                     Text(
@@ -1038,22 +1063,27 @@ internal fun Consult(
                                     ) {
                                         if (searchOffset > 0) {
                                             TextButton(onClick = {
+                                                invalidateResults()
                                                 searchOffset = (searchOffset - 12).coerceAtLeast(0)
                                             }) { Text("Previous") }
                                         }
                                         result.results.forEach { hit ->
                                             OutlinedButton(onClick = {
                                                 runCatching {
-                                                    port?.postMessage(
+                                                    requireNotNull(port).postMessage(
                                                         WebMessage(
                                                             CartlinkSearchProtocol.open(nonce, searchKind, hit.id),
                                                         ),
                                                     )
-                                                }
+                                                }.onSuccess {
+                                                    focus.clearFocus()
+                                                    reading = true
+                                                }.onFailure { failed = true }
                                             }) { Text(hit.title) }
                                         }
                                         if (result.offset + 12 < result.total && result.offset < 10_000) {
                                             TextButton(onClick = {
+                                                invalidateResults()
                                                 searchOffset = (searchOffset + 12).coerceAtMost(10_000)
                                             }) { Text("More") }
                                         }

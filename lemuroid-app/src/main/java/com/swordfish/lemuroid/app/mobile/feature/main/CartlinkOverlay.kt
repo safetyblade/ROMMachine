@@ -236,7 +236,7 @@ internal fun ReferenceOverlay(
     }
     val workspaceKey = settings(context, game).name
     LaunchedEffect(workspaceKey) { state.bindWorkspace(context, game, workspaceKey) }
-    val trainerEdition = CartlinkContextProtocol.fightingEdition(game.title)
+    val trainerEdition = CartlinkContextProtocol.fightingEdition(game.title, game.displayName())
     val trainer = trainerInput?.let { CartlinkTrainerHost(it, trainerEdition) }
     val orientation = LocalConfiguration.current.orientation
     val store =

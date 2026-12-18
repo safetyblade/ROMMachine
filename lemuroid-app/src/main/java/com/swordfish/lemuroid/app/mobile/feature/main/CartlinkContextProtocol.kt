@@ -23,6 +23,11 @@ internal object CartlinkContextProtocol {
         }
     }
 
+    fun fightingEdition(
+        canonicalTitle: String,
+        displayTitle: String,
+    ): String? = fightingEdition(canonicalTitle) ?: fightingEdition(displayTitle)
+
     fun reply(
         raw: String,
         nonce: String,
@@ -76,7 +81,7 @@ internal object CartlinkContextProtocol {
                         if (pokemon) {
                             pokemonEdition
                         } else {
-                            fightingEdition(canonicalTitle) ?: fightingEdition(displayTitle)
+                            fightingEdition(canonicalTitle, displayTitle)
                         }
                     data.put("systemId", systemId.take(32))
                         .put("editionId", editionId ?: JSONObject.NULL)

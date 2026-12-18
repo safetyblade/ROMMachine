@@ -70,6 +70,7 @@ import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaGameData
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLifecyclePolicy
@@ -107,6 +108,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     private var needsLicense = false
 
     @Volatile private var diagnosticStage = "PREPARATION"
+    private var installedId: String? = null
     private val installPhase = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun requestOperationCancellation() {
@@ -238,6 +240,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             "Could not initialise the Vita engine. " +
                                 "Verify firmware setup in CARTVAULT → PlayStation Vita → Setup."
                         }
+                        diagnosticStage = "GAME_DATA_RECOVERY"
+                        VitaGameData.recover(filesDir.canonicalFile, titleId)
                         diagnosticStage = "INSTALLED_TITLE"
                         runOnUiThread { operationStatus = "Checking the installed game…" }
                         val titles = readNativeTitles()
@@ -349,6 +353,12 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             ) {
                                 ensurePreparing()
                                 val ready = initialiseNative()
+                                val before =
+                                    if (operation == VitaLaunchContract.GAME && ready) {
+                                        runCatching { readNativeTitles().map { it.id }.toSet() }.getOrNull()
+                                    } else {
+                                        null
+                                    }
                                 if (operation != null) {
                                     if (operation == VitaLaunchContract.GAME && !ready) {
                                         throw VitaInstallRejected("Install required firmware and fonts first.")
@@ -371,7 +381,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     VitaReadiness.firmwareRecoveryRequired(this@VitaRuntimeGateActivity)
                                 if (currentReady.hasRequiredComponents && !recoveryRequired) {
                                     diagnosticStage = "CATALOGUE_REFRESH"
-                                    VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
+                                    val titles = readNativeTitles()
+                                    VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
+                                    if (before != null) installedId = titles.singleOrNull { it.id !in before }?.id
                                 } else {
                                     val suffix =
                                         if (recoveryRequired) {
@@ -412,6 +424,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             setResult(
                 if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
                 Intent().putExtra(VitaLaunchContract.EXTRA_RECEIPT, message)
+                    .putExtra(VitaLaunchContract.EXTRA_TITLE_ID, installedId)
                     .putExtra(VitaLaunchContract.NEEDS_LICENSE, needsLicense),
             )
             finish()

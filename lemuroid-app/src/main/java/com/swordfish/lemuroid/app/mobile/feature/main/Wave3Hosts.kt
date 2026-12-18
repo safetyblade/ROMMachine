@@ -2007,6 +2007,7 @@ private fun writeGrantHeld(context: Context): Boolean {
  */
 @Composable
 internal fun CartridgeManagementDestination(
+    authoriseVita: suspend () -> Boolean,
     game: Game,
     database: RetrogradeDatabase,
     saveBinding: CartridgeSaveBinding,
@@ -2080,6 +2081,19 @@ internal fun CartridgeManagementDestination(
 
     Column(modifier.verticalScroll(rememberScrollState())) {
         CartridgeCompanion(game)
+        com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract.titleId(game.systemId, game.fileUri)?.let { id ->
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDataAction(
+                    id = id,
+                    authorise = authoriseVita,
+                    enabled = !busy && !deleted,
+                    onInstalled = {
+                        com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
+                            .reconcileFromProduct(context, database, false)
+                    },
+                )
+            }
+        }
         failureText?.let { StatusLine(it, StatusKind.ERROR) }
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),

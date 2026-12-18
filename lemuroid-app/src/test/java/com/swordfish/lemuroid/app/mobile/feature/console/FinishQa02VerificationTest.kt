@@ -30,8 +30,11 @@ import com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreScreen
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
 import com.swordfish.lemuroid.app.mobile.feature.main.contextualHelpArticleFor
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDataAction
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDocument
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagementPreviewState
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.selectVitaPackage
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3EngineStatusSnapshot
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3ManagementPreviewState
@@ -189,6 +192,47 @@ class FinishQa02VerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("IllegalStateException", substring = true).performScrollTo().assertIsDisplayed()
         saveScreenshot("vita-storage-lock-recovery")
+    }
+
+    @Test
+    fun vitaFolderReviewAndRepairUseTheConfirmedTitleAndStorageLease() {
+        val context = compose.activity
+        val app = File(context.filesDir, "cartdeck/vita-owner/vita/ux0/app/DDIV00001")
+        app.mkdirs()
+        File(app, "eboot.bin").writeText("unchanged")
+        val zip = File(context.cacheDir, "Media.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use {
+            it.putNextEntry(java.util.zip.ZipEntry("Media/music/test.ogg"))
+            it.write("sound".toByteArray())
+            it.closeEntry()
+        }
+        val media = VitaDocument("Media.zip", android.net.Uri.fromFile(zip))
+        val packageFile = VitaDocument("Double Dragon IV.vpk", android.net.Uri.EMPTY)
+        val pair = selectVitaPackage(listOf(media, packageFile, VitaDocument("readme.txt", android.net.Uri.EMPTY)))
+        assertEquals(packageFile, pair.first)
+        assertEquals(listOf(media), pair.second)
+        assertTrue(runCatching { selectVitaPackage(listOf(packageFile, packageFile, media)) }.isFailure)
+        val refreshed = java.util.concurrent.atomic.AtomicBoolean(false)
+        compose.setContent {
+            CartridgeLibraryTheme(appearanceFor("original")) {
+                CartdeckSafeSaveTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        VitaDataAction("DDIV00001", { true }, suggestions = pair.second) { refreshed.set(true) }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Install Additional Game Data").assertIsDisplayed()
+        compose.onNodeWithText("Review Media.zip").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("ux0:app/DDIV00001/Media").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertFalse(File(app, "Media").exists())
+        compose.onNodeWithText("Install").performClick()
+        compose.waitUntil(10000) { refreshed.get() }
+        assertEquals("sound", File(app, "Media/music/test.ogg").readText())
+        assertEquals("unchanged", File(app, "eboot.bin").readText())
+        compose.onNodeWithText("Verified 1 file in ux0:app/DDIV00001/Media", substring = true).assertIsDisplayed()
     }
 
     @Test

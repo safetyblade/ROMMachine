@@ -1285,6 +1285,7 @@ class MainActivity :
                         val game = gemRoster.firstOrNull { it.cartridgeId == cartridgeId }
                         if (game != null) {
                             CartridgeManagementDestination(
+                                authoriseVita = { authoriseDevicePolicyChange(profileHost) },
                                 game = game,
                                 database = retrogradeDb,
                                 saveBinding = cartridgeSaveBinding,
