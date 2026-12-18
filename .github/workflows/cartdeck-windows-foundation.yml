@@ -86,6 +86,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'mGBA execution proof failed' }
           python cartdeck-windows/native/verify_interactive.py "$($pkg.FullName)/cartdeck-gba-host.exe" "$($pkg.FullName)/mgba_libretro.dll" "$env:RUNNER_TEMP/fixture.gba" "$env:RUNNER_TEMP/interactive-fixture.sav"
           if ($LASTEXITCODE) { throw 'mGBA interactive IPC proof failed' }
+          python cartdeck-windows/native/make_save_fixture.py "$env:RUNNER_TEMP/save-fixture.gba"
+          if ($LASTEXITCODE) { throw 'save fixture generation failed' }
+          python cartdeck-windows/native/verify_lifecycle.py "$($pkg.FullName)/cartdeck-gba-host.exe" "$($pkg.FullName)/mgba_libretro.dll" "$env:RUNNER_TEMP/save-fixture.gba" "$env:RUNNER_TEMP/lifecycle-fixture.sav"
+          if ($LASTEXITCODE) { throw 'mGBA lifecycle proof failed' }
           "CARTDECK_VIEWPORT_FIXTURE=$env:RUNNER_TEMP/fixture.gba" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Build development installer
         working-directory: cartdeck-windows

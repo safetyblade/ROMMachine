@@ -51,6 +51,7 @@ class Audio {
   struct Block { WAVEHDR header{}; std::array<int16_t,4096> samples{}; };
   HWAVEOUT device=nullptr; std::array<Block,4> blocks{}; size_t cursor=0;
 public:
+  void silence(){if(device)waveOutReset(device);}
   bool open(unsigned rate){
     WAVEFORMATEX format{};format.wFormatTag=WAVE_FORMAT_PCM;format.nChannels=2;
     format.nSamplesPerSec=rate;format.wBitsPerSample=16;format.nBlockAlign=4;format.nAvgBytesPerSec=rate*4;
@@ -80,11 +81,11 @@ static size_t audioBatch(const int16_t* p,size_t n){output.write(p,n);audioFrame
 using namespace GameInput::v4;
 static IGameInput* gameInput=nullptr;
 static uint16_t keyboard=0, pad=0;
-static bool focused=false, quitting=false, connected=false;
+static bool focused=false, quitting=false, connected=false, paused=false, checkpointRequested=false, restartRequested=false, resetClock=false;
 static uint16_t bit(unsigned id){return static_cast<uint16_t>(1u<<id);}
 static void poll(){
   pad=0; bool available=false;
-  if(gameInput&&focused){
+  if(gameInput&&focused&&!paused){
     IGameInputReading* reading=nullptr;
     if(SUCCEEDED(gameInput->GetCurrentReading(GameInputKindGamepad,nullptr,&reading))&&reading){
       GameInputGamepadState s{};
@@ -108,13 +109,17 @@ static void poll(){
 }
 static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
   if(port||device!=RETRO_DEVICE_JOYPAD||index)return 0;
-  uint16_t mask=focused?keyboard|pad:0;
+  uint16_t mask=focused&&!paused?keyboard|pad:0;
   if(id==RETRO_DEVICE_ID_JOYPAD_MASK)return static_cast<int16_t>(mask);
   return id<16&&(mask&bit(id))?1:0;
 }
 static void applyCommand(const unsigned char* p){
   if(p[0]=='Q'){quitting=true;keyboard=pad=0;focused=false;}
-  else if(p[0]=='I'){focused=p[1]!=0;keyboard=focused?static_cast<uint16_t>(p[2]|(p[3]<<8)):0;if(!focused)pad=0;}
+  else if(p[0]=='P'){paused=true;keyboard=pad=0;output.silence();fprintf(stderr,"SESSION_PAUSED\n");}
+  else if(p[0]=='R'){paused=false;keyboard=pad=0;resetClock=true;fprintf(stderr,"SESSION_RESUMED\n");}
+  else if(p[0]=='S'){checkpointRequested=true;}
+  else if(p[0]=='T'){restartRequested=true;}
+  else if(p[0]=='I'){focused=p[1]!=0;keyboard=focused&&!paused?static_cast<uint16_t>(p[2]|(p[3]<<8)):0;if(!focused)pad=0;}
 }
 static void commands(){
   auto h=GetStdHandle(STD_INPUT_HANDLE);DWORD n=0;
@@ -128,10 +133,12 @@ template<class T> T symbol(HMODULE dll,const char* name){auto p=GetProcAddress(d
 #define FN(n) auto n=symbol<decltype(&::n)>(dll,#n)
 int wmain(int argc,wchar_t** argv){
   try{
-    if(argc!=4&&argc!=5)throw std::runtime_error("usage: host core.dll game.gba save.sav [--smoke]");
+    if(argc!=4&&argc!=5)throw std::runtime_error("usage: host core.dll game.gba save.sav [--smoke|--resume]");
     bool smoke=argc==5&&std::wstring(argv[4])==L"--smoke";
+    bool resume=argc==5&&std::wstring(argv[4])==L"--resume";
+    if(argc==5&&!smoke&&!resume)throw std::runtime_error("unknown option");
     auto dll=LoadLibraryW(argv[1]);if(!dll)throw std::runtime_error("core DLL load failed");
-    FN(retro_api_version);FN(retro_set_environment);FN(retro_set_video_refresh);FN(retro_set_audio_sample);FN(retro_set_audio_sample_batch);FN(retro_set_input_poll);FN(retro_set_input_state);FN(retro_init);FN(retro_deinit);FN(retro_load_game);FN(retro_unload_game);FN(retro_run);FN(retro_get_memory_data);FN(retro_get_memory_size);FN(retro_get_system_av_info);FN(retro_get_system_info);
+    FN(retro_api_version);FN(retro_set_environment);FN(retro_set_video_refresh);FN(retro_set_audio_sample);FN(retro_set_audio_sample_batch);FN(retro_set_input_poll);FN(retro_set_input_state);FN(retro_init);FN(retro_deinit);FN(retro_load_game);FN(retro_unload_game);FN(retro_run);FN(retro_get_memory_data);FN(retro_get_memory_size);FN(retro_get_system_av_info);FN(retro_get_system_info);FN(retro_reset);FN(retro_serialize_size);FN(retro_serialize);FN(retro_unserialize);
     if(retro_api_version()!=RETRO_API_VERSION)throw std::runtime_error("ABI mismatch");
     retro_set_environment(environment);retro_set_video_refresh(video);retro_set_audio_sample(audio);retro_set_audio_sample_batch(audioBatch);retro_set_input_poll(poll);retro_set_input_state(input);retro_init();
     std::ifstream rom(fs::path(argv[2]),std::ios::binary|std::ios::ate);
@@ -145,10 +152,40 @@ int wmain(int argc,wchar_t** argv){
     auto restore=[&]{
       if(!fs::exists(save))return;
       auto n=retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);auto p=retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-      if(!p||!n||fs::file_size(save)!=n)throw std::runtime_error("save size mismatch; original preserved");
-      std::ifstream in(save,std::ios::binary);if(!in.read(static_cast<char*>(p),n))throw std::runtime_error("save restore failed");
+      auto stored=fs::file_size(save);
+      bool autodetectCompatible=n==131072&&(stored==512||stored==8192||stored==32768||stored==65536);
+      if(!p||!n||(stored!=n&&!autodetectCompatible))throw std::runtime_error("save size mismatch; original preserved");
+      std::ifstream in(save,std::ios::binary);if(!in.read(static_cast<char*>(p),stored))throw std::runtime_error("save restore failed");
     };
     restore();
+    auto state=save;state+=L".state";
+    auto commitBytes=[](const fs::path& target,const void* data,size_t n){
+      auto tmp=target;tmp+=L".tmp";
+      std::ofstream out(tmp,std::ios::binary|std::ios::trunc);
+      out.write(static_cast<const char*>(data),n);out.close();
+      if(!out||!MoveFileExW(tmp.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+        throw std::runtime_error("atomic save commit failed");
+    };
+    auto persist=[&](bool snapshot){
+      auto n=retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);auto p=retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+      if(p&&n){commitBytes(save,p,n);fprintf(stderr,"SRAM_COMMITTED bytes=%zu\n",n);}
+      if(snapshot){
+        auto nstate=retro_serialize_size();
+        if(!nstate||nstate>64*1024*1024)throw std::runtime_error("snapshot size invalid");
+        std::vector<uint8_t> bytes(nstate);
+        if(!retro_serialize(bytes.data(),bytes.size()))throw std::runtime_error("snapshot serialization failed");
+        commitBytes(state,bytes.data(),bytes.size());
+        fprintf(stderr,"CHECKPOINT_COMMITTED bytes=%zu\n",bytes.size());
+      }
+    };
+    if(resume){
+      auto n=fs::exists(state)?fs::file_size(state):0;
+      if(!n||n>64*1024*1024)throw std::runtime_error("resume snapshot missing or incompatible");
+      std::vector<uint8_t> bytes(n);std::ifstream in(state,std::ios::binary);
+      if(!in.read(reinterpret_cast<char*>(bytes.data()),n)||!retro_unserialize(bytes.data(),n))
+        throw std::runtime_error("resume snapshot rejected");
+      fprintf(stderr,"CHECKPOINT_RESTORED bytes=%zu\n",n);
+    }
     retro_system_av_info av{};retro_get_system_av_info(&av);
     if(av.timing.fps<30||av.timing.fps>120)throw std::runtime_error("invalid core fps");
     if(!smoke){
@@ -159,20 +196,27 @@ int wmain(int argc,wchar_t** argv){
     _setmode(_fileno(stdout),_O_BINARY);
     auto next=std::chrono::steady_clock::now();
     std::array<unsigned,5> matches{}, freshFrames{};std::array<uint32_t,5> lastColors{};
-    unsigned count=0;
+    unsigned count=0;double activeSeconds=0;
     // Native formats may expand a five-bit GBA channel to 248, 250 or 255.
     // Require the expected dominant channel and zero in both other channels.
     auto isColor=[](uint32_t c,bool green){
       return green?((c&0xff00)>=0xf800&&(c&0xff00ff)==0):((c&0xff0000)>=0xf80000&&(c&0xffff)==0);
     };
     while(smoke?count<300:!quitting){
-      if(!smoke){commands();if(quitting)break;}
+      if(!smoke){
+        commands();if(quitting)break;
+        if(checkpointRequested){checkpointRequested=false;persist(true);}
+        if(restartRequested){restartRequested=false;persist(false);retro_reset();keyboard=pad=0;output.silence();resetClock=true;fprintf(stderr,"SESSION_RESTARTED\n");}
+        if(paused){std::this_thread::sleep_for(std::chrono::milliseconds(10));continue;}
+        if(resetClock){resetClock=false;next=std::chrono::steady_clock::now();}
+      }
       else if(count%60==0){
         unsigned phase=count/60;
         uint16_t mask=(phase==1||phase==3||phase==4)?bit(RETRO_DEVICE_ID_JOYPAD_A):0;
         unsigned char cmd[4]={'I',static_cast<unsigned char>(phase!=4),static_cast<unsigned char>(mask),static_cast<unsigned char>(mask>>8)};
         applyCommand(cmd);
       }
+      auto tick=std::chrono::steady_clock::now();
       fresh=false;retro_run();count++;
       if(fresh){
         auto color=frame[0]&0xffffff;
@@ -183,7 +227,7 @@ int wmain(int argc,wchar_t** argv){
         }
         if(!smoke&&(fwrite(frame.data(),sizeof(uint32_t),frame.size(),stdout)!=frame.size()||fflush(stdout)!=0))throw std::runtime_error("frame pipe closed");
       }
-      if(!smoke){next+=std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0/av.timing.fps));std::this_thread::sleep_until(next);}
+      if(!smoke){next+=std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0/av.timing.fps));std::this_thread::sleep_until(next);activeSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-tick).count();}
     }
     if(smoke){
       bool pass=audioFrames>0;
@@ -195,8 +239,8 @@ int wmain(int argc,wchar_t** argv){
       if(!pass)throw std::runtime_error("fixture input transition or audio callback failed");
     }
     if(!smoke){
-      auto n=retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);auto p=retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-      if(p&&n){auto tmp=save;tmp+=L".tmp";std::ofstream out(tmp,std::ios::binary|std::ios::trunc);out.write(static_cast<const char*>(p),n);out.close();if(!out||!MoveFileExW(tmp.c_str(),save.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("save commit failed");}
+      persist(true);
+      fprintf(stderr,"SESSION_METRICS frames=%u audio_frames=%llu active_seconds=%.3f fps=%.2f\n",count,static_cast<unsigned long long>(audioFrames),activeSeconds,activeSeconds>0?count/activeSeconds:0);
     }
     retro_unload_game();retro_deinit();FreeLibrary(dll);
     if(gameInput)gameInput->Release();
