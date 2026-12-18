@@ -150,7 +150,8 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 mediaKind = mediaKind,
                 presentationObserved = presentationObserved,
                 sample = report,
-                process = if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName() else null,
+                process =
+                    if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName() else null,
                 pid = android.os.Process.myPid(),
                 started = launchReceiptStarted,
                 session = GameSessionCheckpoint(applicationContext).current()?.getProperty("session"),
