@@ -130,6 +130,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private val launchReceiptId = java.util.UUID.randomUUID().toString()
+    private val launchReceiptStarted = System.currentTimeMillis()
     private var launchReceiptTerminal = false
 
     @Volatile private var presentationObserved = false
@@ -149,6 +150,10 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 mediaKind = mediaKind,
                 presentationObserved = presentationObserved,
                 sample = report,
+                process = if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName() else null,
+                pid = android.os.Process.myPid(),
+                started = launchReceiptStarted,
+                session = GameSessionCheckpoint(applicationContext).current()?.getProperty("session"),
             )
             if (outcome != "IN_PROGRESS") launchReceiptTerminal = true
         }

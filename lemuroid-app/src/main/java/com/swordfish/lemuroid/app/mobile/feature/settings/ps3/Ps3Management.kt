@@ -823,7 +823,8 @@ internal fun Ps3Management(
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
-                                    val diagnostic = withContext(Dispatchers.IO) { Ps3LaunchReceipt.read(storage.root) }
+                                    val diagnostic =
+                                        withContext(Dispatchers.IO) { Ps3LaunchReceipt.read(storage.root, context) }
                                     if (diagnostic == null) {
                                         launchReportFeedback = "Launch a game with this engine first."
                                     } else {
