@@ -66,6 +66,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import org.json.JSONArray
 
@@ -143,6 +144,8 @@ internal class CompanionState {
             }
             persist()
         }
+
+    fun otherPins() = cards.filterNot { it == displayReference }
 
     fun nextPin() {
         if (cards.isEmpty()) return
@@ -259,8 +262,37 @@ internal fun ReferenceOverlay(
                 CartlinkPackStore.isInstalled(context, it.companionId) ||
                 CartlinkWebStore.isInstalled(context, it.companionId)
         }
-    var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
+    val xbox = game.systemId == SystemID.XBOX.dbname || game.systemId == SystemID.XBOX360.dbname
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
+    var turned by remember(store) { mutableStateOf(store.getBoolean("turned", false)) }
+    var compact by remember(store) { mutableStateOf(store.getBoolean("compact", false)) }
+    var cycle by remember(store) { mutableStateOf(store.getBoolean("cycle", false)) }
+
+    fun resize() {
+        size = (size + 1) % 3
+        store.edit().putInt("size", size).apply()
+    }
+    val info =
+        CartlinkInfoOptions(
+            turned,
+            turn = {
+                turned = !turned
+                store.edit().putBoolean("turned", turned).apply()
+            },
+            compact,
+            size,
+            cycle,
+            state.otherPins(),
+            toggleCompact = {
+                compact = !compact
+                store.edit().putBoolean("compact", compact).apply()
+            },
+            toggleCycle = {
+                cycle = !cycle
+                store.edit().putBoolean("cycle", cycle).apply()
+            },
+            resize = ::resize,
+        )
     val interactions =
         remember(workspaceKey) {
             context.getSharedPreferences("cartlink-interactive-$workspaceKey", 0)
@@ -272,8 +304,27 @@ internal fun ReferenceOverlay(
         // Compact mode returns space to the existing gameplay layout without stretching it.
         val normalWidth = if (maxWidth >= 880.dp) 292.dp else 248.dp
         val normalHeight = if (maxHeight >= 820.dp) 220.dp else 184.dp
-        val dockWidth = (normalWidth + 40.dp * (size - 1)).coerceAtMost(maxWidth * 0.45f)
-        val dockHeight = (normalHeight + 40.dp * (size - 1)).coerceAtMost(maxHeight * 0.34f)
+        val preferredWidth =
+            when {
+                compact && turned -> (172 + 22 * size).dp
+                compact -> (240 + 24 * size).dp
+                else -> normalWidth + 40.dp * (size - 1)
+            }
+        val dockWidth = preferredWidth.coerceAtMost(maxWidth * 0.45f)
+        val preferredHeight =
+            when {
+                turned -> (240 + 24 * size).dp
+                compact -> (166 + 22 * size).dp
+                else -> normalHeight + 40.dp * (size - 1)
+            }
+        val dockHeight = preferredHeight.coerceAtMost(maxHeight * 0.34f)
+        // Keep a new Xbox pin off the face buttons. Never change the authored orientation
+        // to fit a dock or displace a reference the player has already positioned.
+        val roomForDock =
+            (side && maxWidth - dockWidth > maxHeight) ||
+                (top && maxHeight - dockHeight > maxWidth)
+        val autoDock = xbox && roomForDock && !store.contains("x") && !store.contains("y")
+        var dock by remember(store, autoDock) { mutableStateOf(store.getBoolean("dock", autoDock)) }
         val docked = dock && card != null && !state.hidden && (side || top)
         val inset =
             when {
@@ -284,7 +335,8 @@ internal fun ReferenceOverlay(
         Box(Modifier.fillMaxSize().padding(inset)) { play() }
         if (card == null && !state.quick) return@BoxWithConstraints
 
-        var x by remember(store) { mutableStateOf(store.getFloat("x", 0.98f)) }
+        val startX = if (xbox && maxWidth > maxHeight) 0.5f else 0.98f
+        var x by remember(store) { mutableStateOf(store.getFloat("x", startX)) }
         var y by remember(store) { mutableStateOf(store.getFloat("y", 0.02f)) }
         var opacity by remember(store) { mutableStateOf(store.getFloat("opacity", 0.92f).coerceIn(0.45f, 1f)) }
 
@@ -296,6 +348,7 @@ internal fun ReferenceOverlay(
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(dockHeight)
                 }
             CompositionLocalProvider(
+                LocalCartlinkInfo provides info,
                 LocalCartlinkCardPreferences provides interactions,
                 LocalCartlinkTrainerHost provides trainer,
             ) {
@@ -304,7 +357,7 @@ internal fun ReferenceOverlay(
                     dockedTop = top,
                     locked = state.locked,
                     sizeTier = size,
-                    modifier = dockModifier.confirmCardDraw(workspaceKey, card),
+                    modifier = dockModifier.confirmCardDraw(workspaceKey, card).turnInformation(turned),
                     onUndock = {
                         dock = false
                         store.edit().putBoolean("dock", false).apply()
@@ -316,10 +369,7 @@ internal fun ReferenceOverlay(
                     pinPosition = state.pinPosition,
                     pinCount = state.pinCount,
                     onNextPin = state::nextPin,
-                    onCycleDockSize = {
-                        size = (size + 1) % 3
-                        store.edit().putInt("size", size).apply()
-                    },
+                    onCycleDockSize = ::resize,
                 )
             }
             return@BoxWithConstraints
@@ -389,6 +439,7 @@ internal fun ReferenceOverlay(
                 }
             } else {
                 CompositionLocalProvider(
+                    LocalCartlinkInfo provides info,
                     LocalCartlinkCardPreferences provides interactions,
                     LocalCartlinkTrainerHost provides trainer,
                 ) {
@@ -400,16 +451,16 @@ internal fun ReferenceOverlay(
                         sizeTier = size,
                         opacity = opacity,
                         locked = state.locked,
-                        maxWidth = maxWidth,
-                        modifier = movable.then(drag).confirmCardDraw(workspaceKey, card),
+                        maxWidth = if (turned) maxHeight else maxWidth,
+                        modifier =
+                            movable.then(drag).confirmCardDraw(workspaceKey, card)
+                                .turnInformation(turned)
+                                .heightIn(max = if (turned) maxWidth * 0.75f else maxHeight * 0.8f),
                         onToggleDock = {
                             dock = true
                             store.edit().putBoolean("dock", true).apply()
                         },
-                        onCycleSize = {
-                            size = (size + 1) % 3
-                            store.edit().putInt("size", size).apply()
-                        },
+                        onCycleSize = ::resize,
                         onOpacityChange = { opacity = it.coerceIn(0.45f, 1f) },
                         onOpacityCommit = { store.edit().putFloat("opacity", opacity).apply() },
                         onToggleLock = { state.locked = !state.locked },
@@ -510,68 +561,79 @@ internal fun CartlinkDockedHousing(
                 modifier = Modifier.fillMaxSize().padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // Compact hardware bezel strip (LED + CARTLINK + Open + Tools)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Canvas(Modifier.size(6.dp)) { drawCircle(accentOnBezel) }
-                    Icon(
-                        painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                        contentDescription = null,
-                        tint = accentOnBezel,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = card.title,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = readableColor(Color.White, listOf(bezel), 4.5f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (pinCount > 1 && !locked) {
-                        TextButton(
-                            onClick = onNextPin,
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) {
-                            Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
-                    }
-                    TextButton(
-                        onClick = onReopen,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.heightIn(min = 28.dp),
+                val info = LocalCartlinkInfo.current
+                if (info?.compact != true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("Open", style = MaterialTheme.typography.labelSmall, color = accentOnBezel, maxLines = 1)
-                    }
-                    if (locked) {
+                        Canvas(Modifier.size(6.dp)) { drawCircle(accentOnBezel) }
+                        Icon(
+                            painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+                            contentDescription = null,
+                            tint = accentOnBezel,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = card.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = readableColor(Color.White, listOf(bezel), 4.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (pinCount > 1 && !locked) {
+                            TextButton(
+                                onClick = onNextPin,
+                                contentPadding = PaddingValues(horizontal = 4.dp),
+                            ) {
+                                Text(
+                                    "$pinPosition/$pinCount ›",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                         TextButton(
-                            onClick = onToggleLock,
+                            onClick = onReopen,
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             modifier = Modifier.heightIn(min = 28.dp),
                         ) {
                             Text(
-                                "Unlock",
+                                "Open",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accentOnBezel,
                                 maxLines = 1,
                             )
                         }
-                    } else {
-                        TextButton(
-                            onClick = { controlsExpanded = !controlsExpanded },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 28.dp),
-                        ) {
-                            Text(
-                                if (controlsExpanded) "Done" else "Tools",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accentOnBezel,
-                                maxLines = 1,
-                            )
+                        if (locked) {
+                            TextButton(
+                                onClick = onToggleLock,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.heightIn(min = 28.dp),
+                            ) {
+                                Text(
+                                    "Unlock",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accentOnBezel,
+                                    maxLines = 1,
+                                )
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { controlsExpanded = !controlsExpanded },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.heightIn(min = 28.dp),
+                            ) {
+                                Text(
+                                    if (controlsExpanded) "Done" else "Tools",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accentOnBezel,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -586,22 +648,25 @@ internal fun CartlinkDockedHousing(
                         modifier = Modifier.fillMaxSize().padding(8.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        CartlinkReferenceBody(
-                            card = card,
-                            sizeTier = sizeTier,
-                            compact = dockedTop,
-                            contentAlpha = 1f,
-                        )
-                        if (!locked && controlsExpanded) {
+                        if (!locked && controlsExpanded && info?.compact != true) {
                             HorizontalDivider()
                             Row(
                                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                if (info != null) {
+                                    TextButton(onClick = {
+                                        controlsExpanded = false
+                                        info.toggleCompact()
+                                    }) { Text("Mini") }
+                                }
                                 TextButton(
                                     onClick = onUndock,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                 ) { Text("Float", maxLines = 1) }
+                                if (info != null) {
+                                    TextButton(onClick = info.turn) { Text(if (info.turned) "0°" else "Turn") }
+                                }
                                 TextButton(
                                     onClick = onCycleDockSize,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
@@ -620,6 +685,12 @@ internal fun CartlinkDockedHousing(
                                 ) { Text("Unpin", maxLines = 1) }
                             }
                         }
+                        CartlinkReferenceBody(
+                            card = card,
+                            sizeTier = sizeTier,
+                            compact = dockedTop,
+                            contentAlpha = 1f,
+                        )
                     }
                 }
             }
@@ -651,7 +722,9 @@ internal fun CartlinkNativeReferenceCard(
     onNextPin: () -> Unit = {},
 ) {
     var controlsExpanded by remember(locked) { mutableStateOf(false) }
-    val cardWidth = if (dockedTop) maxWidth else (228 + sizeTier * 48).dp.coerceAtMost(maxWidth)
+    val info = LocalCartlinkInfo.current
+    val preferred = if (info?.compact == true) (224 + 32 * sizeTier).dp else (228 + sizeTier * 48).dp
+    val cardWidth = if (dockedTop) maxWidth else preferred.coerceAtMost(maxWidth)
     val surfaceAlpha = opacity.coerceIn(0.45f, 1f)
     val contentAlpha = (surfaceAlpha + 0.35f).coerceIn(0.84f, 1f)
 
@@ -670,80 +743,78 @@ internal fun CartlinkNativeReferenceCard(
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // Compact information-first header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-                    modifier = Modifier.size(16.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = card.title,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            if (info?.compact != true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                        modifier = Modifier.size(16.dp),
                     )
-                    card.subtitle?.let { sub ->
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            text = sub,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = card.title,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                }
-                if (locked) {
-                    TextButton(
-                        onClick = onToggleLock,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
-                    ) { Text("Unlock", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                } else {
-                    if (pinCount > 1) {
-                        TextButton(
-                            onClick = onNextPin,
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) {
-                            Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        card.subtitle?.let { sub ->
+                            Text(
+                                text = sub,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                    TextButton(
-                        onClick = onReopen,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
-                    ) { Text("Open", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    TextButton(
-                        onClick = { controlsExpanded = !controlsExpanded },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
-                    ) {
-                        Text(
-                            if (controlsExpanded) "Done" else "Tools",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                        )
+                    if (locked) {
+                        TextButton(
+                            onClick = onToggleLock,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 32.dp),
+                        ) { Text("Unlock", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    } else {
+                        if (pinCount > 1) {
+                            TextButton(
+                                onClick = onNextPin,
+                                contentPadding = PaddingValues(horizontal = 4.dp),
+                            ) {
+                                Text(
+                                    "$pinPosition/$pinCount ›",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = onReopen,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 32.dp),
+                        ) { Text("Open", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                        TextButton(
+                            onClick = { controlsExpanded = !controlsExpanded },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 32.dp),
+                        ) {
+                            Text(
+                                if (controlsExpanded) "Done" else "Tools",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
 
-            CartlinkReferenceBody(
-                card = card,
-                sizeTier = sizeTier,
-                compact = dockedTop && !locked,
-                contentAlpha = contentAlpha,
-            )
-
             // Collapsible management controls — hidden while locked or collapsed so information stays front and centre.
-            if (!locked && controlsExpanded) {
+            if (!locked && controlsExpanded && info?.compact != true) {
                 HorizontalDivider()
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -777,6 +848,15 @@ internal fun CartlinkNativeReferenceCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (info != null) {
+                        TextButton(onClick = {
+                            controlsExpanded = false
+                            info.toggleCompact()
+                        }) { Text("Mini") }
+                        TextButton(onClick = info.turn) { Text(if (info.turned) "0°" else "Turn") }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Opacity",
                         style = MaterialTheme.typography.labelSmall,
@@ -791,6 +871,12 @@ internal fun CartlinkNativeReferenceCard(
                     )
                 }
             }
+            CartlinkReferenceBody(
+                card = card,
+                sizeTier = sizeTier,
+                compact = dockedTop && !locked,
+                contentAlpha = contentAlpha,
+            )
         }
     }
 }
@@ -805,7 +891,14 @@ private fun CartlinkReferenceBody(
     val onSurface = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
 
+    val mini = LocalCartlinkInfo.current?.compact == true
+    val interactive = remember(card.interactiveCard) { card.interactiveCard?.let { CartlinkCardContract.parse(it) } }
+    if (mini && interactive !is CartlinkCard.Combo && interactive !is CartlinkCard.Playlist) {
+        CartlinkInfoPanel(card)
+        return
+    }
     CartlinkInteractiveBody(card)
+    if (mini) return
 
     if (!card.imageUrl.isNullOrBlank() || card.tags.isNotEmpty()) {
         Row(

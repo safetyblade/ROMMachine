@@ -119,6 +119,24 @@ internal fun CartlinkPlaylistBody(
             }
         }
     }
+    if (LocalCartlinkInfo.current?.compact == true) {
+        val command = entry?.combo?.steps?.getOrNull(step)
+        val details =
+            buildList {
+                if (entry != null && command != null) {
+                    add(command.input + " · " + command.note)
+                    add(
+                        "Entry ${progress.index + 1}/${card.entries.size} · " +
+                            "Reps ${progress.repetitions}/${entry.target}",
+                    )
+                } else {
+                    add("Playlist finished")
+                }
+                add("Matched ${progress.matched} · Manual ${progress.manual} · Skipped ${progress.skipped}")
+            }
+        CartlinkInfoPanel(reference, details)
+        return
+    }
     Text(
         "Playlist · ${progress.index.coerceAtMost(card.entries.size)}/${card.entries.size} entries",
         style = MaterialTheme.typography.labelMedium,
