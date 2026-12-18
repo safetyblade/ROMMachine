@@ -42,6 +42,7 @@ val supportSourceRevision =
 
 android {
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPPORT_SOURCE_REVISION", "\"${supportSourceRevision.get()}\"")
         buildConfigField("boolean", "VITA_HOST_ENABLED", (vitaHost != null && vitaComponent != null).toString())
         buildConfigField(
@@ -299,6 +300,10 @@ androidComponents.onVariants { variant ->
 }
 
 dependencies {
+    androidTestImplementation(platform(deps.libs.androidx.compose.composeBom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("me.zhanghai.android.libarchive:library:1.1.6")

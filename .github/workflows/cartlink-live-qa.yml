@@ -1,0 +1,54 @@
+name: CARTLINK live Android QA
+on:
+  push:
+    branches: [qa/cartlink-webview-recovery-05]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build test and guest-free QA target from unchanged application sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-evidence
+          git rev-parse HEAD:lemuroid-app/src/main > qa-evidence/app-source-tree.txt
+          bash scripts/ci/bootstrap_gradle.sh
+      - name: Compile the Android device suite
+        run: |
+          "$GRADLE_BIN" :lemuroid-app:assembleFreeBundleDebug :lemuroid-app:assembleFreeBundleDebugAndroidTest \
+            -Pcartdeck.dev.standaloneId=true -Pkotlin.compiler.execution.strategy=in-process \
+            --no-daemon --no-configuration-cache --max-workers=2 --stacktrace
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio
+          script: bash scripts/ci/cartlink-live-qa.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CARTLINK-LIVE-WEBVIEW
+          path: qa-evidence/
+          retention-days: 14
