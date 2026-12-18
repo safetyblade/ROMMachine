@@ -325,16 +325,17 @@ const char* _armsx3_cartdeckStartupReport()
 \t\t\t\tif (!Emu.IsStarting()) return;
 \t\t\t\tcartdeck_ps3::increment(cartdeck_ps3::dispatch_entered);
 \t\t\t\tcartdeck_ps3::mark("PPU_WAKE");
-\t\t\t\ttry
+\t\t\t\t// Android builds with -fno-exceptions. Never intercept a native failure.
+\t\t\t\tstruct dispatch_guard
 \t\t\t\t{
-\t\t\t\t\tEmu.RunPPU();
-\t\t\t\t\tcartdeck_ps3::increment(cartdeck_ps3::dispatch_completed);
-\t\t\t\t}
-\t\t\t\tcatch (...)
-\t\t\t\t{
-\t\t\t\t\tcartdeck_ps3::increment(cartdeck_ps3::dispatch_errors);
-\t\t\t\t\tthrow;
-\t\t\t\t}
+\t\t\t\t\tbool completed = false;
+\t\t\t\t\t~dispatch_guard()
+\t\t\t\t\t{
+\t\t\t\t\t\tcartdeck_ps3::increment(completed ? cartdeck_ps3::dispatch_completed : cartdeck_ps3::dispatch_errors);
+\t\t\t\t\t}
+\t\t\t\t} guard;
+\t\t\t\tEmu.RunPPU();
+\t\t\t\tguard.completed = true;
 \t\t\t});
 \t\t};
 \t\trequest_ppu();"""),

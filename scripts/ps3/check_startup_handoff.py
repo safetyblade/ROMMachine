@@ -47,7 +47,12 @@ struct {
     bool IsVsh() { return vsh; }
     bool DeserialManager() { return restore; }
     void CallFromMainThread(std::function<void()> cb) { ++posted; queued = cb; }
-    void RunPPU() { if (fail) throw std::runtime_error("test"); ++runs; }
+    void RunPPU() {
+#ifdef __cpp_exceptions
+        if (fail) throw std::runtime_error("test");
+#endif
+        ++runs;
+    }
 } Emu;
 namespace rpcs3::utils { int workers = 1; int get_max_threads() { return workers; } }
 bool direct(bool firmware_boot) {
@@ -79,10 +84,14 @@ int main() {
     Emu.queued(); assert(Emu.runs == 1);
     request(false); Emu.starting = false; Emu.queued();
     assert(Emu.runs == 1 && values[dispatch_completed] == 1);
+#ifdef __cpp_exceptions
     Emu.starting = Emu.fail = true;
     request(false);
     try { Emu.queued(); assert(false); } catch (const std::runtime_error&) {}
     assert(values[dispatch_errors] == 1 && values[dispatch_entered] == 2);
+#else
+    assert(values[dispatch_errors] == 0 && values[dispatch_entered] == 1);
+#endif
     Frame overlay, game;
     submit(&game, true, true); submit(&overlay, false, true);
     for (int i = 0; i < 23171; ++i) present(&overlay, 0);
@@ -97,9 +106,10 @@ int main() {
 """
     with tempfile.TemporaryDirectory() as temp:
         binary = str(Path(temp) / 'check')
-        subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-x', 'c++', '-', '-o', binary],
-                       input=harness, text=True, check=True)
-        subprocess.run([binary], check=True)
+        for mode in ("-fno-exceptions", "-fexceptions"):
+            subprocess.run(["c++", "-std=c++17", mode, "-Wall", "-Wextra", "-Werror", "-x", "c++", "-", "-o", binary],
+                           input=harness, text=True, check=True)
+            subprocess.run([binary], check=True)
     print('PASS: module selection, delayed dispatch, cancellation, exception and frame attribution (host only)')
 
 
