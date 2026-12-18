@@ -20,12 +20,22 @@ internal object VitaViewportGeometry {
         val front: Pixels get() = guest
     }
 
+    const val REAR_WIDTH_DP = 180f
+
+    fun rearHeightDp(landscape: Boolean) = if (landscape) 40f else 44f
+
+    // Clear the grip nameplate in portrait and the glass trim on every layout.
+    fun rearGapDp(
+        landscape: Boolean,
+        grip: Boolean,
+    ) = if (!landscape && grip) 48f else 12f
+
     data class Contact(val x: Float, val y: Float)
 
     /**
      * Compose reports its local root; Android margins are relative to the parent's
-     * content origin. Convert once, reject stale/outside measurements, then split
-     * the approved glass. No native overlay coordinates participate.
+     * content origin. Convert once, reject stale/outside measurements, then fit
+     * the raster without charging the rear controller against the glass. No native overlay coordinates participate.
      */
     fun allocate(
         rootAperture: Pixels,
@@ -36,6 +46,7 @@ internal object VitaViewportGeometry {
         parentContentWidth: Int,
         parentContentHeight: Int,
         density: Float,
+        grip: Boolean = false,
     ): Allocation? {
         if (!density.isFinite() || density <= 0f || rootAperture.width <= 0 || rootAperture.height <= 0 ||
             parentContentWidth <= 0 || parentContentHeight <= 0
@@ -48,11 +59,12 @@ internal object VitaViewportGeometry {
                 rootWindowY - parentContentWindowY,
             )
         if (!Pixels(0, 0, parentContentWidth, parentContentHeight).contains(aperture)) return null
-        val rearHeight = minOf((48f * density).toInt(), aperture.height / 5)
-        val rearWidth = minOf((180f * density).toInt(), aperture.width)
-        val gap = (4f * density).toInt().coerceAtLeast(1)
-        val available = aperture.height - rearHeight - gap
-        if (rearHeight <= 0 || rearWidth <= 0 || available <= 0) return null
+        val landscape = parentContentWidth > parentContentHeight
+        val rearHeight = (rearHeightDp(landscape) * density).toInt()
+        val rearWidth = minOf((REAR_WIDTH_DP * density).toInt(), aperture.width)
+        val rearTop = aperture.bottom + (rearGapDp(landscape, grip) * density).toInt().coerceAtLeast(1)
+        if (rearHeight <= 0 || rearWidth <= 0 || rearTop + rearHeight > parentContentHeight) return null
+        val available = aperture.height
 
         // The approved 16:9 deck glass is unchanged. The actual Vita raster is 960x544.
         // Round inward to physical pixels so the renderer retains its native aspect.
@@ -65,7 +77,7 @@ internal object VitaViewportGeometry {
         return Allocation(
             aperture,
             Pixels(left, top, left + width, top + height),
-            Pixels(rearLeft, aperture.bottom - rearHeight, rearLeft + rearWidth, aperture.bottom),
+            Pixels(rearLeft, rearTop, rearLeft + rearWidth, rearTop + rearHeight),
         )
     }
 

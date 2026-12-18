@@ -25,7 +25,9 @@ class VitaViewportGeometryTest {
         assertEquals(Pixels(80, 140, 980, 646), allocation.aperture)
         assertEquals(allocation.guest, allocation.front)
         assertTrue(allocation.aperture.contains(allocation.guest))
-        assertTrue(allocation.aperture.contains(allocation.rear))
+        assertTrue(allocation.aperture.bottom < allocation.rear.top)
+        assertEquals(892, allocation.guest.width)
+        assertTrue(Pixels(0, 0, 1100, 2300).contains(allocation.rear))
         assertTrue(allocation.guest.bottom < allocation.rear.top)
         assertEquals(960f / 544f, allocation.guest.width.toFloat() / allocation.guest.height, .01f)
     }
@@ -46,7 +48,9 @@ class VitaViewportGeometryTest {
                 )
             assertEquals(allocation.front, allocation.guest)
             assertTrue(glass.contains(allocation.guest))
-            assertTrue(glass.contains(allocation.rear))
+            assertTrue(glass.bottom < allocation.rear.top)
+            assertTrue(Pixels(0, 0, 1000, 1000).contains(allocation.rear))
+            assertTrue(allocation.guest.height >= glass.height - 1)
             assertTrue(allocation.guest.bottom <= allocation.rear.top - 4)
             assertEquals(960f / 544f, allocation.guest.width.toFloat() / allocation.guest.height, .03f)
         }
@@ -54,6 +58,7 @@ class VitaViewportGeometryTest {
 
     @Test
     fun staleOrEmptyAperturesCannotActivateTouch() {
+        assertNull(VitaViewportGeometry.allocate(Pixels(0, 0, 200, 120), 0, 0, 0, 0, 500, 130, 1f))
         assertNull(VitaViewportGeometry.allocate(Pixels(20, 20, 200, 120), 0, 0, 50, 0, 500, 500, 1f))
         assertNull(VitaViewportGeometry.allocate(Pixels(20, 20, 200, 120), 0, 0, 0, 0, 190, 500, 1f))
         assertNull(VitaViewportGeometry.allocate(Pixels(0, 0, 200, 0), 0, 0, 0, 0, 500, 500, 1f))

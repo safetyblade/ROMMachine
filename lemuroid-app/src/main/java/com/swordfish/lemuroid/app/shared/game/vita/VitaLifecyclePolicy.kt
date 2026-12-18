@@ -2,6 +2,15 @@ package com.swordfish.lemuroid.app.shared.game.vita
 
 /** Vita has one gameplay port and must never route input to an inactive session. */
 internal object VitaLifecyclePolicy {
+    // Android screenshot tools can steal focus or pause the window. Keep the last
+    // presentation intact while independently revoking every gameplay input.
+    fun retainDeck(
+        running: Boolean,
+        presented: Boolean,
+        menuOpen: Boolean,
+        quitting: Boolean,
+    ): Boolean = !quitting && (running || presented || menuOpen)
+
     fun allowsGameplay(
         resumed: Boolean,
         focused: Boolean,

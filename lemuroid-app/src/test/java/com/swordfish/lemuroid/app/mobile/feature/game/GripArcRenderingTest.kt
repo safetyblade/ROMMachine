@@ -45,6 +45,7 @@ import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.viewmodel.dispatchPadKitDirection
+import com.swordfish.lemuroid.app.shared.game.vita.VitaRearPadView
 import com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -118,6 +119,7 @@ class GripArcRenderingTest {
         val output = File("build/reports/gc01-menu-screens/griparc/vita")
         output.mkdirs()
         var mode by mutableStateOf("")
+        var grip = false
         var viewport: android.graphics.Rect? = null
         compose.setContent {
             if (mode.isNotEmpty()) {
@@ -133,6 +135,10 @@ class GripArcRenderingTest {
                             nativeMotionArc = session,
                             nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
                             onLayoutFallback = { error("Unexpected recovery for $mode") },
+                            onVitaViewport = { rect, mounted ->
+                                viewport = rect
+                                grip = mounted
+                            },
                             onViewportUnavailable = { viewport = null },
                             onViewport = { viewport = it },
                         )
@@ -166,15 +172,23 @@ class GripArcRenderingTest {
                 val canvas = Canvas(bitmap)
                 canvas.translate(-bounds.left.value, -bounds.top.value)
                 compose.activity.window.decorView.draw(canvas)
+                val glass = checkNotNull(viewport) { "No measured $orientation $name aperture" }
+                val pixels = VitaViewportGeometry.Pixels(glass.left, glass.top, glass.right, glass.bottom)
+                val fitted = checkNotNull(VitaViewportGeometry.allocate(pixels, 0, 0, 0, 0, width, height, 1f, grip))
+                assertEquals(fitted.guest, fitted.front)
+                assertTrue(fitted.front.bottom < fitted.rear.top)
+                assertTrue(fitted.rear.top > glass.bottom)
+                assertTrue(fitted.guest.height >= glass.height() - 2)
+                assertEquals(name == "grip", grip)
+                val rear = fitted.rear
+                val pad = VitaRearPadView(compose.activity, null) { _, _, _, _ -> true }
+                pad.layout(0, 0, rear.width, rear.height)
+                canvas.translate(bounds.left.value + rear.left, bounds.top.value + rear.top)
+                pad.draw(canvas)
                 File(output, "$orientation-$name.png").outputStream().use {
                     assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
                 bitmap.recycle()
-                val glass = checkNotNull(viewport) { "No measured $orientation $name aperture" }
-                val pixels = VitaViewportGeometry.Pixels(glass.left, glass.top, glass.right, glass.bottom)
-                val fitted = checkNotNull(VitaViewportGeometry.allocate(pixels, 0, 0, 0, 0, width, height, 1f))
-                assertEquals(fitted.guest, fitted.front)
-                assertTrue(fitted.front.bottom < fitted.rear.top)
                 assertEquals(layout, profiles.read(game).mode)
             }
         }

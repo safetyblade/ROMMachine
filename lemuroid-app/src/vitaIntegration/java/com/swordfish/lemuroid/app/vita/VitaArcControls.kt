@@ -48,6 +48,7 @@ internal class VitaArcControls(
     private val pressedVirtualKeys = mutableSetOf<Int>()
     private var releasing = false
     private var allocation: VitaViewportGeometry.Allocation? = null
+    private var gripChassis = false
     private var lastRootAperture: Rect? = null
     private var lastFrontEvent: MotionEvent? = null
     val hasViewport: Boolean
@@ -125,6 +126,9 @@ internal class VitaArcControls(
                             onViewportUnavailable = {
                                 if (generation == layoutGeneration) invalidateViewport()
                             },
+                            onVitaViewport = { bounds, grip ->
+                                if (generation == layoutGeneration) placeGuest(bounds, grip)
+                            },
                             onViewport = { bounds ->
                                 if (generation == layoutGeneration) placeGuest(bounds)
                             },
@@ -138,7 +142,7 @@ internal class VitaArcControls(
         View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncFrontVisibility() }
     private val deckLayoutListener =
         View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (deck.isLaidOut && !closed) lastRootAperture?.let(::placeGuest)
+            if (deck.isLaidOut && !closed) lastRootAperture?.let { placeGuest(it, gripChassis) }
         }
 
     fun install() {
@@ -179,8 +183,12 @@ internal class VitaArcControls(
         if (installed) overlay.setCartdeckVirtualPadActive(!value)
     }
 
-    private fun placeGuest(bounds: Rect) {
+    private fun placeGuest(
+        bounds: Rect,
+        grip: Boolean = false,
+    ) {
         if (closed) return
+        gripChassis = grip
         lastRootAperture = Rect(bounds)
         val rootLocation = IntArray(2)
         val parentLocation = IntArray(2)
@@ -196,6 +204,7 @@ internal class VitaArcControls(
                 parent.width - parent.paddingLeft - parent.paddingRight,
                 parent.height - parent.paddingTop - parent.paddingBottom,
                 host.resources.displayMetrics.density,
+                grip,
             )
         if (next == null) {
             clearAllocation()

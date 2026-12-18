@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeGestures
 import androidx.compose.runtime.Composable
@@ -71,6 +72,7 @@ internal fun XboxGameControls(
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     onLayoutFallback: (() -> Unit)? = null,
     onControlModeReleased: () -> Unit = {},
+    onVitaViewport: ((AndroidRect, Boolean) -> Unit)? = null,
     onViewportUnavailable: () -> Unit = {},
     appearanceOverride: ShelfAppearance? = null,
     controlOpacity: Float = 1f,
@@ -103,16 +105,19 @@ internal fun XboxGameControls(
                 context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
             }
         if (landscape && (physicalControllerConnected || isTv)) {
-            CartdeckMaximisedFrame(
-                tokens,
-                onViewport,
-                presentationAspect,
-                isTv,
-                border != DisplaySettingsStore.Border.OFF,
-                lighting = resolved.lighting,
-                highContrast = appearance.highContrast,
-                surroundArt = display.effective.surroundArt,
-            )
+            val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
+            Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
+                CartdeckMaximisedFrame(
+                    tokens,
+                    onViewport,
+                    presentationAspect,
+                    isTv,
+                    border != DisplaySettingsStore.Border.OFF,
+                    lighting = resolved.lighting,
+                    highContrast = appearance.highContrast,
+                    surroundArt = display.effective.surroundArt,
+                )
+            }
             return@BoxWithConstraints
         }
         val orientation =
@@ -263,6 +268,7 @@ internal fun XboxGameControls(
                         motionProfile,
                         pivotProfile,
                         pivotSettings,
+                        gripChassis,
                         directionSize,
                     ) {
                         VitaControllerGeometry.fit(
@@ -274,6 +280,7 @@ internal fun XboxGameControls(
                             pivotProfile,
                             pivotSettings,
                             directionSize,
+                            gripChassis,
                         )
                     }
                 fitted?.let {
@@ -288,7 +295,7 @@ internal fun XboxGameControls(
                 null
             }
         val viewport = if (fitVita) vitaViewport ?: preferredVita else video.value
-        androidx.compose.runtime.LaunchedEffect(fitVita, vitaViewport, preferredVita) {
+        androidx.compose.runtime.LaunchedEffect(fitVita, vitaViewport, preferredVita, gripChassis) {
             if (fitVita) {
                 val fitted = vitaViewport
                 if (fitted == null) {
@@ -300,7 +307,8 @@ internal fun XboxGameControls(
                         fitted.right,
                         fitted.bottom,
                     )?.let { pixels ->
-                        onViewport(AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom))
+                        val bounds = AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom)
+                        onVitaViewport?.invoke(bounds, gripChassis) ?: onViewport(bounds)
                     } ?: onViewportUnavailable()
                 }
             }

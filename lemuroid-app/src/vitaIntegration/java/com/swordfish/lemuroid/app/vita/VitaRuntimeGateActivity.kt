@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.vita
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,8 @@ import android.provider.OpenableColumns
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PixelCopy
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -56,6 +59,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.cartvault.ScreenshotLibrary
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -71,6 +75,7 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLifecyclePolicy
 import com.swordfish.lemuroid.app.shared.game.vita.VitaPresentationSettings
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
+import com.swordfish.lemuroid.app.shared.game.vita.VitaRearPadView
 import com.swordfish.lemuroid.app.shared.game.vita.VitaStartup
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
@@ -810,14 +815,15 @@ class VitaGameplayActivity : Emulator() {
         refreshArcVisibility()
     }
 
-    private fun refreshArcVisibility() {
-        val visible = gameplayControlsVisible()
+    private fun refreshArcVisibility(focused: Boolean = hasWindowFocus()) {
+        val visible = focused && gameplayControlsVisible()
+        val retain = VitaLifecyclePolicy.retainDeck(arcNativeRunning, firstFrame, cartdeckMenuOpen, quitRequested)
         if (arcInputWasVisible && !visible) releaseGameplayInputs()
         arcInputWasVisible = visible
         // Compose must measure the actual deck behind the loader before a present can match it.
         arcControls?.setVisible(
             visible,
-            retainDeck = !quitRequested && (cartdeckMenuOpen || (!firstFrame && arcResumed && arcNativeRunning)),
+            retainDeck = retain,
         )
         rearPad?.let { pad ->
             val bounds = arcRearBounds
@@ -826,8 +832,10 @@ class VitaGameplayActivity : Emulator() {
                 bounds != null && parent != null &&
                     pad.left == bounds.left + parent.paddingLeft && pad.top == bounds.top + parent.paddingTop &&
                     pad.width == bounds.width() && pad.height == bounds.height()
-            val rearVisible = visible && (arcFallback || (arcControls?.hasViewport == true && aligned))
-            if (!rearVisible) pad.release()
+            val rearVisible =
+                (visible || (retain && firstFrame)) &&
+                    (arcFallback || (arcControls?.hasViewport == true && aligned))
+            if (!visible || !rearVisible) pad.release()
             pad.visibility = if (rearVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
         }
     }
@@ -1000,10 +1008,85 @@ class VitaGameplayActivity : Emulator() {
             restartRequested = data?.getBooleanExtra("cartdeck.reopen", false) == true
             requestNativeQuit()
         } else {
+            if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.screenshot", false) == true) {
+                captureScreenshot()
+            }
             closeCartdeckMenu()
             if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.retryControls", false) == true) {
                 retrySharedControls()
             }
+        }
+    }
+
+    private var capturing = false
+
+    private fun captureScreenshot() {
+        fun notify(message: String) {
+            if (!isFinishing && !isDestroyed) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
+
+        if (capturing) return notify("Saving the previous screenshot…")
+        val surface = cartdeckGuestSurface()
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val unavailable = "No game frame available. Resume play and try again."
+        if (android.os.Build.VERSION.SDK_INT < 28 || !firstFrame || quitRequested || game == null ||
+            surface == null || !surface.isAttachedToWindow ||
+            !surface.holder.surface.isValid || surface.width <= 0 || surface.height <= 0
+        ) {
+            return notify(unavailable)
+        }
+
+        // Copy the last presented SDL buffer while the menu pause is still held.
+        // A window capture would include the menu and miss the Vulkan surface.
+        val takenAt = System.currentTimeMillis()
+        val width = surface.width
+        val height = surface.height
+        val scale = minOf(1f, 2560f / maxOf(width, height))
+        val frame =
+            try {
+                Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                return notify("Not enough memory to capture a screenshot.")
+            }
+        capturing = true
+        try {
+            PixelCopy.request(surface, frame, { status ->
+                if (status != PixelCopy.SUCCESS || quitRequested || isDestroyed ||
+                    !surface.isAttachedToWindow || width != surface.width || height != surface.height
+                ) {
+                    capturing = false
+                    frame.recycle()
+                    notify(unavailable)
+                } else {
+                    lifecycleScope.launch {
+                        try {
+                            val saved =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val library = ScreenshotLibrary.active(this@VitaGameplayActivity)
+                                        library.save(game.displayName(), takenAt) {
+                                            frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                                        }
+                                    }.isSuccess
+                                }
+                            notify(
+                                if (saved) {
+                                    "Saved to CARTVAULT › Screenshots"
+                                } else {
+                                    "Could not save screenshot. Check available storage."
+                                },
+                            )
+                        } finally {
+                            capturing = false
+                            frame.recycle()
+                        }
+                    }
+                }
+            }, handler)
+        } catch (_: IllegalArgumentException) {
+            capturing = false
+            frame.recycle()
+            notify(unavailable)
         }
     }
 
@@ -1199,8 +1282,7 @@ class VitaGameplayActivity : Emulator() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         if (!hasFocus) {
             releaseGameplayInputs()
-            arcControls?.setVisible(false, retainDeck = cartdeckMenuOpen && !quitRequested)
-            rearPad?.visibility = android.view.View.INVISIBLE
+            refreshArcVisibility(focused = false)
         }
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && arcResumed && observedRunning) {
@@ -1364,7 +1446,6 @@ class VitaGameplayActivity : Emulator() {
         audioFocus.release()
         applyAudioGain()
         arcPresence.stop()
-        arcControls?.setVisible(false, retainDeck = cartdeckMenuOpen && !quitRequested)
         mappingJob?.cancel()
         bindings = null
         releaseGameplayInputs()
@@ -1444,6 +1525,10 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 ) {
                     if (page == null) {
                         SharedGameMenuHome(capabilities, extras = {
+                            GameMenuLink("Take screenshot", icon = com.swordfish.lemuroid.R.drawable.ic_menu_image) {
+                                setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.screenshot", true))
+                                finish()
+                            }
                             RestartGameLink { exitGame(true) }
                             GameMenuAppearanceLink()
                             GameMenuLink("Help Centre") {
@@ -1569,98 +1654,3 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
 }
 
 /** Distinct multi-touch target; the front gameplay surface keeps its own input stream. */
-private class VitaRearPadView(
-    context: android.content.Context,
-    private var palette: IntArray?,
-    private val send: (Int, Int, Float, Float) -> Boolean,
-) : android.view.View(context) {
-    private val contacts = mutableMapOf<Int, Pair<Float, Float>>()
-    private var freshGestureRequired = true
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-
-    init {
-        contentDescription = "Vita rear touchpad"
-        isClickable = true
-    }
-
-    fun setPalette(value: IntArray) {
-        palette = value
-        invalidate()
-    }
-
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        super.onDraw(canvas)
-        val bounds = android.graphics.RectF(2f, 2f, width - 2f, height - 2f)
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.color = palette?.get(1)?.let { (it and 0x00ffffff) or 0xcc000000.toInt() } ?: 0xcc111923.toInt()
-        canvas.drawRoundRect(bounds, 12f, 12f, paint)
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = 2f
-        paint.color = palette?.get(3) ?: 0xff4ed8c4.toInt()
-        canvas.drawRoundRect(bounds, 12f, 12f, paint)
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.color = palette?.get(4) ?: 0xffedf6f2.toInt()
-        paint.textSize = minOf(height * .24f, 13f * resources.displayMetrics.scaledDensity)
-        paint.textAlign = android.graphics.Paint.Align.CENTER
-        canvas.drawText("REAR TOUCH", width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
-        contacts.values.forEach { (x, y) ->
-            paint.color = palette?.get(3) ?: 0xff4ed8c4.toInt()
-            canvas.drawCircle(x * width, y * height, 7f, paint)
-        }
-    }
-
-    private fun update(
-        event: MotionEvent,
-        index: Int,
-        action: Int,
-    ) {
-        val id = event.getPointerId(index)
-        val contact =
-            com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry.contact(
-                event.getX(index),
-                event.getY(index),
-                width,
-                height,
-                requireInside = action == 0,
-            ) ?: return
-        val (x, y) = contact
-        if (action == 0) {
-            if (contacts.size < 8 && id !in contacts && send(action, id, x, y)) contacts[id] = x to y
-        } else if (id in contacts) {
-            if (send(action, id, x, y)) {
-                if (action == 1) contacts[id] = x to y else contacts.remove(id)
-            }
-        }
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            release()
-            // Do not reuse an ID whose native cancellation has not yet succeeded.
-            if (contacts.isNotEmpty()) return true
-            freshGestureRequired = false
-        }
-        if (freshGestureRequired) return true
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> update(event, event.actionIndex, 0)
-            MotionEvent.ACTION_MOVE -> repeat(event.pointerCount) { update(event, it, 1) }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> update(event, event.actionIndex, 2)
-            MotionEvent.ACTION_CANCEL -> release()
-        }
-        invalidate()
-        return true
-    }
-
-    fun release() {
-        freshGestureRequired = true
-        contacts.toMap().forEach { (id, position) ->
-            if (send(3, id, position.first, position.second)) contacts.remove(id)
-        }
-        invalidate()
-    }
-
-    override fun onDetachedFromWindow() {
-        release()
-        super.onDetachedFromWindow()
-    }
-}

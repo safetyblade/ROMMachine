@@ -8,6 +8,15 @@ import org.junit.Test
 
 class VitaLifecyclePolicyTest {
     @Test
+    fun screenshotOverlayRetainsPresentationButStopsInputUntilFocusReturns() {
+        assertTrue(VitaLifecyclePolicy.retainDeck(true, true, false, false))
+        assertTrue(VitaLifecyclePolicy.retainDeck(false, true, false, false))
+        assertFalse(VitaLifecyclePolicy.allowsGameplay(true, false, true, false, false, true))
+        assertFalse(VitaLifecyclePolicy.allowsGameplay(false, true, true, false, false, true))
+        assertFalse(VitaLifecyclePolicy.retainDeck(true, true, true, true))
+    }
+
+    @Test
     fun gameplayRequiresRunningFocusedResumedSessionWithoutMenuOrNativePause() {
         assertTrue(VitaLifecyclePolicy.allowsGameplay(true, true, true, false, false, true))
         assertFalse(VitaLifecyclePolicy.allowsGameplay(false, true, true, false, false, true))

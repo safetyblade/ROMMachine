@@ -88,6 +88,10 @@ internal fun CartvaultScreen(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
+            if (page == "screenshots") {
+                ScreenshotGallery { page = "home" }
+                return@Surface
+            }
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -141,6 +145,23 @@ internal fun CartvaultScreen(
                         ),
                     ) { page = it }
 
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "Screenshots",
+                            "Game pictures for this player",
+                            R.drawable.ic_menu_image,
+                            "screenshots",
+                        ),
+                        visibility?.let {
+                            VaultDestination(
+                                "Recovery",
+                                "Hidden and deleted cartridges",
+                                R.drawable.cartdeck_action_refresh,
+                                "recovery",
+                            )
+                        },
+                    ) { page = it }
+
                     Text(
                         "Console management",
                         style = MaterialTheme.typography.titleSmall,
@@ -167,18 +188,6 @@ internal fun CartvaultScreen(
                             badgeTone = if (ps3Enabled) StatusTone.POSITIVE else StatusTone.WARNING,
                         ),
                     ) { page = it }
-
-                    if (visibility != null) {
-                        VaultDestinationRow(
-                            VaultDestination(
-                                "Recovery",
-                                "Hidden and deleted cartridges",
-                                R.drawable.cartdeck_action_refresh,
-                                "recovery",
-                            ),
-                            null,
-                        ) { page = it }
-                    }
 
                     Text(
                         "System & storage tools",
