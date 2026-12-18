@@ -73,6 +73,52 @@ object VitaInstalledCatalogue {
             )
         }.getOrNull()
 
+    internal suspend fun uninstall(
+        context: Context,
+        database: RetrogradeDatabase,
+        id: String,
+    ) {
+        val result =
+            com.swordfish.lemuroid.app.shared.game.GameProcessLock.withMaintenanceLease(
+                context,
+                com.swordfish.lemuroid.app.shared.game.StorageOperationKind.GAME_INSTALL,
+            ) {
+                LibraryIndexWork.refreshLock.withLock {
+                    val titles = requireNotNull(read(context)) { "Refresh installed Vita titles before removing." }
+                    require(titles.any { it.id == id })
+                    val uri = requireNotNull(VitaLaunchContract.installedTitleUri(id))
+                    val dao = database.gameDao()
+                    val retired = database.retiredCartridgeDao()
+                    val journal = LibraryRefreshJournal(context)
+                    journal.prepare(dao.selectShelfGames().first(), retired.selectAll())
+                    try {
+                        VitaTitleFiles.remove(context.filesDir.canonicalFile, id) {
+                            database.withTransaction {
+                                dao.selectByFileUri(uri)?.let { game ->
+                                    val record =
+                                        com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
+                                            .fromGame(game, System.currentTimeMillis())
+                                    retired.insert(listOf(record))
+                                    dao.delete(listOf(game))
+                                }
+                                publish(context, titles.filterNot { it.id == id })
+                            }
+                        }
+                    } catch (e: Exception) {
+                        if (File(context.filesDir, "cartdeck/vita-owner/vita/ux0/app/$id").isDirectory) {
+                            publish(context, titles)
+                        }
+                        throw e
+                    } finally {
+                        journal.reconcile(dao.selectShelfGames().first(), ShelfStore(context), retired.selectAll())
+                    }
+                }
+            }
+        check(result == com.swordfish.lemuroid.app.shared.game.MaintenanceLeaseOutcome.ACQUIRED) {
+            "Finish the running game, install or SafeSave before uninstalling."
+        }
+    }
+
     /** Explicit installs are admitted even if automatic discovery is disabled. */
     suspend fun reconcileFromProduct(
         context: Context,

@@ -155,7 +155,8 @@ internal object CartlinkRegistry {
             requiresConfiguration = false,
             compatibilityMatcher = { game ->
                 if (CartlinkContextProtocol.fightingEdition(game.title) != null ||
-                    CartlinkContextProtocol.fightingEdition(game.displayName()) != null
+                    CartlinkContextProtocol.fightingEdition(game.displayName()) != null ||
+                    CartlinkContextProtocol.fightingEdition(game.fileName) != null
                 ) {
                     CartlinkRecommendation(CartlinkMatchKind.RECOMMENDED, "FIGHTDEX edition match")
                 } else {

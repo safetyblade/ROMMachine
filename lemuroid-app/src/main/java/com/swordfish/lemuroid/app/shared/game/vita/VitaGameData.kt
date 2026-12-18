@@ -5,7 +5,7 @@ import java.nio.file.Files
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
-/** Only data below one confirmed application subdirectory. Never unpack over the VPK or savedata. */
+/** Only title-scoped assets and registered port directories. Never unpack over the VPK or savedata. */
 internal object VitaGameData {
     private const val LIMIT = 8L * 1024 * 1024 * 1024
     const val RESERVE = 256L * 1024 * 1024
@@ -14,7 +14,30 @@ internal object VitaGameData {
 
     data class Plan(val count: Int, val bytes: Long, val wrapper: String?, val folder: String)
 
-    private fun segment(name: String): String {
+    fun isDoom(name: String) = Regex("potatoom|dhewm3|doom[ _-]*3", RegexOption.IGNORE_CASE).containsMatchIn(name)
+
+    fun dependency(root: File): String {
+        val path = File(root, "cartdeck/vita-owner/vita/ux0/data/libshacccg.suprx")
+        val readable = path.canonicalFile == path.absoluteFile && path.isFile && path.canRead() && path.length() > 0
+        return if (readable) {
+            "libshacccg.suprx found. Native compatibility still needs a launch test."
+        } else {
+            "Missing or unreadable ux0:data/libshacccg.suprx. Supply the required runtime before playing."
+        }
+    }
+
+    private fun dataRoot(
+        app: File,
+        id: String,
+        name: String,
+    ): File {
+        require(name == id || name == "dhewm3") { "Choose the title ID or a registered Vita data folder." }
+        val root = File(app.parentFile!!.parentFile, "data")
+        require(root.canonicalFile == root.absoluteFile && (root.isDirectory || root.mkdir()))
+        return root
+    }
+
+    fun segment(name: String): String {
         require(
             name.isNotBlank() && name.length <= 220 && name == name.trim() &&
                 name != "." && !name.endsWith('.') && name.none { it.isISOControl() || it in "/\\:" },
@@ -115,7 +138,10 @@ internal object VitaGameData {
         if (!dir.exists()) return
         val backup = File(dir, "previous")
         if (backup.exists()) {
-            val target = File(app(root, id), folder(File(dir, "destination").readText()))
+            val name = folder(File(dir, "destination").readText())
+            val game = app(root, id)
+            val parent = if (File(dir, "shared").exists()) dataRoot(game, id, name) else game
+            val target = File(parent, name)
             require(target.canonicalFile == target && backup.canonicalFile == backup)
             check(!target.exists() || !File(dir, "incoming").exists()) {
                 "Data changed while recovery was pending. Keep both copies and contact support."
@@ -131,10 +157,21 @@ internal object VitaGameData {
         source: File,
         name: String,
         destination: String,
+        shared: Boolean = false,
+        nativeName: String = "",
         progress: (Long, Long) -> Unit,
     ): Plan {
-        val title = app(root, id)
         recover(root, id)
+        val application = app(root, id)
+        val title =
+            if (shared) {
+                require(destination == id || (destination == "dhewm3" && isDoom(nativeName))) {
+                    "This data folder is not registered to the selected title."
+                }
+                dataRoot(application, id, destination)
+            } else {
+                application
+            }
         val plan = inspect(source, name, id)
         val target = File(title, folder(destination))
         val skipRoot =
@@ -157,6 +194,7 @@ internal object VitaGameData {
             val buffer = ByteArray(128 * 1024)
             var done = 0L
             var count = 0
+            val introduced = mutableMapOf<String, Long>()
             ZipFile(source).use { zip ->
                 for (entry in zip.entries()) {
                     if (entry.isDirectory || entry.name.startsWith("__MACOSX/") ||
@@ -187,24 +225,119 @@ internal object VitaGameData {
                         }
                     }
                     require(written == entry.size && crc.value == entry.crc) { "Damaged ZIP. Download it again." }
+                    if (file.extension.lowercase() in setOf("pk4", "pak", "ogg", "wav", "mp3", "png", "jpg", "mp4")) {
+                        introduced[relative] = crc.value
+                    }
                     count++
                 }
             }
             require(count == plan.count && done == plan.bytes)
+            val index = inventory(root, id, destination, shared)
             if (target.exists()) {
                 require(target.isDirectory) { "A file already occupies this destination." }
                 preserve(target, stage)
+                introduced.keys.removeAll { File(target, it).exists() }
+                if (index.isFile) {
+                    index.forEachLine { row ->
+                        introduced.putIfAbsent(row.substringAfter('\t'), row.substringBefore('\t').toLong())
+                    }
+                }
+                if (shared) check(File(dir, "shared").createNewFile())
                 File(dir, "destination").outputStream().use {
                     it.write(destination.toByteArray())
                     it.fd.sync()
                 }
                 check(target.renameTo(File(dir, "previous"))) { "Could not stage the existing data. Retry." }
             }
+            val pendingIndex = File(dir, "assets")
+            check(index.parentFile!!.isDirectory || index.parentFile!!.mkdirs())
+            pendingIndex.bufferedWriter().use { out ->
+                introduced.forEach { (key, crc) -> out.appendLine("$crc\t$key") }
+            }
             check(stage.renameTo(target)) { "Could not publish game data. Check storage and retry." }
-            check(target.isDirectory && File(title, "eboot.bin").isFile) {
+            check(target.isDirectory && File(application, "eboot.bin").isFile) {
                 "Game data published but the installation needs a Vita catalogue refresh."
             }
+            check(pendingIndex.renameTo(index)) { "Data installed. Repeat the import to refresh its file list." }
             return plan
+        } finally {
+            recover(root, id)
+        }
+    }
+
+    // Only assets introduced by this installation are removable. Keep existing, changed and user files.
+    private fun inventory(
+        root: File,
+        id: String,
+        name: String,
+        shared: Boolean,
+    ): File {
+        requireNotNull(VitaLaunchContract.installedTitleUri(id))
+        val base = File(root, "cartdeck/vita-assets/$id/" + if (shared) "data" else "app")
+        return File(base, folder(name)).also { require(it.absoluteFile == it.canonicalFile) }
+    }
+
+    private fun checksum(file: File): Long {
+        val crc = CRC32()
+        val buffer = ByteArray(128 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                crc.update(buffer, 0, count)
+            }
+        }
+        return crc.value
+    }
+
+    fun removeAssets(
+        root: File,
+        id: String,
+        name: String,
+        shared: Boolean,
+        nativeName: String,
+    ): Int {
+        recover(root, id)
+        val game = app(root, id)
+        val parent =
+            if (shared) {
+                require(name == id || (name == "dhewm3" && isDoom(nativeName)))
+                dataRoot(game, id, name)
+            } else {
+                game
+            }
+        val target = File(parent, folder(name))
+        val index = inventory(root, id, name, shared)
+        require(index.isFile && target.isDirectory && target.absoluteFile == target.canonicalFile) {
+            "No installed assets recorded for this destination."
+        }
+        val dir = work(root, id)
+        val stage = File(dir, "incoming")
+        check(stage.mkdirs())
+        try {
+            preserve(target, stage)
+            var removed = 0
+            index.forEachLine { row ->
+                val relative = row.substringAfter('\t')
+                relative.split('/').forEach(::segment)
+                val asset = File(stage, relative)
+                require(asset.canonicalFile == asset.absoluteFile)
+                if (asset.isFile && checksum(asset) == row.substringBefore('\t').toLong()) {
+                    check(asset.delete())
+                    removed++
+                }
+            }
+            if (removed > 0) {
+                if (shared) check(File(dir, "shared").createNewFile())
+                File(dir, "destination").outputStream().use {
+                    it.write(name.toByteArray())
+                    it.fd.sync()
+                }
+                check(target.renameTo(File(dir, "previous")))
+                check(stage.renameTo(target))
+            }
+            index.delete()
+            return removed
         } finally {
             recover(root, id)
         }

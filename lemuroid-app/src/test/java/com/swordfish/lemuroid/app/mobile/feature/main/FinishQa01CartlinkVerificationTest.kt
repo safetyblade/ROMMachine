@@ -464,4 +464,40 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithTag("cartlink-assign-${CartlinkRegistry.POKEDECK_ID}").performScrollTo()
         savePng("after-cartlink-fullscreen-selector")
     }
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun restoredXboxPlaylistDrawsAndAdvancesManuallyWithoutAnInputAdapter() {
+        val context = compose.activity
+        val target = game(35, "Soulcalibur II", "Soulcalibur II (USA).xiso", "xbox")
+        val spec = CartlinkRegistry.fightdex
+        CartlinkPreferencesStore.save(context, target, CartlinkCartridgePrefs().withAssignedCompanion(spec.id))
+        val rows = org.json.JSONArray(requireNotNull(javaClass.getResource("/cartlink/fight.json")).readText())
+        val raw = rows.getJSONObject(0)
+        val nonce = raw.getString("nonce")
+        val pin = requireNotNull(CartlinkProtocol.parseMessage(raw.toString(), nonce, spec))
+        val key = settings(context, target).name
+        val receipt = CartlinkDelivery(context, key, spec.id, nonce)
+        val sender = CompanionState()
+        sender.bindWorkspace(context, target, key)
+        assertTrue(sender.commitPin(pin))
+        assertTrue(receipt.saved(pin))
+        val restored = CompanionState()
+        var opens = 0
+        compose.setContent {
+            CartridgeLibraryTheme(ShelfAppearance()) {
+                ReferenceOverlay(target, restored, true, play = { Box(Modifier.fillMaxSize()) }, open = { opens++ })
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Athenian Slash", substring = true).performScrollTo().assertIsDisplayed()
+        savePng("xbox-soulcalibur-playlist")
+        compose.waitUntil(5000) { org.json.JSONObject(receipt.previous()!!).getString("stage") == "rendered" }
+        compose.onNodeWithText("Next").performScrollTo().performClick()
+        compose.onNodeWithText("Entry 1 · Reps 1/3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Skip").performScrollTo().performClick()
+        compose.onNodeWithText("Angel Step Launch", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Open").performScrollTo().performClick()
+        assertEquals(1, opens)
+    }
 }

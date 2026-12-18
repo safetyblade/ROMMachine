@@ -122,6 +122,7 @@ internal fun VitaManagement(
     authorise: suspend () -> Boolean,
     onCatalogueChanged: suspend (Boolean) -> Unit,
     contentManagement: Boolean = true,
+    titleDatabase: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase? = null,
     onOpenFirmware: (() -> Unit)? = null,
     games: List<Game> = emptyList(),
     actionsEnabled: Boolean = true,
@@ -535,7 +536,7 @@ internal fun VitaManagement(
                 Text(
                     summary +
                         if (currentTarget == VitaComponentTarget.INSTALL_GAME && siblings.isNotEmpty()) {
-                            "\nFound ${siblings.size} nearby ZIP(s). Review them separately after installation."
+                            "\nFound ${siblings.size} data source(s). Review after installation."
                         } else {
                             ""
                         },
@@ -773,10 +774,32 @@ internal fun VitaManagement(
                     hasRetryPackage = retryPackage != null,
                     onInstallGame = { startOperation(VitaComponentTarget.INSTALL_GAME) },
                     onInstallFolder = { startOperation(VitaComponentTarget.INSTALL_GAME, true) },
+                    manageTitle = { id ->
+                        if (titleDatabase != null) {
+                            androidx.compose.runtime.key(id) {
+                                var expanded by remember { mutableStateOf(false) }
+                                TextButton(onClick = { expanded = !expanded }) {
+                                    Text(if (expanded) "Close management" else "Manage installation")
+                                }
+                                if (expanded) {
+                                    VitaDataAction(id, authorise, !busy && actionsEnabled) {
+                                        onCatalogueChanged(false)
+                                        stateRevision++
+                                    }
+                                    VitaTitleActions(id, titleDatabase, authorise, !busy && actionsEnabled) {
+                                        nativeTitles = VitaInstalledCatalogue.read(context)
+                                        if (it && selectedTitle == id) selectedTitle = null
+                                        onCatalogueChanged(!it)
+                                        stateRevision++
+                                    }
+                                }
+                            }
+                        }
+                    },
                     supplementary = {
                         if (folderError.isNotEmpty()) Text(folderError)
                         if (completedPackage && (siblings.isNotEmpty() || selectedTitle != null)) {
-                            Text("Optional game data · check the installed title before adding a ZIP.")
+                            Text("Optional game data · check the installed title before adding files.")
                             if (selectedTitle == null) {
                                 nativeTitles.orEmpty().forEach { title ->
                                     TextButton(
@@ -1208,6 +1231,7 @@ private fun VitaGamesSection(
     hasRetryPackage: Boolean,
     onInstallGame: () -> Unit,
     onInstallFolder: () -> Unit,
+    manageTitle: @Composable (String) -> Unit,
     supplementary: @Composable () -> Unit,
     onRefreshTitles: () -> Unit,
     onImportLicense: () -> Unit,
@@ -1456,6 +1480,7 @@ private fun VitaGamesSection(
                                         )
                                     }
                                 }
+                                manageTitle(title.id)
                                 if (game != null) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(

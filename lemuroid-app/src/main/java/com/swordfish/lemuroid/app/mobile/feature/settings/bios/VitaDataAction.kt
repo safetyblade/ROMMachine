@@ -34,23 +34,72 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.zip.ZipException
 
-internal data class VitaDocument(val name: String, val uri: Uri)
+internal data class VitaDocument(val name: String, val uri: Uri, val directory: DocumentFile? = null)
+
+private suspend fun packDirectory(
+    context: Context,
+    root: DocumentFile,
+    target: File,
+    limit: Long,
+    progress: (Long) -> Unit,
+) {
+    var total = 0L
+    var entries = 0
+    val buffer = ByteArray(128 * 1024)
+    java.util.zip.ZipOutputStream(target.outputStream().buffered()).use { output ->
+        output.setLevel(0)
+
+        suspend fun visit(
+            file: DocumentFile,
+            path: String,
+            depth: Int,
+        ) {
+            currentCoroutineContext().ensureActive()
+            require(depth <= 32 && ++entries <= 50000) { "Too many files or subfolders." }
+            val name = path + VitaGameData.segment(requireNotNull(file.name))
+            if (file.isDirectory) {
+                val children = file.listFiles()
+                require(children.isNotEmpty()) { "Empty or unreadable directory: $name. Choose a complete folder." }
+                children.forEach { visit(it, "$name/", depth + 1) }
+            } else {
+                require(file.isFile && file.canRead()) { "Cannot read $name. Choose the folder again." }
+                output.putNextEntry(java.util.zip.ZipEntry(name))
+                var written = 0L
+                requireNotNull(context.contentResolver.openInputStream(file.uri)).use { input ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val size = input.read(buffer)
+                        if (size < 0) break
+                        total += size
+                        written += size
+                        require(total <= limit) { "Free space to stage the folder before installation." }
+                        if (total % 4194304 < size) progress(total)
+                        output.write(buffer, 0, size)
+                    }
+                }
+                require(file.length() == 0L || written == file.length()) { "Incomplete file: $name" }
+                output.closeEntry()
+            }
+        }
+        visit(root, "", 1)
+    }
+}
 
 internal fun vitaFolder(
     context: Context,
     uri: Uri,
 ): Pair<VitaDocument, List<VitaDocument>> {
     val directory = requireNotNull(DocumentFile.fromTreeUri(context, uri)) { "Select a readable game folder." }
-    val files = directory.listFiles().filter { it.isFile }.map { VitaDocument(it.name.orEmpty(), it.uri) }
+    val files = directory.listFiles().map { VitaDocument(it.name.orEmpty(), it.uri, it.takeIf { d -> d.isDirectory }) }
     return selectVitaPackage(files)
 }
 
 internal fun selectVitaPackage(files: List<VitaDocument>): Pair<VitaDocument, List<VitaDocument>> {
     val vpk =
-        requireNotNull(files.singleOrNull { it.name.endsWith(".vpk", true) }) {
+        requireNotNull(files.singleOrNull { it.directory == null && it.name.endsWith(".vpk", true) }) {
             "Choose a folder with exactly one VPK, or use Install Game and add the ZIP from Cartridge management."
         }
-    return vpk to files.filter { it.name.endsWith(".zip", true) }.sortedBy { it.name }
+    return vpk to files.filter { it.directory != null || it.name.endsWith(".zip", true) }.sortedBy { it.name }
 }
 
 private val VitaGameData.Plan.fileCount: String get() = if (count == 1) "1 file" else "$count files"
@@ -78,6 +127,15 @@ internal fun VitaDataAction(
     var busy by remember(id) { mutableStateOf(false) }
     var status by remember(id) { mutableStateOf("") }
     var review by remember(id) { mutableStateOf<Review?>(null) }
+    val root = context.filesDir.canonicalFile
+    val nativeName =
+        remember(id) {
+            com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.read(context)
+                ?.singleOrNull { it.id == id }?.name.orEmpty()
+        }
+    val doom = VitaGameData.isDoom(nativeName)
+    var shared by remember(id) { mutableStateOf(false) }
+    val parent = if (shared) "ux0:data" else "ux0:app/$id"
     var destination by remember(id) { mutableStateOf("") }
     val activeFile = remember(id) { java.util.concurrent.atomic.AtomicReference<File>() }
     DisposableEffect(id) {
@@ -93,35 +151,46 @@ internal fun VitaDataAction(
                 val ready =
                     withContext(Dispatchers.IO) {
                         val name =
-                            document.name.ifEmpty {
-                                DocumentFile.fromSingleUri(context, document.uri)?.name.orEmpty()
+                            if (document.directory != null) {
+                                document.name + ".zip"
+                            } else {
+                                document.name.ifEmpty {
+                                    DocumentFile.fromSingleUri(context, document.uri)?.name.orEmpty()
+                                }
                             }
                         require(name.endsWith(".zip", true)) { "Choose a supplementary ZIP file." }
                         val zip = File.createTempFile("vita-data-", ".zip", context.cacheDir)
                         activeFile.set(zip)
                         val limit = minOf(zip.usableSpace - VitaGameData.RESERVE, 8L * 1024 * 1024 * 1024)
-                        requireNotNull(context.contentResolver.openInputStream(document.uri)).use { input ->
-                            zip.outputStream().use { output ->
-                                val buffer = ByteArray(128 * 1024)
-                                var bytes = 0L
-                                while (true) {
-                                    currentCoroutineContext().ensureActive()
-                                    val size = input.read(buffer)
-                                    if (size < 0) break
-                                    bytes += size
-                                    if (bytes % (4 * 1024 * 1024) < size) {
-                                        status = "Reading ZIP · ${bytes / 1048576} MiB"
+                        if (document.directory != null) {
+                            packDirectory(context, document.directory, zip, limit) {
+                                status = "Reading folder · ${it / 1048576} MiB"
+                            }
+                        } else {
+                            requireNotNull(context.contentResolver.openInputStream(document.uri)).use { input ->
+                                zip.outputStream().use { output ->
+                                    val buffer = ByteArray(128 * 1024)
+                                    var bytes = 0L
+                                    while (true) {
+                                        currentCoroutineContext().ensureActive()
+                                        val size = input.read(buffer)
+                                        if (size < 0) break
+                                        bytes += size
+                                        if (bytes % (4 * 1024 * 1024) < size) {
+                                            status = "Reading ZIP · ${bytes / 1048576} MiB"
+                                        }
+                                        require(
+                                            bytes <= limit,
+                                        ) { "Free space for the ZIP or select an archive under 8 GiB." }
+                                        output.write(buffer, 0, size)
                                     }
-                                    require(
-                                        bytes <= limit,
-                                    ) { "Free space for the ZIP or select an archive under 8 GiB." }
-                                    output.write(buffer, 0, size)
                                 }
                             }
                         }
                         Review(document.copy(name = name), zip, VitaGameData.inspect(zip, name, id))
                     }
                 destination = ready.plan.folder
+                shared = doom && destination == "dhewm3"
                 review = ready
                 status = ""
             } catch (error: Exception) {
@@ -132,20 +201,105 @@ internal fun VitaDataAction(
             }
         }
     }
+    var removeData by remember(id) { mutableStateOf(false) }
+    var removeName by remember(id) { mutableStateOf(if (doom) "dhewm3" else "Media") }
+    var removeShared by remember(id) { mutableStateOf(doom) }
     val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        rememberLauncherForActivityResult(remember { ActivityResultContracts.OpenDocument() }) { uri ->
             if (uri != null) select(VitaDocument("", uri))
+        }
+    val directoryPicker =
+        rememberLauncherForActivityResult(remember { ActivityResultContracts.OpenDocumentTree() }) { uri ->
+            val tree = uri?.let { DocumentFile.fromTreeUri(context, it) }
+            if (tree != null) select(VitaDocument(tree.name.orEmpty(), tree.uri, tree))
         }
     if (review == null) {
         Column {
             TextButton(enabled = enabled && !busy, onClick = { picker.launch(arrayOf("*/*")) }) {
                 Text("Install Additional Game Data")
             }
+            TextButton(enabled = enabled && !busy, onClick = { directoryPicker.launch(null) }) {
+                Text("Import extracted data folder")
+            }
+            if (doom) Text(VitaGameData.dependency(root))
             suggestions.forEach { file ->
                 TextButton(enabled = enabled && !busy, onClick = { select(file) }) { Text("Review ${file.name}") }
             }
+            TextButton(enabled = enabled && !busy, onClick = { removeData = true }) {
+                Text("Remove added media")
+            }
             if (status.isNotEmpty()) Text(status)
         }
+    }
+    if (removeData) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removeData = false },
+            title = { Text("Remove added media?") },
+            text = {
+                Column {
+                    Text("Only unchanged media installed through CARTDECK will be removed. Saves and settings stay.")
+                    OutlinedTextField(
+                        value = removeName,
+                        onValueChange = { removeName = it },
+                        label = { Text("Installed folder") },
+                        singleLine = true,
+                    )
+                    TextButton(onClick = {
+                        removeShared = !removeShared
+                        removeName =
+                            if (!removeShared) {
+                                "Media"
+                            } else if (doom) {
+                                "dhewm3"
+                            } else {
+                                id
+                            }
+                    }) {
+                        Text(if (removeShared) "Use application folder" else "Use ux0:data")
+                    }
+                    Text(if (removeShared) "ux0:data/$removeName" else "ux0:app/$id/$removeName")
+                }
+            },
+            dismissButton = { TextButton(onClick = { removeData = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(enabled = enabled && !busy, onClick = {
+                    removeData = false
+                    busy = true
+                    status = "Verifying installed files…"
+                    scope.launch {
+                        try {
+                            check(authorise()) { "Manager authorisation is required." }
+                            var removed = 0
+                            withContext(Dispatchers.IO) {
+                                val result =
+                                    GameProcessLock.withMaintenanceLease(
+                                        context,
+                                        StorageOperationKind.GAME_INSTALL,
+                                    ) {
+                                        removed =
+                                            VitaGameData.removeAssets(
+                                                root,
+                                                id,
+                                                removeName,
+                                                removeShared,
+                                                nativeName,
+                                            )
+                                    }
+                                check(result == MaintenanceLeaseOutcome.ACQUIRED) {
+                                    "Finish the running game or storage operation and retry."
+                                }
+                            }
+                            status = "Removed $removed unchanged media files."
+                            onInstalled()
+                        } catch (error: Exception) {
+                            status = explanation(error)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("Remove media") }
+            },
+        )
     }
     review?.let { selected ->
         fun cancel() {
@@ -164,7 +318,16 @@ internal fun VitaDataAction(
                     singleLine = true,
                     label = { Text("Destination folder") },
                 )
-                Text("ux0:app/$id/$destination")
+                TextButton(onClick = {
+                    shared = !shared
+                    destination =
+                        if (shared) {
+                            if (doom) "dhewm3" else id
+                        } else {
+                            selected.plan.folder
+                        }
+                }) { Text(if (shared) "Use application folder" else "Use ux0:data") }
+                Text("$parent/$destination")
                 Text(
                     "Check the game instructions. Conflicting files block installation. Saves are preserved.",
                 )
@@ -194,6 +357,8 @@ internal fun VitaDataAction(
                                                     selected.zip,
                                                     selected.document.name,
                                                     folder,
+                                                    shared,
+                                                    nativeName,
                                                 ) { bytes, total ->
                                                     job.ensureActive()
                                                     val next = (bytes * 100 / total).toInt()
@@ -207,7 +372,7 @@ internal fun VitaDataAction(
                                             "A game, SafeSave or another install is active. Finish it and retry."
                                         }
                                     }
-                                    val installed = "Verified ${selected.plan.fileCount} in ux0:app/$id/$folder."
+                                    val installed = "Verified ${selected.plan.fileCount} in $parent/$folder."
                                     status = installed
                                     runCatching { onInstalled() }.onFailure {
                                         status = "$installed Refresh the Vita catalogue."
@@ -224,5 +389,95 @@ internal fun VitaDataAction(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun VitaTitleActions(
+    id: String,
+    database: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase,
+    authorise: suspend () -> Boolean,
+    enabled: Boolean,
+    onChanged: suspend (removed: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember(id) { mutableStateOf(false) }
+    var removing by remember(id) { mutableStateOf(false) }
+    var detail by remember(id) { mutableStateOf("") }
+    val contract = com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+    val host =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            pending = false
+            detail = result.data?.getStringExtra(contract.EXTRA_RECEIPT)
+                ?: "Installation interrupted. Refresh Vita games."
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                scope.launch {
+                    runCatching { onChanged(false) }.onFailure { detail += " Refresh the installed games catalogue." }
+                }
+            }
+        }
+    val source =
+        rememberLauncherForActivityResult(remember { ActivityResultContracts.OpenDocument() }) { uri ->
+            if (uri != null && enabled && !pending) {
+                scope.launch {
+                    pending = true
+                    runCatching {
+                        check(authorise()) { "Manager authorisation required." }
+                        host.launch(
+                            android.content.Intent().setClassName(context, contract.ACTIVITY)
+                                .putExtra(contract.EXTRA_OPERATION, contract.GAME)
+                                .putExtra(contract.EXTRA_REPLACE, id)
+                                .setData(uri)
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        )
+                    }.onFailure {
+                        pending = false
+                        detail = it.message ?: "Could not open the Vita installer."
+                    }
+                }
+            }
+        }
+    TextButton(enabled = enabled && !pending, onClick = { source.launch(arrayOf("*/*")) }) {
+        Text("Repair or reinstall $id")
+    }
+    TextButton(enabled = enabled && !pending, onClick = { removing = true }) {
+        Text("Uninstall game")
+    }
+    if (detail.isNotEmpty()) Text(detail)
+    if (removing) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removing = false },
+            title = { Text("Uninstall $id?") },
+            text = {
+                Text(
+                    "Removes this application and its app folder, including extra media. Vita savedata, " +
+                        "licences and ux0:data are kept. Reinstall from Vita Games.",
+                )
+            },
+            dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(enabled = enabled && !pending, onClick = {
+                    removing = false
+                    pending = true
+                    detail = "Removing $id…"
+                    scope.launch {
+                        try {
+                            check(authorise()) { "Manager authorisation required." }
+                            withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                                com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
+                                    .uninstall(context, database, id)
+                            }
+                            detail = "Removed $id. Vita saves retained."
+                            onChanged(true)
+                        } catch (e: Exception) {
+                            detail = e.message ?: "Check storage and refresh the Vita catalogue."
+                        } finally {
+                            pending = false
+                        }
+                    }
+                }) { Text("Uninstall and keep saves") }
+            },
+        )
     }
 }

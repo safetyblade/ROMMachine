@@ -2083,6 +2083,21 @@ internal fun CartridgeManagementDestination(
         CartridgeCompanion(game)
         com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract.titleId(game.systemId, game.fileUri)?.let { id ->
             if (android.os.Build.VERSION.SDK_INT >= 28) {
+                com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaTitleActions(
+                    id,
+                    database,
+                    authoriseVita,
+                    !busy && !deleted,
+                ) { removed ->
+                    if (removed) {
+                        deleted = true
+                        onDeleted()
+                    } else {
+                        com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
+                            .reconcileFromProduct(context, database, true)
+                        revision++
+                    }
+                }
                 com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDataAction(
                     id = id,
                     authorise = authoriseVita,

@@ -34,7 +34,9 @@ internal class Ps3RuntimeSample(report: String) {
 
     fun operation(): String =
         when (step) {
-            "RSX_INIT" -> "Preparing PS3 graphics"
+            "RSX_INIT", "FRAME_CONTEXT" -> "Preparing PS3 graphics"
+            "GAME_SHADER_CACHE" -> "Loading saved PS3 shaders"
+            "RSX_RESOURCES" -> "Preparing graphics resources"
             "RSX_READY" -> "Waiting for CPU startup"
             "DISPATCH_PENDING" -> "Waiting for the CPU startup callback"
             "PPU_WAKE" -> "Starting the main PPU thread"

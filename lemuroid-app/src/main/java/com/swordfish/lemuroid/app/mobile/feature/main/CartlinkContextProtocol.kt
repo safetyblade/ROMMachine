@@ -8,7 +8,12 @@ internal object CartlinkContextProtocol {
 
     fun fightingEdition(title: String): String? {
         val name =
-            title.lowercase()
+            title.substringAfterLast('/').substringAfterLast('\\').lowercase().trim()
+                .replace(Regex("""(?:\.(?:xiso|iso|xbe|zip|7z|rvz|gcm|chd|cso|bin|cue|rom|pbp))+$"""), "")
+                .replace(
+                    Regex("""(?:\s*[\[(](?:usa|europe|japan|world|australia|pal|ntsc|rev |[a-z]{2},)[^\])]*[\])])+$"""),
+                    "",
+                )
                 .replace(Regex("[^a-z0-9]+"), " ").trim()
                 .replace(Regex(" (usa|europe|japan|world|australia)( rev [0-9]+)?$"), "")
         return when (name) {
@@ -18,7 +23,9 @@ internal object CartlinkContextProtocol {
             -> "sf3-3s"
             "tekken 5 dark resurrection", "tekken dark resurrection" -> "t5dr"
             "dead or alive 5 last round" -> "doa5lr"
-            "soulcalibur ii", "soulcalibur 2", "soul calibur ii", "soul calibur 2" -> "sc2"
+            "soulcalibur2", "soulcaliburii", "soulcalibur ii", "soulcalibur 2",
+            "soul calibur ii", "soul calibur 2",
+            -> "sc2"
             else -> null
         }
     }
@@ -41,6 +48,7 @@ internal object CartlinkContextProtocol {
         ruleset: String?,
         savedPartySnapshot: String? = null,
         liveBattleSnapshot: String? = null,
+        fileName: String = "",
     ): String? {
         if (raw.toByteArray().size > 2048 || nonce.isBlank()) return null
         if (companionId != CartlinkRegistry.POKEDECK_ID && companionId != CartlinkRegistry.FIGHTDEX_ID) return null
@@ -81,7 +89,7 @@ internal object CartlinkContextProtocol {
                         if (pokemon) {
                             pokemonEdition
                         } else {
-                            fightingEdition(canonicalTitle, displayTitle)
+                            fightingEdition(canonicalTitle, displayTitle) ?: fightingEdition(fileName)
                         }
                     data.put("systemId", systemId.take(32))
                         .put("editionId", editionId ?: JSONObject.NULL)

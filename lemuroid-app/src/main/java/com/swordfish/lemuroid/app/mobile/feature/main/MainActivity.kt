@@ -921,6 +921,7 @@ class MainActivity :
                                 ) {
                                     com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement(
                                         authorise = { authoriseDevicePolicyChange(profileHost) },
+                                        titleDatabase = retrogradeDb,
                                         onCatalogueChanged = { explicit ->
                                             withContext(Dispatchers.IO) {
                                                 VitaInstalledCatalogue.reconcileFromProduct(

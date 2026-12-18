@@ -7,6 +7,30 @@ import java.util.zip.ZipOutputStream
 
 /** Persistent console identity/HDD never lives in a disposable engine-version folder. */
 object XboxStorage {
+    // hakuX resolves existing children case-insensitively, but cannot create missing parents.
+    internal fun prepareSaveRoots(hdd: File) {
+        val partition = File(hdd, "Partition1")
+        check(hdd.canonicalFile == hdd.absoluteFile && partition.canonicalFile == partition.absoluteFile)
+        check(partition.isDirectory || partition.mkdir()) { "Cannot open Xbox save partition" }
+        for (name in listOf("UDATA", "TDATA")) {
+            val matches = checkNotNull(partition.listFiles()).filter { it.name.equals(name, true) }
+            check(matches.size <= 1) { "Conflicting Xbox $name folders. Back up the HDD before repair." }
+            val root = matches.firstOrNull() ?: File(partition, name)
+            check(root.canonicalFile == root.absoluteFile && (root.isDirectory || root.mkdir())) {
+                "Cannot open Xbox $name. Existing data has been left in place."
+            }
+            val probe = File.createTempFile(".write-", ".tmp", root)
+            try {
+                probe.outputStream().use {
+                    it.write(1)
+                    it.fd.sync()
+                }
+            } finally {
+                check(probe.delete()) { "Cannot clean up Xbox save storage check" }
+            }
+        }
+    }
+
     fun prepare(
         filesDir: File,
         revision: String,
@@ -16,6 +40,7 @@ object XboxStorage {
         check(root.isDirectory || root.mkdirs()) { "Cannot open Xbox data storage" }
         val hdd = File(root, "hdd")
         check(hdd.isDirectory || hdd.mkdirs()) { "Cannot open Xbox virtual HDD" }
+        prepareSaveRoots(hdd)
         val marker = File(root, "engine-revision")
         val previous = marker.takeIf { it.isFile }?.readText()?.trim()
         if (previous != revision && hdd.walkTopDown().any { it.isFile }) {

@@ -129,4 +129,73 @@ class CartlinkProviderIntegrationTest {
         assertEquals("sf3-3s", CartlinkContextProtocol.fightingEdition("custom", "Street Fighter III 3rd Strike"))
         assertNull(CartlinkContextProtocol.fightingEdition("custom", "Street Fighter III 3rd Strike hack"))
     }
+
+    @Test
+    fun ownerEditionAndLiveProviderPinsSurviveRecreation() {
+        for (title in listOf("Soulcalibur II (USA).xiso", "Soul Calibur 2 (Europe) (Rev 1).xiso.iso")) {
+            assertEquals("sc2", CartlinkContextProtocol.fightingEdition(title))
+        }
+        assertNull(CartlinkContextProtocol.fightingEdition("Soulcalibur III (USA).iso"))
+        val context = RuntimeEnvironment.getApplication()
+        for ((name, spec) in listOf("fight" to CartlinkRegistry.fightdex, "poke" to CartlinkRegistry.pokedeck)) {
+            val game =
+                Game(
+                    id = 2, fileName = "local", fileUri = "file:///local", title = name,
+                    systemId = if (name == "fight") "xbox" else "gba", developer = null, coverFrontUrl = null,
+                    lastIndexedAt = 2L, cartridgeId = "recovery-$name",
+                )
+            CartlinkPreferencesStore.save(context, game, CartlinkCartridgePrefs().withAssignedCompanion(spec.id))
+            val key = settings(context, game).name
+            val state = CompanionState()
+            state.bindWorkspace(context, game, key)
+            val rows = JSONArray(requireNotNull(javaClass.getResource("/cartlink/$name.json")).readText())
+            val delivery = CartlinkDelivery(context, key, spec.id, nonce)
+            for (i in 0 until rows.length()) {
+                val pin = requireNotNull(CartlinkProtocol.parseMessage(rows.getJSONObject(i).toString(), nonce, spec))
+                assertTrue(state.commitPin(pin))
+                assertTrue(delivery.saved(pin))
+            }
+            val restored = CompanionState()
+            restored.reference = CartlinkReference(title = "Pikachu", body = "Stale bundle")
+            restored.bindWorkspace(context, game, key)
+            val selected = requireNotNull(restored.reference)
+            if (name == "fight") {
+                val card = CartlinkCardContract.parse(requireNotNull(selected.interactiveCard)) as CartlinkCard.Playlist
+                assertEquals(6, card.entries.size)
+                assertEquals("sc2", card.edition)
+            } else {
+                assertEquals("Ralts · Base stats", selected.title)
+            }
+            assertEquals("persisted", JSONObject(delivery.previous()!!).getString("stage"))
+            assertTrue(delivery.drawn(selected))
+            assertFalse(delivery.drawn(selected))
+            assertEquals("rendered", JSONObject(delivery.previous()!!).getString("stage"))
+        }
+    }
+
+    @Test
+    fun libraryIsNonceBoundPersistentAndIsolated() {
+        val context = RuntimeEnvironment.getApplication()
+
+        fun bridge(key: String) = CartlinkDelivery(context, key, "fightdex", nonce)
+        val packet =
+            JSONObject().put("v", 2).put("type", "playlist-library").put("nonce", nonce)
+                .put("key", "draft").put("requestId", 1).put("op", "write").put("value", "Owner training")
+        val events = mutableListOf<JSONObject>()
+
+        fun send(msg: String) {
+            events.add(JSONObject(msg))
+        }
+        assertTrue(bridge("one").library(packet.toString(), ::send))
+        assertTrue(events.last().getBoolean("ok"))
+        packet.put("op", "read")
+        bridge("one").library(packet.toString(), ::send)
+        assertEquals("Owner training", events.last().getString("value"))
+        bridge("two").library(packet.toString(), ::send)
+        assertFalse(events.last().has("value"))
+        packet.put("key", "../unsafe")
+        bridge("one").library(packet.toString(), ::send)
+        assertFalse(events.last().getBoolean("ok"))
+        assertFalse(bridge("one").library(packet.put("nonce", "expired").toString(), ::send))
+    }
 }

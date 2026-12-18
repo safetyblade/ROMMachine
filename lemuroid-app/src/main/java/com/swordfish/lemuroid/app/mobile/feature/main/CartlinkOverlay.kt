@@ -194,7 +194,15 @@ internal class CompanionState {
                 }.getOrDefault(emptyList())
             }
         index = (workspace?.getInt("index", 0) ?: 0).coerceAtMost(cards.lastIndex).coerceAtLeast(0)
-        if (initial != null && initial.companionId == assigned) reference = initial else persist()
+        // A saved Activity bundle may predate an explicit selection committed by the menu.
+        if (cards.isEmpty() && initial != null && initial.companionId == assigned) reference = initial
+    }
+
+    fun commitPin(card: CartlinkReference): Boolean {
+        reference = card
+        val store = workspace ?: return false
+        return store.edit().putLong("lastPin", System.nanoTime()).commit() &&
+            JSONArray(store.getString("cards", "[]")).optString(index) == card.toJson()
     }
 
     private fun persist() {
@@ -236,7 +244,9 @@ internal fun ReferenceOverlay(
     }
     val workspaceKey = settings(context, game).name
     LaunchedEffect(workspaceKey) { state.bindWorkspace(context, game, workspaceKey) }
-    val trainerEdition = CartlinkContextProtocol.fightingEdition(game.title, game.displayName())
+    val trainerEdition =
+        CartlinkContextProtocol.fightingEdition(game.title, game.displayName())
+            ?: CartlinkContextProtocol.fightingEdition(game.fileName)
     val trainer = trainerInput?.let { CartlinkTrainerHost(it, trainerEdition) }
     val orientation = LocalConfiguration.current.orientation
     val store =
@@ -294,7 +304,7 @@ internal fun ReferenceOverlay(
                     dockedTop = top,
                     locked = state.locked,
                     sizeTier = size,
-                    modifier = dockModifier,
+                    modifier = dockModifier.confirmCardDraw(workspaceKey, card),
                     onUndock = {
                         dock = false
                         store.edit().putBoolean("dock", false).apply()
@@ -391,7 +401,7 @@ internal fun ReferenceOverlay(
                         opacity = opacity,
                         locked = state.locked,
                         maxWidth = maxWidth,
-                        modifier = movable.then(drag),
+                        modifier = movable.then(drag).confirmCardDraw(workspaceKey, card),
                         onToggleDock = {
                             dock = true
                             store.edit().putBoolean("dock", true).apply()

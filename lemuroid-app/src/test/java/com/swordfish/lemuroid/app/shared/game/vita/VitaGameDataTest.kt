@@ -144,4 +144,109 @@ class VitaGameDataTest {
         assertEquals(4L, total)
         assertEquals("data", File(app, "game/data/sound.ogg").readText())
     }
+
+    @Test
+    fun potatoomDataRetainsDemoAndConfigurationInRegisteredDirectory() {
+        prepare()
+        val archive = zip("dhewm3/demo/demo00.pk4", "dhewm3/base/DoomConfig.cfg")
+        val data = app.parentFile!!.parentFile!!.resolve("data")
+        val folder = data.resolve("dhewm3")
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.install(root, id, archive, "dhewm3.zip", "dhewm3", true, "Another port") { _, _ -> }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.install(root, id, archive, "dhewm3.zip", "system", true, "Potatoom") { _, _ -> }
+        }
+        repeat(2) {
+            VitaGameData.install(root, id, archive, "dhewm3.zip", "dhewm3", true, "Potatoom") { _, _ -> }
+        }
+        assertEquals("data", folder.resolve("demo/demo00.pk4").readText())
+        assertEquals("data", folder.resolve("base/DoomConfig.cfg").readText())
+        assertFalse(folder.resolve("dhewm3").exists())
+        assertTrue("Missing" in VitaGameData.dependency(root))
+        data.resolve("libshacccg.suprx").writeText("fixture")
+        assertTrue("found" in VitaGameData.dependency(root))
+    }
+
+    @Test
+    fun repairUninstallAndReinstallKeepSavedataAndUnrelatedGames() =
+        kotlinx.coroutines.runBlocking {
+            prepare()
+            install(zip("Media/music.ogg"))
+            val save = app.parentFile!!.parentFile!!.resolve("user/00/savedata/$id/slot")
+            save.parentFile!!.mkdirs()
+            save.writeText("progress")
+            val other = app.parentFile!!.resolve("SNAKE0001/eboot.bin")
+            other.parentFile!!.mkdirs()
+            other.writeText("untouched")
+            assertFalse(
+                VitaTitleFiles.replace(root, id) {
+                    app.mkdirs()
+                    app.resolve("partial").writeText("failed")
+                    false
+                },
+            )
+            assertEquals("vpk", app.resolve("eboot.bin").readText())
+            assertFalse(app.resolve("partial").exists())
+            assertTrue(
+                VitaTitleFiles.replace(root, id) {
+                    prepare()
+                    true
+                },
+            )
+            assertEquals("data", media.resolve("music.ogg").readText())
+            assertTrue(runCatching { VitaTitleFiles.remove(root, id) { error("catalogue busy") } }.isFailure)
+            assertEquals("data", media.resolve("music.ogg").readText())
+            VitaTitleFiles.remove(root, id) {}
+            assertFalse(app.exists())
+            prepare()
+            install(zip("Media/Media/music.ogg"))
+            assertEquals("data", media.resolve("music.ogg").readText())
+            assertEquals("progress", save.readText())
+            assertEquals("untouched", other.readText())
+        }
+
+    @Test
+    fun replacementBoundToSfoAndInterruptedPublishRevertsToOldTitle() {
+        prepare()
+        val data = java.nio.ByteBuffer.allocate(72).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        data.putInt(0x46535000).putInt(0x101).putInt(36).putInt(48).putInt(1)
+        data.putShort(0).putShort(0x204).putInt(10).putInt(12).putInt(0)
+        data.put("TITLE_ID".toByteArray())
+        data.position(48)
+        data.put(id.toByteArray())
+        val archive = temp.newFile()
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("sce_sys/param.sfo"))
+            zip.write(data.array())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("eboot.bin"))
+            zip.write(1)
+            zip.closeEntry()
+        }
+        assertEquals(id, VitaTitleFiles.packageId(archive, false))
+        assertEquals(null, VitaTitleFiles.packageId(zip("../other", "eboot.bin"), false))
+        val stage = File(root, "cartdeck/vita-title-maintenance").apply { mkdirs() }
+        stage.resolve("title").writeText(id)
+        check(app.renameTo(stage.resolve("previous")))
+        app.mkdir()
+        app.resolve("partial").writeText("incomplete")
+        VitaTitleFiles.recover(root)
+        assertEquals("vpk", app.resolve("eboot.bin").readText())
+        assertFalse(app.resolve("partial").exists())
+    }
+
+    @Test
+    fun removingMediaPreservesExistingChangedAndUserFiles() {
+        prepare()
+        media.mkdir()
+        media.resolve("old.png").writeText("data")
+        install(zip("Media/old.png", "Media/music.ogg", "Media/menu.png", "Media/user.cfg"))
+        media.resolve("menu.png").writeText("user version")
+        assertEquals(1, VitaGameData.removeAssets(root, id, "Media", false, "Double Dragon IV"))
+        assertFalse(media.resolve("music.ogg").exists())
+        assertEquals("user version", media.resolve("menu.png").readText())
+        assertEquals("data", media.resolve("old.png").readText())
+        assertEquals("data", media.resolve("user.cfg").readText())
+    }
 }

@@ -710,6 +710,9 @@ internal fun Consult(
                     remember(origin, resolvedGen, ruleset, nonce, edition, workspace) {
                         Uri.parse(currentSpec.entryUrl).buildUpon()
                             .apply {
+                                if (currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) {
+                                    appendQueryParameter("library", "1")
+                                }
                                 if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
                                     appendPath("cartlink-reference.html")
                                     appendQueryParameter("workspace", workspace)
@@ -811,6 +814,8 @@ internal fun Consult(
                     runCatching { port?.close() }
                     val channels = view.createWebMessageChannel()
                     port = channels[0]
+                    val receipts = CartlinkDelivery(context, workspace, currentSpec.id, nonce)
+                    val builtIn = currentSpec.id in setOf(CartlinkRegistry.FIGHTDEX_ID, CartlinkRegistry.POKEDECK_ID)
                     var remaining = 160
                     var remainingPins = 24
                     channels[0].setWebMessageCallback(
@@ -829,6 +834,19 @@ internal fun Consult(
                                     return
                                 }
                                 val payload = message.data ?: return
+
+                                fun send(data: String) {
+                                    runCatching { sender.postMessage(WebMessage(data)) }
+                                }
+
+                                fun reject(reason: String) {
+                                    if (builtIn) send(receipts.status("rejected", reason))
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        reason,
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                }
                                 if (!ready) {
                                     if (payload == "ready/2/$nonce" ||
                                         (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
@@ -837,6 +855,7 @@ internal fun Consult(
                                         if (payload == "ready/2/$nonce") {
                                             runCatching {
                                                 sender.postMessage(WebMessage(CartlinkSearchProtocol.initialise(nonce)))
+                                                if (builtIn) receipts.previous()?.let(::send)
                                             }
                                         }
                                     }
@@ -875,11 +894,18 @@ internal fun Consult(
                                             } else {
                                                 null
                                             },
+                                            fileName = game.fileName,
                                         )
                                     if (contextReply != null) {
                                         runCatching { sender.postMessage(WebMessage(contextReply)) }
                                         return
                                     }
+                                }
+                                if (currentSpec.id == CartlinkRegistry.FIGHTDEX_ID &&
+                                    CartlinkPreferencesStore.activeCompanion(context, game)?.id == currentSpec.id &&
+                                    receipts.library(payload, ::send)
+                                ) {
+                                    return
                                 }
                                 when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
                                     is CartlinkSearchEvent.State -> {
@@ -905,20 +931,36 @@ internal fun Consult(
                                         nonce = nonce,
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
-                                    ) ?: return
+                                    ) ?: return reject("Card invalid or too large. Reopen the record.")
                                 if ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) &&
                                     (parsed.protocolVersion != 2 || searchKinds.isEmpty())
                                 ) {
-                                    return
+                                    return reject("Search is not connected. Reopen CARTLINK.")
                                 }
-                                if (--remainingPins < 0) return
+                                if (--remainingPins < 0) return reject("Pin limit reached. Reopen CARTLINK.")
+                                if (!eligible(context, game) ||
+                                    CartlinkPreferencesStore.activeCompanion(context, game)?.id != currentSpec.id
+                                ) {
+                                    return reject("Assign this companion to the active cartridge before pinning.")
+                                }
+                                if (builtIn) send(receipts.status("accepted", parsed.title))
                                 val enriched =
                                     PokeDeckReferenceEnricher.enrich(
                                         reference = parsed,
                                         spec = currentSpec,
                                         resources = resources,
                                     )
-                                if (eligible(context, game)) pin(enriched)
+                                if (builtIn) {
+                                    val stored =
+                                        runCatching {
+                                            val state = CompanionState()
+                                            state.bindWorkspace(context, game, workspace)
+                                            state.commitPin(enriched) && receipts.saved(enriched)
+                                        }.getOrDefault(false)
+                                    if (!stored) return reject("Could not save this pin. Check device storage.")
+                                    send(receipts.status("persisted", enriched.title))
+                                }
+                                pin(enriched)
                             }
                         },
                     )

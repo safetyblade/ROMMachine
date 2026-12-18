@@ -78,6 +78,7 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaPresentationSettings
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.game.vita.VitaRearPadView
 import com.swordfish.lemuroid.app.shared.game.vita.VitaStartup
+import com.swordfish.lemuroid.app.shared.game.vita.VitaTitleFiles
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
@@ -227,6 +228,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             "This cartridge is not approved for the active player profile."
                         }
                         GameProcessLock.acquireExclusive(this@VitaRuntimeGateActivity)
+                        VitaTitleFiles.recover(filesDir.canonicalFile)
                         check(
                             GameSessionCheckpoint(this@VitaRuntimeGateActivity)
                                 .current()?.getProperty("cartridgeId") == selected.cartridgeId,
@@ -352,6 +354,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 operation = operationKind,
                             ) {
                                 ensurePreparing()
+                                VitaTitleFiles.recover(filesDir.canonicalFile)
                                 val ready = initialiseNative()
                                 val before =
                                     if (operation == VitaLaunchContract.GAME && ready) {
@@ -563,7 +566,12 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         throw VitaInstallRejected("Free space for the installed game and retry.")
                     }
                     diagnosticStage = "NATIVE_GAME_INSTALL"
-                    val installed =
+                    val expected = intent.getStringExtra(VitaLaunchContract.EXTRA_REPLACE)
+                    if (expected != null && VitaTitleFiles.packageId(staged, extension == "pkg") != expected) {
+                        throw VitaInstallRejected("Select the original package for $expected. No files changed.")
+                    }
+
+                    fun installTitle(): Boolean =
                         if (extension == "pkg") {
                             val license = NativeLib.findPkgZrif(staged.absolutePath)
                             if (license.isBlank()) {
@@ -572,11 +580,18 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     "Import the matching PKG license first, then retry installation.",
                                 )
                             }
-                            beginNativeOperation()
+                            if (expected == null) beginNativeOperation()
                             NativeLib.installPkg(staged.absolutePath, license, callback)
                         } else {
-                            beginNativeOperation()
+                            if (expected == null) beginNativeOperation()
                             NativeLib.installArchive(staged.absolutePath, callback, false)
+                        }
+                    val installed =
+                        if (expected == null) {
+                            installTitle()
+                        } else {
+                            beginNativeOperation()
+                            VitaTitleFiles.replace(filesDir.canonicalFile, expected, ::installTitle)
                         }
                     if (!installed) throw VitaInstallRejected("Vita3K rejected the game installation.")
                     "Vita game installation completed."
