@@ -808,6 +808,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         withContext(Dispatchers.IO) {
                             com.swordfish.lemuroid.app.shared.game.ThermalStatusMonitor.read(applicationContext)
                         }
+                    val memorySample = withContext(Dispatchers.IO) { memoryEvidence() }
                     val armsNativeEvidence =
                         if (retro) {
                             null
@@ -846,6 +847,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             appendLine("firmware=${storage.firmwareInstalled()}")
                             appendLine("profile=${storage.profiles().firstOrNull { it.selected }?.id}")
                             appendLine("thermal=${thermal?.summary() ?: "UNAVAILABLE"}")
+                            append(memorySample)
                             appendLine("gameplay=UNVERIFIED")
                         }
                     if (retro) {
@@ -1196,6 +1198,33 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             operational -> if (frameEvidence == "NATIVE_PRESENT") "PRESENTED" else "SURFACE_BUFFER_OBSERVED"
             bootAccepted || runActive -> "WAITING_FOR_FRAME"
             else -> "PREPARING_MEDIA"
+        }
+
+    private fun memoryEvidence(): String =
+        buildString {
+            runCatching {
+                val info = android.app.ActivityManager.MemoryInfo()
+                getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
+                appendLine("system_total_memory_kib=${info.totalMem / 1024}")
+                appendLine("system_available_memory_kib=${info.availMem / 1024}")
+                appendLine("system_low_memory=${info.lowMemory}")
+            }
+            runCatching {
+                File("/proc/self/status").useLines { lines ->
+                    lines.forEach { line ->
+                        val key =
+                            when {
+                                line.startsWith("VmRSS:") -> "process_rss_kib"
+                                line.startsWith("VmHWM:") -> "process_peak_rss_kib"
+                                else -> null
+                            }
+                        if (key != null) {
+                            val value = line.substringAfter(':').trim().takeWhile(Char::isDigit)
+                            value.toLongOrNull()?.let { appendLine("$key=$it") }
+                        }
+                    }
+                }
+            }
         }
 
     private fun sessionFields() =
