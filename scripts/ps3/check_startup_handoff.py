@@ -17,6 +17,13 @@ def extract(path, start, end):
 
 def verify(root):
     emu = root / 'rpcs3/Emu'
+    renderer = (emu / 'RSX/VK/VKGSRender.cpp').read_text()
+    interpreter = (emu / 'RSX/VK/VKShaderInterpreter.cpp').read_text()
+    assert 'm_shader_interpreter.preload(' not in renderer
+    assert 'm_shaders_cache->load(&dlg)' in renderer
+    assert 'm_current_interpreter = link(properties, key.compiler_opt);' in interpreter
+    assert 'm_program_cache[key] = cache_entry;' in interpreter
+    assert 'GAME_SHADER_CACHE' in renderer and 'FRAME_CONTEXT' in renderer
     metrics = extract(emu / 'system_utils.hpp', 'namespace cartdeck_ps3', 'struct GameInfo;')
     metrics += extract(emu / 'system_utils.cpp', 'namespace cartdeck_ps3', 'namespace rpcs3::utils')
     post = extract(emu / 'RSX/RSXThread.cpp', 'bool requested = false;', '// Wait for startup')

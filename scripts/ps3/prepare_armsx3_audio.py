@@ -272,6 +272,20 @@ const char* _armsx3_cartdeckStartupReport()
     # grow/reclaim path and the hardware view limit, which clamps to heap.size().
     patch("RSX/VK/VKGSRender.cpp", [
         include,
+        # The native skip button is inaccessible behind the embedded host.
+        # Do not submit the speculative matrix and wait on every deferred
+        # callback before RunPPU. get() synchronously links and caches the
+        # exact requested interpreter pipeline on a miss. Keep shader disk cache.
+        ("""\tif (g_cfg.video.shadermode == shader_mode::async_with_interpreter ||
+\t\tg_cfg.video.shadermode == shader_mode::interpreter_only)
+\t{
+\t\tstd::unique_ptr<rsx::shader_loading_dialog> dlg = RSX(m_ctx)->overlay_manager()
+\t\t\t? std::make_unique<rsx::shader_loading_dialog_native>(RSX(m_ctx))
+\t\t\t: std::make_unique<rsx::shader_loading_dialog>();
+\t\tm_shader_interpreter.preload(dlg.get());
+\t\tdlg->close();
+\t}""", '\tcartdeck_ps3::mark("GAME_SHADER_CACHE");'),
+        ('\tcreate_frame_context();\n\n\tif (Emu.GetBootMode()', '\tcartdeck_ps3::mark("FRAME_CONTEXT");\n\tcreate_frame_context();\n\n\tif (Emu.GetBootMode()'),
         ('\t// VRAM allocation\n\t// This first set', '''\tconst u32 initial_ring_mib = rpcs3::utils::get_max_threads() == 1 ? 16u : 32u;
 \tcartdeck_ps3::set(cartdeck_ps3::attrib_mib, initial_ring_mib);
 \t// VRAM allocation
@@ -305,6 +319,8 @@ const char* _armsx3_cartdeckStartupReport()
     # in the existing RSX startup wait, post once and retain the core's
     # stop-generation check. Do not run under the caller's locks.
     patch("RSX/RSXThread.cpp", [
+        ('\t\t\tm_renderer->on_init();\n\t\t\tcreate_backend_resources();',
+         '\t\t\tm_renderer->on_init();\n\t\t\tcartdeck_ps3::mark("RSX_RESOURCES");\n\t\t\tcreate_backend_resources();'),
         ('\t\t\tm_renderer->on_init();', '\t\t\tcartdeck_ps3::mark("RSX_INIT");\n\t\t\tm_renderer->on_init();'),
         ("""\t\tif (Emu.IsStarting())
 \t\t{
