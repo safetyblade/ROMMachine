@@ -22,7 +22,10 @@ import java.security.MessageDigest
 
 /** Include recognised native consoles without changing scanner or launch eligibility. */
 internal object DeviceFitSystemCatalogue {
-    fun all(): List<GameSystem> = (GameSystem.all() + NativeGameSystems.configurations()).distinctBy { it.id }
+    fun all(): List<GameSystem> =
+        (GameSystem.all() + NativeGameSystems.configurations()).distinctBy {
+            it.id
+        }.filter { NativeGameSystems.active(it.id.dbname) }
 }
 
 /**

@@ -75,6 +75,7 @@ import com.swordfish.lemuroid.app.shared.screen.StatusKind
 import com.swordfish.lemuroid.app.shared.screen.StatusLine
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
@@ -1668,7 +1669,14 @@ private fun FileManagerDetail(
             "${if (node.isDirectory) "Folder" else "File"} · ${node.sizeBytes} bytes · ${node.path}",
             style = MaterialTheme.typography.bodySmall,
         )
-        if (recognition != null) {
+        if (recognition != null && (
+                NativeGameSystems.ps3Active ||
+                    (
+                        !recognition.detail.contains("PS3") &&
+                            recognition.candidateSystemIds.none { !NativeGameSystems.active(it) }
+                    )
+            )
+        ) {
             val kindLabel =
                 recognition.kind
                     ?.name
@@ -1686,7 +1694,7 @@ private fun FileManagerDetail(
                 )
             }
         }
-        linkedGames?.forEach { link ->
+        linkedGames?.filter { NativeGameSystems.active(it.game.systemId) }?.forEach { link ->
             Text("Indexed: ${link.game.displayName()} · ${if (link.sidecar) "disc dependency" else "primary ROM"}")
         }
         if (allowRelocation) {
@@ -1696,7 +1704,9 @@ private fun FileManagerDetail(
             if (recognition?.kind == ContentKind.FIRMWARE_BIOS && node.extension != "pup") {
                 TextButton(onClick = { onConsoleImport(false, false) }) { Text("Validate / import catalogue BIOS") }
             }
-            if (node.extension == "pkg" && recognition?.candidateSystemIds?.contains("ps3") == true) {
+            if (NativeGameSystems.ps3Active && node.extension == "pkg" &&
+                recognition?.candidateSystemIds?.contains("ps3") == true
+            ) {
                 TextButton(onClick = { onConsoleImport(true, false) }) { Text("Review PS3 native installation") }
             }
             if (recognition?.kind == ContentKind.UPDATE_OR_DLC &&

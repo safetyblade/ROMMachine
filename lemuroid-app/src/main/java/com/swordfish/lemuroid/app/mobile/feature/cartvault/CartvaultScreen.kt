@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
 import com.swordfish.lemuroid.app.shared.game.ExperimentalConsoles
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
@@ -66,6 +67,7 @@ internal fun CartvaultScreen(
     onInitialPageConsumed: (() -> Unit)? = null,
     librarySyncInProgress: Boolean = !enabled,
     authoriseVita: suspend () -> Boolean = { false },
+    titleDatabase: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase? = null,
     onVitaCatalogueChanged: suspend (Boolean) -> Unit = {},
     onOpenVitaFirmware: (() -> Unit)? = null,
     onOpenCartridge: (Game) -> Unit = onOpenGuest,
@@ -179,14 +181,18 @@ internal fun CartvaultScreen(
                             badge = if (vitaEnabled) "Experimental · Enabled" else "Experimental · Disabled",
                             badgeTone = if (vitaEnabled) StatusTone.POSITIVE else StatusTone.WARNING,
                         ),
-                        VaultDestination(
-                            title = "PlayStation 3",
-                            description = "ARMSX3, RPCS3 Libretro & saves",
-                            icon = com.swordfish.lemuroid.lib.R.drawable.game_system_ps3,
-                            page = "ps3",
-                            badge = if (ps3Enabled) "Experimental · Enabled" else "Experimental · Disabled",
-                            badgeTone = if (ps3Enabled) StatusTone.POSITIVE else StatusTone.WARNING,
-                        ),
+                        if (!NativeGameSystems.ps3Active) {
+                            null
+                        } else {
+                            VaultDestination(
+                                title = "PlayStation 3",
+                                description = "ARMSX3, RPCS3 Libretro & saves",
+                                icon = com.swordfish.lemuroid.lib.R.drawable.game_system_ps3,
+                                page = "ps3",
+                                badge = if (ps3Enabled) "Experimental · Enabled" else "Experimental · Disabled",
+                                badgeTone = if (ps3Enabled) StatusTone.POSITIVE else StatusTone.WARNING,
+                            )
+                        },
                     ) { page = it }
 
                     Text(
@@ -249,6 +255,7 @@ internal fun CartvaultScreen(
                     when (page) {
                         "vita" -> {
                             VitaManagement(
+                                titleDatabase = titleDatabase,
                                 authorise = authoriseVita,
                                 onCatalogueChanged = onVitaCatalogueChanged,
                                 contentManagement = true,
@@ -263,18 +270,19 @@ internal fun CartvaultScreen(
                                 onOpenHelp = onOpenHelp,
                             )
                         }
-                        "ps3" -> {
-                            Ps3Management(
-                                authorise = authoriseVita,
-                                games = games,
-                                onOpenGuest = onOpenGuest,
-                                onOpenCartridge = onOpenCartridge,
-                                onOpenSafeSave = onOpenSafeSave,
-                                onOpenStorageBrowser = onOpenStorageBrowser,
-                                onOpenShelf = onOpenShelf,
-                                onOpenHelp = onOpenHelp,
-                            )
-                        }
+                        "ps3" ->
+                            if (NativeGameSystems.ps3Active) {
+                                Ps3Management(
+                                    authorise = authoriseVita,
+                                    games = games,
+                                    onOpenGuest = onOpenGuest,
+                                    onOpenCartridge = onOpenCartridge,
+                                    onOpenSafeSave = onOpenSafeSave,
+                                    onOpenStorageBrowser = onOpenStorageBrowser,
+                                    onOpenShelf = onOpenShelf,
+                                    onOpenHelp = onOpenHelp,
+                                )
+                            }
                         "library" -> {
                             Text("ROM Library", style = MaterialTheme.typography.titleLarge)
                             Text(

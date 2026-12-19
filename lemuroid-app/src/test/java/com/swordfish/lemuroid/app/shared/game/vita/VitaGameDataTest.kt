@@ -76,6 +76,48 @@ class VitaGameDataTest {
         assertEquals("keep", save.readText())
     }
 
+    @Test fun mediaArchiveWithVitaRootUsesOnlyTheSelectedTitle() {
+        prepare()
+        val plan = install(zip("ux0/app/$id/Media/Audio/test.ogg"))
+        assertEquals("Media", plan.folder)
+        assertEquals("data", media.resolve("Audio/test.ogg").readText())
+        assertTrue(VitaGameData.verify(root.resolve("cartdeck/vita-owner/vita"), id).contains("readable"))
+        assertThrows(IllegalArgumentException::class.java) { install(zip("ux0/app/ABCD12345/Media/x")) }
+        assertThrows(IllegalArgumentException::class.java) { install(zip("Media/kubridge.skprx")) }
+    }
+
+    @Test fun gtasaRestrictsTheLibraryToItsOwnDataFolderAndChecksDependenciesSeparately() {
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val gta = VitaGameData.GTA
+        vita.resolve("ux0/app/$gta").mkdirs()
+        vita.resolve("ux0/app/$gta/eboot.bin").writeText("vpk")
+        val archive = temp.newFile()
+        val header = ByteArray(52)
+        byteArrayOf(127, 69, 76, 70, 1, 1, 1).copyInto(header)
+        header[16] = 3
+        header[18] = 40
+        ZipOutputStream(archive.outputStream()).use {
+            it.putNextEntry(ZipEntry("gtasa/libGTASA.so"))
+            it.write(header)
+            it.closeEntry()
+        }
+        assertThrows(IllegalArgumentException::class.java) { VitaGameData.inspect(archive, "data.zip", id) }
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.install(root, gta, archive, "data.zip", "Media") { _, _ -> }
+        }
+        VitaGameData.install(root, gta, archive, "data.zip", "gtasa", true) { _, _ -> }
+        assertTrue(vita.resolve("ux0/data/gtasa/libGTASA.so").isFile)
+        val issue = requireNotNull(VitaGameData.launchIssue(vita, gta))
+        assertTrue("kubridge.skprx" in issue)
+        assertFalse("libGTASA.so" in issue)
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.inspect(zip("gtasa/libGTASA.so"), "data.zip", gta)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.inspect(zip("gtasa/kubridge.skprx"), "data.zip", gta)
+        }
+    }
+
     @Test
     fun repairAddsOnlyMissingFilesAndRefusesConflictingData() {
         prepare()

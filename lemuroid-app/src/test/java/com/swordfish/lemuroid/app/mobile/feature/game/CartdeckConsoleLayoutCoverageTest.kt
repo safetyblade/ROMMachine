@@ -20,7 +20,10 @@ import org.junit.Test
 class CartdeckConsoleLayoutCoverageTest {
     @Test
     fun everyRegisteredConsoleHasAConfiguredStandardController() {
-        val systems = GameSystem.all()
+        val active = GameSystem.all()
+        assertTrue(active.none { it.id == SystemID.PLAYSTATION_3 })
+        // The dormant profile must still pass the same hardware coverage checks.
+        val systems = active + GameSystem.findById(SystemID.PLAYSTATION_3.dbname)
         val nativeSystems =
             setOf(SystemID.DREAMCAST, SystemID.GAMECUBE, SystemID.PLAYSTATION_2, SystemID.WII, SystemID.XBOX)
         val enabledNativeNames = BuildConfig.NATIVE_SYSTEMS.split(",").toSet()

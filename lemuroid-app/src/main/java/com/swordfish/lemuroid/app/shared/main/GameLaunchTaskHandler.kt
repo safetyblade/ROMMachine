@@ -116,7 +116,7 @@ class GameLaunchTaskHandler(
         if (report != null) {
             val game =
                 data?.getSerializableExtra(BaseGameActivity.PLAY_GAME_RESULT_GAME) as? Game
-                    ?: retrogradeDb.gameDao().selectShelfGames().first().firstOrNull {
+                    ?: retrogradeDb.gameDao().visibleGames().first().firstOrNull {
                         it.cartridgeId == report["cartridgeId"]
                     }
             GameCrashActivity.launchReport(activity, report, Armsx2BiosRecovery.fromResult(activity, data), game)
@@ -151,7 +151,7 @@ class GameLaunchTaskHandler(
     suspend fun recoverInterruptedGame(activity: Activity) {
         if (
             PS2RecoveryActivity.restoreInterruptedLaunch(activity) { id ->
-                retrogradeDb.gameDao().selectShelfGames().first().firstOrNull { it.cartridgeId == id }
+                retrogradeDb.gameDao().visibleGames().first().firstOrNull { it.cartridgeId == id }
             }
         ) {
             return
@@ -204,7 +204,7 @@ class GameLaunchTaskHandler(
             } ?: return
         if (!activity.isFinishing && !activity.isDestroyed) {
             val game =
-                retrogradeDb.gameDao().selectShelfGames().first().firstOrNull {
+                retrogradeDb.gameDao().visibleGames().first().firstOrNull {
                     it.cartridgeId == report["cartridgeId"]
                 }
             GameCrashActivity.launchReport(activity, report, cartridge = game)

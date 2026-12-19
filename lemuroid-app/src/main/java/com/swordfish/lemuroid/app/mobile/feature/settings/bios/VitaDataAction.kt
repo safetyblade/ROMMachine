@@ -211,7 +211,7 @@ internal fun VitaDataAction(
                         Review(document.copy(name = name), zip, VitaGameData.inspect(zip, name, id))
                     }
                 destination = ready.plan.folder
-                shared = doom && destination == "dhewm3"
+                shared = id == VitaGameData.GTA || (doom && destination == "dhewm3")
                 review = ready
                 status = ""
             } catch (error: Exception) {
@@ -223,8 +223,18 @@ internal fun VitaDataAction(
         }
     }
     var removeData by remember(id) { mutableStateOf(false) }
-    var removeName by remember(id) { mutableStateOf(if (doom) "dhewm3" else "Media") }
-    var removeShared by remember(id) { mutableStateOf(doom) }
+    var removeName by remember(id) {
+        mutableStateOf(
+            if (id == VitaGameData.GTA) {
+                "gtasa"
+            } else if (doom) {
+                "dhewm3"
+            } else {
+                "Media"
+            },
+        )
+    }
+    var removeShared by remember(id) { mutableStateOf(doom || id == VitaGameData.GTA) }
     val picker =
         rememberLauncherForActivityResult(remember { ActivityResultContracts.OpenDocument() }) { uri ->
             if (uri != null) select(VitaDocument("", uri))
@@ -334,21 +344,23 @@ internal fun VitaDataAction(
                 Text("Review additional game data")
                 Text("${selected.document.name} · ${selected.plan.fileCount} · ${selected.plan.bytes} bytes")
                 selected.plan.wrapper?.let { Text("Contents inside $it will be installed once.") }
-                OutlinedTextField(
-                    value = destination,
-                    onValueChange = { destination = it },
-                    singleLine = true,
-                    label = { Text("Destination folder") },
-                )
-                TextButton(onClick = {
-                    shared = !shared
-                    destination =
-                        if (shared) {
-                            if (doom) "dhewm3" else id
-                        } else {
-                            selected.plan.folder
-                        }
-                }) { Text(if (shared) "Use application folder" else "Use ux0:data") }
+                if (id != VitaGameData.GTA && id != VitaGameData.DOUBLE_DRAGON) {
+                    OutlinedTextField(
+                        value = destination,
+                        onValueChange = { destination = it },
+                        singleLine = true,
+                        label = { Text("Destination folder") },
+                    )
+                    TextButton(onClick = {
+                        shared = !shared
+                        destination =
+                            if (shared) {
+                                if (doom) "dhewm3" else id
+                            } else {
+                                selected.plan.folder
+                            }
+                    }) { Text(if (shared) "Use application folder" else "Use ux0:data") }
+                }
                 Text("$parent/$destination")
                 Text(
                     "Check the game instructions. Conflicting files block installation. Saves are preserved.",
@@ -420,10 +432,41 @@ internal fun VitaTitleActions(
     database: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase,
     authorise: suspend () -> Boolean,
     enabled: Boolean,
+    revision: Int = 0,
     onChanged: suspend (removed: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val vita = remember(context) { File(context.filesDir.canonicalFile, "cartdeck/vita-owner/vita") }
+    var verification by remember(id) { mutableStateOf("") }
+    var dependencies by remember(id) { mutableStateOf(false) }
+    var checkNumber by remember(id) { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(id, checkNumber, revision) {
+        verification =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    listOfNotNull(VitaGameData.verify(vita, id), VitaGameData.launchIssue(vita, id)).joinToString(" ")
+                }.getOrElse { it.message ?: "Cannot verify this installation." }
+            }
+    }
+    Text(verification)
+    TextButton(onClick = {
+        verification = "Verifying…"
+        checkNumber++
+    }) { Text("Verify installation") }
+    TextButton(onClick = { dependencies = !dependencies }) { Text("Manage dependencies") }
+    if (dependencies) {
+        Text(
+            when (id) {
+                VitaGameData.GTA ->
+                    "Use your Android v2.00 files and ARMv7 libGTASA.so in a gtasa folder. " +
+                        "Import the gtasa folder. Vita3K also needs kubridge, FdFix or rePatch and libshacccg. " +
+                        "CARTDECK cannot install global plugins. Compatibility is unverified."
+                VitaGameData.DOUBLE_DRAGON -> "Add Media.zip or the extracted Media folder from your copy."
+                else -> "Check firmware and fonts in Vita Setup. Only add data required by this title."
+            },
+        )
+    }
     var pending by remember(id) { mutableStateOf(false) }
     var saveUser by remember(id) { mutableStateOf<String?>(null) }
     var users by remember(id) { mutableStateOf(emptyList<String>()) }
@@ -437,6 +480,7 @@ internal fun VitaTitleActions(
                 ?: "Installation interrupted. Refresh Vita games."
             if (result.resultCode == android.app.Activity.RESULT_OK) {
                 scope.launch {
+                    checkNumber++
                     runCatching { onChanged(false) }.onFailure { detail += " Refresh the installed games catalogue." }
                 }
             }
@@ -463,7 +507,7 @@ internal fun VitaTitleActions(
             }
         }
     TextButton(enabled = enabled && !pending, onClick = { source.launch(arrayOf("*/*")) }) {
-        Text("Repair or reinstall $id")
+        Text("Update or reinstall game")
     }
     TextButton(enabled = enabled && !pending, onClick = {
         saveUser = null
@@ -478,7 +522,7 @@ internal fun VitaTitleActions(
                 }
         }
     }) {
-        Text("Remove installed game")
+        Text("Uninstall game")
     }
     if (detail.isNotEmpty()) Text(detail)
     if (removing) {
@@ -488,7 +532,8 @@ internal fun VitaTitleActions(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Remove the app and extra media. Keep licences and ux0:data. Reinstall from Vita Games.",
+                        "Remove the application and its internal media. Licences and separate data are kept. " +
+                            "To delete separate imports, use Remove added media before uninstalling.",
                     )
                     TextButton(onClick = { saveUser = null }) { Text("Keep all saves") }
                     users.forEach { user ->

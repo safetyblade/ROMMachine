@@ -356,6 +356,14 @@ class FinishQa01CartlinkVerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
 
+        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("Hide all").performScrollTo().performClick()
+        compose.onNodeWithText("Show").assertDoesNotExist()
+        compose.onNodeWithText("Pikachu · Gen 3").assertDoesNotExist()
+        compose.activity.getSharedPreferences("cartlink", 0).edit()
+            .putLong("restore-" + settings(compose.activity, targetGame).name, 1L).apply()
+        compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
+
         // Open Tools -> Unpin clears reference and returns to gameplay shortcut.
         compose.onNodeWithText("Tools").performClick()
         compose.waitForIdle()
@@ -481,6 +489,8 @@ class FinishQa01CartlinkVerificationTest {
         val receipt = CartlinkDelivery(context, key, spec.id, nonce)
         val sender = CompanionState()
         sender.bindWorkspace(context, target, key)
+        assertTrue(sender.quick)
+        assertEquals("→ [A], [B], [A]", soulcaliburCommand("6A, B, A"))
         assertTrue(sender.commitPin(pin))
         assertTrue(receipt.saved(pin))
         val restored = CompanionState()

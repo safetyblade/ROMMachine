@@ -82,6 +82,7 @@ import com.swordfish.lemuroid.app.shared.profile.QuickPickPresetCard
 import com.swordfish.lemuroid.app.shared.screen.StatusKind
 import com.swordfish.lemuroid.app.shared.screen.StatusLine
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -419,7 +420,10 @@ internal fun CartVaultConsolesDestination(
                         .padding(horizontal = 12.dp),
             ) {
                 if (inventoryLoaded) {
-                    val presentVolumes = nativeVolumes.filter { it.present }
+                    val presentVolumes =
+                        nativeVolumes.filter {
+                            it.present && (NativeGameSystems.ps3Active || !it.label.startsWith("PS3 "))
+                        }
                     androidx.compose.material3.Surface(
                         modifier = Modifier.fillMaxSize(),
                         shape = RoundedCornerShape(18.dp),
@@ -457,7 +461,7 @@ internal fun CartVaultConsolesDestination(
                                     )
                                 }
                             }
-                            if (ps3Titles.isNotEmpty()) {
+                            if (NativeGameSystems.ps3Active && ps3Titles.isNotEmpty()) {
                                 Text(
                                     "Installed PlayStation 3 titles (${ps3Titles.size})",
                                     style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
@@ -512,7 +516,7 @@ internal fun CartVaultConsolesDestination(
                                     }
                                 }
                             }
-                            if (archivedPs3Titles.isNotEmpty()) {
+                            if (NativeGameSystems.ps3Active && archivedPs3Titles.isNotEmpty()) {
                                 Text(
                                     "Archived PlayStation 3 titles (${archivedPs3Titles.size})",
                                     style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
@@ -2083,30 +2087,41 @@ internal fun CartridgeManagementDestination(
         CartridgeCompanion(game)
         com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract.titleId(game.systemId, game.fileUri)?.let { id ->
             if (android.os.Build.VERSION.SDK_INT >= 28) {
-                com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaTitleActions(
-                    id,
-                    database,
-                    authoriseVita,
-                    !busy && !deleted,
-                ) { removed ->
-                    if (removed) {
-                        deleted = true
-                        onDeleted()
-                    } else {
-                        com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
-                            .reconcileFromProduct(context, database, true)
-                        revision++
-                    }
+                var managing by remember(game.cartridgeId) { mutableStateOf(false) }
+                TextButton(onClick = { managing = !managing }) {
+                    Text(if (managing) "Close management" else "Manage Game · ${game.displayName()}")
                 }
-                com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDataAction(
-                    id = id,
-                    authorise = authoriseVita,
-                    enabled = !busy && !deleted,
-                    onInstalled = {
-                        com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
-                            .reconcileFromProduct(context, database, false)
-                    },
-                )
+                if (managing) {
+                    onLaunchGame?.let { launch ->
+                        TextButton(enabled = !busy && !deleted, onClick = { launch(game, false) }) { Text("Launch") }
+                    }
+                    com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaTitleActions(
+                        id,
+                        database,
+                        authoriseVita,
+                        !busy && !deleted,
+                        revision,
+                    ) { removed ->
+                        if (removed) {
+                            deleted = true
+                            onDeleted()
+                        } else {
+                            com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
+                                .reconcileFromProduct(context, database, true)
+                            revision++
+                        }
+                    }
+                    com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDataAction(
+                        id = id,
+                        authorise = authoriseVita,
+                        enabled = !busy && !deleted,
+                        onInstalled = {
+                            com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
+                                .reconcileFromProduct(context, database, false)
+                            revision++
+                        },
+                    )
+                }
             }
         }
         failureText?.let { StatusLine(it, StatusKind.ERROR) }

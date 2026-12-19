@@ -119,6 +119,7 @@ import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.core.CoresSelection
 import com.swordfish.lemuroid.lib.injection.PerActivity
 import com.swordfish.lemuroid.lib.library.MetaSystemID
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -529,7 +530,7 @@ class MainActivity :
             val gemRoster =
                 retrogradeDb
                     .gameDao()
-                    .selectShelfGames()
+                    .visibleGames()
                     .collectAsState(emptyList())
                     .value
             val visibleGemRoster =
@@ -872,6 +873,7 @@ class MainActivity :
                     }
                     composable(MainRoute.CARTVAULT) {
                         com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                            titleDatabase = retrogradeDb,
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
                             librarySyncInProgress = mainUIState.operationInProgress,
@@ -949,6 +951,10 @@ class MainActivity :
                         }
                     }
                     composable(MainRoute.CONSOLE_PS3) {
+                        if (!NativeGameSystems.ps3Active) {
+                            androidx.compose.runtime.LaunchedEffect(Unit) { navController.returnToShelf() }
+                            return@composable
+                        }
                         com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
                             androidx.compose.material3.Surface(
                                 modifier = Modifier.padding(padding).fillMaxSize(),

@@ -52,8 +52,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layoutId
@@ -709,6 +712,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             combinedPlacement =
                                 remember(
                                     standaloneInventory,
+                                    dualPad,
                                     safeBounds,
                                     viewportBounds,
                                     isLandscape,
@@ -842,7 +846,26 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     ?: measuredWiiStandard?.controls
             val fittedHardwareSeats = combinedPlacement?.hardwareSeats ?: fittedControls
             val standaloneGrip = combinedPlacement.takeIf { standaloneInventory != null || dualPad != null }
-            val activePanel = dualPanel.takeIf { dualPad != null || pivotPlacement != null }
+            val activePanel =
+                dualPanel.takeIf {
+                    (dualPad != null && combinedPlacement === dualPad) || (pivotLeft != null && pivotPlacement != null)
+                }
+            // The combined Pivot + Grip solver uses the regular viewport, not DualDeck's side panels.
+            // Restrict only decorative drawing. Touch hit boxes remain the measured solver rectangles.
+            val seatArtwork =
+                if (activePanel == null) {
+                    Modifier
+                } else {
+                    Modifier.drawWithContent {
+                        clipRect(
+                            activePanel.left.dp.toPx(),
+                            activePanel.top.dp.toPx(),
+                            activePanel.right.dp.toPx(),
+                            activePanel.bottom.dp.toPx(),
+                            ClipOp.Difference,
+                        ) { this@drawWithContent.drawContent() }
+                    }
+                }
             if (dual && viewportBounds != null) {
                 val glass =
                     DualGlass(
@@ -926,7 +949,14 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     individualInputs.toMap()
                 }
             if (hardwareBorder && standaloneGrip != null && !fullscreenWithGamepad && !isLoading) {
-                StandaloneGripArcHardware(standaloneGrip, shellTokens, isLandscape, showGrip = effectiveArcMode.hasGrip)
+                Box(seatArtwork.fillMaxSize()) {
+                    StandaloneGripArcHardware(
+                        standaloneGrip,
+                        shellTokens,
+                        isLandscape,
+                        showGrip = effectiveArcMode.hasGrip,
+                    )
+                }
             }
             if (
                 touchControlsVisibleState.value &&
@@ -935,6 +965,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             ) {
                 if (standaloneGrip == null && (hardwareBorder || (pivotPlacement != null && jointPlacement == null))) {
                     CartdeckHardwareSeats(
+                        modifier = seatArtwork,
                         tokens = shellTokens,
                         edition = edition,
                         rootBounds = fullPos,

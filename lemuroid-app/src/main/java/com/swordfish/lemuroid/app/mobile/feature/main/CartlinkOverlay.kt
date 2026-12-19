@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,6 +124,7 @@ internal class CompanionState {
     var reference: CartlinkReference?
         get() = cards.getOrNull(index)
         set(value) {
+            if (value != null) fullyHidden = false
             followSelected = false
             if (value == null) {
                 cards = emptyList()
@@ -187,9 +191,17 @@ internal class CompanionState {
     ) {
         if (workspaceKey == key) return
         val initial = if (workspaceKey == null) reference else null
+        if (workspaceKey != null) {
+            fullyHidden = false
+            hidden = false
+            quick = false
+            locked = false
+            clearFollow()
+        }
         workspaceKey = key
         workspace = context.getSharedPreferences("cartlink-workspace-$key", 0)
         val assigned = CartlinkPreferencesStore.activeCompanion(context, game)?.id
+        if (assigned != null) quick = CartlinkPreferencesStore.load(context, game).effectiveShortcutVisible
         cards =
             if (assigned == null) {
                 emptyList()
@@ -222,6 +234,7 @@ internal class CompanionState {
         store.edit().putString("cards", array.toString()).putInt("index", index).apply()
     }
 
+    var fullyHidden by mutableStateOf(false)
     var hidden by mutableStateOf(false)
     var locked by mutableStateOf(false)
 
@@ -238,6 +251,7 @@ internal class CompanionState {
  *   bezel, surface pattern and finish, cleanly restoring gameplay layout on undock
  * - Zero continuously running interactive WebView during active gameplay
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun ReferenceOverlay(
     game: Game,
@@ -253,7 +267,23 @@ internal fun ReferenceOverlay(
         return
     }
     val workspaceKey = settings(context, game).name
-    LaunchedEffect(workspaceKey) { state.bindWorkspace(context, game, workspaceKey) }
+    LaunchedEffect(workspaceKey, state) { state.bindWorkspace(context, game, workspaceKey) }
+    // The game menu can run in a second Activity. Both hosts share this cartridge/profile key.
+    DisposableEffect(workspaceKey, state) {
+        val preferences = context.getSharedPreferences("cartlink", 0)
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { source, changed ->
+                when (changed) {
+                    workspaceKey -> state.quick = source.getBoolean(workspaceKey, false)
+                    "restore-$workspaceKey" -> {
+                        state.fullyHidden = false
+                        state.hidden = false
+                    }
+                }
+            }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val trainerEdition =
         CartlinkContextProtocol.fightingEdition(game.title, game.displayName())
             ?: CartlinkContextProtocol.fightingEdition(game.fileName)
@@ -279,8 +309,15 @@ internal fun ReferenceOverlay(
         size = (size + 1) % 3
         store.edit().putInt("size", size).apply()
     }
+    var miniEditing by remember(store) { mutableStateOf(false) }
     val info =
         CartlinkInfoOptions(
+            editing = miniEditing,
+            edit = { miniEditing = !miniEditing },
+            hideAll = {
+                miniEditing = false
+                state.fullyHidden = true
+            },
             turned,
             turn = {
                 turned = !turned
@@ -292,6 +329,7 @@ internal fun ReferenceOverlay(
             state.otherPins(),
             toggleCompact = {
                 compact = !compact
+                miniEditing = compact
                 store.edit().putBoolean("compact", compact).apply()
             },
             toggleCycle = {
@@ -335,7 +373,7 @@ internal fun ReferenceOverlay(
                 (top && maxHeight - dockHeight > maxWidth)
         val autoDock = xbox && roomForDock && !store.contains("x") && !store.contains("y")
         var dock by remember(store, autoDock) { mutableStateOf(store.getBoolean("dock", autoDock)) }
-        val docked = dock && card != null && !state.hidden && (side || top)
+        val docked = dock && card != null && !state.hidden && !state.fullyHidden && (side || top)
         val inset =
             when {
                 docked && side -> PaddingValues(end = dockWidth)
@@ -343,7 +381,7 @@ internal fun ReferenceOverlay(
                 else -> PaddingValues(0.dp)
             }
         Box(Modifier.fillMaxSize().padding(inset)) { play() }
-        if (card == null && !state.quick) return@BoxWithConstraints
+        if (state.fullyHidden || (card == null && !state.quick)) return@BoxWithConstraints
 
         val startX = if (xbox && maxWidth > maxHeight) 0.5f else 0.98f
         var x by remember(store) { mutableStateOf(store.getFloat("x", startX)) }
@@ -411,13 +449,15 @@ internal fun ReferenceOverlay(
             if (card == null || state.hidden) {
                 val label = if (card == null) "Open CARTLINK companion" else "Restore pinned CARTLINK reference"
                 Surface(
-                    onClick = {
-                        if (card == null) open() else state.hidden = false
-                    },
                     modifier =
                         movable
                             .then(drag)
-                            .heightIn(min = 48.dp)
+                            .combinedClickable(
+                                onLongClickLabel = "Hide CARTLINK until reopened from the game menu",
+                                onLongClick = { state.fullyHidden = true },
+                                onClick = { if (card == null) open() else state.hidden = false },
+                            )
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = label },
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
@@ -677,6 +717,7 @@ internal fun CartlinkDockedHousing(
                                 DockAction("Float", onUndock)
                                 DockAction("Lock", onToggleLock)
                                 DockAction("Hide", onHide)
+                                if (info != null) DockAction("Hide all", info.hideAll)
                             }
                             Row(Modifier.fillMaxWidth()) {
                                 if (info != null) {
@@ -858,6 +899,7 @@ internal fun CartlinkNativeReferenceCard(
                             controlsExpanded = false
                             info.toggleCompact()
                         }) { Text("Mini") }
+                        TextButton(onClick = info.hideAll) { Text("Hide all") }
                         TextButton(onClick = info.turn) { Text(if (info.turned) "0°" else "Turn") }
                     }
                 }
@@ -903,7 +945,7 @@ private fun CartlinkReferenceBody(
         return
     }
     CartlinkInteractiveBody(card)
-    if (mini) return
+    if (mini || interactive is CartlinkCard.Playlist) return
 
     if (!card.imageUrl.isNullOrBlank() || card.tags.isNotEmpty()) {
         Row(

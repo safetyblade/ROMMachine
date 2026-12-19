@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.LemuroidLibrary
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.DataFile
@@ -34,6 +35,36 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class LibraryRefreshRoundTripTest {
+    @Test fun dormantCartridgesSurviveRefreshWithoutEnteringTheShelfOrContinue() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                provider.files = listOf(file("fixture.gba", "suspended"))
+                library.indexLibrary()
+                val games = db.gameDao()
+                val saved =
+                    games.selectShelfGames().first().single().copy(
+                        systemId = "ps3",
+                        customName = "Retained",
+                        isFavorite = true,
+                        lastPlayedAt = 123,
+                    )
+                games.update(saved)
+                provider.files = emptyList()
+                assertEquals(0, library.indexLibrary().removed)
+                assertEquals(saved, games.selectByCartridgeId(saved.cartridgeId))
+                assertEquals(emptyList<Game>(), games.visibleGames().first())
+                assertEquals(emptyList<Game>(), games.asyncSelectFirstRecents(10))
+                assertEquals(emptyList<Game>(), games.selectFirstFavorites(10).first())
+                assertEquals(emptyList<String>(), games.selectSystems())
+                assertEquals(false, NativeGameSystems.active(saved.systemId))
+                assertEquals(false, NativeGameSystems.enabled().any { it.id.dbname == saved.systemId })
+                assertEquals(
+                    "ps3",
+                    com.swordfish.lemuroid.lib.library.GameSystem.findById(saved.systemId).nativeBackend,
+                )
+            }
+        }
+
     @Test fun repeatedRefreshAddsAndRemovesGamesButPreservesPlayerMetadataOnStableDocumentRename() =
         runBlocking {
             withLibrary { library, db, provider ->

@@ -87,6 +87,7 @@ import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -190,7 +191,7 @@ internal fun UniversalControls(
                 examplesOpen = !examplesOpen
             }
             if (examplesOpen) {
-                SystemID.entries.forEach {
+                SystemID.entries.filter { NativeGameSystems.active(it.dbname) }.forEach {
                     GameMenuLink(stringResource(GameSystem.findById(it.dbname).titleResId)) {
                         example = it
                         examplesOpen = false

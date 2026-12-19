@@ -43,6 +43,7 @@ import com.swordfish.lemuroid.lib.game.GameLoader
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.ExposedSetting
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.SavesManager
@@ -108,6 +109,11 @@ abstract class BaseGameActivity : ImmersiveActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val requested = intent.getSerializableExtra(EXTRA_GAME) as? Game
+        if (requested != null && !NativeGameSystems.active(requested.systemId)) {
+            finish()
+            return
+        }
         setUpExceptionsHandler()
         if (!runCatching { SaveStorageLease.enterGameProcess(applicationContext) }.getOrDefault(false)) {
             setResult(

@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.lib.library.db.dao
 
 import androidx.sqlite.db.SimpleSQLiteQuery
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 
 /** Only generated Unicode word tokens reach MATCH; user operators are never executable. */
 object TitleSearch {
@@ -20,7 +21,7 @@ object TitleSearch {
             """
             SELECT games.* FROM fts_game_titles
             JOIN games ON games.id = fts_game_titles.docid
-            WHERE fts_game_titles MATCH ?
+            WHERE fts_game_titles MATCH ? AND games.systemId != '${NativeGameSystems.SUSPENDED}'
             ORDER BY CASE
                 WHEN games.title = ? COLLATE NOCASE OR games.customName = ? COLLATE NOCASE THEN 0
                 WHEN games.title LIKE ? ESCAPE '\' OR games.customName LIKE ? ESCAPE '\' THEN 1

@@ -45,6 +45,16 @@ internal object CartlinkTrainerBindings {
     }
 }
 
+internal fun soulcaliburCommand(raw: String): String =
+    Regex("(?<![a-zA-Z])[12346789ABGK]+(?![a-zA-Z])").replace(raw) { token ->
+        token.value.map { key ->
+            when (key) {
+                in '1'..'9' -> "↙↓↘←•→↖↑↗"[key - '1'].toString()
+                else -> "[$key]"
+            }
+        }.joinToString(" ")
+    }
+
 @Composable
 internal fun CartlinkPlaylistBody(
     card: CartlinkCard.Playlist,
@@ -119,12 +129,49 @@ internal fun CartlinkPlaylistBody(
             }
         }
     }
-    if (LocalCartlinkInfo.current?.compact == true) {
+    // Browsing a previous move must never rewrite repetitions or credit an unplayed move.
+    var viewed by remember(stateKey, progress.index) { mutableStateOf(progress.index) }
+    val mini = LocalCartlinkInfo.current?.compact == true
+    val current = card.entries.getOrNull(viewed)
+    val sc2 = card.edition == "sc2"
+    val fighter =
+        current?.combo?.id?.takeIf { sc2 && it.startsWith("sc2-") }
+            ?.removePrefix("sc2-")?.substringBefore("-")?.replaceFirstChar { it.uppercase() }
+    if (fighter != null) {
+        Text("$fighter · ${viewed + 1}/${card.entries.size}", style = MaterialTheme.typography.labelMedium)
+    }
+    if (!mini || LocalCartlinkInfo.current?.editing != true) {
+        Row {
+            TextButton(enabled = viewed > 0, onClick = {
+                manual()
+                viewed--
+            }) { Text("Previous") }
+            if (viewed != progress.index || mini) {
+                TextButton(enabled = viewed < maxOf(progress.index, card.entries.lastIndex), onClick = {
+                    manual()
+                    viewed++
+                }) { Text("Next") }
+            }
+            if (viewed != progress.index) {
+                TextButton(onClick = { viewed = progress.index }) { Text("Return") }
+            }
+        }
+    }
+
+    fun symbols(input: String) = if (sc2) soulcaliburCommand(input) else input
+    if (viewed != progress.index && current != null) {
+        current.combo.steps.forEach {
+            Text(symbols(it.input))
+            Text(it.note.removeSuffix(" (${it.input})"))
+        }
+        return
+    }
+    if (mini) {
         val command = entry?.combo?.steps?.getOrNull(step)
         val details =
             buildList {
                 if (entry != null && command != null) {
-                    add(command.input + " · " + command.note)
+                    add(symbols(command.input) + " · " + command.note.removeSuffix(" (${command.input})"))
                     add(
                         "Entry ${progress.index + 1}/${card.entries.size} · " +
                             "Reps ${progress.repetitions}/${entry.target}",
@@ -150,9 +197,9 @@ internal fun CartlinkPlaylistBody(
     } else {
         Text("Entry ${progress.index + 1} · Reps ${progress.repetitions}/${entry.target}")
         val command = entry.combo.steps[step.coerceIn(0, entry.combo.steps.lastIndex)]
-        Text(command.input, style = MaterialTheme.typography.titleLarge)
-        Text(command.note, style = MaterialTheme.typography.bodySmall)
-        Text("Step ${step + 1}/${entry.combo.steps.size} · Input matching only")
+        Text(symbols(command.input), style = MaterialTheme.typography.titleLarge)
+        Text(command.note.removeSuffix(" (${command.input})"), style = MaterialTheme.typography.bodySmall)
+        if (entry.combo.steps.size > 1) Text("Step ${step + 1}/${entry.combo.steps.size} · Input matching only")
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
                 manual()

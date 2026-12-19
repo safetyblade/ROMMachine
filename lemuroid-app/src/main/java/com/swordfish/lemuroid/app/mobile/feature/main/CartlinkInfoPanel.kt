@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 internal class CartlinkInfoOptions(
+    val editing: Boolean,
+    val edit: () -> Unit,
+    val hideAll: () -> Unit,
     val turned: Boolean,
     val turn: () -> Unit,
     val compact: Boolean,
@@ -138,7 +141,7 @@ internal fun CartlinkInfoPanel(
     }
     val label = MaterialTheme.typography.labelSmall
     Column(
-        Modifier.fillMaxWidth().height((66 + 22 * options.tier).dp)
+        Modifier.fillMaxWidth().heightIn(max = (66 + 22 * options.tier).dp)
             .clickable(enabled = pages.size > 1, onClickLabel = "Next information", onClick = ::next),
     ) {
         Text(
@@ -154,6 +157,13 @@ internal fun CartlinkInfoPanel(
             maxLines = 3 + options.tier,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    if (!options.editing) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = options.toggleCompact) { Text("Full", style = label) }
+            TextButton(onClick = options.edit) { Text("Tools", style = label) }
+        }
+        return
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         TextButton(
@@ -178,5 +188,9 @@ internal fun CartlinkInfoPanel(
                 Text(if (options.cycling) "Pause" else "Rotate", style = label)
             }
         }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        TextButton(onClick = options.hideAll) { Text("Hide all", style = label) }
+        TextButton(onClick = options.edit) { Text("Done", style = label) }
     }
 }

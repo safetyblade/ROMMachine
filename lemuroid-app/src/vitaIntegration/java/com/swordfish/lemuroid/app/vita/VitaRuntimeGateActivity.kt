@@ -251,6 +251,11 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         check(titles.any { it.id == titleId }) {
                             "Title $titleId is not installed in Vita storage. Reinstall it in CARTVAULT."
                         }
+                        val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                        VitaGameData.launchIssue(nativeRoot, titleId)?.let { throw VitaInstallRejected(it) }
+                        if (titleId == VitaGameData.DOUBLE_DRAGON) {
+                            VitaGameData.verify(nativeRoot, titleId)
+                        }
                         titleId
                     }
                 }
@@ -386,7 +391,17 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     diagnosticStage = "CATALOGUE_REFRESH"
                                     val titles = readNativeTitles()
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
-                                    if (before != null) installedId = titles.singleOrNull { it.id !in before }?.id
+                                    if (operation == VitaLaunchContract.GAME && !needsLicense) {
+                                        val added = titles.filter { before != null && it.id !in before }
+                                        val title = titles.singleOrNull { it.id == installedId } ?: added.singleOrNull()
+                                            ?: throw VitaInstallRejected(
+                                                "Vita3K did not confirm a single installed title. Refresh Vita Games.",
+                                            )
+                                        installedId = title.id
+                                        val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                                        val status = VitaGameData.verify(nativeRoot, title.id)
+                                        receipt = "${title.name} · $status"
+                                    }
                                 } else {
                                     val suffix =
                                         if (recoveryRequired) {
@@ -567,7 +582,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     }
                     diagnosticStage = "NATIVE_GAME_INSTALL"
                     val expected = intent.getStringExtra(VitaLaunchContract.EXTRA_REPLACE)
-                    if (expected != null && VitaTitleFiles.packageId(staged, extension == "pkg") != expected) {
+                    val packageId = VitaTitleFiles.packageId(staged, extension == "pkg")
+                    if (expected != null && packageId != expected) {
                         throw VitaInstallRejected("Select the original package for $expected. No files changed.")
                     }
 
@@ -594,7 +610,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             VitaTitleFiles.replace(filesDir.canonicalFile, expected, ::installTitle)
                         }
                     if (!installed) throw VitaInstallRejected("Vita3K rejected the game installation.")
-                    "Vita game installation completed."
+                    installedId = packageId
+                    "Vita package processed."
                 }
             }
         } finally {

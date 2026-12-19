@@ -60,6 +60,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CatalogueCartridgeFro
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
 import com.swordfish.lemuroid.app.shared.setup.SystemExclusionState
 import com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -210,7 +211,7 @@ private fun GemFinderScreenContent(
         val data = input ?: return
         val prefs = preferences
         val currentMode = mode
-        val excluded = exclusionState.excluded
+        val excluded = exclusionState.excluded + NativeGameSystems.SUSPENDED
         val platformMap = platformByRelease
         val installedMap = installedByRelease
         val activeSession = session
@@ -328,7 +329,7 @@ private fun GemFinderScreenContent(
                         }
                     val prepared =
                         GemDiscovery.prepare(
-                            catalogue.manifest.releases,
+                            catalogue.manifest.releases.filter { NativeGameSystems.active(it.systemId) },
                             records,
                             links,
                             shelf,
@@ -397,7 +398,7 @@ private fun GemFinderScreenContent(
                             shelfGames = games,
                             installedByRelease = installedByRelease,
                             wildcardPercent = share,
-                            excludedSystems = exclusionState.excluded,
+                            excludedSystems = exclusionState.excluded + NativeGameSystems.SUSPENDED,
                             juniorAllowedCartridgeIds = juniorAllowedCartridgeIds,
                         )
                     val drawn = activeSession.draw(mode, pool)

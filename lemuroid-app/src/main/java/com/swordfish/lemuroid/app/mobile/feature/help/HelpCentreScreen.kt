@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.console.ReadinessStatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 
 /**
  * Dedicated offline native Help Centre (FINISH-QA-02H / 02I).
@@ -73,7 +74,7 @@ internal fun HelpCentreScreen(
         HelpCentreCatalog.findCategory(initialCategory)?.let { selectedCategoryName = it.name }
     }
 
-    val activeArticle = remember(activeArticleId) { HelpCentreCatalog.findById(activeArticleId) }
+    val activeArticle = remember(activeArticleId) { productArticle(activeArticleId) }
     val selectedCategory = remember(selectedCategoryName) { HelpCentreCatalog.findCategory(selectedCategoryName) }
 
     BackHandler(enabled = activeArticle != null) {
@@ -154,11 +155,11 @@ private fun HelpCentreBrowser(
 ) {
     val results =
         remember(query, selectedCategory) {
-            HelpCentreCatalog.search(query, selectedCategory)
+            HelpCentreCatalog.search(query, selectedCategory).mapNotNull { productArticle(it.id) }
         }
     val commonSetupTasks =
         remember {
-            HelpCentreCatalog.commonSetupTaskIds.mapNotNull(HelpCentreCatalog::findById)
+            HelpCentreCatalog.commonSetupTaskIds.mapNotNull(::productArticle)
         }
 
     Card(
@@ -192,7 +193,7 @@ private fun HelpCentreBrowser(
                 value = query,
                 onValueChange = onQueryChange,
                 label = { Text("Search Help Centre") },
-                placeholder = { Text("e.g. Vita setup, PS3, SafeSave, CARTLINK, controllers") },
+                placeholder = { Text("e.g. Vita setup, SafeSave, CARTLINK, controllers") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -216,7 +217,13 @@ private fun HelpCentreBrowser(
         FilterChip(
             selected = selectedCategory == null,
             onClick = { onSelectCategory(null) },
-            label = { Text("All (${HelpCentreCatalog.articles.size})", maxLines = 1, softWrap = false) },
+            label = {
+                Text(
+                    "All (${HelpCentreCatalog.articles.count { productArticle(it.id) != null }})",
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
             modifier = Modifier.heightIn(min = 44.dp),
         )
         HelpCategory.entries.forEach { category ->
@@ -422,7 +429,7 @@ private fun HelpArticleReader(
 
     val related =
         remember(article.id) {
-            article.relatedIds.mapNotNull(HelpCentreCatalog::findById)
+            article.relatedIds.mapNotNull(::productArticle)
         }
     if (related.isNotEmpty()) {
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
@@ -450,4 +457,19 @@ private fun HelpArticleReader(
     ) {
         Text("Still stuck? Report a Problem")
     }
+}
+
+private val suspendedHelp = Regex("PS3|PlayStation 3|ARMSX3|RPCS3", RegexOption.IGNORE_CASE)
+
+internal fun productArticle(id: String?): HelpArticle? {
+    val article = HelpCentreCatalog.findById(id) ?: return null
+    if (NativeGameSystems.ps3Active) return article
+    if (id in setOf("ps3_setup", "experimental_console_permissions", "experimental_access")) return null
+    val body = article.body.filterNot(suspendedHelp::containsMatchIn)
+    return article.copy(
+        summary = article.summary.takeUnless(suspendedHelp::containsMatchIn) ?: article.title,
+        body = body.ifEmpty { listOf("Open the console in CARTVAULT to check installation and setup.") },
+        keywords = article.keywords.filterNot(suspendedHelp::containsMatchIn),
+        actions = article.actions - HelpActionTarget.OPEN_PS3_MANAGEMENT,
+    )
 }

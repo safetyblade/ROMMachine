@@ -587,6 +587,12 @@ internal fun Consult(
         remember(game.cartridgeId, isJunior) {
             CartlinkPreferencesStore.activeCompanion(context, game)?.takeIf { !isJunior || it.juniorAllowed }
         }
+    val workspaceKey = settings(context, game).name
+    LaunchedEffect(workspaceKey) {
+        context.getSharedPreferences("cartlink", 0).edit()
+            .putLong("restore-$workspaceKey", System.nanoTime()).apply()
+    }
+    var pageSearch by remember(workspaceKey) { mutableStateOf(true) }
     var activeSpec by remember(game.cartridgeId) { mutableStateOf(assignedInitial) }
     var showSelector by remember(game.cartridgeId, initialShowSelector) {
         mutableStateOf(initialShowSelector || assignedInitial == null)
@@ -695,7 +701,8 @@ internal fun Consult(
         } else {
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
             // Expanding Panel <-> Full screen preserves WebView navigation and search state.
-            key(currentSpec.id, resolvedGen, ruleset, attempt) {
+            key(currentSpec.id, resolvedGen, ruleset, attempt, pageSearch, workspaceKey) {
+                val inPage = currentSpec.id == CartlinkRegistry.POKEDECK_ID && pageSearch
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
                 val edition =
@@ -862,7 +869,13 @@ internal fun Consult(
                                         ready = true
                                         if (payload == "ready/2/$nonce") {
                                             runCatching {
-                                                sender.postMessage(WebMessage(CartlinkSearchProtocol.initialise(nonce)))
+                                                // search-init hides all five web search elements. Let the
+                                                // Pokémon page own selection and battle inputs together.
+                                                if (!inPage) {
+                                                    sender.postMessage(
+                                                        WebMessage(CartlinkSearchProtocol.initialise(nonce)),
+                                                    )
+                                                }
                                                 if (builtIn) receipts.previous()?.let(::send)
                                             }
                                         }
@@ -1049,6 +1062,11 @@ internal fun Consult(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
+                    }
+                    if (ready && currentSpec.id == CartlinkRegistry.POKEDECK_ID && !reading) {
+                        TextButton(onClick = { pageSearch = !pageSearch }) {
+                            Text(if (inPage) "Use Android search" else "Search in PokéCartDex")
+                        }
                     }
                     if (ready && searchKinds.isNotEmpty() && reading) {
                         TextButton(onClick = { reading = false }) { Text("Back to search results") }

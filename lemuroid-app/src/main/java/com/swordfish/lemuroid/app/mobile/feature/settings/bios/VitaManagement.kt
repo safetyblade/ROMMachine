@@ -248,7 +248,7 @@ internal fun VitaManagement(
                                 parsedOutcome.copy(
                                     completionNote =
                                         if (siblings.isEmpty()) {
-                                            "Shelf cartridge reconciled. Choose Play in the Games tab."
+                                            "Check Games to verify the installation or add missing data."
                                         } else {
                                             "VPK installed. Review the additional game data before playing."
                                         },
@@ -779,14 +779,20 @@ internal fun VitaManagement(
                             androidx.compose.runtime.key(id) {
                                 var expanded by remember { mutableStateOf(false) }
                                 TextButton(onClick = { expanded = !expanded }) {
-                                    Text(if (expanded) "Close management" else "Manage installation")
+                                    Text(if (expanded) "Close management" else "Manage Game")
                                 }
                                 if (expanded) {
                                     VitaDataAction(id, authorise, !busy && actionsEnabled) {
                                         onCatalogueChanged(false)
                                         stateRevision++
                                     }
-                                    VitaTitleActions(id, titleDatabase, authorise, !busy && actionsEnabled) {
+                                    VitaTitleActions(
+                                        id,
+                                        titleDatabase,
+                                        authorise,
+                                        !busy && actionsEnabled,
+                                        stateRevision,
+                                    ) {
                                         nativeTitles = VitaInstalledCatalogue.read(context)
                                         if (it && selectedTitle == id) selectedTitle = null
                                         onCatalogueChanged(!it)
@@ -799,7 +805,7 @@ internal fun VitaManagement(
                     supplementary = {
                         if (folderError.isNotEmpty()) Text(folderError)
                         if (completedPackage && (siblings.isNotEmpty() || selectedTitle != null)) {
-                            Text("Optional game data · check the installed title before adding files.")
+                            Text("Select the installed game and review its additional files.")
                             if (selectedTitle == null) {
                                 nativeTitles.orEmpty().forEach { title ->
                                     TextButton(
@@ -807,7 +813,14 @@ internal fun VitaManagement(
                                     ) { Text("${title.name} · ${title.id}") }
                                 }
                             } else {
-                                TextButton(onClick = { selectedTitle = null }) { Text("Change title · $selectedTitle") }
+                                TextButton(onClick = {
+                                    selectedTitle = null
+                                }) {
+                                    Text(
+                                        "Change title · " +
+                                            nativeTitles?.firstOrNull { it.id == selectedTitle }?.name.orEmpty(),
+                                    )
+                                }
                                 selectedTitle?.let { id ->
                                     androidx.compose.runtime.key(id) {
                                         VitaDataAction(id, authorise, !busy && actionsEnabled, siblings) {
@@ -1297,7 +1310,7 @@ private fun VitaGamesSection(
                             Text("Install Game")
                         }
                         TextButton(onClick = onInstallFolder, enabled = !busy) {
-                            Text("Choose VPK folder with data ZIPs")
+                            Text("Choose a folder with a VPK and ZIP, 7z or extracted data")
                         }
                     } else {
                         Button(
@@ -1479,6 +1492,9 @@ private fun VitaGamesSection(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
+                                }
+                                if (game != null && title.id == "GTASA0000") {
+                                    Text("Check port dependencies in Manage Game before playing.")
                                 }
                                 manageTitle(title.id)
                                 if (game != null) {

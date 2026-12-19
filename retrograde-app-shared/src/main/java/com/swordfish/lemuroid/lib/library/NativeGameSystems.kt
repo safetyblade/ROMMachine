@@ -6,6 +6,12 @@ import com.swordfish.lemuroid.lib.core.CoreVariable
 
 /** Native expansions use the existing library/game screen. Enabled independently in engineering APKs. */
 object NativeGameSystems {
+    const val SUSPENDED = BuildConfig.SUSPENDED_SYSTEM
+
+    fun active(system: String) = system != SUSPENDED
+
+    val ps3Active get() = active(SystemID.PLAYSTATION_3.dbname)
+
     fun enabled(): List<GameSystem> {
         val requested = BuildConfig.NATIVE_SYSTEMS.split(",").toSet()
         // The shelf is a game collection, even when Xenia is not in this APK.
@@ -14,7 +20,7 @@ object NativeGameSystems {
         return configurations().filter {
             it.id in setOf(SystemID.XBOX360, SystemID.WII_U, SystemID.PLAYSTATION_3, SystemID.PLAYSTATION_VITA) ||
                 it.id.dbname in requested
-        }
+        }.filter { active(it.id.dbname) }
     }
 
     fun configurations(): List<GameSystem> =
