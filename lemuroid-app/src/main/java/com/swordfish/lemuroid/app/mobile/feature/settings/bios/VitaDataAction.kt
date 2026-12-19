@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.MaintenanceLeaseOutcome
 import com.swordfish.lemuroid.app.shared.game.StorageOperationKind
+import com.swordfish.lemuroid.app.shared.game.vita.VitaDependencies
 import com.swordfish.lemuroid.app.shared.game.vita.VitaGameData
 import com.swordfish.lemuroid.app.shared.game.vita.VitaTitleFiles
 import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
@@ -104,12 +107,29 @@ internal fun vitaFolder(
     return selectVitaPackage(files)
 }
 
+internal fun selectInstallSet(files: List<VitaDocument>): Pair<VitaDocument, List<VitaDocument>> {
+    val packages = files.filter { it.name.substringAfterLast('.').lowercase() in setOf("pkg", "vpk") }
+    val game =
+        requireNotNull(packages.singleOrNull() ?: files.singleOrNull()?.takeIf { it.name.endsWith(".zip", true) }) {
+            "Select one VPK or PKG with data archives, or one game ZIP. Add data later for a game ZIP."
+        }
+    val archives = files - game
+    require(archives.all { it.name.substringAfterLast('.').lowercase() in setOf("zip", "7z", "apk", "obb") }) {
+        "Choose ZIP or 7z game data. Import modules in Firmware and Dependencies."
+    }
+    return game to archives
+}
+
 internal fun selectVitaPackage(files: List<VitaDocument>): Pair<VitaDocument, List<VitaDocument>> {
     val vpk =
         requireNotNull(files.singleOrNull { it.directory == null && it.name.endsWith(".vpk", true) }) {
             "Choose a folder with exactly one VPK, or use Install Game and add the ZIP from Cartridge management."
         }
-    return vpk to files.filter { it.directory != null || ArchiveReader.isArchiveName(it.name) }.sortedBy { it.name }
+    return vpk to
+        files.filter {
+            it.directory != null || ArchiveReader.isArchiveName(it.name) ||
+                it.name.substringAfterLast('.').lowercase() in setOf("apk", "obb")
+        }.sortedBy { it.name }
 }
 
 private val VitaGameData.Plan.fileCount: String get() = if (count == 1) "1 file" else "$count files"
@@ -136,6 +156,8 @@ internal fun VitaDataAction(
     val scope = rememberCoroutineScope()
     var busy by remember(id) { mutableStateOf(false) }
     var status by remember(id) { mutableStateOf("") }
+    var replaceMedia by remember(id) { mutableStateOf(false) }
+    var done by remember(id, suggestions) { mutableStateOf(emptySet<Uri>()) }
     var review by remember(id) { mutableStateOf<Review?>(null) }
     val root = context.filesDir.canonicalFile
     val nativeName =
@@ -153,6 +175,7 @@ internal fun VitaDataAction(
     }
 
     fun select(document: VitaDocument) {
+        replaceMedia = false
         if (busy || !enabled) return
         busy = true
         status = "Inspecting supplementary data…"
@@ -168,7 +191,10 @@ internal fun VitaDataAction(
                                     DocumentFile.fromSingleUri(context, document.uri)?.name.orEmpty()
                                 }
                             }
-                        require(ArchiveReader.isArchiveName(name)) { "Choose supplementary ZIP or 7z data." }
+                        val androidData = name.substringAfterLast('.').lowercase() in setOf("apk", "obb")
+                        require(ArchiveReader.isArchiveName(name) || (id == VitaGameData.GTA && androidData)) {
+                            "Choose supported game data for this title."
+                        }
                         val seven = name.endsWith(".7z", true)
                         val zip = File.createTempFile("vita-data-", ".zip", context.cacheDir)
                         activeFile.set(zip)
@@ -260,7 +286,11 @@ internal fun VitaDataAction(
             }
             Text("Choose ZIP or 7z in Files, or select an extracted folder.")
             if (doom) Text(VitaGameData.dependency(root))
-            suggestions.forEach { file ->
+            if (id == VitaGameData.GTA) {
+                Text("Use your own Android v2.00 APK, main OBB, patch OBB and the port’s gamefiles.zip in order.")
+                Text("Only assets and the ARMv7 game library are read from the APK. No Android app is installed.")
+            }
+            suggestions.filterNot { it.uri in done }.forEach { file ->
                 TextButton(enabled = enabled && !busy, onClick = { select(file) }) { Text("Review ${file.name}") }
             }
             TextButton(enabled = enabled && !busy, onClick = { removeData = true }) {
@@ -368,9 +398,11 @@ internal fun VitaDataAction(
                     }) { Text(if (shared) "Use application folder" else "Use ux0:data") }
                 }
                 Text("$parent/$destination")
-                Text(
-                    "Check the game instructions. Conflicting files block installation. Saves are preserved.",
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = replaceMedia, onCheckedChange = { replaceMedia = it })
+                    Text("Replace unchanged media previously imported by CARTDECK")
+                }
+                Text("Saves, modified files and untracked content are protected.")
                 Row {
                     TextButton(onClick = ::cancel) { Text("Cancel") }
                     TextButton(
@@ -399,6 +431,7 @@ internal fun VitaDataAction(
                                                     folder,
                                                     shared,
                                                     nativeName,
+                                                    replaceMedia,
                                                 ) { bytes, total ->
                                                     job.ensureActive()
                                                     val next = (bytes * 100 / total).toInt()
@@ -414,6 +447,7 @@ internal fun VitaDataAction(
                                     }
                                     val installed = "Verified ${selected.plan.fileCount} in $parent/$folder."
                                     status = installed
+                                    done = done + selected.document.uri
                                     runCatching { onInstalled() }.onFailure {
                                         status = "$installed Refresh the Vita catalogue."
                                     }
@@ -502,34 +536,10 @@ internal fun VitaTitleActions(
                 }
             }
         }
-    val shaderPicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null && enabled && !pending) {
-                pending = true
-                scope.launch {
-                    try {
-                        check(authorise()) { "Manager authorisation required." }
-                        withContext(Dispatchers.IO) {
-                            val name = DocumentFile.fromSingleUri(context, uri)?.name.orEmpty()
-                            val result =
-                                GameProcessLock.withMaintenanceLease(context, StorageOperationKind.GAME_INSTALL) {
-                                    requireNotNull(context.contentResolver.openInputStream(uri)).use {
-                                        VitaGameData.importShader(vita, name, it)
-                                    }
-                                }
-                            check(result == MaintenanceLeaseOutcome.ACQUIRED) {
-                                "Finish the running game or install and retry."
-                            }
-                        }
-                        detail = "Shader library imported. Engine loading still needs a launch test."
-                        checkNumber++
-                    } catch (error: Exception) {
-                        detail = error.message ?: "Cannot import the shader library."
-                    } finally {
-                        pending = false
-                    }
-                }
-            }
+    val verifyRemoval =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            detail = result.data?.getStringExtra(contract.EXTRA_RECEIPT) ?: "Refresh to verify removal in Vita3K."
+            scope.launch { runCatching { onChanged(true) } }
         }
 
     Card(Modifier.fillMaxWidth()) {
@@ -587,31 +597,10 @@ internal fun VitaTitleActions(
         if (requirements.isEmpty()) {
             Text("No additional components registered for this title. Check Vita Setup for firmware and fonts.")
         }
-        requirements.forEach { requirement ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(requirement.name, style = MaterialTheme.typography.titleSmall)
-                    Text(if (requirement.available) "File found · runtime unverified" else "Missing or unconfigured")
-                    Text(requirement.explanation, style = MaterialTheme.typography.bodySmall)
-                    requirement.source?.let { url ->
-                        TextButton(onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)),
-                                )
-                            }.onFailure { detail = "Could not open the setup guide." }
-                        }) { Text("Open source / setup guide") }
-                    }
-                    if (requirement.canImport && !requirement.available) {
-                        Button(
-                            enabled = enabled && !pending,
-                            onClick = { shaderPicker.launch(arrayOf("*/*")) },
-                        ) { Text("Import shader library") }
-                    }
-                    if (requirement.name == "ARMv7 libGTASA.so" && !requirement.available) {
-                        TextButton(onClick = { dataExpanded = true }) { Text("Add game data") }
-                    }
-                }
+        if (requirements.isNotEmpty()) {
+            VitaDependencyManager(authorise, enabled && !pending, id) { checkNumber++ }
+            requirements.firstOrNull { it.name == "ARMv7 libGTASA.so" }?.let {
+                Text(if (it.available) "ARMv7 game library found" else it.explanation)
             }
         }
     }
@@ -645,7 +634,7 @@ internal fun VitaTitleActions(
     if (removing) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { removing = false },
-            title = { Text("Uninstall $id?") },
+            title = { Text("Uninstall ${nativeName.ifBlank { id }}?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -654,10 +643,10 @@ internal fun VitaTitleActions(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = removeImportedMedia, onCheckedChange = { removeImportedMedia = it })
-                        Text("Also remove separately imported media")
+                        Text("Also remove updates, add-ons, app metadata and separately imported media")
                     }
                     Text(
-                        "Only recorded, unchanged imports exclusive to this title are removed. " +
+                        "For shared media, only recorded, unchanged imports exclusive to this title are removed. " +
                             "Shared and modified files stay.",
                     )
                     TextButton(onClick = { saveUser = null }) { Text("Keep all saves") }
@@ -684,7 +673,11 @@ internal fun VitaTitleActions(
                                     .uninstall(context, database, id, saveUser, removeImportedMedia)
                             }
                             detail = saveUser?.let { "Removed $id and user $it saves." } ?: "Removed $id. Saves kept."
-                            onChanged(true)
+                            verifyRemoval.launch(
+                                android.content.Intent().setClassName(context, contract.ACTIVITY)
+                                    .putExtra(contract.EXTRA_DISCOVER, true)
+                                    .putExtra(contract.EXTRA_VERIFY_REMOVED, id),
+                            )
                         } catch (e: Exception) {
                             detail = e.message ?: "Check storage and refresh the Vita catalogue."
                             if (removeImportedMedia) detail += " Selected media removal may already have completed."
@@ -706,5 +699,182 @@ private fun VitaSetupStatusRow(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
         Text(detail, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun VitaDependencyManager(
+    authorise: suspend () -> Boolean,
+    enabled: Boolean,
+    title: String? = null,
+    changed: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val root = remember(context) { File(context.filesDir.canonicalFile, "cartdeck/vita-owner/vita") }
+    val modules =
+        VitaDependencies.modules.filter {
+            title == null || title == VitaGameData.GTA || it == VitaDependencies.shader
+        }
+    var ready by remember { mutableStateOf(emptyMap<String, String>()) }
+    var kernel by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<VitaDependencies.Module?>(null) }
+    var remove by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var revision by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(revision, title) {
+        if (VitaDependencies.bridge in modules) {
+            kernel =
+                withContext(Dispatchers.IO) {
+                    val checks = VitaGameData.requirements(root, VitaGameData.GTA).take(2)
+                    when {
+                        checks.all { it.available } -> "GTA guest modules configured · loading unverified"
+                        else -> "GTA needs " + checks.filterNot { it.available }.joinToString { it.name }
+                    }
+                }
+        }
+        ready =
+            withContext(Dispatchers.IO) {
+                modules.associate { module ->
+                    module.name to
+                        when {
+                            module == VitaDependencies.fix && !File(root, module.path).exists() -> "Handled by engine"
+                            VitaDependencies.valid(root, module) ->
+                                if (module.digest == null) "Header checked" else "Hash verified"
+                            File(root, module.path).exists() -> "Invalid file"
+                            module == VitaDependencies.shader && VitaDependencies.externalShader(root) ->
+                                "External · GTA only"
+                            else -> "Missing"
+                        }
+                }
+            }
+    }
+
+    fun apply(
+        files: List<Uri>,
+        delete: Boolean,
+    ) {
+        if (!enabled || busy) return
+        val target = selected
+        busy = true
+        status = "Checking files…"
+        scope.launch {
+            try {
+                check(authorise()) { "Manager authorisation required." }
+                status =
+                    withContext(Dispatchers.IO) {
+                        val results = mutableListOf<String>()
+                        val lease =
+                            GameProcessLock.withMaintenanceLease(context, StorageOperationKind.GAME_INSTALL) {
+                                if (delete) {
+                                    VitaDependencies.change(root, requireNotNull(target), null, true)
+                                    results += "${target.name} removed."
+                                } else {
+                                    val choices =
+                                        files.map { uri ->
+                                            val name = DocumentFile.fromSingleUri(context, uri)?.name
+                                            val spec =
+                                                requireNotNull(modules.singleOrNull { it.name == name }) {
+                                                    "Select only the listed Vita modules with their original filenames."
+                                                }
+                                            require(target == null || spec == target) { "Choose ${target?.name}." }
+                                            spec to uri
+                                        }
+                                    require(choices.distinctBy { it.first }.size == choices.size) {
+                                        "Select one copy per module."
+                                    }
+                                    for ((spec, uri) in choices) {
+                                        val result =
+                                            runCatching {
+                                                requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                                                    VitaDependencies.change(root, spec, it, target != null)
+                                                }
+                                            }
+                                        val action = if (result.isSuccess) "Imported" else "Failed"
+                                        val message = result.exceptionOrNull()?.message ?: action
+                                        results += "${spec.name} · $message"
+                                    }
+                                }
+                            }
+                        check(lease == MaintenanceLeaseOutcome.ACQUIRED) { "Finish gameplay or SafeSave first." }
+                        results.joinToString("\n")
+                    }
+            } catch (e: Exception) {
+                status = e.message ?: "Cannot update dependencies."
+            } finally {
+                busy = false
+                revision++
+                changed()
+            }
+        }
+    }
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+            if (files.isNotEmpty()) apply(files, false)
+        }
+    Text("Dependencies", style = MaterialTheme.typography.titleMedium)
+    Text("File checks only. Runtime loading requires a game session.", style = MaterialTheme.typography.bodySmall)
+    FlowRow {
+        TextButton(enabled = enabled && !busy, onClick = {
+            selected = null
+            picker.launch(arrayOf("*/*"))
+        }) { Text("Import files") }
+        TextButton(enabled = !busy, onClick = {
+            revision++
+            changed()
+        }) { Text("Validate") }
+    }
+    if (status.isNotEmpty()) Text(status)
+    if (kernel.isNotEmpty()) Text(kernel, style = MaterialTheme.typography.bodySmall)
+    modules.forEach { module ->
+        var expanded by remember(module) { mutableStateOf(false) }
+        TextButton(onClick = { expanded = !expanded }) {
+            Text("${if (expanded) "−" else "+"} ${module.name} · ${ready[module.name] ?: "Checking"}")
+        }
+        if (expanded) {
+            Text("${module.version} · ${module.path.replaceFirst("/",":")}")
+            Text(module.guide)
+            if (module == VitaDependencies.fix) {
+                Text(
+                    "Vita3K lacks the physical mount hook. This module stays inactive.",
+                )
+            }
+            val exists = ready[module.name] in setOf("Header checked", "Hash verified", "Invalid file")
+            FlowRow {
+                TextButton(enabled = enabled && !busy, onClick = {
+                    selected = module
+                    picker.launch(arrayOf("*/*"))
+                }) { Text(if (exists) "Replace" else "Import") }
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(module.url)),
+                        )
+                    }.onFailure { status = "Open ${module.url} in a browser." }
+                }) { Text(if (module.digest == null) "Extraction guide" else "Official download") }
+                if (exists) {
+                    TextButton(enabled = enabled && !busy, onClick = {
+                        selected = module
+                        remove = true
+                    }) { Text("Remove") }
+                }
+            }
+        }
+    }
+    if (remove) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { remove = false },
+            title = { Text("Remove ${selected?.name}?") },
+            text = { Text("Other Vita ports may require this file. Game data and saves will stay.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    remove = false
+                    apply(emptyList(), true)
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { remove = false }) { Text("Cancel") } },
+        )
     }
 }

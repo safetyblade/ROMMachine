@@ -45,9 +45,28 @@ internal object VitaTitleFiles {
         checked(File(root, "cartdeck/vita-owner/vita/ux0/user")).list().orEmpty()
             .filter { it.matches(Regex("[0-9]{2}")) && save(root, id, it).isDirectory }.sorted()
 
+    private val extras = listOf("patch", "addcont", "appmeta")
+
+    private fun extra(
+        root: File,
+        kind: String,
+        id: String,
+    ): File {
+        requireNotNull(VitaLaunchContract.installedTitleUri(id))
+        return checked(File(root, "cartdeck/vita-owner/vita/ux0/$kind/$id"))
+    }
+
     fun recover(root: File) {
         val stage = stage(root)
         if (!stage.exists()) return
+        if (!File(stage, "committed").isFile) {
+            for (kind in extras) {
+                val previous = checked(File(stage, kind))
+                if (!previous.exists()) continue
+                val destination = extra(root, kind, checked(File(stage, "title")).readText())
+                check(!destination.exists() && previous.renameTo(destination)) { "Cannot restore Vita $kind." }
+            }
+        }
         val saved = checked(File(stage, "saved"))
         if (saved.exists() && !File(stage, "committed").isFile) {
             val destination =
@@ -87,6 +106,7 @@ internal object VitaTitleFiles {
         root: File,
         id: String,
         removeSaveFor: String? = null,
+        removeExtras: Boolean = false,
         retire: suspend () -> Unit,
     ) {
         val stage = begin(root, id)
@@ -101,6 +121,16 @@ internal object VitaTitleFiles {
                 }
                 check(source.renameTo(File(stage, "saved"))) { "Cannot stage Vita saves." }
             }
+            if (removeExtras) {
+                for (kind in extras) {
+                    val source = extra(root, kind, id)
+                    if (!source.exists()) continue
+                    check(source.isDirectory)
+                    safeTree(source)
+                    check(source.renameTo(File(stage, kind))) { "Could not stage $kind for removal." }
+                }
+            }
+            check(!title(root, id).exists())
             retire()
             check(File(stage, "committed").createNewFile())
         } finally {
@@ -136,6 +166,32 @@ internal object VitaTitleFiles {
             recover(root)
         }
     }
+
+    fun archiveIssue(file: File): String? =
+        try {
+            ZipFile(file).use { zip ->
+                var metadata = false
+                var executable = false
+                for (entry in zip.entries()) {
+                    val path = entry.name
+                    if (path.contains(
+                            "sce_module/steroid.suprx",
+                        )
+                    ) {
+                        return "Vitamin dumps are unsupported. Use a supported dump."
+                    }
+                    if (path.endsWith("sce_sys/param.sfo")) metadata = true
+                    if (path.substringAfterLast('/') == "eboot.bin" && entry.size > 0) executable = true
+                }
+                when {
+                    !metadata -> "Missing sce_sys/param.sfo. Use Add game data for supplementary archives."
+                    !executable -> "Missing eboot.bin. Choose a complete application package."
+                    else -> null
+                }
+            }
+        } catch (_: java.util.zip.ZipException) {
+            "Damaged ZIP or VPK. Check the source archive."
+        }
 
     fun packageId(
         file: File,

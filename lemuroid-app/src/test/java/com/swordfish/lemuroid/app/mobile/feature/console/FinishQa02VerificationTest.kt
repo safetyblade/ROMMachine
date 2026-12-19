@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDataAction
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDocument
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagementPreviewState
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.selectInstallSet
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.selectVitaPackage
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3EngineStatusSnapshot
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
@@ -118,6 +119,9 @@ class FinishQa02VerificationTest {
         assertTrue(compose.onAllNodesWithText("Experimental").fetchSemanticsNodes().isEmpty())
         compose.onAllNodesWithText("Setup incomplete").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("off by default", substring = true).fetchSemanticsNodes().isEmpty())
+        for (label in listOf("Install Game", "Installed Games", "Firmware and Dependencies", "Storage Management")) {
+            compose.onNodeWithText(label).assertExists()
+        }
         saveScreenshot("vita-overview-portrait")
 
         // Tap Complete Setup -> switches in-place to Setup tab, never redirects to BIOS Management
@@ -131,6 +135,9 @@ class FinishQa02VerificationTest {
         compose.onNodeWithText("Select firmware").assertExists()
         compose.onNodeWithText("Select fonts").assertExists()
         compose.onNodeWithText("Verify firmware & fonts").assertExists()
+        compose.onNodeWithText("Import files").assertExists()
+        compose.onNodeWithText("kubridge.skprx ·", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Official download").assertExists()
         saveScreenshot("vita-setup-firmware-fonts")
     }
 
@@ -209,6 +216,9 @@ class FinishQa02VerificationTest {
         val media = VitaDocument("Media.zip", android.net.Uri.fromFile(zip))
         val packageFile = VitaDocument("Double Dragon IV.vpk", android.net.Uri.EMPTY)
         val pair = selectVitaPackage(listOf(media, packageFile, VitaDocument("readme.txt", android.net.Uri.EMPTY)))
+        val seven = VitaDocument("Audio.7z", android.net.Uri.EMPTY)
+        assertEquals(packageFile to listOf(media, seven), selectInstallSet(listOf(media, packageFile, seven)))
+        assertTrue(runCatching { selectInstallSet(listOf(packageFile, packageFile, media)) }.isFailure)
         assertEquals(packageFile, pair.first)
         assertEquals(listOf(media), pair.second)
         assertTrue(runCatching { selectVitaPackage(listOf(packageFile, packageFile, media)) }.isFailure)

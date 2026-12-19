@@ -248,6 +248,10 @@ internal class VitaArcControls(
     }
 
     /** Force a fresh Compose measurement and discard old pointer recognisers. */
+    fun boundToCurrentViews() =
+        !closed && host.getmOverlay() === overlay &&
+            host.cartdeckGuestSurface() === guest && guest.parent === parent && deck.parent === parent
+
     fun rebindLayout() {
         if (closed) return
         release()

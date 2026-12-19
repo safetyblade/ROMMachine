@@ -98,7 +98,7 @@ object VitaInstalledCatalogue {
                     val journal = LibraryRefreshJournal(context)
                     journal.prepare(dao.selectShelfGames().first(), retired.selectAll())
                     try {
-                        VitaTitleFiles.remove(context.filesDir.canonicalFile, id, removeSaveFor) {
+                        VitaTitleFiles.remove(context.filesDir.canonicalFile, id, removeSaveFor, removeImportedMedia) {
                             database.withTransaction {
                                 dao.selectByFileUri(uri)?.let { game ->
                                     val record =

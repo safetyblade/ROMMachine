@@ -70,6 +70,7 @@ import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaDependencies
 import com.swordfish.lemuroid.app.shared.game.vita.VitaGameData
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
@@ -252,7 +253,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             "Title $titleId is not installed in Vita storage. Reinstall it in CARTVAULT."
                         }
                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
-                        VitaGameData.launchIssue(nativeRoot, titleId)?.let { throw VitaInstallRejected(it) }
+                        diagnosticStage = "GUEST_DEPENDENCIES"
+                        VitaDependencies.prepare(nativeRoot, titleId)
                         if (titleId == VitaGameData.DOUBLE_DRAGON) {
                             VitaGameData.verify(nativeRoot, titleId)
                         }
@@ -361,6 +363,12 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 ensurePreparing()
                                 VitaTitleFiles.recover(filesDir.canonicalFile)
                                 val ready = initialiseNative()
+                                val removed = intent.getStringExtra(VitaLaunchContract.EXTRA_VERIFY_REMOVED)
+                                if (removed != null && !ready) {
+                                    throw VitaInstallRejected(
+                                        "Restore firmware before verifying removal.",
+                                    )
+                                }
                                 val before =
                                     if (operation == VitaLaunchContract.GAME && ready) {
                                         runCatching { readNativeTitles().map { it.id }.toSet() }.getOrNull()
@@ -391,6 +399,17 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     diagnosticStage = "CATALOGUE_REFRESH"
                                     val titles = readNativeTitles()
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
+                                    if (removed != null) {
+                                        val root = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                                        if (VitaLaunchContract.installedTitleUri(removed) == null ||
+                                            titles.any { it.id == removed } || File(root, "ux0/app/$removed").exists()
+                                        ) {
+                                            throw VitaInstallRejected(
+                                                "Title still present. Refresh installed games and retry.",
+                                            )
+                                        }
+                                        receipt = "Removal verified in Vita3K and storage."
+                                    }
                                     if (operation == VitaLaunchContract.GAME && !needsLicense) {
                                         val added = titles.filter { before != null && it.id !in before }
                                         val title =
@@ -431,6 +450,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         when (failure) {
                             is VitaInstallRejected -> failure.message.orEmpty()
                             is SecurityException -> "File or storage access denied. Select the document again."
+                            is java.util.zip.ZipException -> "Damaged ZIP or VPK. Check the original package."
                             is java.io.IOException ->
                                 "Storage read or write failed. Check available space and file access."
                             is LinkageError ->
@@ -570,6 +590,14 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             while (entries.hasMoreElements()) {
                                 ensurePreparing()
                                 val entry = entries.nextElement()
+                                if (entry.name.removeSuffix("/").split('/').any {
+                                        it.isBlank() || it == ".." || it == "." || '\\' in it || ':' in it
+                                    }
+                                ) {
+                                    throw VitaInstallRejected(
+                                        "Unsafe archive path. Choose a clean application package.",
+                                    )
+                                }
                                 if (entry.size !in 0..remaining) {
                                     throw VitaInstallRejected(
                                         "Not enough storage for the expanded game. Free space and retry.",
@@ -583,6 +611,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                     }
                     diagnosticStage = "NATIVE_GAME_INSTALL"
                     val expected = intent.getStringExtra(VitaLaunchContract.EXTRA_REPLACE)
+                    if (extension != "pkg") {
+                        VitaTitleFiles.archiveIssue(staged)?.let { throw VitaInstallRejected(it) }
+                    }
                     val packageId = VitaTitleFiles.packageId(staged, extension == "pkg")
                     if (expected != null && packageId != expected) {
                         throw VitaInstallRejected("Select the original package for $expected. No files changed.")
@@ -610,7 +641,15 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             beginNativeOperation()
                             VitaTitleFiles.replace(filesDir.canonicalFile, expected, ::installTitle)
                         }
-                    if (!installed) throw VitaInstallRejected("Vita3K rejected the game installation.")
+                    if (!installed) {
+                        throw VitaInstallRejected(
+                            when {
+                                extension == "pkg" -> "PKG rejected. Check file integrity and matching licence."
+                                packageId == null -> "Check param.sfo, eboot.bin and dump format."
+                                else -> "Vita3K rejected $packageId. Check dump format, licence and available space."
+                            },
+                        )
+                    }
                     installedId = packageId
                     "Vita package processed."
                 }
@@ -627,6 +666,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_RUNTIME) return
+        runCatching { VitaDependencies.clearSession(File(filesDir.canonicalFile, "cartdeck/vita-owner/vita")) }
         if (resultCode != Activity.RESULT_OK) {
             fail(data?.getStringExtra("cartdeck.failure") ?: "Vita stopped before a verified native session exit.")
             return
@@ -765,6 +805,13 @@ class VitaGameplayActivity : Emulator() {
     private fun refreshArcControls() {
         val overlay = getmOverlay() ?: return
         if (arcFallback || quitRequested || isFinishing || isDestroyed) return
+        if (arcControls?.boundToCurrentViews() == false) {
+            releaseGameplayInputs()
+            removeArcControls()
+            rearPad?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            rearPad = null
+            installRearPad()
+        }
         overlay.setCartdeckSharedControls(true)
         val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
         arcControls?.let { current ->

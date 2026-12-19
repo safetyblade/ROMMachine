@@ -48,7 +48,6 @@ import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationParser
 import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationProgressCard
 import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationResultCard
 import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleReadinessState
-import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleSectionTabs
 import com.swordfish.lemuroid.app.mobile.feature.console.ReadinessStatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
@@ -420,6 +419,37 @@ internal fun VitaManagement(
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::reviewSelection)
+    val packagePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+            if (files.isEmpty()) {
+                reviewSelection(null)
+            } else {
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            require(files.size <= 32) { "Select one game and up to 31 data archives." }
+                            selectInstallSet(
+                                files.map { uri ->
+                                    val name =
+                                        androidx.documentfile.provider.DocumentFile.fromSingleUri(
+                                            context,
+                                            uri,
+                                        )?.name
+                                    VitaDocument(requireNotNull(name) { "Cannot read filename." }, uri)
+                                },
+                            )
+                        }
+                    }.onSuccess { (game, archives) ->
+                        siblings = archives
+                        reviewSelection(game.uri)
+                    }.onFailure {
+                        folderError = it.message ?: "Select one Vita package."
+                        busy = false
+                        activeTarget = null
+                    }
+                }
+            }
+        }
     val folderPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri == null) {
@@ -459,7 +489,11 @@ internal fun VitaManagement(
                 selectedTitle = null
                 folderError = ""
             }
-            if (folder) folderPicker.launch(null) else picker.launch(arrayOf("*/*"))
+            when {
+                folder -> folderPicker.launch(null)
+                target == VitaComponentTarget.INSTALL_GAME -> packagePicker.launch(arrayOf("*/*"))
+                else -> picker.launch(arrayOf("*/*"))
+            }
         } else {
             scope.launch {
                 if (authorise()) {
@@ -536,7 +570,7 @@ internal fun VitaManagement(
                 Text(
                     summary +
                         if (currentTarget == VitaComponentTarget.INSTALL_GAME && siblings.isNotEmpty()) {
-                            "\nFound ${siblings.size} data source(s). Review after installation."
+                            "\nGame data · Review after installation\n" + siblings.joinToString("\n") { it.name }
                         } else {
                             ""
                         },
@@ -657,7 +691,27 @@ internal fun VitaManagement(
             onOpenHelp = onOpenHelp?.let { open -> { open("vita_setup") } },
         )
 
-        ConsoleSectionTabs(selected = section, onSelect = { section = it })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (section != ConsoleManagementSection.GAMES) {
+                Button(enabled = !busy && actionsEnabled, onClick = {
+                    section = if (setupReady) ConsoleManagementSection.GAMES else ConsoleManagementSection.SETUP
+                    if (setupReady) startOperation(VitaComponentTarget.INSTALL_GAME)
+                }) { Text("Install Game") }
+            }
+            listOf(
+                ConsoleManagementSection.GAMES to "Installed Games",
+                ConsoleManagementSection.SETUP to "Firmware and Dependencies",
+                ConsoleManagementSection.ADVANCED to "Storage Management",
+                ConsoleManagementSection.OVERVIEW to "Overview",
+            ).forEach { (destination, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = section == destination,
+                    enabled = !busy,
+                    onClick = { section = destination },
+                    label = { Text(label) },
+                )
+            }
+        }
 
         if (busy || previewState?.activeOperationName != null) {
             ConsoleOperationProgressCard(
@@ -724,6 +778,7 @@ internal fun VitaManagement(
             }
 
             ConsoleManagementSection.SETUP -> {
+                VitaDependencyManager(authorise, !busy && actionsEnabled) { stateRevision++ }
                 VitaSetupSection(
                     unavailable = unavailable,
                     firmwareReadiness = firmwareReadiness,
@@ -808,7 +863,14 @@ internal fun VitaManagement(
                     supplementary = {
                         if (folderError.isNotEmpty()) Text(folderError)
                         if (completedPackage && (siblings.isNotEmpty() || selectedTitle != null)) {
-                            Text("Select the installed game and review its additional files.")
+                            Text("Application installed · Review data and dependencies")
+                            if (selectedTitle == com.swordfish.lemuroid.app.shared.game.vita.VitaGameData.GTA) {
+                                VitaDependencyManager(
+                                    authorise,
+                                    !busy && actionsEnabled,
+                                    selectedTitle,
+                                ) { stateRevision++ }
+                            }
                             if (selectedTitle == null) {
                                 nativeTitles.orEmpty().forEach { title ->
                                     TextButton(
@@ -1305,6 +1367,7 @@ private fun VitaGamesSection(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (setupReady) {
+                        Text("Select a VPK, PKG or game ZIP. Include related ZIP or 7z data in the same selection.")
                         Button(
                             onClick = onInstallGame,
                             enabled = !busy,

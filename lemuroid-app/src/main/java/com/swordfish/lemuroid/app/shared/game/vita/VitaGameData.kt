@@ -25,6 +25,12 @@ internal object VitaGameData {
             bytes[16].toInt() == 3 && bytes[17].toInt() == 0 &&
             bytes[18].toInt() == 40 && bytes[19].toInt() == 0
 
+    internal fun shaderHeader(input: java.io.InputStream): Boolean {
+        val header = ByteArray(52)
+        java.io.DataInputStream(input).readFully(header)
+        return header.take(4) == listOf<Byte>(83, 67, 69, 0) || armLibrary(header)
+    }
+
     private fun libraryHeader(input: java.io.InputStream): Boolean {
         val bytes = ByteArray(52)
         return runCatching {
@@ -68,6 +74,7 @@ internal object VitaGameData {
         val result = mutableListOf<Requirement>()
         if (id == GTA) {
             val kernel = configuredKernel(vita)
+            val managed = VitaDependencies.managed(vita)
 
             fun configured(plugin: String): Boolean =
                 kernel.any { entry ->
@@ -79,7 +86,7 @@ internal object VitaGameData {
             result +=
                 Requirement(
                     "kubridge.skprx",
-                    configured("kubridge.skprx"),
+                    managed || configured("kubridge.skprx"),
                     "Kernel extension for the port. Engine loading is unverified; " +
                         "CARTDECK will not edit global kernel configuration.",
                     "https://github.com/TheOfficialFloW/kubridge/releases/",
@@ -87,15 +94,17 @@ internal object VitaGameData {
             result +=
                 Requirement(
                     "fd_fix.skprx or rePatch",
-                    configured("fd_fix.skprx") || configured("repatch.skprx"),
-                    "File-access compatibility. Use one, not both. Engine support is unverified.",
+                    kernel.none { it.endsWith("fd_fix.skprx", true) || it.endsWith("repatch.skprx", true) } ||
+                        (configured("fd_fix.skprx") xor configured("repatch.skprx")),
+                    "Vita3K retains open files on pause. Check conflicting or missing guest plugins.",
                     "https://github.com/TheOfficialFloW/FdFix/releases/",
                 )
         }
         result +=
             Requirement(
                 "libshacccg.suprx",
-                readable(File(vita, "ux0/data/libshacccg.suprx")),
+                VitaDependencies.valid(vita, VitaDependencies.shader) ||
+                    (id == GTA && VitaDependencies.externalShader(vita)),
                 "Vita graphics compiler. Import your own extracted library; " +
                     "a readable file is not proof of engine compatibility.",
                 "https://samilops2.gitbook.io/vita-troubleshooting-guide/shader-compiler/extract-libshacccg.suprx",
@@ -176,42 +185,7 @@ internal object VitaGameData {
         input: java.io.InputStream,
     ) {
         require(sourceName == "libshacccg.suprx") { "Choose libshacccg.suprx from your own Vita system files." }
-        val parent = File(vita, "ux0/data")
-        require(parent.absoluteFile == parent.canonicalFile && (parent.isDirectory || parent.mkdirs()))
-        val destination = File(parent, sourceName)
-        require(destination.absoluteFile == destination.canonicalFile)
-        val staged = File.createTempFile("shader-", ".tmp", parent)
-        try {
-            val limit = 16L * 1024 * 1024
-            staged.outputStream().use { output ->
-                var total = 0L
-                val bytes = ByteArray(65536)
-                while (true) {
-                    val count = input.read(bytes)
-                    if (count < 0) break
-                    total += count
-                    require(total <= limit) { "Shader file exceeds 16 MiB." }
-                    output.write(bytes, 0, count)
-                }
-                output.fd.sync()
-            }
-            val header = ByteArray(52)
-            require(staged.length() >= header.size)
-            staged.inputStream().use { java.io.DataInputStream(it).readFully(header) }
-            require(header.take(4) == listOf<Byte>(83, 67, 69, 0) || armLibrary(header)) {
-                "File is not a recognised Vita module or ARM library."
-            }
-            if (destination.exists()) {
-                require(readable(destination) && identical(destination, staged)) {
-                    "A different shader library already exists. Existing system files were not changed."
-                }
-            } else {
-                Files.move(staged.toPath(), destination.toPath())
-            }
-            check(readable(destination)) { "Cannot read the installed shader library." }
-        } finally {
-            staged.delete()
-        }
+        VitaDependencies.change(vita, VitaDependencies.shader, input, false)
     }
 
     fun isDoom(name: String) = Regex("potatoom|dhewm3|doom[ _-]*3", RegexOption.IGNORE_CASE).containsMatchIn(name)
@@ -256,28 +230,62 @@ internal object VitaGameData {
         return name
     }
 
+    private const val GTA_LIBRARY = "lib/armeabi-v7a/libGTASA.so"
+
+    // Treat the owner-supplied Android package only as an archive. Ignore Android code and other ABIs.
+    private fun assetPath(
+        sourceName: String,
+        entry: String,
+    ): String? {
+        if (!sourceName.endsWith(".apk", true)) return entry
+        return when {
+            entry == GTA_LIBRARY -> "libGTASA.so"
+            entry.startsWith("assets/") -> entry.removePrefix("assets/")
+            else -> null
+        }
+    }
+
     fun inspect(
         source: File,
         name: String,
         id: String,
     ): Plan =
         ZipFile(source).use { zip ->
+            val androidPackage = name.endsWith(".apk", true)
+            if (androidPackage || name.endsWith(".obb", true)) {
+                require(id == GTA) { "This Android data format is supported only for GTA San Andreas." }
+                if (androidPackage) {
+                    require(zip.getEntry(GTA_LIBRARY) != null) { "Use the ARMv7 Android v2.00 game package." }
+                } else {
+                    require(
+                        name.lowercase().matches(Regex("(main|patch)[.][0-9]+[.]com[.]rockstargames[.]gtasa[.]obb")),
+                    ) {
+                        "Choose the original GTA San Andreas main or patch OBB."
+                    }
+                }
+            }
             require(zip.size() in 1..50000) { "Choose a ZIP containing 1–50,000 entries." }
             var bytes = 0L
             val files = mutableSetOf<String>()
             val titlePattern = Regex("[A-Z]{4}[0-9]{5}", RegexOption.IGNORE_CASE)
             val paths = mutableListOf<List<String>>()
             for (entry in zip.entries()) {
-                val path = entry.name.removeSuffix("/").split('/')
+                val mapped = assetPath(name, entry.name) ?: continue
+                if (mapped == "") continue
+                val path = mapped.removeSuffix("/").split('/')
                 require(path.size <= 32 && entry.name.length <= 1024) { "The ZIP folder structure is too deep." }
                 path.forEach(::segment)
                 require(entry.size in 0..(LIMIT - bytes) && entry.crc >= 0) { "Invalid ZIP or over 8 GiB expanded." }
                 if (entry.isDirectory) continue
                 if (path.first() == "__MACOSX" || path.last() == ".DS_Store") continue
                 val gtaLibrary =
-                    id == GTA && entry.name in
-                        setOf(
-                            "libGTASA.so", "gtasa/libGTASA.so", "data/gtasa/libGTASA.so", "ux0/data/gtasa/libGTASA.so",
+                    (androidPackage && entry.name == GTA_LIBRARY) ||
+                        (
+                            !androidPackage && id == GTA && entry.name in
+                                setOf(
+                                    "libGTASA.so", "gtasa/libGTASA.so", "data/gtasa/libGTASA.so",
+                                    "ux0/data/gtasa/libGTASA.so",
+                                )
                         )
                 if (gtaLibrary) {
                     require(zip.getInputStream(entry).use(::libraryHeader)) {
@@ -285,7 +293,7 @@ internal object VitaGameData {
                     }
                 } else {
                     require(path.last().substringAfterLast('.').lowercase() !in executable) {
-                        "Unsupported module ${path.last()}. Select game data only. Kernel plugins cannot be imported."
+                        "Unsupported module ${path.last()}. Import plugins in Firmware and Dependencies."
                     }
                 }
                 val scoped =
@@ -296,7 +304,7 @@ internal object VitaGameData {
                     }
                 require(scoped.none { it.lowercase() in reserved }) { "Protected Vita files cannot be replaced." }
                 require(path.none { titlePattern.matches(it) && it != id }) { "Archive names another Vita title." }
-                require(files.add(entry.name.lowercase())) { "ZIP contains duplicate filenames." }
+                require(files.add(mapped.lowercase())) { "ZIP contains duplicate filenames." }
                 bytes += entry.size
                 paths.add(path)
             }
@@ -401,6 +409,7 @@ internal object VitaGameData {
         destination: String,
         shared: Boolean = false,
         nativeName: String = "",
+        replaceMedia: Boolean = false,
         progress: (Long, Long) -> Unit,
     ): Plan {
         recover(root, id)
@@ -449,7 +458,8 @@ internal object VitaGameData {
                     ) {
                         continue
                     }
-                    val contents = entry.name.removePrefix(plan.wrapper.orEmpty())
+                    val mapped = assetPath(name, entry.name) ?: continue
+                    val contents = mapped.removePrefix(plan.wrapper.orEmpty())
                     val relative = if (skipRoot) contents.substringAfter('/') else contents
                     val file = File(stage, relative)
                     require(file.canonicalFile.toPath().startsWith(stage.toPath()))
@@ -483,8 +493,12 @@ internal object VitaGameData {
             val index = inventory(root, id, destination, shared)
             if (target.exists()) {
                 require(target.isDirectory) { "A file already occupies this destination." }
-                preserve(target, stage)
-                introduced.keys.removeAll { File(target, it).exists() }
+                val owned = mutableMapOf<String, Long>()
+                if (replaceMedia && index.isFile) {
+                    index.forEachLine { row -> owned[row.substringAfter('\t')] = row.substringBefore('\t').toLong() }
+                }
+                preserve(target, stage, target, owned)
+                introduced.keys.removeAll { File(target, it).exists() && it !in owned }
                 if (index.isFile) {
                     index.forEachLine { row ->
                         introduced.putIfAbsent(row.substringAfter('\t'), row.substringBefore('\t').toLong())
@@ -610,7 +624,7 @@ internal object VitaGameData {
         val stage = File(dir, "incoming")
         check(stage.mkdirs())
         try {
-            preserve(target, stage)
+            preserve(target, stage, target, emptyMap())
             var removed = 0
             index.forEachLine { row ->
                 val relative = row.substringAfter('\t')
@@ -641,17 +655,22 @@ internal object VitaGameData {
     private fun preserve(
         old: File,
         staged: File,
+        original: File,
+        owned: Map<String, Long>,
     ) {
         for (item in requireNotNull(old.listFiles()) { "Existing data cannot be read safely." }) {
             require(!Files.isSymbolicLink(item.toPath())) { "Cannot merge symbolic links." }
             val next = File(staged, item.name)
             if (item.isDirectory) {
                 require(next.isDirectory || next.mkdir()) { "Data file conflicts with an existing folder." }
-                preserve(item, next)
+                preserve(item, next, original, owned)
             } else {
                 require(item.isFile)
                 if (next.exists()) {
-                    require(next.isFile && identical(item, next)) {
+                    val recorded = owned[item.relativeTo(original).path]
+                    val managed = recorded != null && recorded == checksum(item)
+                    require(recorded == null || managed) { "Modified file preserved: ${item.name}" }
+                    require(next.isFile && (managed || identical(item, next))) {
                         "Different file already installed: ${item.name}. Choose matching data. No files replaced."
                     }
                 } else {

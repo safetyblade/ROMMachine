@@ -41,6 +41,95 @@ class VitaGameDataTest {
             assertFalse(app.exists())
         }
 
+    @Test
+    fun managedMediaReplacementRespectsOwnerEditsAndUpdatedInventory() {
+        prepare()
+        install(zip("Media/level"))
+
+        fun update(value: String) {
+            val source = temp.newFile()
+            ZipOutputStream(source.outputStream()).use {
+                it.putNextEntry(ZipEntry("Media/level"))
+                it.write(value.toByteArray())
+            }
+            VitaGameData.install(root, id, source, "Media.zip", "Media", replaceMedia = true) { _, _ -> }
+        }
+        update("revision")
+        val file = media.resolve("level")
+        assertEquals("revision", file.readText())
+        file.writeText("owner")
+        assertThrows(IllegalArgumentException::class.java) { update("revision two") }
+        assertEquals("owner", file.readText())
+        file.writeText("revision")
+        update("revision three")
+        assertEquals("revision three", file.readText())
+    }
+
+    @Test
+    fun nativeArchiveChecksDifferentiateGameDataDumpTypeAndMissingExecutable() {
+        fun issue(vararg entries: String) = VitaTitleFiles.archiveIssue(zip(*entries))
+        assertTrue("Vitamin" in requireNotNull(issue("sce_module/steroid.suprx")))
+        assertTrue("param.sfo" in requireNotNull(issue("Media/level")))
+        assertTrue("eboot.bin" in requireNotNull(issue("sce_sys/param.sfo")))
+        assertEquals(null, issue("sce_sys/param.sfo", "eboot.bin"))
+    }
+
+    @Test
+    fun uninstallStagesTitleUpdatesAndAddonsWithApplication() =
+        kotlinx.coroutines.runBlocking {
+            prepare()
+            val ux = app.parentFile!!.parentFile!!
+            val extra = listOf("patch", "appmeta", "addcont").map { ux.resolve("$it/$id").apply { mkdirs() } }
+            val unrelated = ux.resolve("patch/OTHER0001").apply { mkdirs() }
+            assertTrue(
+                runCatching { VitaTitleFiles.remove(root, id, removeExtras = true) { error("rollback") } }.isFailure,
+            )
+            assertTrue(extra.all { it.isDirectory })
+            VitaTitleFiles.remove(root, id, removeExtras = true) {}
+            assertFalse(extra.any { it.exists() })
+            assertTrue(unrelated.isDirectory)
+        }
+
+    @Test
+    fun onlyReleaseModulesAreAcceptedAndShaderReplacementMustBeExplicit() {
+        val deps = VitaDependencies
+        val header = ByteArray(52)
+        byteArrayOf(83, 67, 69, 0).copyInto(header)
+        deps.change(root, deps.shader, header.inputStream(), false)
+        val changed = header + byteArrayOf(4)
+        assertThrows(
+            IllegalArgumentException::class.java,
+        ) { deps.change(root, deps.shader, changed.inputStream(), false) }
+        deps.change(root, deps.shader, changed.inputStream(), true)
+        assertTrue(root.resolve(deps.shader.path).readBytes().contentEquals(changed))
+        assertThrows(
+            IllegalArgumentException::class.java,
+        ) { deps.change(root, deps.shader, ByteArray(52).inputStream(), true) }
+        assertTrue(deps.valid(root, deps.shader))
+        for (plugin in listOf(deps.bridge, deps.fix)) {
+            assertThrows(
+                IllegalArgumentException::class.java,
+            ) { deps.change(root, plugin, header.inputStream(), false) }
+            assertFalse(root.resolve(plugin.path).exists())
+        }
+        deps.change(root, deps.shader, null, true)
+        assertFalse(root.resolve(deps.shader.path).exists())
+    }
+
+    @Test
+    fun protectExternalConfigurationAndRejectConflictingFilePlugins() {
+        val tai = root.resolve("ux0/tai").apply { mkdirs() }
+        val config = tai.resolve("config.txt")
+        val content = "*KERNEL\nux0:tai/fd_fix.skprx\nux0:tai/rePatch.skprx\n"
+        config.writeText(content)
+        tai.resolve("fd_fix.skprx").writeText("external")
+        tai.resolve("rePatch.skprx").writeText("external")
+        val list = VitaGameData.requirements(root, VitaGameData.GTA)
+        assertFalse(list.single { it.name.startsWith("fd_fix") }.available)
+        VitaDependencies.prepare(root, id)
+        assertEquals(content, config.readText())
+    }
+
     private fun prepare() {
         app.mkdirs()
         File(app, "eboot.bin").writeText("vpk")
@@ -116,6 +205,44 @@ class VitaGameDataTest {
         assertThrows(IllegalArgumentException::class.java) {
             VitaGameData.inspect(zip("gtasa/kubridge.skprx"), "data.zip", gta)
         }
+    }
+
+    @Test
+    fun gtaImportSelectsOnlyArmv7AndAssetsFromAndroidPackage() {
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val gta = VitaGameData.GTA
+        vita.resolve("ux0/app/$gta").mkdirs()
+        vita.resolve("ux0/app/$gta/eboot.bin").writeText("vpk")
+        val apk = temp.newFile()
+        val header = ByteArray(52)
+        byteArrayOf(127, 69, 76, 70, 1, 1, 1).copyInto(header)
+        header[16] = 3
+        header[18] = 40
+        ZipOutputStream(apk.outputStream()).use { out ->
+            for (name in listOf(
+                "lib/armeabi-v7a/libGTASA.so",
+                "lib/arm64-v8a/libGTASA.so",
+                "classes.dex",
+                "assets/data/map",
+            )) {
+                out.putNextEntry(ZipEntry(name))
+                out.write(header)
+                out.closeEntry()
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { VitaGameData.inspect(apk, "game.apk", id) }
+        val plan = VitaGameData.install(root, gta, apk, "game.apk", "gtasa", true) { _, _ -> }
+        assertEquals(2, plan.count)
+        val data = vita.resolve("ux0/data/gtasa")
+        assertTrue(data.resolve("libGTASA.so").isFile)
+        assertTrue(data.resolve("data/map").isFile)
+        assertFalse(data.resolve("classes.dex").exists())
+        assertFalse(data.resolve("lib").exists())
+        val obb = zip("audio/clip")
+        assertThrows(IllegalArgumentException::class.java) { VitaGameData.inspect(obb, "unrelated.obb", gta) }
+        val name = "main.8.com.rockstargames.gtasa.obb"
+        VitaGameData.install(root, gta, obb, name, "gtasa", true) { _, _ -> }
+        assertTrue(data.resolve("audio/clip").isFile)
     }
 
     @Test
