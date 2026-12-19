@@ -52,8 +52,13 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostProfiles
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.LibretroGameplayAudioSettings
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.NativeControllerMappingSession
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.RestartGameLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.SharedGameMenuHome
+import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
+import com.swordfish.lemuroid.app.mobile.feature.main.Consult
+import com.swordfish.lemuroid.app.mobile.feature.main.eligible
+import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
@@ -88,6 +93,7 @@ import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import dagger.Lazy
 import dev.prestwich.cartdeck.vita.sdl.SDLActivity
 import dev.prestwich.cartdeck.vita.sdl.SDLControllerManager
@@ -732,6 +738,13 @@ class VitaGameplayActivity : Emulator() {
         (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
     }
 
+    private val companion = CompanionState()
+    private val shortcuts by lazy {
+        NativeControllerMappingSession(this, lifecycleScope, TouchControllerID.PSX_DUALSHOCK, cartridgeId) {
+            arcPresence.port(it.id)
+        }
+    }
+
     private fun applyCartdeckOrientation() {
         val selected = intent.getSerializableExtra("cartdeck.game") as? Game
         val preference =
@@ -829,6 +842,8 @@ class VitaGameplayActivity : Emulator() {
                     this,
                     game,
                     ::openPauseMenuFromController,
+                    companion,
+                    onCompanion = { openMenu(true) },
                     onRearBounds = { bounds ->
                         if (arcRearBounds != bounds) {
                             rearPad?.release()
@@ -1036,7 +1051,9 @@ class VitaGameplayActivity : Emulator() {
     private var restartRequested = false
     private var cartdeckMenuOpen = false
 
-    override fun openPauseMenuFromController() {
+    override fun openPauseMenuFromController() = openMenu(false)
+
+    private fun openMenu(consult: Boolean) {
         if (cancellingTouches || cartdeckMenuOpen || quitRequested || !arcNativeRunning ||
             !arcResumed || !firstFrame
         ) {
@@ -1060,6 +1077,7 @@ class VitaGameplayActivity : Emulator() {
         try {
             startActivityForResult(
                 Intent(this, VitaCartdeckMenuActivity::class.java)
+                    .putExtra("cartlink.open", consult)
                     .putExtra("cartdeck.game", intent.getSerializableExtra("cartdeck.game")),
                 913,
             )
@@ -1103,6 +1121,10 @@ class VitaGameplayActivity : Emulator() {
         } else {
             if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.screenshot", false) == true) {
                 captureScreenshot()
+            }
+            val game = intent.getSerializableExtra("cartdeck.game") as? Game
+            if (game != null) {
+                companion.reload(this, game)
             }
             closeCartdeckMenu()
             if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.retryControls", false) == true) {
@@ -1187,6 +1209,12 @@ class VitaGameplayActivity : Emulator() {
         val controller =
             event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
                 event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
+        if (controller && !cartdeckMenuOpen && gameplayControlsVisible() &&
+            VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId) &&
+            shortcuts.shortcut(event, ::openPauseMenuFromController, ::dispatchKeyEvent)
+        ) {
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU ||
             (event.keyCode == KeyEvent.KEYCODE_BACK && !NativeLib.isImeActive())
         ) {
@@ -1426,6 +1454,8 @@ class VitaGameplayActivity : Emulator() {
             GameSessionCheckpoint(this).observe(
                 "VITA_FIRST_FRAME",
                 mapOf(
+                    "selectedEngineVersion" to "Vita3K d9c2be18",
+                    "actualEngine" to "vita3k",
                     "nativePresentation" to "Vulkan guest present ${surface.width}x${surface.height}",
                     "renderer" to "Vulkan",
                 ),
@@ -1512,7 +1542,9 @@ class VitaGameplayActivity : Emulator() {
         applyAudioGain()
         applyControllerPresentation()
         arcControls?.rebindLayout()
+        shortcuts.start()
         arcPresence.start { devices ->
+            shortcuts.retainDevices(devices.map { it.id }.toSet())
             val selected = VitaLifecyclePolicy.selectedDevice(devices.map { it.id to arcPresence.port(it.id) })
             if (selected != arcPhysicalDevice) {
                 releaseGameplayInputs()
@@ -1538,6 +1570,7 @@ class VitaGameplayActivity : Emulator() {
         refreshArcVisibility()
         audioFocus.release()
         applyAudioGain()
+        shortcuts.stop()
         arcPresence.stop()
         mappingJob?.cancel()
         bindings = null
@@ -1576,6 +1609,7 @@ class VitaGameplayActivity : Emulator() {
 
     override fun onDestroy() {
         arcResumed = false
+        shortcuts.stop()
         arcPresence.stop()
         mappingJob?.cancel()
         releaseGameplayInputs()
@@ -1608,6 +1642,23 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
         setContent {
             GameMenuTheme {
                 var page by rememberSaveable { mutableStateOf<GameMenuAction?>(null) }
+                val available = eligible(this@VitaCartdeckMenuActivity, game)
+                var consult by rememberSaveable { mutableStateOf(intent.getBooleanExtra("cartlink.open", false)) }
+                if (consult && available) {
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                        Consult(game = game, fullScreen = true, close = { finish() }, pin = { ref ->
+                            val state = CompanionState()
+                            state.bindWorkspace(
+                                this@VitaCartdeckMenuActivity,
+                                game,
+                                settings(this@VitaCartdeckMenuActivity, game).name,
+                            )
+                            state.commitPin(ref)
+                            finish()
+                        })
+                    }
+                    return@GameMenuTheme
+                }
                 GameMenuPanel(
                     title = game.displayName(),
                     console = "PlayStation Vita",
@@ -1618,6 +1669,7 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 ) {
                     if (page == null) {
                         SharedGameMenuHome(capabilities, extras = {
+                            if (available) GameMenuLink("CARTLINK") { consult = true }
                             GameMenuLink("Take screenshot", icon = com.swordfish.lemuroid.R.drawable.ic_menu_image) {
                                 setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.screenshot", true))
                                 finish()

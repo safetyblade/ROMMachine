@@ -614,7 +614,12 @@ internal fun Consult(
                 emptyList()
             }
         }
-    var editingPlaylist by remember(workspaceKey) { mutableStateOf(false) }
+    var editingPlaylist by remember(workspaceKey) {
+        mutableStateOf(context.getSharedPreferences("cartlink", 0).getBoolean("browse-$workspaceKey", false))
+    }
+    LaunchedEffect(workspaceKey) {
+        context.getSharedPreferences("cartlink", 0).edit().remove("browse-$workspaceKey").apply()
+    }
     var advancedPokemon by remember(workspaceKey) { mutableStateOf(false) }
     var showSelector by remember(game.cartridgeId, initialShowSelector) {
         mutableStateOf(initialShowSelector || assignedInitial == null)
@@ -774,7 +779,9 @@ internal fun Consult(
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
             // Expanding Panel <-> Full screen preserves WebView navigation and search state.
             key(currentSpec.id, resolvedGen, ruleset, attempt, pageSearch, workspaceKey) {
-                val inPage = currentSpec.id == CartlinkRegistry.POKEDECK_ID && pageSearch
+                val inPage =
+                    currentSpec.id == CartlinkRegistry.FIGHTDEX_ID ||
+                        (currentSpec.id == CartlinkRegistry.POKEDECK_ID && pageSearch)
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
                 val edition =

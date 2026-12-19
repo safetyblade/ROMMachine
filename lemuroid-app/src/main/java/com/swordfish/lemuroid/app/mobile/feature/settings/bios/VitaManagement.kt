@@ -82,7 +82,6 @@ internal enum class VitaCatalogueStatus(
 internal data class VitaManagementPreviewState(
     val initialSection: ConsoleManagementSection = ConsoleManagementSection.OVERVIEW,
     val engineUnavailableReason: String? = null,
-    val experimentalEnabled: Boolean = true,
     val firmwareObserved: Boolean? = null,
     val fontsObserved: Boolean? = null,
     val evidenceSummary: String = "No native installation receipt.",

@@ -104,7 +104,7 @@ class CartlinkProviderIntegrationTest {
         cards.forEach { state.reference = it }
         val reopened = CompanionState()
         reopened.bindWorkspace(context, game, key)
-        assertEquals(cards.size, reopened.pinCount)
+        assertEquals(if (pokemon) 1 else cards.size, reopened.pinCount)
         assertEquals(cards.last().title, reopened.reference?.title)
         return cards
     }

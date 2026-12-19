@@ -1221,7 +1221,7 @@ class MainActivity :
                             onOpenFileManager = {
                                 navController.navigate("files/${FileManagerEntry.FIRMWARE_BIOS.name}")
                             },
-                            authoriseVita = { authoriseDevicePolicyChange(profileHost) },
+                            authoriseConsoleAccess = { authoriseDevicePolicyChange(profileHost) },
                         )
                     }
                     composable(MainRoute.SETTINGS_CORES_SELECTION) {

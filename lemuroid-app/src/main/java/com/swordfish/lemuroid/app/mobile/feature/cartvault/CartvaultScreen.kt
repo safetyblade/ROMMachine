@@ -170,7 +170,7 @@ internal fun CartvaultScreen(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    val vitaEnabled = ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID)
+                    val vitaEnabled = NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)
                     val ps3Enabled = ExperimentalConsoles.allowed(context, SystemID.PLAYSTATION_3.dbname)
                     VaultDestinationRow(
                         VaultDestination(
@@ -178,7 +178,7 @@ internal fun CartvaultScreen(
                             description = "Setup, firmware, fonts & games",
                             icon = com.swordfish.lemuroid.lib.R.drawable.game_system_vita,
                             page = "vita",
-                            badge = if (vitaEnabled) "Experimental · Enabled" else "Experimental · Disabled",
+                            badge = if (vitaEnabled) "Supported" else "Unavailable",
                             badgeTone = if (vitaEnabled) StatusTone.POSITIVE else StatusTone.WARNING,
                         ),
                         if (!NativeGameSystems.ps3Active) {

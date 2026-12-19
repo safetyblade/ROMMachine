@@ -56,7 +56,7 @@ fun BiosScreen(
     onOpenVitaManagement: (() -> Unit)? = null,
     onOpenPs3Management: (() -> Unit)? = null,
     onOpenHelp: ((String) -> Unit)? = null,
-    authoriseVita: suspend () -> Boolean = { false },
+    authoriseConsoleAccess: suspend () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val uiState =
@@ -66,7 +66,7 @@ fun BiosScreen(
 
     val vitaUnavailable = remember(context) { VitaReadiness.runtimeUnavailable(context) }
     val vitaState = remember(context) { VitaReadiness.components(context) }
-    val vitaAllowed = remember(context) { ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID) }
+    val vitaAllowed = remember(context) { NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID) }
     val ps3Allowed = remember(context) { ExperimentalConsoles.allowed(context, SystemID.PLAYSTATION_3.dbname) }
     val ps3Ready =
         remember(context) {
@@ -157,7 +157,7 @@ fun BiosScreen(
             }
         }
 
-        if (ExperimentalConsoles.names.isNotEmpty()) ExperimentalAccess(authoriseVita)
+        if (ExperimentalConsoles.names.isNotEmpty()) ExperimentalAccess(authoriseConsoleAccess)
         Armsx2SetupSection()
         if (uiState.detected.isNotEmpty()) {
             DetectedEntries(uiState.detected)

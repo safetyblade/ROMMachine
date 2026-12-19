@@ -12,6 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
+import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
+import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
+import com.swordfish.lemuroid.app.mobile.feature.main.eligible
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
@@ -31,6 +34,8 @@ internal class VitaArcControls(
     private val host: Emulator,
     private val game: Game,
     private val onMenu: () -> Unit,
+    private val companion: CompanionState,
+    private val onCompanion: () -> Unit,
     private val onRearBounds: (Rect?) -> Unit,
     private val onFallback: (() -> Boolean) -> Unit,
 ) {
@@ -102,35 +107,49 @@ internal class VitaArcControls(
                 val generation = layoutGeneration
                 key(generation) {
                     GameMenuTheme(appearance) {
-                        XboxGameControls(
-                            onInput = { events -> if (generation == layoutGeneration) input(events) },
-                            controllerId = TouchControllerID.PSX_DUALSHOCK,
-                            physicalControllerConnected = physicalController,
+                        ReferenceOverlay(
                             game = game,
-                            canUseGrip = { generation == layoutGeneration && virtualInputReady() },
-                            onGripMenu = { if (generation == layoutGeneration && virtualInputReady()) onMenu() },
-                            presentationAspect = 16f / 9f,
-                            pivotSystem = SystemID.PLAYSTATION_VITA,
-                            pivotGate = gate,
-                            onTogglePivotHold = { key ->
-                                if (generation == layoutGeneration && virtualInputReady()) gate.toggleHold(key)
-                            },
-                            nativeMotionArc = motion,
-                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
-                            onLayoutFallback = {
-                                onFallback { !closed && generation == layoutGeneration }
-                            },
-                            onControlModeReleased = ::release,
-                            appearanceOverride = appearance,
-                            controlOpacity = controlOpacity,
-                            onViewportUnavailable = {
-                                if (generation == layoutGeneration) invalidateViewport()
-                            },
-                            onVitaViewport = { bounds, grip ->
-                                if (generation == layoutGeneration) placeGuest(bounds, grip)
-                            },
-                            onViewport = { bounds ->
-                                if (generation == layoutGeneration) placeGuest(bounds)
+                            state = companion,
+                            enabled =
+                                eligible(
+                                    host,
+                                    game,
+                                ),
+                            open = onCompanion,
+                            play = {
+                                XboxGameControls(
+                                    onInput = { events -> if (generation == layoutGeneration) input(events) },
+                                    controllerId = TouchControllerID.PSX_DUALSHOCK,
+                                    physicalControllerConnected = physicalController,
+                                    game = game,
+                                    canUseGrip = { generation == layoutGeneration && virtualInputReady() },
+                                    onGripMenu = {
+                                        if (generation == layoutGeneration && virtualInputReady()) onMenu()
+                                    },
+                                    presentationAspect = 16f / 9f,
+                                    pivotSystem = SystemID.PLAYSTATION_VITA,
+                                    pivotGate = gate,
+                                    onTogglePivotHold = { key ->
+                                        if (generation == layoutGeneration && virtualInputReady()) gate.toggleHold(key)
+                                    },
+                                    nativeMotionArc = motion,
+                                    nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
+                                    onLayoutFallback = {
+                                        onFallback { !closed && generation == layoutGeneration }
+                                    },
+                                    onControlModeReleased = ::release,
+                                    appearanceOverride = appearance,
+                                    controlOpacity = controlOpacity,
+                                    onViewportUnavailable = {
+                                        if (generation == layoutGeneration) invalidateViewport()
+                                    },
+                                    onVitaViewport = { bounds, grip ->
+                                        if (generation == layoutGeneration) placeGuest(bounds, grip)
+                                    },
+                                    onViewport = { bounds ->
+                                        if (generation == layoutGeneration) placeGuest(bounds)
+                                    },
+                                )
                             },
                         )
                     }
@@ -158,7 +177,8 @@ internal class VitaArcControls(
                 RelativeLayout.LayoutParams.MATCH_PARENT,
             ),
         )
-        parent.addView(front, RelativeLayout.LayoutParams(1, 1))
+        // Compose handles only card actions and controller targets. Forward remaining touches to the guest.
+        parent.addView(front, parent.indexOfChild(deck), RelativeLayout.LayoutParams(1, 1))
         guest.addOnLayoutChangeListener(surfaceLayoutListener)
         front.addOnLayoutChangeListener(surfaceLayoutListener)
         deck.addOnLayoutChangeListener(deckLayoutListener)

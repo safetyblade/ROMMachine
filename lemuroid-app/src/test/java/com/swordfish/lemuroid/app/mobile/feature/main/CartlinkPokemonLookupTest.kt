@@ -31,6 +31,22 @@ class CartlinkPokemonLookupTest {
     }
 
     @Test
+    fun offlineSearchIncludesAllCategoriesAndHistoricalCharts() {
+        val dex = CartlinkDex(org.robolectric.RuntimeEnvironment.getApplication())
+        assertEquals("metang", dex.search("pokemon", "Metung", 3).first().name)
+        assertEquals("pikachu", dex.search("pokemon", "#0025", 1).first().name)
+        assertEquals("charizard-mega-x", dex.search("pokemon", "Charizard Mega X", 6).first().name)
+        assertTrue(dex.search("pokemon", "Charizard Mega X", 3).isEmpty())
+        for ((category, name) in listOf("ability" to "levitate", "item" to "potion", "move" to "thunderbolt")) {
+            val hit = dex.search(category, name, 3).first()
+            assertEquals(name, hit.name)
+            assertTrue(dex.detail(category, hit.name, 3).body.isNotBlank())
+        }
+        assertEquals(1.0, dex.record("metang", 3).factors["ghost"])
+        assertEquals(2.0, dex.record("metang", 6).factors["ghost"])
+    }
+
+    @Test
     fun searchableBySpeciesNameAndNumber() {
         val index =
             JSONObject(

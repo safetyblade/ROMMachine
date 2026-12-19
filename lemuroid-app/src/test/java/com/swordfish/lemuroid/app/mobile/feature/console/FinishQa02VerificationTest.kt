@@ -102,7 +102,6 @@ class FinishQa02VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.OVERVIEW,
-                                        experimentalEnabled = true,
                                         firmwareObserved = false,
                                         fontsObserved = false,
                                         evidenceSummary = "No native installation receipt.",
@@ -114,7 +113,7 @@ class FinishQa02VerificationTest {
             }
         }
 
-        // Owner-promoted Vita has no experimental opt-in step.
+        // Vita setup is available directly.
         compose.onAllNodesWithText("Supported console").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("Experimental").fetchSemanticsNodes().isEmpty())
         compose.onAllNodesWithText("Setup incomplete").onFirst().assertIsDisplayed()
@@ -173,7 +172,6 @@ class FinishQa02VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.SETUP,
-                                        experimentalEnabled = true,
                                         firmwareObserved = null,
                                         fontsObserved = null,
                                         evidenceSummary = "No native installation receipt.",
@@ -280,7 +278,6 @@ class FinishQa02VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.GAMES,
-                                        experimentalEnabled = true,
                                         firmwareObserved = true,
                                         fontsObserved = true,
                                         evidenceSummary = "Last attempt: ACCEPTED · PSP2UPDAT.PUP",
@@ -583,7 +580,6 @@ class FinishQa02VerificationTest {
                                     previewState =
                                         VitaManagementPreviewState(
                                             initialSection = ConsoleManagementSection.OVERVIEW,
-                                            experimentalEnabled = true,
                                             firmwareObserved = true,
                                             fontsObserved = false,
                                             evidenceSummary = "Last attempt: ACCEPTED · PSVUPDAT.PUP",

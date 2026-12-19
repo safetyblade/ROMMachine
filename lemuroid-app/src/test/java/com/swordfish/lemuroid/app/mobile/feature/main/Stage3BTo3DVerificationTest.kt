@@ -437,6 +437,9 @@ class Stage3BTo3DVerificationTest {
         }
         compose.onNodeWithText("ROM Library").assertExists()
         compose.onNodeWithText("PlayStation Vita").assertExists()
+        compose.onNodeWithText("Supported").assertExists()
+        compose.onNodeWithText("Experimental", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("PlayStation 3").assertDoesNotExist()
         compose.onNodeWithText("PC Games").assertDoesNotExist()
         capture("cartvault-home-clean")
     }
@@ -513,14 +516,14 @@ class Stage3BTo3DVerificationTest {
         }
         compose.onNodeWithText("Eevee").assertIsDisplayed()
         capture("cartlink-pinned")
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Dock").performClick()
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Float").assertIsDisplayed()
         capture("cartlink-docked")
         compose.onNodeWithText("Hide").performClick()
         compose.onNodeWithText("Show").performClick()
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Lock").performClick()
         compose.onNodeWithText("Eevee").assertIsDisplayed()
         compose.onNodeWithText("Playing").assertIsDisplayed()

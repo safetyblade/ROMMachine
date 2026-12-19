@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -42,6 +43,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import org.junit.Assert.assertEquals
@@ -356,7 +358,7 @@ class FinishQa01CartlinkVerificationTest {
         savePng("after-cartlink-pinned-reference")
 
         // Open collapsible Tools drawer, then Lock hides editing chrome while keeping Unlock reachable.
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Lock").performClick()
         compose.waitForIdle()
@@ -364,7 +366,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.waitForIdle()
 
         // Open Tools -> Hide collapses to Show badge, tapping restores.
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Hide").performClick()
         compose.waitForIdle()
@@ -372,7 +374,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
 
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Size").reveal().performClick()
         compose.onNodeWithTag("cartlink-opacity").reveal().performTouchInput { click(center) }
         compose.onNodeWithText("Hide all").reveal().performClick()
@@ -383,7 +385,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
 
         // Open Tools -> Unpin clears reference and returns to gameplay shortcut.
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Unpin").performClick()
         compose.waitForIdle()
@@ -434,12 +436,12 @@ class FinishQa01CartlinkVerificationTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Dock").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Fireball").assertIsDisplayed()
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Float").assertIsDisplayed()
         savePng("after-cartlink-docked-landscape")
@@ -532,19 +534,19 @@ class FinishQa01CartlinkVerificationTest {
         savePng("xbox-soulcalibur-playlist")
         val floatingWidth = width
         assertTrue(floatingWidth > height && height > 0)
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Dock").reveal().performClick()
         compose.waitForIdle()
         val dockedWidth = width
-        assertEquals("Docking must keep gameplay full size", floatingWidth, dockedWidth)
+        assertTrue("Side dock must reserve a separate area", dockedWidth in 1 until floatingWidth)
         compose.onNodeWithTag("cartlink-docked").assertIsDisplayed()
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Float").reveal().assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Float").assertDoesNotExist()
-        assertEquals(dockedWidth, width)
+        assertEquals(floatingWidth, width)
         compose.onNodeWithTag("cartlink-floating").assertIsDisplayed()
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Dock").reveal().performClick()
         compose.waitForIdle()
         assertEquals(dockedWidth, width)
@@ -552,7 +554,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithText("Training tools").reveal().performClick()
         compose.onNodeWithText("Next").reveal().performClick()
         compose.onNodeWithText("Entry 1 · Reps 1/3").reveal().assertIsDisplayed()
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.onNodeWithText("Mini").reveal().performClick()
         compose.onNodeWithText("Athenian Slash", substring = true).performClick()
         compose.onNodeWithText("Entry 1/6 · Reps 1/3").assertIsDisplayed()
@@ -590,7 +592,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithText("Entry 1 · Reps 1/3").reveal().assertIsDisplayed()
         compose.onNodeWithText("Skip").reveal().performClick()
         compose.onNodeWithText("Angel Step Launch", substring = true).reveal().assertIsDisplayed()
-        compose.onNodeWithText("Open").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Expand CARTLINK").assertIsDisplayed().performClick()
         assertEquals(1, opens)
     }
 
@@ -638,14 +640,21 @@ class FinishQa01CartlinkVerificationTest {
     @Config(qualifiers = "w393dp-h852dp-port")
     fun portraitFighterPresentation() = presentations(true, "portrait")
 
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun manualFightReferenceWithVitaDeck() = presentations(true, "landscape", true)
+
     private fun presentations(
         fight: Boolean,
         orientation: String,
+        vita: Boolean = false,
     ) {
         val context = compose.activity
         val provider = if (fight) "fightdex" else "pokedeck"
         val target =
-            if (fight) {
+            if (vita) {
+                game(86, "Vita manual reference", "PCSE00005", "vita").copy(fileUri = "cartdeck-vita://title/PCSE00005")
+            } else if (fight) {
                 game(85, "Soulcalibur II", "SCII.xiso", "xbox")
             } else {
                 game(84, "Pokémon Emerald", "Emerald.gba")
@@ -653,7 +662,7 @@ class FinishQa01CartlinkVerificationTest {
         val key = settings(context, target).name
         CartlinkPreferencesStore.save(context, target, CartlinkCartridgePrefs().withAssignedCompanion(provider))
         val state = CompanionState()
-        val prefix = "v2-$provider-$orientation"
+        val prefix = if (vita) "vita-manual" else "v2-$provider-$orientation"
         val resources = CompanionResources()
 
         fun seed(
@@ -677,7 +686,7 @@ class FinishQa01CartlinkVerificationTest {
         val card =
             if (fight) {
                 val data =
-                    org.json.JSONArray(requireNotNull(javaClass.getResource("/cartlink/spawn.json")).readText())
+                    org.json.JSONArray(requireNotNull(javaClass.getResource("/cartlink/spawn-five.json")).readText())
                         .getJSONObject(0)
                 requireNotNull(
                     CartlinkProtocol.parseMessage(data.toString(), data.getString("nonce"), CartlinkRegistry.fightdex),
@@ -697,13 +706,30 @@ class FinishQa01CartlinkVerificationTest {
             CartridgeLibraryTheme(CartdeckCuratedDesigns.apply(ShelfAppearance(), "velocity-cobalt")) {
                 Box(Modifier.fillMaxSize().background(Color(0xff10141d))) {
                     ReferenceOverlay(target, state, true, play = {
-                        XboxGameControls(
-                            onInput = {},
-                            game = target,
-                            controllerId = if (fight) TouchControllerID.XBOX else TouchControllerID.GBA,
-                            presentationAspect = if (fight) 4f / 3f else 1.5f,
-                            onViewport = {},
-                        )
+                        Box(Modifier.fillMaxSize().testTag("deck-area")) {
+                            XboxGameControls(
+                                onInput = {},
+                                game = target,
+                                controllerId =
+                                    if (vita) {
+                                        TouchControllerID.PSX_DUALSHOCK
+                                    } else if (fight) {
+                                        TouchControllerID.XBOX
+                                    } else {
+                                        TouchControllerID.GBA
+                                    },
+                                pivotSystem = if (vita) SystemID.PLAYSTATION_VITA else null,
+                                presentationAspect =
+                                    if (vita) {
+                                        16f / 9f
+                                    } else if (fight) {
+                                        4f / 3f
+                                    } else {
+                                        1.5f
+                                    },
+                                onViewport = {},
+                            )
+                        }
                     }, open = { expanded = true })
                     if (expanded) {
                         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
@@ -724,28 +750,56 @@ class FinishQa01CartlinkVerificationTest {
         compose.runOnIdle { assertTrue(state.commitPin(card)) }
         compose.onNodeWithText(card.title).assertIsDisplayed()
         savePng("$prefix-compact")
-        compose.onNodeWithText("Tools").performClick()
+        if (fight) {
+            repeat(4) { compose.onNodeWithText("Next").reveal().performClick() }
+            compose.onNodeWithText("Kick").reveal().assertIsDisplayed()
+            repeat(4) { compose.onNodeWithText("Previous").reveal().performClick() }
+            assertEquals(1, state.pinCount)
+        }
+        if (orientation == "landscape") {
+            for (side in listOf("Left", "Right")) {
+                compose.onNodeWithText("More").performClick()
+                compose.onNodeWithText("$side dock").reveal().performClick()
+                compose.waitForIdle()
+                val deck = compose.onNodeWithTag("deck-area").fetchSemanticsNode().boundsInRoot
+                val panel = compose.onNodeWithTag("cartlink-docked").fetchSemanticsNode().boundsInRoot
+                assertTrue(panel.width > 0 && deck.width > 0)
+                assertTrue(if (side == "Left") panel.right <= deck.left else panel.left >= deck.right)
+                savePng("$prefix-$side")
+            }
+            compose.onNodeWithText("More").performClick()
+            compose.onNodeWithText("Float").reveal().performClick()
+        }
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Mini").reveal().performClick()
         compose.onNodeWithText("Done").performClick()
         savePng("$prefix-mini")
-        compose.onNodeWithText("Open").performClick()
+        compose.onNodeWithContentDescription("Expand CARTLINK").performClick()
         if (fight) {
             compose.onNodeWithText("Training playlists").assertIsDisplayed()
         } else {
             compose.onNodeWithText("Search Pokémon & forms").performTextInput("Metang")
             compose.waitUntil(10000) { compose.onNodeWithText("metang").isDisplayed() }
+            savePng("$prefix-search")
             compose.onNodeWithText("metang").performClick()
             compose.waitUntil(10000) { compose.onNodeWithText("Matchups").isDisplayed() }
         }
         savePng("$prefix-expanded")
+        if (!fight) {
+            compose.onNodeWithText("Save selected information").reveal().performClick()
+            compose.onNodeWithText("Remove Metang").reveal().assertIsDisplayed()
+            assertEquals("Metang", PokemonSaved(context, key).entries().single().title)
+            assertEquals(1, state.pinCount)
+            savePng("$prefix-saved")
+        }
         compose.onNodeWithText("Resume").performClick()
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Full").reveal().performClick()
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Size").reveal().performClick()
         compose.onNodeWithTag("cartlink-opacity").reveal().performTouchInput { click(center) }
         compose.onNodeWithText("Hide all").reveal().performClick()
-        compose.onNodeWithText("Open").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Expand CARTLINK").assertDoesNotExist()
         compose.onNodeWithContentDescription("Open CARTLINK companion").assertDoesNotExist()
         savePng("$prefix-hidden")
         compose.runOnIdle { expanded = true }

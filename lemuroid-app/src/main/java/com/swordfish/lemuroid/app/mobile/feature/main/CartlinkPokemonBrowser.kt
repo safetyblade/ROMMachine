@@ -351,6 +351,10 @@ internal fun CartlinkPokemonBrowser(
     val focus = LocalFocusManager.current
     val preferences = remember(workspace) { context.getSharedPreferences("cartlink-pokemon-$workspace", 0) }
     val resources = remember { CompanionResources() }
+    val dex = remember { CartlinkDex(context.applicationContext) }
+    val saved = remember(workspace) { PokemonSaved(context, workspace) }
+    var library by remember(workspace) { mutableStateOf(false) }
+    var local by remember { mutableStateOf(false) }
     var query by remember(workspace) { mutableStateOf(preferences.getString("query", "").orEmpty()) }
     var hits by remember { mutableStateOf<List<CartlinkPokemonLookup.Hit>>(emptyList()) }
     var kind by remember(preferences) {
@@ -406,6 +410,7 @@ internal fun CartlinkPokemonBrowser(
         }
     }
     LaunchedEffect(query, kind, selected, generation, edition, retry) {
+        local = false
         detail = null
         failure = null
         record = null
@@ -418,25 +423,38 @@ internal fun CartlinkPokemonBrowser(
         try {
             val hit = selected
             if (hit == null) {
-                delay(250)
-                hits = withContext(Dispatchers.IO) { CartlinkPokemonLookup.search(resources, query, kind) }
-            } else if (kind == "pokemon") {
-                record =
-                    withContext(Dispatchers.IO) {
-                        CartlinkPokemonLookup.record(resources, hit, generation, edition)
-                    }
+                delay(120)
+                hits = withContext(Dispatchers.IO) { dex.search(kind, query, generation) }
             } else {
-                detail =
-                    withContext(Dispatchers.IO) {
-                        CartlinkPokemonLookup.details(resources, kind, hit, generation, edition)
-                    }
+                if (kind == "pokemon") {
+                    record = withContext(Dispatchers.IO) { dex.record(hit.name, generation) }
+                } else {
+                    detail = withContext(Dispatchers.IO) { dex.detail(kind, hit.name, generation) }
+                }
+                busy = false
+                local = true
+                if (kind == "pokemon") {
+                    val updated =
+                        withContext(Dispatchers.IO) {
+                            CartlinkPokemonLookup.record(resources, hit, generation, edition)
+                        }
+                    record = updated
+                } else {
+                    detail =
+                        withContext(Dispatchers.IO) {
+                            CartlinkPokemonLookup.details(resources, kind, hit, generation, edition)
+                        }
+                }
+                local = false
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            failure =
-                error.message?.takeIf { it == "Not available in this generation." }
-                    ?: "Reference unavailable. Retry."
+            if (record == null && detail == null) {
+                failure =
+                    error.message?.takeIf { it == "Not available in this generation." }
+                        ?: "Reference unavailable. Retry."
+            }
         } finally {
             busy = false
         }
@@ -446,31 +464,42 @@ internal fun CartlinkPokemonBrowser(
         modifier.verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CartlinkPokemonLookup.kinds.forEach { (id, label) ->
-                FilterChip(selected = kind == id, onClick = {
-                    if (kind != id) {
-                        kind = id
-                        query = ""
-                        selected = null
-                        section = ""
-                    }
-                }, label = { Text(label) })
+        if (selected == null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CartlinkPokemonLookup.kinds.forEach { (id, label) ->
+                    FilterChip(selected = kind == id, onClick = {
+                        if (kind != id) {
+                            kind = id
+                            query = ""
+                            selected = null
+                            section = ""
+                        }
+                    }, label = { Text(label) })
+                }
             }
+            OutlinedTextField(
+                value = query,
+                onValueChange = {
+                    selected = null
+                    record = null
+                    library = false
+                    query = it.take(100)
+                    preferences.edit().putString("query", query).apply()
+                },
+                label = { Text("Search " + CartlinkPokemonLookup.kinds.getValue(kind)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = {
-                selected = null
-                record = null
-                query = it.take(100)
-                preferences.edit().putString("query", query).apply()
-            },
-            label = { Text("Search " + CartlinkPokemonLookup.kinds.getValue(kind)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(generation?.let { "Generation $it · Standard data" } ?: "Current official reference data")
+        Text(generation?.let { "Generation $it · Standard data" } ?: "Unknown generation · current standard data")
+        if (edition == null) Text("Edition and ROM hack changes unverified. Game-specific data unavailable.")
+        if (local) Text("PokeAPI snapshot · current stats and abilities. Online details not loaded.")
+        if (selected == null || library) {
+            TextButton(onClick = {
+                library = !library
+            }) { Text(if (library) "Close saved" else "Saved references") }
+        }
+        if (library) SavedPokemonList(saved, null) { save(it) }
         if (busy) Text("Loading reference…")
         failure?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
@@ -494,6 +523,10 @@ internal fun CartlinkPokemonBrowser(
             Text(item.title, style = MaterialTheme.typography.titleLarge)
             Text(item.subtitle.orEmpty())
             PokemonReference(item)
+            TextButton(onClick = {
+                saved.save(item)
+                library = true
+            }) { Text("Save reference") }
             Button(onClick = { if (!save(item)) failure = "Could not save pin. Retry." }) { Text("Pin " + item.title) }
         }
         record?.let { value ->
@@ -572,6 +605,10 @@ internal fun CartlinkPokemonBrowser(
                     Text("Base statistics (current)")
                 }
                 if (stats) value.stats.forEach { (name, amount) -> Text("$name · $amount") }
+                TextButton(enabled = weaknesses || resists || immune || stats, onClick = {
+                    saved.save(value.reference(weaknesses, false, stats, resists, immune))
+                    library = true
+                }) { Text("Save selected information") }
                 Button(
                     enabled = weaknesses || resists || immune || stats,
                     onClick = {
