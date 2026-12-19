@@ -20,6 +20,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class CartlinkProviderIntegrationTest {
+    @Test
+    fun fightdexBuilderNegotiatesSearchBeforePinningWithoutDuplicatingThePicker() {
+        for (pageSearch in listOf(false, true)) {
+            val mode = CartlinkSearchProtocol.mode(CartlinkRegistry.FIGHTDEX_ID, pageSearch)
+            assertTrue(mode.inPage)
+            assertTrue(mode.negotiate)
+        }
+        assertFalse(CartlinkSearchProtocol.mode(CartlinkRegistry.POKEDECK_ID, true).negotiate)
+        assertTrue(CartlinkSearchProtocol.mode(CartlinkRegistry.POKEDECK_ID, false).negotiate)
+    }
+
     private val nonce = "c22b4741-ec9d-d736-667f-5e004e3a7d74"
 
     @Test fun delayedReadySurvivesRetriesAndDisposalRevokesTheWinner() {

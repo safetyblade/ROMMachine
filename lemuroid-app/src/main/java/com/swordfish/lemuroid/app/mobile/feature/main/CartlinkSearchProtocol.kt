@@ -22,6 +22,24 @@ internal sealed interface CartlinkSearchEvent {
 
 /** Bounded v2 search extension. Existing v1/v2 pin messages remain unchanged. */
 internal object CartlinkSearchProtocol {
+    // FightDEX renders its own move picker but still negotiates v2 search for pin delivery.
+    // PokéDeck's page search hides its fields if it receives search-init.
+    enum class Mode(val inPage: Boolean, val negotiate: Boolean) {
+        ANDROID(false, true),
+        BUILDER(true, true),
+        PAGE(true, false),
+    }
+
+    fun mode(
+        companion: String,
+        pageSearch: Boolean,
+    ): Mode =
+        when {
+            companion == CartlinkRegistry.FIGHTDEX_ID -> Mode.BUILDER
+            companion == CartlinkRegistry.POKEDECK_ID && pageSearch -> Mode.PAGE
+            else -> Mode.ANDROID
+        }
+
     fun lookup(
         companion: String,
         kind: String,

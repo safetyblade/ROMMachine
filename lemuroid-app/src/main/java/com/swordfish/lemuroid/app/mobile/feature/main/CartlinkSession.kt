@@ -779,9 +779,8 @@ internal fun Consult(
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
             // Expanding Panel <-> Full screen preserves WebView navigation and search state.
             key(currentSpec.id, resolvedGen, ruleset, attempt, pageSearch, workspaceKey) {
-                val inPage =
-                    currentSpec.id == CartlinkRegistry.FIGHTDEX_ID ||
-                        (currentSpec.id == CartlinkRegistry.POKEDECK_ID && pageSearch)
+                val searchMode = CartlinkSearchProtocol.mode(currentSpec.id, pageSearch)
+                val inPage = searchMode.inPage
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
                 val edition =
@@ -893,7 +892,7 @@ internal fun Consult(
                 }
 
                 LaunchedEffect(ready, searchKinds, searchKind, searchQuery, searchOffset, searchRetry) {
-                    if (!ready || searchKinds.isEmpty()) return@LaunchedEffect
+                    if (inPage || !ready || searchKinds.isEmpty()) return@LaunchedEffect
                     delay(220)
                     sendSearch()
                 }
@@ -948,9 +947,7 @@ internal fun Consult(
                                         ready = true
                                         if (payload == "ready/2/$nonce") {
                                             runCatching {
-                                                // search-init hides all five web search elements. Let the
-                                                // Pokémon page own selection and battle inputs together.
-                                                if (!inPage) {
+                                                if (searchMode.negotiate) {
                                                     sender.postMessage(
                                                         WebMessage(CartlinkSearchProtocol.initialise(nonce)),
                                                     )
@@ -1172,9 +1169,9 @@ internal fun Consult(
                             }
                         }
                     }
-                    if (ready && searchKinds.isNotEmpty() && reading) {
+                    if (!inPage && ready && searchKinds.isNotEmpty() && reading) {
                         TextButton(onClick = { reading = false }) { Text("Back to search results") }
-                    } else if (ready && searchKinds.isNotEmpty()) {
+                    } else if (!inPage && ready && searchKinds.isNotEmpty()) {
                         Column(
                             modifier =
                                 Modifier.fillMaxWidth().layout { measurable, constraints ->
