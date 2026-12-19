@@ -232,6 +232,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                     }
                 }
                 companionState.hidden = saved.getBoolean("cartlink.saved.hidden", false)
+                companionState.fullyHidden = saved.getBoolean("cartlink.saved.fullyHidden", false)
                 companionState.locked = saved.getBoolean("cartlink.saved.locked", false)
             }
         }
@@ -806,6 +807,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             outState.putString("cartlink.saved.body", card.body)
         }
         outState.putBoolean("cartlink.saved.hidden", companionState.hidden)
+        outState.putBoolean("cartlink.saved.fullyHidden", companionState.fullyHidden)
         outState.putBoolean("cartlink.saved.locked", companionState.locked)
         super.onSaveInstanceState(outState)
     }

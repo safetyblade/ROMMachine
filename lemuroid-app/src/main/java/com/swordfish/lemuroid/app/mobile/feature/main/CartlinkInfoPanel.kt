@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,7 +21,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -141,30 +139,20 @@ internal fun CartlinkInfoPanel(
     }
     val label = MaterialTheme.typography.labelSmall
     Column(
-        Modifier.fillMaxWidth().heightIn(max = (66 + 22 * options.tier).dp)
+        Modifier.fillMaxWidth()
             .clickable(enabled = pages.size > 1, onClickLabel = "Next information", onClick = ::next),
     ) {
         Text(
             "${index + 1}/${pages.size} › " + current.title,
             style = label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         Text(
             current.detail,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 3 + options.tier,
-            overflow = TextOverflow.Ellipsis,
         )
     }
-    if (!options.editing) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = options.toggleCompact) { Text("Full", style = label) }
-            TextButton(onClick = options.edit) { Text("Tools", style = label) }
-        }
-        return
-    }
+    if (!options.editing) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         TextButton(
             modifier = Modifier.weight(1f),
@@ -188,9 +176,5 @@ internal fun CartlinkInfoPanel(
                 Text(if (options.cycling) "Pause" else "Rotate", style = label)
             }
         }
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        TextButton(onClick = options.hideAll) { Text("Hide all", style = label) }
-        TextButton(onClick = options.edit) { Text("Done", style = label) }
     }
 }

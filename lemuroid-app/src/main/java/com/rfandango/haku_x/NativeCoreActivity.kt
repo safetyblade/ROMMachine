@@ -554,6 +554,10 @@ class NativeCoreActivity : SDLActivity() {
                                             this@NativeCoreActivity,
                                             activeGame,
                                         ),
+                                    mappedButtons = {
+                                        val pad = controllerDevices.firstOrNull { gameplayControllers.port(it.id) == 0 }
+                                        referenceButtons(pad, activeGame.fileUri.toString())
+                                    },
                                     play = controls,
                                     open = {
                                         companionState.consult = true
@@ -954,6 +958,35 @@ class NativeCoreActivity : SDLActivity() {
 
     private val backEdge = ControllerMenuEdge()
     private val menuEdge = ControllerMenuEdge()
+
+    private fun referenceButtons(
+        device: android.view.InputDevice?,
+        cartridge: String,
+    ): Map<String, String> {
+        val shared =
+            device != null && (
+                physicalMapping.hasCanonicalBinding(device, cartridgeOnly = true) ||
+                    (!xboxBindings.hasCustom(device, cartridge) && physicalMapping.hasCanonicalBinding(device))
+            )
+        val outputs =
+            XboxButtonBindingStore.editableKeys.groupBy { source ->
+                if (shared && device != null) {
+                    physicalMapping.referenceKey(device, source)
+                } else {
+                    xboxBindings.output(device, source, cartridge)
+                }
+            }
+
+        fun label(code: Int) = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_").removePrefix("BUTTON_")
+        return listOf(
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_BUTTON_X,
+            KeyEvent.KEYCODE_BUTTON_Y,
+        ).associate { key ->
+            label(key) to (outputs[key]?.firstOrNull()?.let(::label) ?: "Unbound")
+        }
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!ready) return super.dispatchKeyEvent(event)

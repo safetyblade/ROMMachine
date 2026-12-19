@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.rememberDisplaySettings
+import com.swordfish.lemuroid.app.mobile.feature.main.ReportCartlinkFrame
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.game.ControllerType
@@ -137,6 +138,7 @@ internal fun XboxGameControls(
             }
         val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
         if (landscape && (physicalControllerConnected || isTv)) {
+            ReportCartlinkFrame(null, emptyList())
             val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
             Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
                 CartdeckMaximisedFrame(
@@ -521,6 +523,24 @@ internal fun XboxGameControls(
             } else {
                 bounds
             }
+        val arcRects =
+            if (origin != null && placement != null) {
+                val scale = density.density
+                (placement.controls.values + placement.dock.targets.values).map {
+                    Rect(
+                        origin.left + it.left * scale,
+                        origin.top + it.top * scale,
+                        origin.left + it.right * scale,
+                        origin.top + it.bottom * scale,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+        ReportCartlinkFrame(
+            viewport,
+            if (physicalControllerConnected || isTv) emptyList() else measuredBounds.values + arcRects,
+        )
         val unavailable =
             (fitVita && origin != null && preferredVita != null && vitaViewport == null) ||
                 (useMotionArc && motionFit == null && origin != null && viewport != null) ||

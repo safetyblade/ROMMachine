@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
 import android.app.Application
+import android.net.Uri
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class CartlinkPokemonLookupTest {
+    @Test
+    fun searchUsesEditionAndRejectsLaterAbilities() {
+        val source = CompanionResources()
+        source.seedJsonForTesting(
+            Uri.parse("https://pokeapi.co/api/v2/ability/clear-body/"),
+            """{"generation":{"name":"generation-iii"},"flavor_text_entries":[
+              {"language":{"name":"en"},"version_group":{"name":"ruby-sapphire"},"flavor_text":"Earlier text"},
+              {"language":{"name":"en"},"version_group":{"name":"x-y"},"flavor_text":"Later text"}]}""",
+        )
+        val hit = CartlinkPokemonLookup.Hit("clear-body", "29")
+
+        fun lookup(gen: Int) = CartlinkPokemonLookup.details(source, "ability", hit, gen, "ruby-sapphire")
+        assertEquals("Earlier text", lookup(3).body)
+        assertTrue(runCatching { lookup(2) }.exceptionOrNull() is IllegalStateException)
+    }
+
     @Test
     fun searchableBySpeciesNameAndNumber() {
         val index =

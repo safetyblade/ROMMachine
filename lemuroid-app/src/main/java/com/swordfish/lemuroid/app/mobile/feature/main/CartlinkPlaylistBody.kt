@@ -68,6 +68,12 @@ internal fun CartlinkPlaylistBody(
     val spar = rememberCartlinkSpar(store, stateKey)
     val progress = CartlinkPlaylistProgress.decode(saved, card)
     val entry = card.entries.getOrNull(progress.index)
+    val viewKey = "view-$stateKey"
+
+    fun saveProgress(value: String) {
+        store?.edit()?.remove(viewKey)?.apply()
+        update(value)
+    }
     val plan =
         entry?.combo?.trainer?.takeIf {
             reference.companionId == CartlinkRegistry.FIGHTDEX_ID && host?.edition == card.edition
@@ -110,7 +116,7 @@ internal fun CartlinkPlaylistBody(
                     val advanced = current.complete(card, true)
                     step = 0
                     matcher.nextRepetition()
-                    update(advanced.encode())
+                    saveProgress(advanced.encode())
                     current = advanced
                     when {
                         advanced.index == card.entries.size ->
@@ -130,7 +136,15 @@ internal fun CartlinkPlaylistBody(
         }
     }
     // Browsing a previous move must never rewrite repetitions or credit an unplayed move.
-    var viewed by remember(stateKey, progress.index) { mutableStateOf(progress.index) }
+    var viewed by remember(stateKey, progress.index) {
+        val index = store?.getInt(viewKey, progress.index) ?: progress.index
+        mutableStateOf(index.coerceIn(0, maxOf(progress.index, card.entries.lastIndex)))
+    }
+
+    fun browse(index: Int) {
+        viewed = index
+        store?.edit()?.putInt(viewKey, index)?.apply()
+    }
     val mini = LocalCartlinkInfo.current?.compact == true
     val current = card.entries.getOrNull(viewed)
     val sc2 = card.edition == "sc2"
@@ -144,22 +158,29 @@ internal fun CartlinkPlaylistBody(
         Row {
             TextButton(enabled = viewed > 0, onClick = {
                 manual()
-                viewed--
+                browse(viewed - 1)
             }) { Text("Previous") }
             if (viewed != progress.index || mini) {
                 TextButton(enabled = viewed < maxOf(progress.index, card.entries.lastIndex), onClick = {
                     manual()
-                    viewed++
+                    browse(viewed + 1)
                 }) { Text("Next") }
             }
             if (viewed != progress.index) {
-                TextButton(onClick = { viewed = progress.index }) { Text("Return") }
+                TextButton(onClick = { browse(progress.index) }) { Text("Return") }
             }
         }
     }
 
-    fun symbols(input: String) = if (sc2) soulcaliburCommand(input) else input
+    val mapping = LocalFightButtons.current
+
+    fun symbols(input: String) = fightNotation(input, sc2, mapping)
     if (viewed != progress.index && current != null) {
+        if (mini) {
+            val lines = current.combo.steps.map { symbols(it.input) + " · " + it.note.removeSuffix(" (${it.input})") }
+            CartlinkInfoPanel(reference, lines)
+            return
+        }
         current.combo.steps.forEach {
             Text(symbols(it.input))
             Text(it.note.removeSuffix(" (${it.input})"))
@@ -197,14 +218,14 @@ internal fun CartlinkPlaylistBody(
     } else {
         Text("Entry ${progress.index + 1} · Reps ${progress.repetitions}/${entry.target}")
         val command = entry.combo.steps[step.coerceIn(0, entry.combo.steps.lastIndex)]
-        Text(symbols(command.input), style = MaterialTheme.typography.titleLarge)
+        FightCommand(command.input, sc2)
         Text(command.note.removeSuffix(" (${command.input})"), style = MaterialTheme.typography.bodySmall)
         if (entry.combo.steps.size > 1) Text("Step ${step + 1}/${entry.combo.steps.size} · Input matching only")
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
                 manual()
                 val advanced = progress.skip(card)
-                update(advanced.encode())
+                saveProgress(advanced.encode())
                 if (advanced.index == card.entries.size) {
                     spar.emit(CartlinkSparEvent.PLAYLIST_FINISHED, advanced.matched)
                 } else {
@@ -221,7 +242,7 @@ internal fun CartlinkPlaylistBody(
                 if (step + 1 == entry.combo.steps.size) {
                     step = 0
                     val advanced = progress.complete(card, false)
-                    update(advanced.encode())
+                    saveProgress(advanced.encode())
                     if (advanced.index == card.entries.size) {
                         spar.emit(CartlinkSparEvent.PLAYLIST_FINISHED, advanced.matched)
                     } else {
@@ -262,7 +283,7 @@ internal fun CartlinkPlaylistBody(
     }
     TextButton(onClick = {
         manual()
-        update(CartlinkPlaylistProgress().encode())
+        saveProgress(CartlinkPlaylistProgress().encode())
         spar.emit(CartlinkSparEvent.RESTARTED)
     }) { Text("Restart playlist") }
     if (reference.companionId == CartlinkRegistry.FIGHTDEX_ID) CartlinkSparStrip(spar)

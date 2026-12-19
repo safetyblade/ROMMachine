@@ -102,6 +102,11 @@ internal object CartlinkFollowEncounter {
                             } else {
                                 "Trainer battle · Live observation"
                             },
+                        imageUrl =
+                            opponents.getJSONObject(0).getString("pokemonLookup").let { lookup ->
+                                (lookup.toIntOrNull() ?: (names.indexOf(lookup) + 1)).takeIf { it in 1..386 }
+                                    ?.let(CartlinkPokemonLookup::sprite)
+                            },
                         attributes = rows,
                     )
                 }

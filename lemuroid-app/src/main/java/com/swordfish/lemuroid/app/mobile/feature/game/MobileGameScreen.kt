@@ -75,6 +75,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.rememberDisplaySettings
+import com.swordfish.lemuroid.app.mobile.feature.main.ReportCartlinkFrame
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
@@ -854,6 +855,25 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val fittedControls =
                 motionFit?.bounds ?: combinedPlacement?.controls ?: pivotPlacement?.controls
                     ?: measuredWiiStandard?.controls
+            if (fullPos != null) {
+                val targets =
+                    if (!touchControlsVisibleState.value) {
+                        emptyList()
+                    } else {
+                        val fitted = fittedControls?.values.orEmpty() + gripPlacement?.targets?.values.orEmpty()
+                        val rects =
+                            fitted.map {
+                                Rect(
+                                    fullPos.left + it.left * scale,
+                                    fullPos.top + it.top * scale,
+                                    fullPos.left + it.right * scale,
+                                    fullPos.top + it.bottom * scale,
+                                )
+                            }
+                        if (fittedControls == null) rects + individualInputs.values else rects
+                    }
+                ReportCartlinkFrame(viewPos, targets)
+            }
             val fittedHardwareSeats = combinedPlacement?.hardwareSeats ?: fittedControls
             val standaloneGrip = combinedPlacement.takeIf { standaloneInventory != null || dualPad != null }
             val activePanel =
