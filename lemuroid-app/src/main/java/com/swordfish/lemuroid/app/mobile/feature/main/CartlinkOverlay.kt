@@ -784,7 +784,11 @@ internal fun CartlinkNativeReferenceCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    CartlinkCollapseIcon(onHide, info?.hideAll, MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha))
+                    CartlinkCollapseIcon(
+                        onHide,
+                        info?.hideAll,
+                        MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                    )
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = card.title,
@@ -843,7 +847,7 @@ internal fun CartlinkNativeReferenceCard(
                 }
             }
 
-            // Collapsible management controls — hidden while locked or collapsed so information stays front and centre.
+            // Management controls stay hidden while locked or collapsed.
             if (!locked && controlsExpanded && info?.compact != true) {
                 HorizontalDivider()
                 Row(
@@ -920,11 +924,12 @@ private fun CartlinkCollapseIcon(
     tint: Color,
 ) {
     Box(
-        modifier = Modifier.size(48.dp).combinedClickable(
-            onClick = collapse,
-            onLongClick = hideAll,
-            onLongClickLabel = "Hide CARTLINK completely",
-        ).semantics { contentDescription = "Collapse to floating CARTLINK icon" },
+        modifier =
+            Modifier.size(48.dp).combinedClickable(
+                onClick = collapse,
+                onLongClick = hideAll,
+                onLongClickLabel = "Hide CARTLINK completely",
+            ).semantics { contentDescription = "Collapse to floating CARTLINK icon" },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -955,20 +960,21 @@ private fun CartlinkReferenceBody(
         val combos =
             when (interactive) {
                 is CartlinkCard.Combo -> listOf(interactive)
-                is CartlinkCard.Playlist -> interactive.entries.map { it.combo }
+                is CartlinkCard.Playlist -> interactive.entries.map { it.combo }.distinctBy { it.id }
                 else -> emptyList()
             }
         combos.forEach { combo ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 combo.steps.forEach { step ->
                     Text(step.note.removeSuffix(" (${step.input})"), style = MaterialTheme.typography.labelSmall)
-                    val command = if ((interactive as? CartlinkCard.Playlist)?.edition == "sc2" ||
-                        combo.trainer?.edition == "sc2"
-                    ) {
-                        soulcaliburCommand(step.input)
-                    } else {
-                        step.input
-                    }
+                    val command =
+                        if ((interactive as? CartlinkCard.Playlist)?.edition == "sc2" ||
+                            combo.trainer?.edition == "sc2"
+                        ) {
+                            soulcaliburCommand(step.input)
+                        } else {
+                            step.input
+                        }
                     Text(command, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             }

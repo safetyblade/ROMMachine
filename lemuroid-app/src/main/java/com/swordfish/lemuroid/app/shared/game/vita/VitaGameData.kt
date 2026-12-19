@@ -68,6 +68,7 @@ internal object VitaGameData {
         val result = mutableListOf<Requirement>()
         if (id == GTA) {
             val kernel = configuredKernel(vita)
+
             fun configured(plugin: String): Boolean =
                 kernel.any { entry ->
                     val volume = entry.substringBefore(":tai/")
@@ -75,34 +76,41 @@ internal object VitaGameData {
                     volume in setOf("ux0", "ur0") && name.equals(plugin, ignoreCase = true) &&
                         readable(File(vita, "$volume/tai/$name"))
                 }
-            result += Requirement(
-                "kubridge.skprx",
-                configured("kubridge.skprx"),
-                "Kernel extension for the port. Engine loading is unverified; CARTDECK will not edit global kernel configuration.",
-                "https://github.com/TheOfficialFloW/kubridge/releases/",
-            )
-            result += Requirement(
-                "fd_fix.skprx or rePatch",
-                configured("fd_fix.skprx") || configured("repatch.skprx"),
-                "File-access compatibility. Use one, not both. Engine support is unverified.",
-                "https://github.com/TheOfficialFloW/FdFix/releases/",
-            )
+            result +=
+                Requirement(
+                    "kubridge.skprx",
+                    configured("kubridge.skprx"),
+                    "Kernel extension for the port. Engine loading is unverified; " +
+                        "CARTDECK will not edit global kernel configuration.",
+                    "https://github.com/TheOfficialFloW/kubridge/releases/",
+                )
+            result +=
+                Requirement(
+                    "fd_fix.skprx or rePatch",
+                    configured("fd_fix.skprx") || configured("repatch.skprx"),
+                    "File-access compatibility. Use one, not both. Engine support is unverified.",
+                    "https://github.com/TheOfficialFloW/FdFix/releases/",
+                )
         }
-        result += Requirement(
-            "libshacccg.suprx",
-            readable(File(vita, "ux0/data/libshacccg.suprx")),
-            "Vita graphics compiler. Import your own extracted library; a readable file is not proof of engine compatibility.",
-            "https://samilops2.gitbook.io/vita-troubleshooting-guide/shader-compiler/extract-libshacccg.suprx",
-            canImport = true,
-        )
+        result +=
+            Requirement(
+                "libshacccg.suprx",
+                readable(File(vita, "ux0/data/libshacccg.suprx")),
+                "Vita graphics compiler. Import your own extracted library; " +
+                    "a readable file is not proof of engine compatibility.",
+                "https://samilops2.gitbook.io/vita-troubleshooting-guide/shader-compiler/extract-libshacccg.suprx",
+                canImport = true,
+            )
         if (id == GTA) {
             val lib = File(vita, "ux0/data/gtasa/libGTASA.so")
-            result += Requirement(
-                "ARMv7 libGTASA.so",
-                readable(lib) && lib.inputStream().use(::libraryHeader),
-                "Use Android v2.00 game files from your own copy in the gtasa folder; import through Add game data.",
-                "https://github.com/TheOfficialFloW/gtasa_vita",
-            )
+            result +=
+                Requirement(
+                    "ARMv7 libGTASA.so",
+                    readable(lib) && lib.inputStream().use(::libraryHeader),
+                    "Use Android v2.00 game files from your own copy in the gtasa folder; " +
+                        "import through Add game data.",
+                    "https://github.com/TheOfficialFloW/gtasa_vita",
+                )
         }
         return result
     }
@@ -556,11 +564,12 @@ internal object VitaGameData {
         id: String,
         nativeName: String,
     ): Int {
-        val names = buildList {
-            add(id)
-            if (id == GTA) add("gtasa")
-            if (isDoom(nativeName)) add("dhewm3")
-        }
+        val names =
+            buildList {
+                add(id)
+                if (id == GTA) add("gtasa")
+                if (isDoom(nativeName)) add("dhewm3")
+            }
         val records = File(root, "cartdeck/vita-assets")
         require(records.absoluteFile == records.canonicalFile)
         var removed = 0

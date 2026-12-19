@@ -102,6 +102,9 @@ jobs:
             --tests '*SmartVisualTest' \
             --tests '*CartdeckViewportPolicyTest' \
             --tests '*VitaViewportGeometryTest' \
+            --tests '*VitaGameDataTest' \
+            --tests '*AdaptiveLandscapeTest' \
+            --tests '*CartlinkPokemonLookupTest' \
             --tests '*VitaPresentationSettingsTest' \
             --tests '*VitaLifecyclePolicyTest' \
             --tests '*NativeViewportPolicyTest' \

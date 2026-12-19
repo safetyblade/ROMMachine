@@ -596,7 +596,9 @@ internal fun VitaTitleActions(
                     requirement.source?.let { url ->
                         TextButton(onClick = {
                             runCatching {
-                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)),
+                                )
                             }.onFailure { detail = "Could not open the setup guide." }
                         }) { Text("Open source / setup guide") }
                     }
@@ -647,13 +649,17 @@ internal fun VitaTitleActions(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Remove the application and its internal media. Licences and separately imported data are kept by default.",
+                        "Remove the application and its internal media. " +
+                            "Licences and separately imported data are kept by default.",
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = removeImportedMedia, onCheckedChange = { removeImportedMedia = it })
                         Text("Also remove separately imported media")
                     }
-                    Text("Only recorded, unchanged imports exclusive to this title are removed. Shared and modified files stay.")
+                    Text(
+                        "Only recorded, unchanged imports exclusive to this title are removed. " +
+                            "Shared and modified files stay.",
+                    )
                     TextButton(onClick = { saveUser = null }) { Text("Keep all saves") }
                     users.forEach { user ->
                         TextButton(onClick = { saveUser = user }) { Text("Also delete $id saves for Vita user $user") }

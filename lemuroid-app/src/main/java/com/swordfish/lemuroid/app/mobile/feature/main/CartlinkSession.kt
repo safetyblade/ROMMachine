@@ -704,9 +704,11 @@ internal fun Consult(
                             activeProfileMayUseCompanion(context) &&
                             CartlinkPreferencesStore.activeCompanion(context, game)?.id == currentSpec.id
                     val saved =
-                        permitted && runCatching {
-                            CompanionState().apply { bindWorkspace(context, game, workspaceKey) }.commitPin(reference)
-                        }.getOrDefault(false)
+                        permitted &&
+                            runCatching {
+                                CompanionState().apply { bindWorkspace(context, game, workspaceKey) }
+                                    .commitPin(reference)
+                            }.getOrDefault(false)
                     if (saved) pin(reference)
                     saved
                 },

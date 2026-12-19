@@ -44,7 +44,11 @@ internal object CartlinkPokemonLookup {
         val stats: List<Pair<String, String>>,
         val generation: Int?,
     ) {
-        fun reference(weaknesses: Boolean, matchups: Boolean, baseStats: Boolean): CartlinkReference {
+        fun reference(
+            weaknesses: Boolean,
+            matchups: Boolean,
+            baseStats: Boolean,
+        ): CartlinkReference {
             val rows = mutableListOf<Pair<String, String>>()
             if (weaknesses) {
                 rows += "Weaknesses" to groups(factors.filterValues { it > 1.0 }).ifEmpty { "None" }
@@ -58,7 +62,12 @@ internal object CartlinkPokemonLookup {
             return CartlinkReference(
                 title = title,
                 subtitle = generation?.let { "Gen $it · Standard chart" } ?: "Current reference",
-                body = if (baseStats) "Base stats: current species data. Not live or hack-specific." else "Type chart only.",
+                body =
+                    if (baseStats) {
+                        "Base stats: current species data. Not live or hack-specific."
+                    } else {
+                        "Type chart only."
+                    },
                 tags = types.map(::pretty),
                 attributes = rows,
                 protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
@@ -80,14 +89,21 @@ internal object CartlinkPokemonLookup {
         return generations.indexOf(name.removePrefix("generation-")).takeIf { it >= 0 }?.plus(1)
     }
 
-    private fun historical(data: JSONObject, key: String, gen: Int?): JSONObject =
+    private fun historical(
+        data: JSONObject,
+        key: String,
+        gen: Int?,
+    ): JSONObject =
         if (gen == null) {
             data
         } else {
             data.entries(key).filter { (generation(it) ?: 0) >= gen }.minByOrNull { generation(it) ?: 99 } ?: data
         }
 
-    internal fun matches(index: JSONObject, query: String): List<Hit> {
+    internal fun matches(
+        index: JSONObject,
+        query: String,
+    ): List<Hit> {
         val term = query.trim().lowercase().replace(Regex("[ _]+"), "-").removePrefix("#")
         if (term.isBlank()) return emptyList()
         return index.entries("results").mapNotNull {
@@ -99,19 +115,30 @@ internal object CartlinkPokemonLookup {
     }
 
     internal fun groups(values: Map<String, Double>): String =
-        values.entries.sortedByDescending { it.value }.groupBy { it.value }.entries.joinToString("; ") { (factor, entries) ->
+        values.entries.sortedByDescending { it.value }.groupBy { it.value }.entries.joinToString(
+            "; ",
+        ) { (factor, entries) ->
             val label = if (factor == factor.toInt().toDouble()) factor.toInt().toString() else factor.toString()
             "$label× " + entries.map { pretty(it.key) }.sorted().joinToString(", ")
         }
 
-    internal fun factors(types: List<JSONObject>, gen: Int?): Map<String, Double> {
+    internal fun factors(
+        types: List<JSONObject>,
+        gen: Int?,
+    ): Map<String, Double> {
         val result = mutableMapOf<String, Double>()
         for (data in types) {
             val relations = historical(data, "past_damage_relations", gen).getJSONObject("damage_relations")
-            for ((key, multiplier) in listOf("double_damage_from" to 2.0, "half_damage_from" to 0.5, "no_damage_from" to 0.0)) {
+            for ((key, multiplier) in listOf(
+                "double_damage_from" to 2.0,
+                "half_damage_from" to 0.5,
+                "no_damage_from" to 0.0,
+            )) {
                 for (entry in relations.entries(key)) {
                     val type = entry.getString("name")
-                    if ((gen != null && gen < 6 && type == "fairy") || (gen == 1 && type in setOf("dark", "steel"))) continue
+                    val unavailable =
+                        (gen != null && gen < 6 && type == "fairy") || (gen == 1 && type in setOf("dark", "steel"))
+                    if (unavailable) continue
                     result[type] = (result[type] ?: 1.0) * multiplier
                 }
             }
@@ -119,7 +146,11 @@ internal object CartlinkPokemonLookup {
         return result
     }
 
-    private fun json(resources: CompanionResources, kind: String, name: String? = null): JSONObject {
+    private fun json(
+        resources: CompanionResources,
+        kind: String,
+        name: String? = null,
+    ): JSONObject {
         require(kind in setOf("pokemon", "pokemon-species", "type"))
         require(name == null || safeName.matches(name))
         val suffix = if (name == null) "?limit=20000" else "$name/"
@@ -128,18 +159,44 @@ internal object CartlinkPokemonLookup {
         return JSONObject(response.data.bufferedReader().use { it.readText() })
     }
 
-    fun search(resources: CompanionResources, query: String): List<Hit> =
-        matches(json(resources, "pokemon"), query)
+    fun search(
+        resources: CompanionResources,
+        query: String,
+    ): List<Hit> = matches(json(resources, "pokemon"), query)
 
-    fun record(resources: CompanionResources, hit: Hit, gen: Int?): Record {
+    fun record(
+        resources: CompanionResources,
+        hit: Hit,
+        gen: Int?,
+    ): Record {
         val data = json(resources, "pokemon", hit.name)
         val species = json(resources, "pokemon-species", data.getJSONObject("species").getString("name"))
         val introduced = generation(species)
         check(gen == null || introduced == null || introduced <= gen) { "Not available in this generation." }
-        val types = historical(data, "past_types", gen).entries("types").map { it.getJSONObject("type").getString("name") }
+        val types =
+            historical(
+                data,
+                "past_types",
+                gen,
+            ).entries("types").map { it.getJSONObject("type").getString("name") }
         check(types.isNotEmpty())
-        val stats = data.entries("stats").map { pretty(it.getJSONObject("stat").getString("name")) to it.getInt("base_stat").toString() }
-        return Record(pretty(hit.name), species.getInt("id"), types, factors(types.map { json(resources, "type", it) }, gen), stats, gen)
+        val stats =
+            data.entries("stats").map {
+                pretty(it.getJSONObject("stat").getString("name")) to it.getInt("base_stat").toString()
+            }
+        return Record(
+            pretty(hit.name),
+            species.getInt("id"),
+            types,
+            factors(
+                types.map {
+                    json(resources, "type", it)
+                },
+                gen,
+            ),
+            stats,
+            gen,
+        )
     }
 }
 
@@ -186,7 +243,9 @@ internal fun CartlinkPokemonBrowser(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            failure = error.message?.takeIf { it == "Not available in this generation." } ?: "Reference unavailable. Retry."
+            failure =
+                error.message?.takeIf { it == "Not available in this generation." }
+                    ?: "Reference unavailable. Retry."
         } finally {
             busy = false
         }
@@ -247,7 +306,11 @@ internal fun CartlinkPokemonBrowser(
                 Checkbox(checked = matchups, onCheckedChange = { matchups = it })
                 Text("Full type matchups")
             }
-            if (matchups) Text(CartlinkPokemonLookup.groups(value.factors.filterValues { it != 1.0 }).ifEmpty { "Neutral" })
+            if (matchups) {
+                Text(
+                    CartlinkPokemonLookup.groups(value.factors.filterValues { it != 1.0 }).ifEmpty { "Neutral" },
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = stats, onCheckedChange = { stats = it })
                 Text("Base statistics (current)")

@@ -512,8 +512,13 @@ class FinishQa01CartlinkVerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("Athenian Slash", substring = true).performScrollTo().assertIsDisplayed()
         savePng("xbox-soulcalibur-playlist")
+        val floatingWidth = width
+        assertTrue(floatingWidth > height && height > 0)
+        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithText("Dock").performScrollTo().performClick()
+        compose.waitForIdle()
         val dockedWidth = width
-        assertTrue(dockedWidth > height && height > 0)
+        assertTrue(dockedWidth > height && dockedWidth < floatingWidth)
         compose.onNodeWithText("Tools").performClick()
         compose.onNodeWithText("Float").performScrollTo().assertIsDisplayed().performClick()
         compose.waitForIdle()
@@ -524,6 +529,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.waitForIdle()
         assertEquals(dockedWidth, width)
         compose.waitUntil(5000) { org.json.JSONObject(receipt.previous()!!).getString("stage") == "rendered" }
+        compose.onNodeWithText("Training tools").performScrollTo().performClick()
         compose.onNodeWithText("Next").performScrollTo().performClick()
         compose.onNodeWithText("Entry 1 · Reps 1/3").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
