@@ -1,0 +1,44 @@
+package com.swordfish.lemuroid.app.mobile.feature.main
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CartlinkPokemonLookupTest {
+    @Test
+    fun searchableBySpeciesNameAndNumber() {
+        val index = JSONObject(
+            """{"results":[{"name":"metagross","url":"https://pokeapi.co/api/v2/pokemon/376/"},
+                {"name":"metang","url":"https://pokeapi.co/api/v2/pokemon/375/"}]}""",
+        )
+        assertEquals(listOf("metang"), CartlinkPokemonLookup.matches(index, "Metang").map { it.name })
+        assertEquals(listOf("metang"), CartlinkPokemonLookup.matches(index, "#375").map { it.name })
+        assertTrue(CartlinkPokemonLookup.matches(index, "").isEmpty())
+    }
+
+    @Test
+    fun historicalTypeChartAndSelectedFieldsArePreserved() {
+        val steel = JSONObject(
+            """{"damage_relations":{"double_damage_from":[{"name":"fire"},{"name":"ground"},{"name":"fighting"}]},
+                "past_damage_relations":[{"generation":{"name":"generation-v"},
+                "damage_relations":{"double_damage_from":[{"name":"fire"},{"name":"ground"},{"name":"fighting"}],
+                "half_damage_from":[{"name":"ghost"}]}}]}""",
+        )
+        val psychic = JSONObject(
+            """{"damage_relations":{"double_damage_from":[{"name":"ghost"}],
+                "half_damage_from":[{"name":"fighting"}]}}""",
+        )
+        val old = CartlinkPokemonLookup.factors(listOf(steel, psychic), 3)
+        val current = CartlinkPokemonLookup.factors(listOf(steel, psychic), 9)
+        assertEquals(1.0, old.getValue("ghost"), 0.0)
+        assertEquals(2.0, current.getValue("ghost"), 0.0)
+        val record = CartlinkPokemonLookup.Record("Metang", 375, listOf("steel", "psychic"), old, listOf("HP" to "60"), 3)
+        val selected = record.reference(weaknesses = true, matchups = false, baseStats = false)
+        assertEquals(listOf("Weaknesses"), selected.attributes.map { it.first })
+        assertTrue(selected.attributes.single().second.contains("Fire"))
+        assertFalse(selected.attributes.single().second.contains("Ghost"))
+        assertEquals(selected, CartlinkReference.fromJson(selected.toJson()))
+    }
+}

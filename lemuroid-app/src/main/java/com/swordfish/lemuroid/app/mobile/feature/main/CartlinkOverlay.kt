@@ -366,13 +366,8 @@ internal fun ReferenceOverlay(
                 else -> normalHeight + 40.dp * (size - 1)
             }
         val dockHeight = preferredHeight.coerceAtMost(maxHeight * 0.34f)
-        // Keep a new Xbox pin off the face buttons. Never change the authored orientation
-        // to fit a dock or displace a reference the player has already positioned.
-        val roomForDock =
-            (side && maxWidth - dockWidth > maxHeight) ||
-                (top && maxHeight - dockHeight > maxWidth)
-        val autoDock = xbox && roomForDock && !store.contains("x") && !store.contains("y")
-        var dock by remember(store, autoDock) { mutableStateOf(store.getBoolean("dock", autoDock)) }
+        // A reference starts floating; docking is an explicit saved player choice.
+        var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
         val docked = dock && card != null && !state.hidden && !state.fullyHidden && (side || top)
         val inset =
             when {
@@ -631,13 +626,7 @@ internal fun CartlinkDockedHousing(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Canvas(Modifier.size(6.dp)) { drawCircle(accentOnBezel) }
-                        Icon(
-                            painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                            contentDescription = null,
-                            tint = accentOnBezel,
-                            modifier = Modifier.size(14.dp),
-                        )
+                        CartlinkCollapseIcon(onHide, info?.hideAll, accentOnBezel)
                         Text(
                             text = card.title,
                             style = MaterialTheme.typography.labelMedium,
@@ -795,12 +784,7 @@ internal fun CartlinkNativeReferenceCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-                        modifier = Modifier.size(16.dp),
-                    )
+                    CartlinkCollapseIcon(onHide, info?.hideAll, MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = card.title,
@@ -928,6 +912,30 @@ internal fun CartlinkNativeReferenceCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun CartlinkCollapseIcon(
+    collapse: () -> Unit,
+    hideAll: (() -> Unit)?,
+    tint: Color,
+) {
+    Box(
+        modifier = Modifier.size(48.dp).combinedClickable(
+            onClick = collapse,
+            onLongClick = hideAll,
+            onLongClickLabel = "Hide CARTLINK completely",
+        ).semantics { contentDescription = "Collapse to floating CARTLINK icon" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
 @Composable
 private fun CartlinkReferenceBody(
     card: CartlinkReference,
@@ -940,6 +948,37 @@ private fun CartlinkReferenceBody(
 
     val mini = LocalCartlinkInfo.current?.compact == true
     val interactive = remember(card.interactiveCard) { card.interactiveCard?.let { CartlinkCardContract.parse(it) } }
+    var training by remember(card.interactiveCard) { mutableStateOf(false) }
+    if (card.companionId == CartlinkRegistry.FIGHTDEX_ID &&
+        (interactive is CartlinkCard.Combo || interactive is CartlinkCard.Playlist) && !training && !mini
+    ) {
+        val combos =
+            when (interactive) {
+                is CartlinkCard.Combo -> listOf(interactive)
+                is CartlinkCard.Playlist -> interactive.entries.map { it.combo }
+                else -> emptyList()
+            }
+        combos.forEach { combo ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                combo.steps.forEach { step ->
+                    Text(step.note.removeSuffix(" (${step.input})"), style = MaterialTheme.typography.labelSmall)
+                    val command = if ((interactive as? CartlinkCard.Playlist)?.edition == "sc2" ||
+                        combo.trainer?.edition == "sc2"
+                    ) {
+                        soulcaliburCommand(step.input)
+                    } else {
+                        step.input
+                    }
+                    Text(command, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        TextButton(onClick = { training = true }) { Text("Training tools") }
+        return
+    }
+    if (training) {
+        TextButton(onClick = { training = false }) { Text("Move reference") }
+    }
     if (mini && interactive !is CartlinkCard.Combo && interactive !is CartlinkCard.Playlist) {
         CartlinkInfoPanel(card)
         return
@@ -1029,8 +1068,7 @@ private fun CartlinkReferenceBody(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

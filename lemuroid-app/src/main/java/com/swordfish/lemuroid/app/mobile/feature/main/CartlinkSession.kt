@@ -593,6 +593,7 @@ internal fun Consult(
             .putLong("restore-$workspaceKey", System.nanoTime()).apply()
     }
     var pageSearch by remember(workspaceKey) { mutableStateOf(true) }
+    var advancedPokemon by remember(workspaceKey) { mutableStateOf(false) }
     var activeSpec by remember(game.cartridgeId) { mutableStateOf(assignedInitial) }
     var showSelector by remember(game.cartridgeId, initialShowSelector) {
         mutableStateOf(initialShowSelector || assignedInitial == null)
@@ -602,6 +603,7 @@ internal fun Consult(
     BackHandler {
         when {
             showSelector && activeSpec != null && !initialShowSelector -> showSelector = false
+            advancedPokemon && activeSpec?.id == CartlinkRegistry.POKEDECK_ID -> advancedPokemon = false
             fullScreen && onToggleFullScreen != null -> onToggleFullScreen(false)
             else -> close()
         }
@@ -691,6 +693,25 @@ internal fun Consult(
             }
         } else if (isJunior && !currentSpec.juniorAllowed) {
             Text("This companion is unavailable for the active profile.", modifier = Modifier.padding(12.dp))
+        } else if (currentSpec.id == CartlinkRegistry.POKEDECK_ID && !advancedPokemon) {
+            CartlinkPokemonBrowser(
+                workspace = workspaceKey,
+                generation = resolvedGen,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                save = { reference ->
+                    val permitted =
+                        eligible(context, game) &&
+                            activeProfileMayUseCompanion(context) &&
+                            CartlinkPreferencesStore.activeCompanion(context, game)?.id == currentSpec.id
+                    val saved =
+                        permitted && runCatching {
+                            CompanionState().apply { bindWorkspace(context, game, workspaceKey) }.commitPin(reference)
+                        }.getOrDefault(false)
+                    if (saved) pin(reference)
+                    saved
+                },
+                advanced = { advancedPokemon = true },
+            )
         } else if (currentSpec.id.startsWith("pack-")) {
             val pack = remember(currentSpec.id) { CartlinkPackStore.find(context, currentSpec.id) }
             if (pack == null) {
@@ -1044,6 +1065,9 @@ internal fun Consult(
                             Button(onClick = { attempt++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Retry")
                             }
+                            if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
+                                TextButton(onClick = { advancedPokemon = false }) { Text("Quick search") }
+                            }
                             if (!isJunior && !currentSpec.externalWeb) {
                                 OutlinedButton(
                                     onClick = {
@@ -1063,9 +1087,12 @@ internal fun Consult(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
-                    if (ready && currentSpec.id == CartlinkRegistry.POKEDECK_ID && !reading) {
-                        TextButton(onClick = { pageSearch = !pageSearch }) {
-                            Text(if (inPage) "Use Android search" else "Search in PokéCartDex")
+                    if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
+                        TextButton(onClick = { advancedPokemon = false }) { Text("Back to quick Pokémon search") }
+                        if (ready && !reading) {
+                            TextButton(onClick = { pageSearch = !pageSearch }) {
+                                Text(if (inPage) "Use Android search" else "Search in PokéDeck")
+                            }
                         }
                     }
                     if (ready && searchKinds.isNotEmpty() && reading) {
@@ -1133,9 +1160,9 @@ internal fun Consult(
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         if (searchOffset > 0) {
                                             TextButton(onClick = {
@@ -1144,18 +1171,21 @@ internal fun Consult(
                                             }) { Text("Previous") }
                                         }
                                         result.results.forEach { hit ->
-                                            OutlinedButton(onClick = {
-                                                runCatching {
-                                                    requireNotNull(port).postMessage(
-                                                        WebMessage(
-                                                            CartlinkSearchProtocol.open(nonce, searchKind, hit.id),
-                                                        ),
-                                                    )
-                                                }.onSuccess {
-                                                    focus.clearFocus()
-                                                    reading = true
-                                                }.onFailure { failed = true }
-                                            }) { Text(hit.title) }
+                                            OutlinedButton(
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                                onClick = {
+                                                    runCatching {
+                                                        requireNotNull(port).postMessage(
+                                                            WebMessage(
+                                                                CartlinkSearchProtocol.open(nonce, searchKind, hit.id),
+                                                            ),
+                                                        )
+                                                    }.onSuccess {
+                                                        focus.clearFocus()
+                                                        reading = true
+                                                    }.onFailure { failed = true }
+                                                },
+                                            ) { Text(hit.title) }
                                         }
                                         if (result.offset + 12 < result.total && result.offset < 10_000) {
                                             TextButton(onClick = {
