@@ -1,0 +1,64 @@
+name: CARTDECK signed ARM64 retained upgrade QA
+on:
+  push:
+    branches: [qa/cartdeck-arm64-upgrade-05]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  continuity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50293841756
+          name: CARTDECK_CONNECTED_PS2_WIIU_X360_PS3_ARM64_DEBUG
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50414022476
+          name: CARTDECK_CONNECTED_PS2_WIIU_X360_PS3_ARM64_DEBUG
+          path: candidate
+      - name: Verify original artifacts and prepare KVM
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          mkdir -p verification
+          for path in baseline candidate; do
+            (cd "$path" && sha256sum -c evidence/sha256.txt)
+            cp "$path/evidence/app-source-sha.txt" "verification/$path-revision.txt"
+          done
+          grep -Fx c95e780b36f1fe325c135562930f1e4279b04b0a verification/candidate-revision.txt
+          echo '1fbe3382e350b6011629671868b251ed6b3f7eef548e22d8773ab119808f955e  baseline/CARTDECK_STANDALONE_ARM64_DEBUG.apk' | sha256sum -c -
+          echo '84fa5ac0466f157bdc7918310a99805b3f574d022c6eb185999726dade4c0735  candidate/CARTDECK_STANDALONE_ARM64_DEBUG.apk' | sha256sum -c -
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0'
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          disk-size: 6144M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio
+          script: bash scripts/ci/arm64_in_place_qa.sh baseline/CARTDECK_STANDALONE_ARM64_DEBUG.apk candidate/CARTDECK_STANDALONE_ARM64_DEBUG.apk verification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CARTDECK-UPGRADE-RECEIPTS
+          path: verification
+          retention-days: 14
