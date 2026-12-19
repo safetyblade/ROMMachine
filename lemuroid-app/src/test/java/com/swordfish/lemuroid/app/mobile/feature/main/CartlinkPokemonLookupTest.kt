@@ -1,11 +1,17 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
+import android.app.Application
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class)
 class CartlinkPokemonLookupTest {
     @Test
     fun searchableBySpeciesNameAndNumber() {

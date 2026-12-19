@@ -473,12 +473,10 @@ internal object VitaGameData {
                     }
                     require(written == entry.size && crc.value == entry.crc) { "Damaged ZIP. Download it again." }
                     installed[relative] = written
-                    if ((id == GTA && relative == "libGTASA.so") ||
-                        file.extension.lowercase() in
-                        setOf("pk4", "pak", "ogg", "wav", "mp3", "png", "jpg", "mp4")
-                    ) {
-                        introduced[relative] = crc.value
-                    }
+                    // Every newly published archive file belongs to this import. The removal
+                    // path still deletes it only when its checksum is unchanged, so edited
+                    // configuration and user-created files remain intact.
+                    introduced[relative] = crc.value
                     count++
                 }
             }
