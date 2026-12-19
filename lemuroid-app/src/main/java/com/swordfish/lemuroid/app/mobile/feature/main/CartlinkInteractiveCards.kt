@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ internal object CartlinkCardState {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
     val raw = reference.interactiveCard ?: return
@@ -149,7 +151,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                 } else {
                     Text("Input sequence complete", style = MaterialTheme.typography.titleMedium)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
                         onClick = {
                             auto = false

@@ -87,6 +87,7 @@ internal fun FightCommand(
 internal fun FightReference(
     card: CartlinkReference,
     interactive: CartlinkCard,
+    docked: Boolean,
     train: () -> Unit,
 ) {
     val playlist = interactive as? CartlinkCard.Playlist
@@ -113,35 +114,70 @@ internal fun FightReference(
             card.subtitle?.substringBefore(" · ").orEmpty()
         }
     val reps = playlist?.entries?.get(index)?.target
-    Text(
-        listOfNotNull(
-            fighter.takeIf { it.isNotBlank() },
-            "${index + 1} / ${combos.size}",
-            reps?.let {
-                "Reps ${when {
-                    progress == null || index > progress.index -> 0
-                    index < progress.index -> it
-                    else -> progress.repetitions
-                }}/$it"
-            },
-        ).joinToString("   ·   "),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    combo.steps.forEach {
-        Text(it.note.removeSuffix(" (${it.input})"), style = MaterialTheme.typography.bodyMedium)
-        FightCommand(it.input, sc2)
+
+    @Composable
+    fun progressLabel() {
+        Text(
+            listOfNotNull(
+                fighter.takeIf { it.isNotBlank() },
+                "${index + 1}/${combos.size}",
+                reps?.let {
+                    "Reps ${when {
+                        progress == null || index > progress.index -> 0
+                        index < progress.index -> it
+                        else -> progress.repetitions
+                    }}/$it"
+                },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    val single = combo.steps.singleOrNull()?.takeIf { !docked && it.input.length <= 2 }
+    if (single != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FightCommand(single.input, sc2)
+            Column {
+                progressLabel()
+                Text(single.note.removeSuffix(" (${single.input})"), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    } else {
+        progressLabel()
+        combo.steps.forEach {
+            val name = it.note.removeSuffix(" (${it.input})")
+            if (it.input.length <= 2) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FightCommand(it.input, sc2)
+                    Text(name, style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+                Text(name, style = MaterialTheme.typography.bodySmall)
+                FightCommand(it.input, sc2)
+            }
+        }
     }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         if (combos.size > 1) {
             TextButton(enabled = index > 0, onClick = {
                 browse(index - 1)
-            }, contentPadding = PaddingValues(3.dp)) { Text("Previous") }
+            }, contentPadding = PaddingValues(3.dp)) { Text("Previous", style = MaterialTheme.typography.labelMedium) }
             TextButton(enabled = index < combos.lastIndex, onClick = {
                 browse(index + 1)
             }, contentPadding = PaddingValues(3.dp)) { Text("Next") }
         }
-        TextButton(onClick = train, contentPadding = PaddingValues(3.dp)) { Text("Training tools") }
+        TextButton(onClick = train, contentPadding = PaddingValues(2.dp)) { Text("Train") }
+    }
+    if (docked && index < combos.lastIndex) {
+        androidx.compose.material3.HorizontalDivider()
+        Text("Up next", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        combos[index + 1].steps.firstOrNull()?.let { next ->
+            Text(next.note.removeSuffix(" (${next.input})"), style = MaterialTheme.typography.bodySmall)
+            FightCommand(next.input, sc2)
+        }
     }
 }
 

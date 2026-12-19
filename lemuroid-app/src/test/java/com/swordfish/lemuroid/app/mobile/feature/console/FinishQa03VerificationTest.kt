@@ -658,7 +658,7 @@ class FinishQa03VerificationTest {
         compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Dock").assertIsDisplayed()
-        compose.onNodeWithText("Lock").assertIsDisplayed()
+        compose.onNodeWithText("Lock position").assertIsDisplayed()
         saveScreenshot("cartlink-floating-tools-expanded")
 
         // Dock into hardware-integrated portrait secondary display
@@ -705,7 +705,7 @@ class FinishQa03VerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Dock").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Right dock").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Pikachu").assertIsDisplayed()
         saveScreenshot("cartlink-docked-landscape-velocity")

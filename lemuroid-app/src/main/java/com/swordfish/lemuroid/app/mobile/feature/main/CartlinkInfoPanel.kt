@@ -1,14 +1,10 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -22,22 +18,17 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 internal class CartlinkInfoOptions(
-    val editing: Boolean,
-    val edit: () -> Unit,
     val hideAll: () -> Unit,
     val turned: Boolean,
     val turn: () -> Unit,
     val compact: Boolean,
-    val tier: Int,
     val cycling: Boolean,
     val otherPins: List<CartlinkReference>,
     val toggleCompact: () -> Unit,
     val toggleCycle: () -> Unit,
-    val resize: () -> Unit,
 )
 
 // Measure in reading coordinates. The outer placement, hit region and drag deltas stay
@@ -151,30 +142,5 @@ internal fun CartlinkInfoPanel(
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
         )
-    }
-    if (!options.editing) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        TextButton(
-            modifier = Modifier.weight(1f),
-            onClick = options.toggleCompact,
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Text("Full", style = label)
-        }
-        TextButton(modifier = Modifier.weight(1f), onClick = options.resize, contentPadding = PaddingValues(0.dp)) {
-            Text(listOf("Small", "Medium", "Large")[options.tier], style = label)
-        }
-        TextButton(modifier = Modifier.weight(1f), onClick = options.turn, contentPadding = PaddingValues(0.dp)) {
-            Text(if (options.turned) "0°" else "Turn", style = label)
-        }
-        if (pages.size > 1) {
-            TextButton(
-                modifier = Modifier.weight(1f),
-                onClick = options.toggleCycle,
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Text(if (options.cycling) "Pause" else "Rotate", style = label)
-            }
-        }
     }
 }

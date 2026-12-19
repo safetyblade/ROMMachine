@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +25,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** Native compact SPAR; no timer, network, audio, remote assets or animation engine. */
@@ -59,16 +59,16 @@ internal fun rememberCartlinkSpar(
 
 @Composable
 internal fun CartlinkSparStrip(spar: CartlinkSparController) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column {
         if (spar.enabled) {
-            SparPortrait(spar.reaction.expression)
-            Text(
-                "SPAR · ${spar.reaction.message}",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SparPortrait(spar.reaction.expression)
+                Text(
+                    "SPAR · ${spar.reaction.message}",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
         TextButton(onClick = spar::toggle) { Text(if (spar.enabled) "Hide SPAR" else "Show SPAR") }
     }

@@ -3,7 +3,7 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import android.content.SharedPreferences
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +55,7 @@ internal fun soulcaliburCommand(raw: String): String =
         }.joinToString(" ")
     }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun CartlinkPlaylistBody(
     card: CartlinkCard.Playlist,
@@ -154,21 +155,19 @@ internal fun CartlinkPlaylistBody(
     if (fighter != null) {
         Text("$fighter · ${viewed + 1}/${card.entries.size}", style = MaterialTheme.typography.labelMedium)
     }
-    if (!mini || LocalCartlinkInfo.current?.editing != true) {
-        Row {
-            TextButton(enabled = viewed > 0, onClick = {
+    FlowRow {
+        TextButton(enabled = viewed > 0, onClick = {
+            manual()
+            browse(viewed - 1)
+        }) { Text("Previous") }
+        if (viewed != progress.index || mini) {
+            TextButton(enabled = viewed < maxOf(progress.index, card.entries.lastIndex), onClick = {
                 manual()
-                browse(viewed - 1)
-            }) { Text("Previous") }
-            if (viewed != progress.index || mini) {
-                TextButton(enabled = viewed < maxOf(progress.index, card.entries.lastIndex), onClick = {
-                    manual()
-                    browse(viewed + 1)
-                }) { Text("Next") }
-            }
-            if (viewed != progress.index) {
-                TextButton(onClick = { browse(progress.index) }) { Text("Return") }
-            }
+                browse(viewed + 1)
+            }) { Text("Next") }
+        }
+        if (viewed != progress.index) {
+            TextButton(onClick = { browse(progress.index) }) { Text("Return") }
         }
     }
 
@@ -221,7 +220,7 @@ internal fun CartlinkPlaylistBody(
         FightCommand(command.input, sc2)
         Text(command.note.removeSuffix(" (${command.input})"), style = MaterialTheme.typography.bodySmall)
         if (entry.combo.steps.size > 1) Text("Step ${step + 1}/${entry.combo.steps.size} · Input matching only")
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
                 manual()
                 val advanced = progress.skip(card)
@@ -255,7 +254,7 @@ internal fun CartlinkPlaylistBody(
             }) { Text("Next") }
         }
         if (plan != null) {
-            Row {
+            FlowRow {
                 TextButton(
                     enabled = ready,
                     onClick = {

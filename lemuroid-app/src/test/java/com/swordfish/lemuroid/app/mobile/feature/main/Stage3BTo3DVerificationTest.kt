@@ -16,6 +16,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
@@ -517,14 +518,14 @@ class Stage3BTo3DVerificationTest {
         compose.onNodeWithText("Eevee").assertIsDisplayed()
         capture("cartlink-pinned")
         compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Dock").performClick()
+        compose.onNodeWithText("Right dock").performClick()
         compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Float").assertIsDisplayed()
         capture("cartlink-docked")
-        compose.onNodeWithText("Hide").performClick()
+        compose.onNodeWithText("Minimise to icon").performScrollTo().performClick()
         compose.onNodeWithText("Show").performClick()
         compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Lock").performClick()
+        compose.onNodeWithText("Lock position").performClick()
         compose.onNodeWithText("Eevee").assertIsDisplayed()
         compose.onNodeWithText("Playing").assertIsDisplayed()
         assertEquals(1, mounts)
