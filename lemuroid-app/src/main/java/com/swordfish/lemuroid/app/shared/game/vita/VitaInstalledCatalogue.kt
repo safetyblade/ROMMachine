@@ -78,6 +78,7 @@ object VitaInstalledCatalogue {
         database: RetrogradeDatabase,
         id: String,
         removeSaveFor: String? = null,
+        removeImportedMedia: Boolean = false,
     ) {
         val result =
             com.swordfish.lemuroid.app.shared.game.GameProcessLock.withMaintenanceLease(
@@ -86,7 +87,11 @@ object VitaInstalledCatalogue {
             ) {
                 LibraryIndexWork.refreshLock.withLock {
                     val titles = requireNotNull(read(context)) { "Refresh installed Vita titles before removing." }
-                    require(titles.any { it.id == id })
+                    val selected = requireNotNull(titles.singleOrNull { it.id == id })
+                    if (removeImportedMedia) {
+                        VitaTitleFiles.recover(context.filesDir.canonicalFile)
+                        VitaGameData.removeSharedImports(context.filesDir.canonicalFile, id, selected.name)
+                    }
                     val uri = requireNotNull(VitaLaunchContract.installedTitleUri(id))
                     val dao = database.gameDao()
                     val retired = database.retiredCartridgeDao()

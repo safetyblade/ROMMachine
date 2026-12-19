@@ -4,12 +4,17 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -433,41 +439,31 @@ internal fun VitaTitleActions(
     authorise: suspend () -> Boolean,
     enabled: Boolean,
     revision: Int = 0,
+    dataContent: @Composable (Boolean) -> Unit = {},
+    onManageSaves: (() -> Unit)? = null,
     onChanged: suspend (removed: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val vita = remember(context) { File(context.filesDir.canonicalFile, "cartdeck/vita-owner/vita") }
-    var verification by remember(id) { mutableStateOf("") }
+    val nativeName =
+        remember(id) {
+            com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.read(context)
+                ?.singleOrNull { it.id == id }?.name.orEmpty()
+        }
+    var status by remember(id) { mutableStateOf<VitaGameData.SetupStatus?>(null) }
+    var verificationError by remember(id) { mutableStateOf("") }
     var dependencies by remember(id) { mutableStateOf(false) }
+    var dataExpanded by remember(id) { mutableStateOf(false) }
     var checkNumber by remember(id) { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(id, checkNumber, revision) {
-        verification =
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    listOfNotNull(VitaGameData.verify(vita, id), VitaGameData.launchIssue(vita, id)).joinToString(" ")
-                }.getOrElse { it.message ?: "Cannot verify this installation." }
-            }
-    }
-    Text(verification)
-    TextButton(onClick = {
-        verification = "Verifying…"
-        checkNumber++
-    }) { Text("Verify installation") }
-    TextButton(onClick = { dependencies = !dependencies }) { Text("Manage dependencies") }
-    if (dependencies) {
-        Text(
-            when (id) {
-                VitaGameData.GTA ->
-                    "Use your Android v2.00 files and ARMv7 libGTASA.so in a gtasa folder. " +
-                        "Import the gtasa folder. Vita3K also needs kubridge, FdFix or rePatch and libshacccg. " +
-                        "CARTDECK cannot install global plugins. Compatibility is unverified."
-                VitaGameData.DOUBLE_DRAGON -> "Add Media.zip or the extracted Media folder from your copy."
-                else -> "Check firmware and fonts in Vita Setup. Only add data required by this title."
-            },
-        )
+        verificationError = ""
+        val result = withContext(Dispatchers.IO) { runCatching { VitaGameData.setupStatus(vita, id, nativeName) } }
+        verificationError = result.exceptionOrNull()?.message.orEmpty()
+        status = result.getOrNull()
     }
     var pending by remember(id) { mutableStateOf(false) }
+    var removeImportedMedia by remember(id) { mutableStateOf(false) }
     var saveUser by remember(id) { mutableStateOf<String?>(null) }
     var users by remember(id) { mutableStateOf(emptyList<String>()) }
     var removing by remember(id) { mutableStateOf(false) }
@@ -506,11 +502,130 @@ internal fun VitaTitleActions(
                 }
             }
         }
+    val shaderPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && enabled && !pending) {
+                pending = true
+                scope.launch {
+                    try {
+                        check(authorise()) { "Manager authorisation required." }
+                        withContext(Dispatchers.IO) {
+                            val name = DocumentFile.fromSingleUri(context, uri)?.name.orEmpty()
+                            val result =
+                                GameProcessLock.withMaintenanceLease(context, StorageOperationKind.GAME_INSTALL) {
+                                    requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                                        VitaGameData.importShader(vita, name, it)
+                                    }
+                                }
+                            check(result == MaintenanceLeaseOutcome.ACQUIRED) {
+                                "Finish the running game or install and retry."
+                            }
+                        }
+                        detail = "Shader library imported. Engine loading still needs a launch test."
+                        checkNumber++
+                    } catch (error: Exception) {
+                        detail = error.message ?: "Cannot import the shader library."
+                    } finally {
+                        pending = false
+                    }
+                }
+            }
+        }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Game setup", style = MaterialTheme.typography.titleMedium)
+            val current = status
+            if (current == null) {
+                Text(verificationError.ifEmpty { "Checking installed files…" })
+            } else {
+                VitaSetupStatusRow("Game application", if (current.installed) "Installed" else "Repair required")
+                VitaSetupStatusRow(
+                    "Additional game data",
+                    when {
+                        current.dataReadable -> "Readable · completeness unverified"
+                        current.dataRequired -> "Required · not found"
+                        else -> "Optional / no data detected"
+                    },
+                )
+                VitaSetupStatusRow(
+                    "Required components",
+                    if (current.needsDependencies) {
+                        "${current.requirements.count { !it.available }} need attention"
+                    } else {
+                        if (current.requirements.isEmpty()) "None registered" else "Files found · loading unverified"
+                    },
+                )
+                VitaSetupStatusRow("Compatibility", "Not verified by this file check")
+                if (!current.installed || current.needsData || current.needsDependencies) {
+                    Button(
+                        enabled = enabled && !pending,
+                        onClick = {
+                            when {
+                                !current.installed -> source.launch(arrayOf("*/*"))
+                                current.needsData -> dataExpanded = true
+                                else -> dependencies = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Continue setup") }
+                }
+            }
+        }
+    }
+    TextButton(onClick = { dataExpanded = !dataExpanded }, enabled = enabled && !pending) {
+        Text(if (dataExpanded) "Close game data" else "Add or manage game data")
+    }
+    if (dataExpanded) {
+        dataContent(enabled && !pending)
+    }
+    TextButton(onClick = { dependencies = !dependencies }) {
+        Text(if (dependencies) "Close dependencies" else "Manage dependencies")
+    }
+    if (dependencies) {
+        val requirements = status?.requirements.orEmpty()
+        if (requirements.isEmpty()) {
+            Text("No additional components registered for this title. Check Vita Setup for firmware and fonts.")
+        }
+        requirements.forEach { requirement ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(requirement.name, style = MaterialTheme.typography.titleSmall)
+                    Text(if (requirement.available) "File found · runtime unverified" else "Missing or unconfigured")
+                    Text(requirement.explanation, style = MaterialTheme.typography.bodySmall)
+                    requirement.source?.let { url ->
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
+                            }.onFailure { detail = "Could not open the setup guide." }
+                        }) { Text("Open source / setup guide") }
+                    }
+                    if (requirement.canImport && !requirement.available) {
+                        Button(
+                            enabled = enabled && !pending,
+                            onClick = { shaderPicker.launch(arrayOf("*/*")) },
+                        ) { Text("Import shader library") }
+                    }
+                    if (requirement.name == "ARMv7 libGTASA.so" && !requirement.available) {
+                        TextButton(onClick = { dataExpanded = true }) { Text("Add game data") }
+                    }
+                }
+            }
+        }
+    }
+    TextButton(enabled = !pending, onClick = {
+        status = null
+        checkNumber++
+    }) { Text("Verify installation") }
     TextButton(enabled = enabled && !pending, onClick = { source.launch(arrayOf("*/*")) }) {
-        Text("Update or reinstall game")
+        Text("Repair, update or reinstall game")
+    }
+    onManageSaves?.let { open ->
+        TextButton(enabled = !pending, onClick = open) { Text("Manage saves") }
     }
     TextButton(enabled = enabled && !pending, onClick = {
         saveUser = null
+        removeImportedMedia = false
         users = emptyList()
         removing = true
         scope.launch {
@@ -532,9 +647,13 @@ internal fun VitaTitleActions(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Remove the application and its internal media. Licences and separate data are kept. " +
-                            "To delete separate imports, use Remove added media before uninstalling.",
+                        "Remove the application and its internal media. Licences and separately imported data are kept by default.",
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = removeImportedMedia, onCheckedChange = { removeImportedMedia = it })
+                        Text("Also remove separately imported media")
+                    }
+                    Text("Only recorded, unchanged imports exclusive to this title are removed. Shared and modified files stay.")
                     TextButton(onClick = { saveUser = null }) { Text("Keep all saves") }
                     users.forEach { user ->
                         TextButton(onClick = { saveUser = user }) { Text("Also delete $id saves for Vita user $user") }
@@ -556,12 +675,13 @@ internal fun VitaTitleActions(
                             check(authorise()) { "Manager authorisation required." }
                             withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                                 com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
-                                    .uninstall(context, database, id, saveUser)
+                                    .uninstall(context, database, id, saveUser, removeImportedMedia)
                             }
                             detail = saveUser?.let { "Removed $id and user $it saves." } ?: "Removed $id. Saves kept."
                             onChanged(true)
                         } catch (e: Exception) {
                             detail = e.message ?: "Check storage and refresh the Vita catalogue."
+                            if (removeImportedMedia) detail += " Selected media removal may already have completed."
                         } finally {
                             pending = false
                         }
@@ -569,5 +689,16 @@ internal fun VitaTitleActions(
                 }) { Text(saveUser?.let { "Remove and delete user $it saves" } ?: "Uninstall and keep saves") }
             },
         )
+    }
+}
+
+@Composable
+private fun VitaSetupStatusRow(
+    label: String,
+    detail: String,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        Text(detail, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
     }
 }

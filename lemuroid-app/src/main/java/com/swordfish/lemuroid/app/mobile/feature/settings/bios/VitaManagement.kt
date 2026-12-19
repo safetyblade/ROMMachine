@@ -782,16 +782,19 @@ internal fun VitaManagement(
                                     Text(if (expanded) "Close management" else "Manage Game")
                                 }
                                 if (expanded) {
-                                    VitaDataAction(id, authorise, !busy && actionsEnabled) {
-                                        onCatalogueChanged(false)
-                                        stateRevision++
-                                    }
                                     VitaTitleActions(
                                         id,
                                         titleDatabase,
                                         authorise,
                                         !busy && actionsEnabled,
                                         stateRevision,
+                                        dataContent = { enabled ->
+                                            VitaDataAction(id, authorise, enabled) {
+                                                onCatalogueChanged(false)
+                                                stateRevision++
+                                            }
+                                        },
+                                        onManageSaves = onOpenSafeSave,
                                     ) {
                                         nativeTitles = VitaInstalledCatalogue.read(context)
                                         if (it && selectedTitle == id) selectedTitle = null
@@ -1492,9 +1495,6 @@ private fun VitaGamesSection(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                }
-                                if (game != null && title.id == "GTASA0000") {
-                                    Text("Check port dependencies in Manage Game before playing.")
                                 }
                                 manageTitle(title.id)
                                 if (game != null) {

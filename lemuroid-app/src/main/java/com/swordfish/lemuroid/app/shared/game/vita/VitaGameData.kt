@@ -33,62 +33,177 @@ internal object VitaGameData {
         }.getOrDefault(false)
     }
 
+    data class Requirement(
+        val name: String,
+        val available: Boolean,
+        val explanation: String,
+        val source: String? = null,
+        val canImport: Boolean = false,
+    )
+
+    data class SetupStatus(
+        val installed: Boolean,
+        val dataReadable: Boolean,
+        val dataRequired: Boolean,
+        val requirements: List<Requirement>,
+    ) {
+        val needsData: Boolean get() = dataRequired && !dataReadable
+        val needsDependencies: Boolean get() = requirements.any { !it.available }
+    }
+
+    private fun configuredKernel(vita: File): List<String> {
+        val config =
+            listOf("ux0", "ur0").map { File(vita, "$it/tai/config.txt") }
+                .firstOrNull { readable(it) && it.length() <= 262144 }
+        return config?.readLines().orEmpty().map { it.substringBefore('#').trim() }
+            .dropWhile { it != "*KERNEL" }.drop(1).takeWhile { !it.startsWith("*") }
+    }
+
+    internal fun requirements(
+        vita: File,
+        id: String,
+        nativeName: String = "",
+    ): List<Requirement> {
+        if (id != GTA && !isDoom(nativeName)) return emptyList()
+        val result = mutableListOf<Requirement>()
+        if (id == GTA) {
+            val kernel = configuredKernel(vita)
+            fun configured(plugin: String): Boolean =
+                kernel.any { entry ->
+                    val volume = entry.substringBefore(":tai/")
+                    val name = entry.substringAfter(":tai/", "")
+                    volume in setOf("ux0", "ur0") && name.equals(plugin, ignoreCase = true) &&
+                        readable(File(vita, "$volume/tai/$name"))
+                }
+            result += Requirement(
+                "kubridge.skprx",
+                configured("kubridge.skprx"),
+                "Kernel extension for the port. Engine loading is unverified; CARTDECK will not edit global kernel configuration.",
+                "https://github.com/TheOfficialFloW/kubridge/releases/",
+            )
+            result += Requirement(
+                "fd_fix.skprx or rePatch",
+                configured("fd_fix.skprx") || configured("repatch.skprx"),
+                "File-access compatibility. Use one, not both. Engine support is unverified.",
+                "https://github.com/TheOfficialFloW/FdFix/releases/",
+            )
+        }
+        result += Requirement(
+            "libshacccg.suprx",
+            readable(File(vita, "ux0/data/libshacccg.suprx")),
+            "Vita graphics compiler. Import your own extracted library; a readable file is not proof of engine compatibility.",
+            "https://samilops2.gitbook.io/vita-troubleshooting-guide/shader-compiler/extract-libshacccg.suprx",
+            canImport = true,
+        )
+        if (id == GTA) {
+            val lib = File(vita, "ux0/data/gtasa/libGTASA.so")
+            result += Requirement(
+                "ARMv7 libGTASA.so",
+                readable(lib) && lib.inputStream().use(::libraryHeader),
+                "Use Android v2.00 game files from your own copy in the gtasa folder; import through Add game data.",
+                "https://github.com/TheOfficialFloW/gtasa_vita",
+            )
+        }
+        return result
+    }
+
     fun launchIssue(
         vita: File,
         id: String,
     ): String? {
         if (id != GTA) return null
-        // Pinned Vita3K reads ux0 before ur0. Kernel entries are global, never write them from game data.
-        val config =
-            listOf("ux0", "ur0").map { File(vita, "$it/tai/config.txt") }
-                .firstOrNull { readable(it) && it.length() <= 262144 }
-        val kernel =
-            config?.readLines().orEmpty().map { it.substringBefore('#').trim() }
-                .dropWhile { it != "*KERNEL" }.drop(1).takeWhile { !it.startsWith("*") }
-        val missing = mutableListOf<String>()
-        for (plugin in listOf("kubridge.skprx", "fd_fix.skprx")) {
-            if (plugin == "fd_fix.skprx" && kernel.any { it.endsWith("/repatch.skprx", true) }) continue
-            if (listOf("ux0", "ur0").none { volume ->
-                    "$volume:tai/$plugin" in kernel && readable(File(vita, "$volume/tai/$plugin"))
-                }
-            ) {
-                missing.add(plugin)
-            }
-        }
-        if (!readable(File(vita, "ux0/data/libshacccg.suprx"))) missing.add("libshacccg.suprx")
-        val lib = File(vita, "ux0/data/gtasa/libGTASA.so")
-        if (!readable(lib) || !lib.inputStream().use(::libraryHeader)) missing.add("ARMv7 libGTASA.so")
+        val missing = requirements(vita, id).filterNot { it.available }.map { it.name }
         return if (missing.isEmpty()) {
             null
         } else {
             "GTA San Andreas cannot start. Missing or unconfigured: ${missing.joinToString()}. " +
-                "This port needs configured Vita plugins. Data imports cannot install them."
+                "Open Manage dependencies in CARTVAULT. Engine compatibility remains unverified."
         }
+    }
+
+    fun setupStatus(
+        vita: File,
+        id: String,
+        nativeName: String = "",
+    ): SetupStatus {
+        requireNotNull(VitaLaunchContract.installedTitleUri(id))
+        val game = File(vita, "ux0/app/$id")
+        val assets =
+            when {
+                id == GTA -> File(vita, "ux0/data/gtasa")
+                isDoom(nativeName) -> File(vita, "ux0/data/dhewm3")
+                else -> File(game, "Media")
+            }
+        val sample =
+            assets.takeIf { it.isDirectory && it.absoluteFile == it.canonicalFile }
+                ?.walkTopDown()?.maxDepth(32)?.onEnter { it.absoluteFile == it.canonicalFile }
+                ?.firstOrNull { readable(it) && it.name != "libGTASA.so" }
+        return SetupStatus(
+            readable(File(game, "eboot.bin")),
+            sample != null && sample.inputStream().use { it.read() >= 0 },
+            id == GTA || id == DOUBLE_DRAGON || isDoom(nativeName),
+            requirements(vita, id, nativeName),
+        )
     }
 
     fun verify(
         vita: File,
         id: String,
     ): String {
-        requireNotNull(VitaLaunchContract.installedTitleUri(id))
-        val game = File(vita, "ux0/app/$id")
-        require(readable(File(game, "eboot.bin"))) { "Application incomplete. Reinstall this title." }
-        val assets =
-            when (id) {
-                GTA -> File(vita, "ux0/data/gtasa")
-                else -> File(game, "Media")
-            }
-        val sample =
-            assets.takeIf { it.isDirectory && it.absoluteFile == it.canonicalFile }
-                ?.walkTopDown()?.maxDepth(32)?.onEnter { it.absoluteFile == it.canonicalFile }
-                ?.firstOrNull(::readable)
+        val status = setupStatus(vita, id)
+        require(status.installed) { "Application incomplete. Reinstall this title." }
         val media =
             when {
-                sample != null && sample.inputStream().use { it.read() >= 0 } -> "Additional media readable."
-                id == DOUBLE_DRAGON -> "Media not found. Add Media.zip to this game."
+                status.dataReadable -> "Additional media readable."
+                status.dataRequired -> "Media not found. Add required game data."
                 else -> "No Media folder detected. Standalone games may not need one."
             }
         return "Application installed. $media"
+    }
+
+    /** Import only the specifically supported user-supplied shader library, not a global kernel plugin. */
+    fun importShader(
+        vita: File,
+        sourceName: String,
+        input: java.io.InputStream,
+    ) {
+        require(sourceName == "libshacccg.suprx") { "Choose libshacccg.suprx from your own Vita system files." }
+        val parent = File(vita, "ux0/data")
+        require(parent.absoluteFile == parent.canonicalFile && (parent.isDirectory || parent.mkdirs()))
+        val destination = File(parent, sourceName)
+        require(destination.absoluteFile == destination.canonicalFile)
+        val staged = File.createTempFile("shader-", ".tmp", parent)
+        try {
+            val limit = 16L * 1024 * 1024
+            staged.outputStream().use { output ->
+                var total = 0L
+                val bytes = ByteArray(65536)
+                while (true) {
+                    val count = input.read(bytes)
+                    if (count < 0) break
+                    total += count
+                    require(total <= limit) { "Shader file exceeds 16 MiB." }
+                    output.write(bytes, 0, count)
+                }
+                output.fd.sync()
+            }
+            val header = ByteArray(52)
+            require(staged.length() >= header.size)
+            staged.inputStream().use { java.io.DataInputStream(it).readFully(header) }
+            require(header.take(4) == listOf<Byte>(83, 67, 69, 0) || armLibrary(header)) {
+                "File is not a recognised Vita module or ARM library."
+            }
+            if (destination.exists()) {
+                require(readable(destination) && identical(destination, staged)) {
+                    "A different shader library already exists. Existing system files were not changed."
+                }
+            } else {
+                Files.move(staged.toPath(), destination.toPath())
+            }
+            check(readable(destination)) { "Cannot read the installed shader library." }
+        } finally {
+            staged.delete()
+        }
     }
 
     fun isDoom(name: String) = Regex("potatoom|dhewm3|doom[ _-]*3", RegexOption.IGNORE_CASE).containsMatchIn(name)
@@ -433,6 +548,35 @@ internal object VitaGameData {
             }
         }
         return crc.value
+    }
+
+    /** Only recorded, unchanged shared imports belonging exclusively to this title may be removed. */
+    fun removeSharedImports(
+        root: File,
+        id: String,
+        nativeName: String,
+    ): Int {
+        val names = buildList {
+            add(id)
+            if (id == GTA) add("gtasa")
+            if (isDoom(nativeName)) add("dhewm3")
+        }
+        val records = File(root, "cartdeck/vita-assets")
+        require(records.absoluteFile == records.canonicalFile)
+        var removed = 0
+        for (name in names) {
+            val index = inventory(root, id, name, true)
+            if (!index.isFile) continue
+            val otherOwner =
+                records.listFiles().orEmpty().any { owner ->
+                    owner.name != id && File(owner, "data/$name").isFile
+                }
+            if (otherOwner) continue
+            val target = File(root, "cartdeck/vita-owner/vita/ux0/data/$name")
+            if (!target.exists()) continue
+            removed += removeAssets(root, id, name, true, nativeName)
+        }
+        return removed
     }
 
     fun removeAssets(

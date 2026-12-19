@@ -119,6 +119,63 @@ class VitaGameDataTest {
     }
 
     @Test
+    fun dependencyManagerSeparatesFileReadinessFromKernelConfiguration() {
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val tai = vita.resolve("ux0/tai").apply { mkdirs() }
+        tai.resolve("config.txt").writeText("*KERNEL\nux0:tai/rePatch.skprx\n")
+        val missing = VitaGameData.requirements(vita, VitaGameData.GTA)
+        assertFalse(missing.single { it.name.startsWith("fd_fix") }.available)
+        tai.resolve("rePatch.skprx").writeText("fixture")
+        val present = VitaGameData.requirements(vita, VitaGameData.GTA)
+        assertTrue(present.single { it.name.startsWith("fd_fix") }.available)
+        assertFalse(present.single { it.name == "kubridge.skprx" }.canImport)
+        assertTrue(present.single { it.name == "libshacccg.suprx" }.canImport)
+    }
+
+    @Test
+    fun shaderImportIsScopedIdempotentAndDoesNotReplaceExistingFiles() {
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val header = ByteArray(52)
+        byteArrayOf(83, 67, 69, 0).copyInto(header)
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.importShader(vita, "kubridge.skprx", header.inputStream())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.importShader(vita, "libshacccg.suprx", ByteArray(52).inputStream())
+        }
+        repeat(2) { VitaGameData.importShader(vita, "libshacccg.suprx", header.inputStream()) }
+        val shader = vita.resolve("ux0/data/libshacccg.suprx")
+        assertTrue(shader.readBytes().contentEquals(header))
+        val different = header.copyOf().also { it[51] = 1 }
+        assertThrows(IllegalArgumentException::class.java) {
+            VitaGameData.importShader(vita, "libshacccg.suprx", different.inputStream())
+        }
+        assertTrue(shader.readBytes().contentEquals(header))
+        assertTrue(VitaGameData.requirements(vita, VitaGameData.GTA).single { it.canImport }.available)
+        assertFalse(vita.resolve("ux0/tai").exists())
+    }
+
+    @Test
+    fun guidedUninstallRemovesOnlyUnchangedExclusiveSharedImports() {
+        prepare()
+        VitaGameData.install(root, id, zip("$id/asset.bin", "$id/user.cfg"), "data.zip", id, true) { _, _ -> }
+        val data = root.resolve("cartdeck/vita-owner/vita/ux0/data/$id")
+        data.resolve("user.cfg").writeText("changed")
+        data.resolve("custom.bin").writeText("untracked")
+        val other = root.resolve("cartdeck/vita-assets/ABCD12345/data/$id")
+        other.parentFile!!.mkdirs()
+        other.writeText("another title claims this folder")
+        assertEquals(0, VitaGameData.removeSharedImports(root, id, ""))
+        assertTrue(data.resolve("asset.bin").isFile)
+        other.delete()
+        assertEquals(1, VitaGameData.removeSharedImports(root, id, ""))
+        assertFalse(data.resolve("asset.bin").exists())
+        assertEquals("changed", data.resolve("user.cfg").readText())
+        assertEquals("untracked", data.resolve("custom.bin").readText())
+        assertTrue(app.isDirectory)
+    }
+
+    @Test
     fun repairAddsOnlyMissingFilesAndRefusesConflictingData() {
         prepare()
         install(zip("a"))
