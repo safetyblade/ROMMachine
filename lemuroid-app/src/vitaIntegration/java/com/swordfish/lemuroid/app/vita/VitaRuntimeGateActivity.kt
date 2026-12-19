@@ -393,10 +393,11 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
                                     if (operation == VitaLaunchContract.GAME && !needsLicense) {
                                         val added = titles.filter { before != null && it.id !in before }
-                                        val title = titles.singleOrNull { it.id == installedId } ?: added.singleOrNull()
-                                            ?: throw VitaInstallRejected(
-                                                "Vita3K did not confirm a single installed title. Refresh Vita Games.",
-                                            )
+                                        val title =
+                                            titles.singleOrNull { it.id == installedId } ?: added.singleOrNull()
+                                                ?: throw VitaInstallRejected(
+                                                    "Refresh Vita Games to identify the installed title.",
+                                                )
                                         installedId = title.id
                                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
                                         val status = VitaGameData.verify(nativeRoot, title.id)
