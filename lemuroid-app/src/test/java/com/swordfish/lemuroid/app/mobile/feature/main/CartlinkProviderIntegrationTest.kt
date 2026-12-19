@@ -22,6 +22,24 @@ import org.robolectric.annotation.Config
 class CartlinkProviderIntegrationTest {
     private val nonce = "c22b4741-ec9d-d736-667f-5e004e3a7d74"
 
+    @Test fun delayedReadySurvivesRetriesAndDisposalRevokesTheWinner() {
+        val closed = mutableListOf<Any>()
+        val handshake = CartlinkHandshake<Any> { closed.add(it) }
+        val first = Any()
+        val retry = Any()
+        assertTrue(handshake.offer(first))
+        assertTrue(handshake.offer(retry))
+        assertFalse(handshake.accept(first, false))
+        assertTrue(handshake.accept(first, true))
+        assertFalse(handshake.accept(retry, true))
+        assertEquals(listOf(retry), closed)
+        handshake.dispose()
+        assertFalse(handshake.accept(first, true))
+        assertEquals(listOf(retry, first), closed)
+        assertEquals("Metang", CartlinkSearchProtocol.lookup("pokedeck", "pokemon", "Metung"))
+        assertEquals("Metung", CartlinkSearchProtocol.lookup("fightdex", "moves", "Metung"))
+    }
+
     private fun replay(spec: CartlinkCompanionSpec): List<CartlinkReference> {
         val pokemon = spec.id == CartlinkRegistry.POKEDECK_ID
         val title = if (pokemon) "Pokémon Emerald" else "Street Fighter III 3rd Strike"

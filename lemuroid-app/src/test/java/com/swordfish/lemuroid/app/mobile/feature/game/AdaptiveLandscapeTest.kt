@@ -17,6 +17,7 @@ class AdaptiveLandscapeTest {
             assertTrue(portrait.sideBySide(threeDS, "Side-by-side"))
             val compact = DualGlass(true, true, 300f, 280f, true)
             assertFalse(compact.sideBySide(threeDS, "Auto"))
+            assertFalse(compact.sideBySide(threeDS, "Side-by-side"))
             val tv = compact.copy(virtual = false, width = 1920f, height = 1080f)
             assertTrue(tv.sideBySide(threeDS, "Auto"))
             assertFalse(tv.sideBySide(threeDS, "Stacked"))
@@ -35,6 +36,8 @@ class AdaptiveLandscapeTest {
         for ((w, h) in listOf(568f to 280f, 640f to 320f, 852f to 393f, 1280f to 800f)) {
             val safe = PivotArcBounds(23f, 8f, w - 8f, h - 20f)
             val glass = checkNotNull(DualDeck.glass(safe, null))
+            assertEquals(safe.height, glass.height, 0.01f)
+            assertTrue(checkNotNull(DualDeck.glass(safe, null, threeDS = false)).width > glass.width)
             for (controller in listOf(
                 TouchControllerID.MELONDS,
                 TouchControllerID.DESMUME,
@@ -68,7 +71,7 @@ class AdaptiveLandscapeTest {
             val profile = checkNotNull(PivotArcSoloProfiles.forMode(system, controller, false, true))
             val safe = PivotArcBounds(8f, 8f, 844f, 370f)
             for (left in listOf(false, true)) {
-                val glass = checkNotNull(DualDeck.glass(safe, left))
+                val glass = checkNotNull(DualDeck.glass(safe, left, profile))
                 val side = if (left) safe.copy(right = glass.left - 3f) else safe.copy(left = glass.right + 3f)
                 val fit = PivotArcSoloSolver.resolve(profile, side, glass, left, 0f, 0f, true, sidePanel = true)
                 val controls = (fit as PivotArcResolution.Fits).placement.controls

@@ -16,7 +16,7 @@ internal data class DualGlass(
         requested: String,
     ): Boolean {
         if (requested == "Stacked") return false
-        if (requested == "Side-by-side") return !virtual || controlsFit
+        if (requested == "Side-by-side" && !landscape) return !virtual || controlsFit
         if (!landscape) return false
         if (!virtual) return true
         if (!controlsFit || width <= 0 || height <= 0) return false
@@ -26,7 +26,9 @@ internal data class DualGlass(
         val rows = if (threeDS) 240f else 192f
         val horizontal = minOf(width / (top + bottom), height / rows)
         val vertical = minOf(width / top, height / (2 * rows))
-        return horizontal >= vertical * 1.05f
+        // Sum the actual panel pixels, excluding the unused strip beside the 3DS lower screen.
+        val pixels = (top + bottom) * rows
+        return pixels * horizontal * horizontal >= pixels * vertical * vertical * 1.05f
     }
 }
 

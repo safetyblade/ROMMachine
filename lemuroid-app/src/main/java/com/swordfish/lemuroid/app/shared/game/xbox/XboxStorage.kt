@@ -10,7 +10,9 @@ object XboxStorage {
     // hakuX resolves existing children case-insensitively, but cannot create missing parents.
     internal fun prepareSaveRoots(hdd: File) {
         val partition = File(hdd, "Partition1")
-        check(hdd.canonicalFile == hdd.absoluteFile && partition.canonicalFile == partition.absoluteFile)
+        check(hdd.canonicalFile == hdd.absoluteFile && partition.canonicalFile == partition.absoluteFile) {
+            "Unexpected link in Xbox HDD or Partition1. Existing saves were left in place."
+        }
         check(partition.isDirectory || partition.mkdir()) { "Cannot open Xbox save partition" }
         for (name in listOf("UDATA", "TDATA")) {
             val matches = checkNotNull(partition.listFiles()).filter { it.name.equals(name, true) }
@@ -36,7 +38,10 @@ object XboxStorage {
         revision: String,
     ): File {
         require(revision.matches(Regex("[0-9a-f]{40}(-[0-9a-f]{12})?")))
-        val root = File(filesDir, "native/xbox")
+        // Android can expose the private files directory through /data/user/0.
+        // Resolve only the trusted parent. Links inside Xbox storage must still fail.
+        val root = File(filesDir.canonicalFile, "native/xbox")
+        check(root.canonicalFile == root) { "Unexpected link in Xbox storage" }
         check(root.isDirectory || root.mkdirs()) { "Cannot open Xbox data storage" }
         val hdd = File(root, "hdd")
         check(hdd.isDirectory || hdd.mkdirs()) { "Cannot open Xbox virtual HDD" }

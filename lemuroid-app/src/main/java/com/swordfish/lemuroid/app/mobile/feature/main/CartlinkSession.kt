@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -754,6 +755,7 @@ internal fun Consult(
                 var ready by remember { mutableStateOf(false) }
                 var pageLoaded by remember { mutableStateOf(false) }
                 var browser by remember { mutableStateOf<WebView?>(null) }
+                val handshake = remember { CartlinkHandshake<WebMessagePort> { runCatching { it.close() } } }
                 var port by remember { mutableStateOf<WebMessagePort?>(null) }
                 var searchKinds by remember { mutableStateOf<List<CartlinkSearchKind>>(emptyList()) }
                 var searchKind by remember { mutableStateOf("") }
@@ -776,7 +778,8 @@ internal fun Consult(
                 fun sendSearch() {
                     val channel = port ?: return
                     if (!ready || failed || searchKind.isBlank()) return
-                    val request = CartlinkSearchProtocol.Request(++sequence, searchQuery, searchKind, searchOffset)
+                    val query = CartlinkSearchProtocol.lookup(currentSpec.id, searchKind, searchQuery)
+                    val request = CartlinkSearchProtocol.Request(++sequence, query, searchKind, searchOffset)
                     pending = request
                     searchResults = null
                     runCatching {
@@ -785,7 +788,7 @@ internal fun Consult(
                                 CartlinkSearchProtocol.search(
                                     nonce,
                                     request.id,
-                                    searchQuery,
+                                    request.query,
                                     searchKind,
                                     searchOffset,
                                 ),
@@ -811,9 +814,11 @@ internal fun Consult(
 
                 fun sendHandshake(view: WebView) {
                     if (ready || failed || browser !== view) return
-                    runCatching { port?.close() }
                     val channels = view.createWebMessageChannel()
-                    port = channels[0]
+                    if (!handshake.offer(channels[0])) {
+                        channels.forEach { it.close() }
+                        return
+                    }
                     val receipts = CartlinkDelivery(context, workspace, currentSpec.id, nonce)
                     val builtIn = currentSpec.id in setOf(CartlinkRegistry.FIGHTDEX_ID, CartlinkRegistry.POKEDECK_ID)
                     var remaining = 160
@@ -824,7 +829,12 @@ internal fun Consult(
                                 sender: WebMessagePort,
                                 message: WebMessage,
                             ) {
-                                if (sender !== port) return
+                                if (browser !== view || failed) return
+                                val payload = message.data ?: return
+                                val acknowledged =
+                                    payload == "ready/2/$nonce" ||
+                                        (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
+                                if (!handshake.accept(channels[0], acknowledged)) return
                                 if (--remaining < 0 || settings(context, game).name != workspace ||
                                     !activeProfileMayUseCompanion(context)
                                 ) {
@@ -833,7 +843,6 @@ internal fun Consult(
                                     sender.close()
                                     return
                                 }
-                                val payload = message.data ?: return
 
                                 fun send(data: String) {
                                     runCatching { sender.postMessage(WebMessage(data)) }
@@ -848,9 +857,8 @@ internal fun Consult(
                                     ).show()
                                 }
                                 if (!ready) {
-                                    if (payload == "ready/2/$nonce" ||
-                                        (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
-                                    ) {
+                                    if (acknowledged) {
+                                        port = channels[0]
                                         ready = true
                                         if (payload == "ready/2/$nonce") {
                                             runCatching {
@@ -983,7 +991,7 @@ internal fun Consult(
 
                 DisposableEffect(failed) {
                     onDispose {
-                        runCatching { port?.close() }
+                        handshake.dispose()
                         port = null
                         browser?.apply {
                             stopLoading()
@@ -1046,7 +1054,15 @@ internal fun Consult(
                         TextButton(onClick = { reading = false }) { Text("Back to search results") }
                     } else if (ready && searchKinds.isNotEmpty()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            modifier =
+                                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                                    // Keep the reference reachable with the keyboard open.
+                                    val child =
+                                        measurable.measure(
+                                            constraints.copy(maxHeight = constraints.maxHeight / 2),
+                                        )
+                                    layout(child.width, child.height) { child.placeRelative(0, 0) }
+                                }.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             OutlinedTextField(

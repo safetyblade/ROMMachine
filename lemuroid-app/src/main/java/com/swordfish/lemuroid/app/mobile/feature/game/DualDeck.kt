@@ -1,18 +1,47 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
-/** Safe dp coordinates in the PadKit root. Leave room below the glass for Menu. */
+/** Safe dp coordinates in the PadKit root. Keep utility controls in the side panels. */
 internal object DualDeck {
     fun glass(
         safe: PivotArcBounds,
         pivotLeft: Boolean?,
+        profile: PivotArcSoloProfile? = null,
+        threeDS: Boolean = true,
     ): PivotArcBounds? {
         if (safe.height < 248f || safe.width < 460f) return null
         if (pivotLeft != null) {
-            val module = (safe.width * 0.42f).coerceIn(310f, 376f)
-            return if (pivotLeft) safe.copy(left = safe.left + module) else safe.copy(right = safe.right - module)
+            fun panel(width: Float) =
+                if (pivotLeft) safe.copy(left = safe.left + width) else safe.copy(right = safe.right - width)
+            // Measure the solver's complete constellation, including holds and the utility row.
+            val maximum = safe.width - 144f
+            if (profile == null) return panel(minOf(376f, maximum))
+            val viewport = panel(maximum)
+            val controls =
+                if (pivotLeft) {
+                    safe.copy(
+                        right = viewport.left - 3f,
+                    )
+                } else {
+                    safe.copy(left = viewport.right + 3f)
+                }
+            val fit = PivotArcSoloSolver.resolve(profile, controls, viewport, pivotLeft, 0f, 0f, true, sidePanel = true)
+            if (fit !is PivotArcResolution.Fits) return null
+            val seats = fit.placement.controls.values
+            val extent = seats.maxOf { it.right } - seats.minOf { it.left }
+            return panel(minOf(maximum, kotlin.math.ceil(extent) + 16f))
         }
-        val side = (safe.width * 0.19f).coerceIn(154f, 202f)
-        return PivotArcBounds(safe.left + side, safe.top, safe.right - side, safe.bottom - 54f)
+        // Measure each thumb zone from the outermost target edges. DS has two
+        // columns on the left, 3DS needs three for Select and both actions.
+        val probe = safe.copy(left = safe.left + 152f, right = safe.right - 152f)
+        val seats = targets(safe, probe, threeDS)?.values ?: return null
+        val left = seats.filter { it.right <= probe.left }
+        val right = seats.filter { it.left >= probe.right }
+        val glass =
+            safe.copy(
+                left = safe.left + left.maxOf { it.right } - left.minOf { it.left } + 5.5f,
+                right = safe.right - (right.maxOf { it.right } - right.minOf { it.left } + 5.5f),
+            )
+        return glass.takeIf { targets(safe, it, threeDS) != null }
     }
 
     fun targets(
@@ -34,8 +63,8 @@ internal object DualDeck {
         ) {
             targets[key] = PivotArcBounds(x, y, x, y).inset(size / 2)
         }
-        place("Menu", glass.centerX, safe.bottom - 25f)
-        place("L", left - if (threeDS) 0f else 28f, mid - 2 * pitch)
+        place("Menu", left + 28f, mid + (if (threeDS) -2 else 2) * pitch)
+        place("L", left - 28f, mid - 2 * pitch)
         place("R", right + if (threeDS) 0f else 28f, mid - 2 * pitch)
         if (!threeDS) {
             place("Mic", left + 28f, mid - 2 * pitch)
@@ -50,7 +79,7 @@ internal object DualDeck {
         place("A", right + dx, mid)
         place("B", right, mid + pitch)
         place("Start", right, mid + 2 * pitch)
-        place("Select", left, mid + 2 * pitch)
+        place("Select", left - if (threeDS) 0f else 28f, mid + 2 * pitch)
         val slotY = mid + 0.9f * pitch
         val slotX = 30f
         if (threeDS) {

@@ -20,6 +20,27 @@ class VitaGameDataTest {
     private val app get() = File(root, "cartdeck/vita-owner/vita/ux0/app/$id")
     private val media get() = File(app, "Media")
 
+    @Test fun saveRemovalIsOptInScopedAndReversibleUntilCommit() =
+        kotlinx.coroutines.runBlocking {
+            prepare()
+
+            fun slot(user: String) =
+                app.parentFile!!.parentFile!!.resolve("user/$user/savedata/$id/slot").apply {
+                    parentFile!!.mkdirs()
+                    writeText(user)
+                }
+            val first = slot("00")
+            val second = slot("01")
+            assertEquals(listOf("00", "01"), VitaTitleFiles.saveUsers(root, id))
+            assertTrue(runCatching { VitaTitleFiles.remove(root, id, "00") { error("busy") } }.isFailure)
+            assertEquals("00", first.readText())
+            assertTrue(app.exists())
+            VitaTitleFiles.remove(root, id, "00") {}
+            assertFalse(first.exists())
+            assertEquals("01", second.readText())
+            assertFalse(app.exists())
+        }
+
     private fun prepare() {
         app.mkdirs()
         File(app, "eboot.bin").writeText("vpk")

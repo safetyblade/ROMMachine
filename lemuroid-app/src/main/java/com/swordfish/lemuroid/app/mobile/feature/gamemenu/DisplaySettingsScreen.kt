@@ -710,7 +710,11 @@ fun DisplaySettingsScreen(
                         DisplaySettingsStore.Border.OFF,
                     )
                 for (border in options) {
-                    val selected = snapshot.effective.border(landscape) == border
+                    val touch =
+                        !context.packageManager.hasSystemFeature(
+                            android.content.pm.PackageManager.FEATURE_LEANBACK,
+                        )
+                    val selected = snapshot.effective.touchBorder(landscape, touch) == border
                     val label =
                         when (border) {
                             DisplaySettingsStore.Border.STANDARD -> "Hardware"

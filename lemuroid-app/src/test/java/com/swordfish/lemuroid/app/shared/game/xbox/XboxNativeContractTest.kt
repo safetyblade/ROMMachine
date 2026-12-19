@@ -91,6 +91,22 @@ class XboxNativeContractTest {
         assertEquals("retain", file.readText())
     }
 
+    @Test fun androidFilesAliasPreservesHddButPartitionLinksAreRejected() {
+        val files = temporary.newFolder().canonicalFile
+        val alias = temporary.root.resolve("alias")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(), files.toPath())
+        val revision = "b".repeat(40)
+        val hdd = XboxStorage.prepare(alias, revision)
+        val save = hdd.resolve("Partition1/UDATA/slot").apply { writeText("saved") }
+        assertEquals(hdd, XboxStorage.prepare(files, revision))
+        assertEquals("saved", save.readText())
+        val other = temporary.newFolder()
+        val partition = other.resolve("native/xbox/hdd/Partition1")
+        partition.parentFile!!.mkdirs()
+        java.nio.file.Files.createSymbolicLink(partition.toPath(), hdd.toPath())
+        assertTrue(runCatching { XboxStorage.prepare(other, revision) }.isFailure)
+    }
+
     @Test fun upgradingEngineKeepsHddAndMakesRecoverableBackup() {
         val files = temporary.newFolder()
         val revisionA = "a".repeat(40)

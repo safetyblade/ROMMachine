@@ -28,9 +28,32 @@ internal object VitaTitleFiles {
         tree.walkTopDown().onFail { _, e -> throw e }.forEach { checked(it) }
     }
 
+    private fun save(
+        root: File,
+        id: String,
+        user: String,
+    ): File {
+        requireNotNull(VitaLaunchContract.installedTitleUri(id))
+        require(user.matches(Regex("[0-9]{2}")))
+        return checked(File(root, "cartdeck/vita-owner/vita/ux0/user/$user/savedata/$id"))
+    }
+
+    fun saveUsers(
+        root: File,
+        id: String,
+    ): List<String> =
+        checked(File(root, "cartdeck/vita-owner/vita/ux0/user")).list().orEmpty()
+            .filter { it.matches(Regex("[0-9]{2}")) && save(root, id, it).isDirectory }.sorted()
+
     fun recover(root: File) {
         val stage = stage(root)
         if (!stage.exists()) return
+        val saved = checked(File(stage, "saved"))
+        if (saved.exists() && !File(stage, "committed").isFile) {
+            val destination =
+                save(root, checked(File(stage, "title")).readText(), checked(File(stage, "user")).readText())
+            check(!destination.exists() && saved.renameTo(destination)) { "Cannot restore Vita saves. Check storage." }
+        }
         val old = checked(File(stage, "previous"))
         if (old.exists() && !File(stage, "committed").isFile) {
             val app = title(root, checked(File(stage, "title")).readText())
@@ -63,10 +86,21 @@ internal object VitaTitleFiles {
     suspend fun remove(
         root: File,
         id: String,
+        removeSaveFor: String? = null,
         retire: suspend () -> Unit,
     ) {
         val stage = begin(root, id)
         try {
+            if (removeSaveFor != null) {
+                val source = save(root, id, removeSaveFor)
+                check(source.isDirectory) { "Vita save no longer available. Review the selected user." }
+                safeTree(source)
+                File(stage, "user").outputStream().use {
+                    it.write(removeSaveFor.toByteArray())
+                    it.fd.sync()
+                }
+                check(source.renameTo(File(stage, "saved"))) { "Cannot stage Vita saves." }
+            }
             retire()
             check(File(stage, "committed").createNewFile())
         } finally {

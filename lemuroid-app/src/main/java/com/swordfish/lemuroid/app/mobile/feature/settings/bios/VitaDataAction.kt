@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +28,8 @@ import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.MaintenanceLeaseOutcome
 import com.swordfish.lemuroid.app.shared.game.StorageOperationKind
 import com.swordfish.lemuroid.app.shared.game.vita.VitaGameData
+import com.swordfish.lemuroid.app.shared.game.vita.VitaTitleFiles
+import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -99,7 +103,7 @@ internal fun selectVitaPackage(files: List<VitaDocument>): Pair<VitaDocument, Li
         requireNotNull(files.singleOrNull { it.directory == null && it.name.endsWith(".vpk", true) }) {
             "Choose a folder with exactly one VPK, or use Install Game and add the ZIP from Cartridge management."
         }
-    return vpk to files.filter { it.directory != null || it.name.endsWith(".zip", true) }.sortedBy { it.name }
+    return vpk to files.filter { it.directory != null || ArchiveReader.isArchiveName(it.name) }.sortedBy { it.name }
 }
 
 private val VitaGameData.Plan.fileCount: String get() = if (count == 1) "1 file" else "$count files"
@@ -110,7 +114,7 @@ private fun explanation(error: Throwable): String =
     when (error) {
         is ZipException -> "Could not validate the ZIP. Select a complete, unencrypted archive."
         is SecurityException -> "Android file access expired. Choose the ZIP again."
-        is java.io.IOException -> "Could not read or stage the ZIP. Check storage and select the file again."
+        is java.io.IOException -> "Could not read archive. Check storage or select an extracted folder."
         else -> error.message ?: "Check storage and choose a valid data ZIP."
     }
 
@@ -158,7 +162,8 @@ internal fun VitaDataAction(
                                     DocumentFile.fromSingleUri(context, document.uri)?.name.orEmpty()
                                 }
                             }
-                        require(name.endsWith(".zip", true)) { "Choose a supplementary ZIP file." }
+                        require(ArchiveReader.isArchiveName(name)) { "Choose supplementary ZIP or 7z data." }
+                        val seven = name.endsWith(".7z", true)
                         val zip = File.createTempFile("vita-data-", ".zip", context.cacheDir)
                         activeFile.set(zip)
                         val limit = minOf(zip.usableSpace - VitaGameData.RESERVE, 8L * 1024 * 1024 * 1024)
@@ -167,24 +172,40 @@ internal fun VitaDataAction(
                                 status = "Reading folder · ${it / 1048576} MiB"
                             }
                         } else {
-                            requireNotNull(context.contentResolver.openInputStream(document.uri)).use { input ->
-                                zip.outputStream().use { output ->
-                                    val buffer = ByteArray(128 * 1024)
-                                    var bytes = 0L
-                                    while (true) {
-                                        currentCoroutineContext().ensureActive()
-                                        val size = input.read(buffer)
-                                        if (size < 0) break
-                                        bytes += size
-                                        if (bytes % (4 * 1024 * 1024) < size) {
-                                            status = "Reading ZIP · ${bytes / 1048576} MiB"
+                            val source = if (seven) File.createTempFile("vita-data-", ".7z", context.cacheDir) else zip
+                            try {
+                                requireNotNull(context.contentResolver.openInputStream(document.uri)).use { input ->
+                                    source.outputStream().use { output ->
+                                        val buffer = ByteArray(128 * 1024)
+                                        var bytes = 0L
+                                        while (true) {
+                                            currentCoroutineContext().ensureActive()
+                                            val size = input.read(buffer)
+                                            if (size < 0) break
+                                            bytes += size
+                                            if (bytes % (4 * 1024 * 1024) < size) {
+                                                status = "Reading archive · ${bytes / 1048576} MiB"
+                                            }
+                                            require(
+                                                bytes <= limit,
+                                            ) { "Free space for the ZIP or select an archive under 8 GiB." }
+                                            output.write(buffer, 0, size)
                                         }
-                                        require(
-                                            bytes <= limit,
-                                        ) { "Free space for the ZIP or select an archive under 8 GiB." }
-                                        output.write(buffer, 0, size)
                                     }
                                 }
+                                if (seven) {
+                                    val job = currentCoroutineContext()
+                                    ArchiveReader.stageSevenZip(
+                                        source,
+                                        zip,
+                                        minOf(limit, zip.usableSpace - VitaGameData.RESERVE),
+                                    ) {
+                                        job.ensureActive()
+                                        if (it % 4194304 < 65536) status = "Checking 7z · ${it / 1048576} MiB"
+                                    }
+                                }
+                            } finally {
+                                if (seven) source.delete()
                             }
                         }
                         Review(document.copy(name = name), zip, VitaGameData.inspect(zip, name, id))
@@ -221,6 +242,7 @@ internal fun VitaDataAction(
             TextButton(enabled = enabled && !busy, onClick = { directoryPicker.launch(null) }) {
                 Text("Import extracted data folder")
             }
+            Text("Choose ZIP or 7z in Files, or select an extracted folder.")
             if (doom) Text(VitaGameData.dependency(root))
             suggestions.forEach { file ->
                 TextButton(enabled = enabled && !busy, onClick = { select(file) }) { Text("Review ${file.name}") }
@@ -403,6 +425,8 @@ internal fun VitaTitleActions(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember(id) { mutableStateOf(false) }
+    var saveUser by remember(id) { mutableStateOf<String?>(null) }
+    var users by remember(id) { mutableStateOf(emptyList<String>()) }
     var removing by remember(id) { mutableStateOf(false) }
     var detail by remember(id) { mutableStateOf("") }
     val contract = com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
@@ -441,8 +465,20 @@ internal fun VitaTitleActions(
     TextButton(enabled = enabled && !pending, onClick = { source.launch(arrayOf("*/*")) }) {
         Text("Repair or reinstall $id")
     }
-    TextButton(enabled = enabled && !pending, onClick = { removing = true }) {
-        Text("Uninstall game")
+    TextButton(enabled = enabled && !pending, onClick = {
+        saveUser = null
+        users = emptyList()
+        removing = true
+        scope.launch {
+            users =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        VitaTitleFiles.saveUsers(context.filesDir.canonicalFile, id)
+                    }.getOrDefault(emptyList())
+                }
+        }
+    }) {
+        Text("Remove installed game")
     }
     if (detail.isNotEmpty()) Text(detail)
     if (removing) {
@@ -450,10 +486,19 @@ internal fun VitaTitleActions(
             onDismissRequest = { removing = false },
             title = { Text("Uninstall $id?") },
             text = {
-                Text(
-                    "Removes this application and its app folder, including extra media. Vita savedata, " +
-                        "licences and ux0:data are kept. Reinstall from Vita Games.",
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Remove the app and extra media. Keep licences and ux0:data. Reinstall from Vita Games.",
+                    )
+                    TextButton(onClick = { saveUser = null }) { Text("Keep all saves") }
+                    users.forEach { user ->
+                        TextButton(onClick = { saveUser = user }) { Text("Also delete $id saves for Vita user $user") }
+                    }
+                    Text(
+                        saveUser?.let { "Permanently delete $id saves for Vita user $it? Other users are unaffected." }
+                            ?: "All Vita saves will be kept.",
+                    )
+                }
             },
             dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
             confirmButton = {
@@ -466,9 +511,9 @@ internal fun VitaTitleActions(
                             check(authorise()) { "Manager authorisation required." }
                             withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                                 com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
-                                    .uninstall(context, database, id)
+                                    .uninstall(context, database, id, saveUser)
                             }
-                            detail = "Removed $id. Vita saves retained."
+                            detail = saveUser?.let { "Removed $id and user $it saves." } ?: "Removed $id. Saves kept."
                             onChanged(true)
                         } catch (e: Exception) {
                             detail = e.message ?: "Check storage and refresh the Vita catalogue."
@@ -476,7 +521,7 @@ internal fun VitaTitleActions(
                             pending = false
                         }
                     }
-                }) { Text("Uninstall and keep saves") }
+                }) { Text(saveUser?.let { "Remove and delete user $it saves" } ?: "Uninstall and keep saves") }
             },
         )
     }

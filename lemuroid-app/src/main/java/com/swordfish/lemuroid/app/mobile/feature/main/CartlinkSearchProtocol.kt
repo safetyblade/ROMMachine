@@ -22,6 +22,17 @@ internal sealed interface CartlinkSearchEvent {
 
 /** Bounded v2 search extension. Existing v1/v2 pin messages remain unchanged. */
 internal object CartlinkSearchProtocol {
+    fun lookup(
+        companion: String,
+        kind: String,
+        query: String,
+    ): String =
+        if (companion == CartlinkRegistry.POKEDECK_ID && kind == "pokemon" && query.trim().equals("Metung", true)) {
+            "Metang"
+        } else {
+            query
+        }
+
     // A provider can refresh its game, fighter or installed packs without changing the query.
     // Retire the last request before debounce so those results cannot reopen stale records.
     class Request(

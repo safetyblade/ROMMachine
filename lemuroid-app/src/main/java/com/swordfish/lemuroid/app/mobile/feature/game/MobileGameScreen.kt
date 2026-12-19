@@ -103,7 +103,6 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isLandscape = constraints.maxWidth > constraints.maxHeight
         val display = rememberDisplaySettings(viewModel.cartridgeId)
-        val border = display.effective.border(isLandscape)
         val appContext = LocalContext.current
         val directionSize by rememberGripArcDirectionSize(viewModel.systemId)
         val resolved = rememberGameplayAppearance()
@@ -152,12 +151,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
         val effectiveArcSide = sessionChoice.value.sideFor(arcProfile.side)
         val touchControlsVisibleState = viewModel.isTouchControllerVisible().collectAsState(true)
-        val gripChassis =
-            effectiveArcMode == ArcControlMode.STANDARD_GRIPARC &&
-                touchControlsVisibleState.value && supportsStandaloneGripActions(viewModel.systemId) &&
-                StandaloneGripArcLayout.supports(controllerConfigState.value?.touchControllerID)
-        val hardwareBorder = gripChassis || border == DisplaySettingsStore.Border.STANDARD
-        val showBorder = gripChassis || border != DisplaySettingsStore.Border.OFF
+        val borderMode = display.effective.touchBorder(isLandscape, touchControlsVisibleState.value)
+        val hardwareBorder = borderMode == DisplaySettingsStore.Border.STANDARD
+        val showBorder = borderMode != DisplaySettingsStore.Border.OFF
         // The existing enabled-gamepad flow already hides the main touch pad
         // on every device. Fullscreen landscape must also hide GripArc and
         // decorative physical-shell artwork while keeping game input alive.
@@ -508,7 +504,13 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val dual = portraitMode == CartdeckViewportPolicy.PortraitMode.DUAL_SCREEN
             val dualTouch = dual && isLandscape && touchControlsVisibleState.value
             val pivotLeft = (pivotSettings.hand == PivotArcHand.LEFT).takeIf { selectedPivot && soloProfile != null }
-            val dualPanel = safeBounds?.takeIf { dualTouch }?.let { DualDeck.glass(it, pivotLeft) }
+            val dualPanel =
+                remember(safeBounds, soloSafe, dualTouch, pivotLeft, soloProfile, viewModel.systemId) {
+                    val available = if (pivotLeft != null) soloSafe else safeBounds
+                    available?.takeIf { dualTouch }?.let {
+                        DualDeck.glass(it, pivotLeft, soloProfile, viewModel.systemId == SystemID.NINTENDO_3DS)
+                    }
+                }
             val pivotController = currentControllerConfig?.touchControllerID
             val dualPad =
                 remember(dualPanel, safeBounds, pivotController, directionSize, selectedPivot) {

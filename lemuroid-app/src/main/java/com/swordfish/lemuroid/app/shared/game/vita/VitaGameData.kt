@@ -194,6 +194,7 @@ internal object VitaGameData {
             val buffer = ByteArray(128 * 1024)
             var done = 0L
             var count = 0
+            val installed = mutableMapOf<String, Long>()
             val introduced = mutableMapOf<String, Long>()
             ZipFile(source).use { zip ->
                 for (entry in zip.entries()) {
@@ -225,6 +226,7 @@ internal object VitaGameData {
                         }
                     }
                     require(written == entry.size && crc.value == entry.crc) { "Damaged ZIP. Download it again." }
+                    installed[relative] = written
                     if (file.extension.lowercase() in setOf("pk4", "pak", "ogg", "wav", "mp3", "png", "jpg", "mp4")) {
                         introduced[relative] = crc.value
                     }
@@ -255,10 +257,27 @@ internal object VitaGameData {
                 introduced.forEach { (key, crc) -> out.appendLine("$crc\t$key") }
             }
             check(stage.renameTo(target)) { "Could not publish game data. Check storage and retry." }
-            check(target.isDirectory && File(application, "eboot.bin").isFile) {
-                "Game data published but the installation needs a Vita catalogue refresh."
+            try {
+                check(target.isDirectory && File(application, "eboot.bin").isFile) {
+                    "Game data published but the installation needs a Vita catalogue refresh."
+                }
+                // Open the published files through the same private ux0 tree used at launch.
+                // An intact archive alone does not establish readable installed media.
+                for ((relative, bytes) in installed) {
+                    val asset = File(target, relative)
+                    check(
+                        asset.canonicalFile == asset && asset.isFile && asset.length() == bytes &&
+                            asset.inputStream().use { bytes == 0L || it.read() >= 0 },
+                    ) {
+                        "Cannot read installed Vita data. Check storage and repair the installation."
+                    }
+                }
+                check(pendingIndex.renameTo(index)) { "Cannot update the Vita data inventory." }
+            } catch (error: Exception) {
+                // Move only the just-published tree back to staging. recover restores any previous folder.
+                check(target.renameTo(stage)) { "Cannot roll back the published Vita folder. Check storage." }
+                throw error
             }
-            check(pendingIndex.renameTo(index)) { "Data installed. Repeat the import to refresh its file list." }
             return plan
         } finally {
             recover(root, id)

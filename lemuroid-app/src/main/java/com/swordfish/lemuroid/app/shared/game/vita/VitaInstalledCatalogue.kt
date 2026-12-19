@@ -77,6 +77,7 @@ object VitaInstalledCatalogue {
         context: Context,
         database: RetrogradeDatabase,
         id: String,
+        removeSaveFor: String? = null,
     ) {
         val result =
             com.swordfish.lemuroid.app.shared.game.GameProcessLock.withMaintenanceLease(
@@ -92,7 +93,7 @@ object VitaInstalledCatalogue {
                     val journal = LibraryRefreshJournal(context)
                     journal.prepare(dao.selectShelfGames().first(), retired.selectAll())
                     try {
-                        VitaTitleFiles.remove(context.filesDir.canonicalFile, id) {
+                        VitaTitleFiles.remove(context.filesDir.canonicalFile, id, removeSaveFor) {
                             database.withTransaction {
                                 dao.selectByFileUri(uri)?.let { game ->
                                     val record =

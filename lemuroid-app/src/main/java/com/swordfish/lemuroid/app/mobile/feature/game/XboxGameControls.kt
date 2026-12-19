@@ -129,13 +129,13 @@ internal fun XboxGameControls(
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = constraints.maxWidth > constraints.maxHeight
-        val border = display.effective.border(landscape)
         // SDL owns the guest surface beneath this transparent Compose overlay.
         // The maximised path must not instantiate PadKit's virtual controller.
         val isTv =
             remember(context) {
                 context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
             }
+        val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
         if (landscape && (physicalControllerConnected || isTv)) {
             val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
             Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
@@ -216,7 +216,7 @@ internal fun XboxGameControls(
         }
         val standalone = supportsStandaloneGripActions(hostSystem) && StandaloneGripArcLayout.supports(controllerId)
         val gripChassis = standalone && arc?.mode == ArcControlMode.STANDARD_GRIPARC && !physicalControllerConnected
-        val hardwareBorder = gripChassis || border == DisplaySettingsStore.Border.STANDARD
+        val hardwareBorder = border == DisplaySettingsStore.Border.STANDARD
         val wiiuStandard =
             hostSystem == SystemID.WII_U && standalone && !physicalControllerConnected && !isTv &&
                 (arc == null || arc.mode == ArcControlMode.STANDARD)
@@ -583,7 +583,7 @@ internal fun XboxGameControls(
             },
             onInputEvents = onInput,
         ) {
-            if (gripChassis || border != DisplaySettingsStore.Border.OFF) {
+            if (border != DisplaySettingsStore.Border.OFF) {
                 CartdeckConsoleShell(
                     tokens = tokens,
                     videoBounds = viewport,

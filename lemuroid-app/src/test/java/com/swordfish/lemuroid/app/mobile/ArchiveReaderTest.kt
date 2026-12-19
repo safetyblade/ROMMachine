@@ -133,6 +133,18 @@ class ArchiveReaderTest {
     }
 
     @Test
+    fun supplementarySevenZipUsesTheTitleVerifierAndExpandedLimit() {
+        assumeTrue(runCatching { Archive.versionDetails() }.isSuccess)
+        val archive = createSevenZip("data.7z", "Media/sample.dat" to ByteArray(1024))
+        val zip = File(context.cacheDir, "review.zip")
+        assertThrows(IllegalArgumentException::class.java) { ArchiveReader.stageSevenZip(archive, zip, 512L) {} }
+        ArchiveReader.stageSevenZip(archive, zip, 1024L) {}
+        val plan = com.swordfish.lemuroid.app.shared.game.vita.VitaGameData.inspect(zip, "data.7z", "DDIV00001")
+        assertEquals("Media", plan.folder)
+        assertEquals(1024L, plan.bytes)
+    }
+
+    @Test
     fun staleArchiveSourceCachesAreEvictedWithoutRemovingRecentCache() {
         val root = File(context.cacheDir, "cartdeck-archive-sources")
         root.deleteRecursively()
