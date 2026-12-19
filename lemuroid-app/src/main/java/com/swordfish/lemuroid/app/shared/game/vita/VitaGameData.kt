@@ -473,10 +473,9 @@ internal object VitaGameData {
                     }
                     require(written == entry.size && crc.value == entry.crc) { "Damaged ZIP. Download it again." }
                     installed[relative] = written
-                    // Every newly published archive file belongs to this import. The removal
-                    // path still deletes it only when its checksum is unchanged, so edited
-                    // configuration and user-created files remain intact.
-                    introduced[relative] = crc.value
+                    // Record newly published assets, including unfamiliar port data, but never
+                    // claim configuration files: even an unchanged config remains owner data.
+                    if (file.extension.lowercase() != "cfg") introduced[relative] = crc.value
                     count++
                 }
             }
