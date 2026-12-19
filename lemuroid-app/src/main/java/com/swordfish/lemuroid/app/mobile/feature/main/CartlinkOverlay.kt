@@ -11,19 +11,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -313,10 +318,13 @@ internal fun ReferenceOverlay(
                 else -> normalWidth + 40.dp * (size - 1)
             }
         val dockWidth = preferredWidth.coerceAtMost(maxWidth * 0.45f)
+        // Account for the physical cutout before turning the contents. Mini needs
+        // 66 dp for text, 48 for actions, 6 for spacing and 40 for the frame.
+        val safeTop = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
         val preferredHeight =
             when {
-                turned -> (240 + 24 * size).dp
-                compact -> (166 + 22 * size).dp
+                turned -> (240 + 24 * size).dp + safeTop
+                compact -> (162 + 22 * size).dp + safeTop
                 else -> normalHeight + 40.dp * (size - 1)
             }
         val dockHeight = preferredHeight.coerceAtMost(maxHeight * 0.34f)
@@ -359,7 +367,7 @@ internal fun ReferenceOverlay(
                     dockedTop = top,
                     locked = state.locked,
                     sizeTier = size,
-                    modifier = dockModifier.confirmCardDraw(workspaceKey, card).turnInformation(turned),
+                    modifier = dockModifier.confirmCardDraw(workspaceKey, card),
                     onUndock = {
                         dock = false
                         store.edit().putBoolean("dock", false).apply()
@@ -479,11 +487,20 @@ internal fun ReferenceOverlay(
     }
 }
 
+@Composable
+private fun RowScope.DockAction(
+    label: String,
+    action: () -> Unit,
+) {
+    TextButton(modifier = Modifier.weight(1f), onClick = action, contentPadding = PaddingValues(0.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
 /**
  * Hardware-integrated docked companion display using the active CARTDECK chassis,
  * surface pattern/finish, bezel and accent palette so docking feels native to the handheld.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CartlinkDockedHousing(
     card: CartlinkReference,
@@ -518,12 +535,16 @@ internal fun CartlinkDockedHousing(
     val displaySurface = MaterialTheme.colorScheme.surface
     val displayInk = MaterialTheme.colorScheme.onSurface
     var controlsExpanded by remember(locked) { mutableStateOf(false) }
+    val info = LocalCartlinkInfo.current
+    val safeArea = WindowInsets.safeDrawing
+    val insets = if (dockedTop) safeArea.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) else safeArea
 
     Box(
         modifier =
             modifier
                 .background(chassis)
-                .safeDrawingPadding(),
+                .windowInsetsPadding(insets)
+                .turnInformation(info?.turned == true),
     ) {
         Canvas(Modifier.fillMaxSize()) {
             drawCartdeckSurfaceDesign(
@@ -564,7 +585,6 @@ internal fun CartlinkDockedHousing(
                 modifier = Modifier.fillMaxSize().padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val info = LocalCartlinkInfo.current
                 if (info?.compact != true) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -653,39 +673,21 @@ internal fun CartlinkDockedHousing(
                     ) {
                         if (!locked && controlsExpanded && info?.compact != true) {
                             HorizontalDivider()
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
+                            Row(Modifier.fillMaxWidth()) {
+                                DockAction("Float", onUndock)
+                                DockAction("Lock", onToggleLock)
+                                DockAction("Hide", onHide)
+                            }
+                            Row(Modifier.fillMaxWidth()) {
                                 if (info != null) {
-                                    TextButton(onClick = {
+                                    DockAction("Mini") {
                                         controlsExpanded = false
                                         info.toggleCompact()
-                                    }) { Text("Mini") }
+                                    }
+                                    DockAction(if (info.turned) "0°" else "Turn", info.turn)
                                 }
-                                TextButton(
-                                    onClick = onUndock,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Float", maxLines = 1) }
-                                if (info != null) {
-                                    TextButton(onClick = info.turn) { Text(if (info.turned) "0°" else "Turn") }
-                                }
-                                TextButton(
-                                    onClick = onCycleDockSize,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Size", maxLines = 1) }
-                                TextButton(
-                                    onClick = onToggleLock,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Lock", maxLines = 1) }
-                                TextButton(
-                                    onClick = onHide,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Hide", maxLines = 1) }
-                                TextButton(
-                                    onClick = onUnpin,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Unpin", maxLines = 1) }
+                                DockAction("Size", onCycleDockSize)
+                                DockAction("Unpin", onUnpin)
                             }
                         }
                         CartlinkReferenceBody(
