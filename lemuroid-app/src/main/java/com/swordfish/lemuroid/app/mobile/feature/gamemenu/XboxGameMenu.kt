@@ -52,6 +52,8 @@ internal fun XboxGameMenu(
     pauseFeedback: String = "Menu open. This engine may continue running.",
     canResume: Boolean = true,
     game: com.swordfish.lemuroid.lib.library.db.entity.Game? = null,
+    openCompanion: Boolean = false,
+    onPin: ((com.swordfish.lemuroid.app.mobile.feature.main.CartlinkReference) -> Unit)? = null,
     performanceCaptureEnabled: Boolean = false,
     onTogglePerformanceCapture: (() -> Unit)? = null,
     pipelineABActive: String? = null,
@@ -78,7 +80,7 @@ internal fun XboxGameMenu(
     val safeResume = canResume && capabilities.resume
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val showAppearance = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    val showCartlink = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val showCartlink = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(openCompanion) }
     val cartlinkFullScreen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val cartlinkAvailable =
         androidx.compose.runtime.remember(game) {
@@ -159,6 +161,8 @@ internal fun XboxGameMenu(
                         if (safeResume) onResume()
                     },
                     pin = {
+                        onPin?.invoke(it)
+                        if (safeResume && onPin != null) onResume()
                         cartlinkFullScreen.value = false
                         showCartlink.value = false
                     },

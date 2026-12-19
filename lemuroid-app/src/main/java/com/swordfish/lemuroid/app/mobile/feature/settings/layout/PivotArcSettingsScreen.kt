@@ -43,6 +43,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcWordmark
 import com.swordfish.lemuroid.app.mobile.feature.game.StandardHoldTraySettings
 import com.swordfish.lemuroid.app.mobile.feature.game.rememberPivotArcSettings
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 
 /** Settings → Layout. Intentional global choice, with no per-game mutations. */
@@ -67,7 +68,11 @@ fun PivotArcSettingsScreen(
         if (helpOpen) {
             Text("One global control layout across cartridges.")
             val supported =
-                SystemID.entries.filter { PivotArcLayoutProfile.activeFor(it) != null }
+                SystemID.entries.filter {
+                    NativeGameSystems.active(
+                        it.dbname,
+                    )
+                }.filter { PivotArcLayoutProfile.activeFor(it) != null }
                     .joinToString { cartridgeSystemLabel(it.dbname) }
             Text("PivotArc systems: $supported.")
             Text("Left Hand mirrors positions without changing game or input identities.")

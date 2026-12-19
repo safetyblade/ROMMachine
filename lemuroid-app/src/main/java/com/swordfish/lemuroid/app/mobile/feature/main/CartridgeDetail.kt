@@ -53,6 +53,7 @@ import com.swordfish.lemuroid.lib.core.NativeCoreProvisioner
 import com.swordfish.lemuroid.lib.core.VersionedCoreStore
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -95,7 +96,7 @@ fun CartridgeDetailHost(
             }.conflate().runningFold(0) { revision, _ -> revision + 1 }
                 .map { revision -> revision to database.gameDao().selectById(gameId) }.flowOn(Dispatchers.IO)
         }.collectAsState(initial = 0 to null)
-    val game = record.value.second
+    val game = record.value.second?.takeIf { NativeGameSystems.active(it.systemId) }
     CartridgePickup(
         gameId,
         game,

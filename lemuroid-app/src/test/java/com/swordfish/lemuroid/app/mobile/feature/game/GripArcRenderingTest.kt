@@ -39,9 +39,17 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
+import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
+import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.viewmodel.dispatchPadKitDirection
+import com.swordfish.lemuroid.app.shared.game.vita.VitaRearPadView
+import com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.touchinput.radial.LemuroidPadTheme
 import com.swordfish.touchinput.radial.LocalLemuroidPadTheme
 import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
@@ -55,6 +63,7 @@ import gg.padkit.inputstate.InputState
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +87,112 @@ class GripArcRenderingTest {
     @Config(qualifiers = "w740dp-h360dp-mdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun standaloneLandscapeFixturesUseTheProductionRenderer() = renderStandaloneFixtures(true)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun vitaPortraitProductionDeck() = captureVitaDeck(false)
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun vitaLandscapeProductionDeck() = captureVitaDeck(true)
+
+    /** Exercise the host's real Compose entry point, including its measured viewport callback. */
+    private fun captureVitaDeck(wide: Boolean) {
+        val game =
+            Game(
+                fileName = "TEST",
+                fileUri = "cartdeck-vita://title/TEST",
+                title = "Controller test",
+                systemId = SystemID.PLAYSTATION_VITA.dbname,
+                developer = null,
+                coverFrontUrl = null,
+                lastIndexedAt = 0,
+            )
+        val profiles = GripArcProfileStore(compose.activity)
+        val motion = MotionArcSettings(compose.activity)
+        val gate = PivotArcHeldInputGate { _, _ -> }
+        val session = MotionArcNativeSession(gate) { _, _, _ -> }
+        val width = if (wide) 740 else 393
+        val height = if (wide) 360 else 852
+        val orientation = if (wide) "landscape" else "portrait"
+        val output = File("build/reports/gc01-menu-screens/griparc/vita")
+        output.mkdirs()
+        var mode by mutableStateOf("")
+        var grip = false
+        var viewport: android.graphics.Rect? = null
+        compose.setContent {
+            if (mode.isNotEmpty()) {
+                androidx.compose.runtime.key(mode) {
+                    Box(Modifier.requiredSize(width.dp, height.dp).testTag("vita-deck")) {
+                        XboxGameControls(
+                            onInput = {},
+                            controllerId = TouchControllerID.PSX_DUALSHOCK,
+                            game = game,
+                            presentationAspect = 16f / 9f,
+                            pivotSystem = SystemID.PLAYSTATION_VITA,
+                            pivotGate = gate,
+                            nativeMotionArc = session,
+                            nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
+                            onLayoutFallback = { error("Unexpected recovery for $mode") },
+                            onVitaViewport = { rect, mounted ->
+                                viewport = rect
+                                grip = mounted
+                            },
+                            onViewportUnavailable = { viewport = null },
+                            onViewport = { viewport = it },
+                        )
+                    }
+                }
+            }
+        }
+        for ((name, layout) in listOf(
+            "standard" to ArcControlMode.STANDARD,
+            "grip" to ArcControlMode.STANDARD_GRIPARC,
+            "motion" to ArcControlMode.STANDARD,
+            "pivot" to ArcControlMode.PIVOTARC,
+        )) {
+            compose.runOnIdle {
+                viewport = null
+                check(profiles.saveLayout(game, layout))
+                val profile = MotionArcCapabilityRegistry.NativeProfile(enabled = name == "motion")
+                check(
+                    motion.save(
+                        game.cartridgeId,
+                        MotionArcSettings.Selection()
+                            .withProfile(MotionArcCapabilityRegistry.vita, profile),
+                    ),
+                )
+                mode = name
+            }
+            compose.waitForIdle()
+            val bounds = compose.onNodeWithTag("vita-deck").getUnclippedBoundsInRoot()
+            compose.runOnIdle {
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                canvas.translate(-bounds.left.value, -bounds.top.value)
+                compose.activity.window.decorView.draw(canvas)
+                val glass = checkNotNull(viewport) { "No measured $orientation $name aperture" }
+                val pixels = VitaViewportGeometry.Pixels(glass.left, glass.top, glass.right, glass.bottom)
+                val fitted = checkNotNull(VitaViewportGeometry.allocate(pixels, 0, 0, 0, 0, width, height, 1f, grip))
+                assertEquals(fitted.guest, fitted.front)
+                assertTrue(fitted.front.bottom < fitted.rear.top)
+                assertTrue(fitted.rear.top > glass.bottom)
+                assertTrue(fitted.guest.height >= glass.height() - 2)
+                assertEquals(name == "grip", grip)
+                val rear = fitted.rear
+                val pad = VitaRearPadView(compose.activity, null) { _, _, _, _ -> true }
+                pad.layout(0, 0, rear.width, rear.height)
+                canvas.translate(bounds.left.value + rear.left, bounds.top.value + rear.top)
+                pad.draw(canvas)
+                File(output, "$orientation-$name.png").outputStream().use {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+                assertEquals(layout, profiles.read(game).mode)
+            }
+        }
+    }
 
     /**
      * C01 regression: GameCube landscape must fit the reference handheld
@@ -652,6 +767,213 @@ class GripArcRenderingTest {
     }
 
     @Test
+    fun vitaNativeInventoryAndTransportUseExactlySupportedInputs() {
+        val inventory = VitaControlContract.inventory()
+        val expected = setOf("D", "A", "B", "X", "Y", "L", "R", "Select", "Start", "Menu", "AnalogL", "AnalogR")
+        assertEquals(expected, inventory.controls.map { it.key }.toSet())
+        assertEquals(
+            inventory,
+            StandaloneGripArcLayout.inventoryFor(TouchControllerID.PSX_DUALSHOCK, SystemID.PLAYSTATION_VITA),
+        )
+        assertTrue(inventory.controls.all { it.pressCode == null })
+        assertEquals(
+            setOf(
+                ComposeTouchLayouts.MOTION_SOURCE_DPAD,
+                ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK,
+                ComposeTouchLayouts.MOTION_SOURCE_RIGHT_STICK,
+            ),
+            inventory.controls.mapNotNull { it.motionSource }.toSet(),
+        )
+        val buttons = inventory.controls.mapNotNull { it.keyCode }.toSet() - KeyEvent.KEYCODE_BUTTON_MODE
+        val labels = StandaloneGripArcLayout.actionLabels(inventory)
+        assertEquals(buttons, labels.keys)
+        assertEquals("Circle", labels[KeyEvent.KEYCODE_BUTTON_A])
+        assertEquals("Cross", labels[KeyEvent.KEYCODE_BUTTON_B])
+        assertEquals("Triangle", labels[KeyEvent.KEYCODE_BUTTON_X])
+        assertEquals("Square", labels[KeyEvent.KEYCODE_BUTTON_Y])
+        assertEquals("L", labels[KeyEvent.KEYCODE_BUTTON_L1])
+        assertEquals("R", labels[KeyEvent.KEYCODE_BUTTON_R1])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_B, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_B))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_Y, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_X))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_X, VitaControlContract.nativeAndroidKey(KeyEvent.KEYCODE_BUTTON_Y))
+        assertTrue(buttons.all { VitaControlContract.nativeAndroidKey(it) != null })
+        val unsupportedKeys =
+            listOf(
+                KeyEvent.KEYCODE_BUTTON_L2,
+                KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL,
+                KeyEvent.KEYCODE_BUTTON_THUMBR,
+                KeyEvent.KEYCODE_BUTTON_MODE,
+            )
+        for (unsupported in unsupportedKeys) {
+            assertNull(VitaControlContract.nativeAndroidKey(unsupported))
+        }
+        val dualShock = checkNotNull(NativeControlInventory.forController(TouchControllerID.PSX_DUALSHOCK))
+        assertTrue(dualShock.controls.any { it.key == "L2" })
+        assertTrue(dualShock.controls.any { it.key == "R2" })
+    }
+
+    @Test
+    fun vitaMotionArcFitsBothApprovedStickDesignsAndPreservesEveryNativeInput() {
+        val inventory = VitaControlContract.inventory()
+        val cases =
+            listOf(
+                Triple(PivotArcBounds(8f, 8f, 385f, 844f), PivotArcBounds(22f, 76f, 371f, 272.3125f), false),
+                Triple(PivotArcBounds(8f, 24f, 352f, 700f), PivotArcBounds(22f, 76f, 338f, 253.75f), false),
+                Triple(PivotArcBounds(8f, 8f, 844f, 385f), PivotArcBounds(225f, 25f, 627f, 251.125f), true),
+                Triple(PivotArcBounds(24f, 8f, 696f, 352f), PivotArcBounds(138f, 25f, 582f, 274.75f), true),
+            )
+        for ((safe, preferred, landscape) in cases) {
+            for (stick in MotionArcCapabilityRegistry.Stick.entries) {
+                val profile =
+                    MotionArcCapabilityRegistry.NativeProfile(
+                        enabled = true,
+                        preset = MotionArcCapabilityRegistry.Preset.CUSTOM,
+                        customStick = stick,
+                    )
+                val viewport =
+                    checkNotNull(
+                        VitaControllerGeometry.fit(
+                            inventory,
+                            safe,
+                            preferred,
+                            landscape,
+                            profile,
+                            null,
+                            PivotArcSettings(),
+                        ),
+                    ) { "Vita MotionARC must fit landscape=$landscape stick=$stick safe=$safe" }
+                val definition = MotionArcDualEntryLayout.native(landscape, stick, SystemID.PLAYSTATION_VITA)
+                val fit = checkNotNull(MotionArcDualEntryLayout.fit(safe, viewport, landscape, definition))
+                val replaced = if (stick == MotionArcCapabilityRegistry.Stick.LEFT) "AnalogL" else "AnalogR"
+                val expected = VitaControlContract.seatKeys - replaced + setOf("AimEntry", "ActionEntry")
+                assertEquals(expected, fit.bounds.keys)
+                assertEquals(expected, fit.visuals.keys)
+                assertTrue(viewport.inside(safe, tolerance = 0f))
+                assertEquals(16f / 9f, viewport.width / viewport.height, 0.001f)
+                val targets = fit.bounds.values.toList()
+                assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+                assertTrue(targets.all { it.width >= 48f && it.height >= 48f })
+                assertTrue(
+                    targets.indices.all { index ->
+                        (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun vitaPivotArcUsesApprovedPortraitGeometryAndRestoresSavedModeAfterRotation() {
+        val inventory = VitaControlContract.inventory()
+        val pivot =
+            checkNotNull(
+                PivotArcSoloProfiles.forNativeHost(SystemID.PLAYSTATION_VITA, TouchControllerID.PSX_DUALSHOCK),
+            )
+        val safe = PivotArcBounds(8f, 32f, 385f, 820f)
+        val preferred = PivotArcBounds(22f, 76f, 371f, 272.3125f)
+        val expected = VitaControlContract.seatKeys + setOf("HoldA", "HoldB", "HoldX", "HoldY")
+        assertEquals(expected, pivot.seats.map { it.id }.toSet())
+        for (hand in PivotArcHand.entries) {
+            val settings = PivotArcSettings(hand = hand)
+            val viewport =
+                checkNotNull(VitaControllerGeometry.fit(inventory, safe, preferred, false, null, pivot, settings))
+            val fit =
+                PivotArcSoloSolver.resolve(pivot, safe, viewport, hand == PivotArcHand.LEFT, 0f, 0f, false)
+                    as PivotArcResolution.Fits
+            assertEquals(expected, fit.placement.controls.keys)
+            val targets = fit.placement.controls.values.toList()
+            assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+            assertTrue(
+                targets.indices.all { index ->
+                    (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                },
+            )
+        }
+        val saved = GripArcProfile(mode = ArcControlMode.PIVOTARC)
+        assertEquals(ArcControlMode.STANDARD, VitaControllerGeometry.orientationMode(saved.mode, true))
+        assertEquals(ArcControlMode.PIVOTARC, VitaControllerGeometry.orientationMode(saved.mode, false))
+        assertEquals(ArcControlMode.PIVOTARC, saved.mode)
+        assertEquals(
+            ArcControlMode.STANDARD_GRIPARC,
+            VitaControllerGeometry.orientationMode(ArcControlMode.STANDARD_GRIPARC, true),
+        )
+    }
+
+    @Test
+    fun vitaMeasuredAperturePreservesApprovedSeatGeometryInBothOrientations() {
+        val inventory = VitaControlContract.inventory()
+        val cases =
+            listOf(
+                Triple(PivotArcBounds(8f, 8f, 385f, 844f), PivotArcBounds(22f, 76f, 371f, 272.3125f), false),
+                Triple(PivotArcBounds(8f, 24f, 352f, 700f), PivotArcBounds(22f, 76f, 338f, 253.75f), false),
+                Triple(PivotArcBounds(8f, 8f, 844f, 385f), PivotArcBounds(225f, 25f, 627f, 251.125f), true),
+                Triple(PivotArcBounds(24f, 8f, 696f, 352f), PivotArcBounds(138f, 25f, 582f, 274.75f), true),
+            )
+        for ((safe, preferred, landscape) in cases) {
+            val viewport =
+                checkNotNull(StandaloneGripArcLayout.fitVitaAperture(inventory, safe, preferred, landscape)) {
+                    "Approved Vita deck must fit safe=$safe preferred=$preferred landscape=$landscape"
+                }
+            val placement =
+                checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape))
+            assertTrue(viewport.inside(safe, tolerance = 0f))
+            assertTrue(viewport.width <= preferred.width + 0.001f)
+            assertEquals(16f / 9f, viewport.width / viewport.height, 0.001f)
+            assertTrue(placement.complete)
+            assertEquals(inventory.inputIds, placement.observedInputIds)
+            assertEquals(VitaControlContract.seatKeys, placement.controls.keys)
+            assertEquals(setOf(1, 2, 3, 4), placement.dock.targets.keys)
+            assertEquals(viewport, placement.standaloneGeometry?.viewport)
+            val targets = placement.controls.values.toList() + placement.dock.targets.values
+            assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+            assertTrue(
+                targets.indices.all { index ->
+                    (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                },
+            )
+        }
+        val impossible = PivotArcBounds(0f, 0f, 120f, 120f)
+        assertNull(StandaloneGripArcLayout.fitVitaAperture(inventory, impossible, impossible, false))
+    }
+
+    @Test
+    fun vitaGripArcFitsSharedHostWithoutUnsupportedDualShockSeats() {
+        val inventory =
+            checkNotNull(
+                StandaloneGripArcLayout.inventoryFor(
+                    TouchControllerID.PSX_DUALSHOCK,
+                    SystemID.PLAYSTATION_VITA,
+                ),
+            )
+        val expected = setOf("L", "R", "D", "X", "A", "B", "Y", "Select", "Menu", "Start", "AnalogL", "AnalogR")
+        assertEquals(expected, inventory.controls.map { it.key }.toSet())
+        val fixtures =
+            listOf(
+                Triple(PivotArcBounds(8f, 8f, 385f, 844f), PivotArcBounds(22f, 70f, 371f, 290f), false),
+                Triple(PivotArcBounds(8f, 8f, 844f, 385f), PivotArcBounds(225f, 25f, 627f, 251f), true),
+            )
+        for ((safe, viewport, landscape) in fixtures) {
+            val placement =
+                checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape)) {
+                    "Vita shared layout must fit landscape=$landscape"
+                }
+            assertTrue(placement.complete)
+            assertEquals(expected, placement.controls.keys)
+            assertEquals(inventory.inputIds, placement.observedInputIds)
+            assertEquals(setOf(1, 2, 3, 4), placement.dock.targets.keys)
+            val targets = placement.controls.values.toList() + placement.dock.targets.values
+            assertTrue(targets.all { it.inside(safe) && !it.intersects(viewport.inset(1.5f)) })
+            assertTrue(
+                targets.indices.all { index ->
+                    (index + 1 until targets.size).none { targets[index].intersects(targets[it]) }
+                },
+            )
+        }
+    }
+
+    @Test
     fun n64GripArcFitsCompactMeasuredHandsetWithoutDroppingControls() {
         val inventory =
             checkNotNull(StandaloneGripArcLayout.inventoryFor(TouchControllerID.N64, SystemID.N64))
@@ -1006,7 +1328,9 @@ class GripArcRenderingTest {
     }
 
     private fun renderStandaloneFixtures(wide: Boolean) {
-        val modes = standaloneModes
+        // Vita uses the existing Sony artwork and its fitted aperture, not the
+        // separate catalogue of previously captured console fixtures.
+        val modes = standaloneModes + Triple(SystemID.PLAYSTATION_VITA, TouchControllerID.PSX_DUALSHOCK, false)
         val width = if (wide) 740 else 393
         val height = if (wide) 360 else 852
         val root = Rect(0f, 0f, width.toFloat(), height.toFloat())
@@ -1015,8 +1339,7 @@ class GripArcRenderingTest {
         compose.setContent {
             val (system, id, analogPrimary) = motion.value
             val tokens = compose.activity.resolveCartdeckEdition(CartdeckEditionPreset.ORIGINAL)
-            val viewport = fixtureViewport(system, wide)
-            val glass = Rect(viewport.left, viewport.top, viewport.right, viewport.bottom)
+            val preferred = fixtureViewport(system, wide)
             val inventory =
                 checkNotNull(
                     StandaloneGripArcLayout.inventoryFor(
@@ -1025,6 +1348,19 @@ class GripArcRenderingTest {
                         wiiuPro = system == SystemID.WII_U && analogPrimary,
                     ),
                 )
+            val viewport =
+                if (system == SystemID.PLAYSTATION_VITA) {
+                    val vitaPreferred =
+                        if (wide) {
+                            PivotArcBounds(169f, 25f, 571f, 251.125f)
+                        } else {
+                            PivotArcBounds(22f, 76f, 371f, 272.3125f)
+                        }
+                    checkNotNull(StandaloneGripArcLayout.fitVitaAperture(inventory, safe, vitaPreferred, wide))
+                } else {
+                    preferred
+                }
+            val glass = Rect(viewport.left, viewport.top, viewport.right, viewport.bottom)
             val fitted =
                 checkNotNull(
                     StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, wide, analogPrimary),

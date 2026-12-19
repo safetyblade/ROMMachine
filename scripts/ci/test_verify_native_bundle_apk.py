@@ -34,6 +34,7 @@ class FullApkContractTest(unittest.TestCase):
             z.writestr('jni/arm64-v8a/liblibretrodroid.so', elf() + b'patched host')
         self.entries = {'lib/arm64-v8a/' + n: elf() for n in ENGINE_LIBRARIES | LEGACY_LIBRARIES}
         self.entries['lib/arm64-v8a/liblibretrodroid.so'] = elf() + b'patched host'
+        self.entries['lib/arm64-v8a/libarchive-jni.so'] = elf()
         self.entries['classes.dex'] = b'dex fixture\0dc,gc,ps2\0'
         (self.bundle / 'bundle-sha256.txt').write_text(''.join(
             hashlib.sha256(elf()).hexdigest() + '  jniLibs/arm64-v8a/' + n + '\n'
@@ -54,6 +55,11 @@ class FullApkContractTest(unittest.TestCase):
         self.assertTrue(report['all_five_engines_bundled'])
         self.assertTrue(report['patched_host_matches'])
         self.assertTrue(report['all_native_elf_16k'])
+
+    def test_missing_archive_reader_cannot_publish(self):
+        del self.entries['lib/arm64-v8a/libarchive-jni.so']
+        with self.assertRaisesRegex(ValueError, 'Archive reader native library missing'):
+            self.check()
 
     def test_baseline_or_missing_candidate_cannot_publish(self):
         del self.entries['lib/arm64-v8a/libplay_modern_libretro_android.so']

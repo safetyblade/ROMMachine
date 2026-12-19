@@ -1,18 +1,21 @@
 package com.swordfish.lemuroid.app.shared.game
 
 import android.content.Context
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 
 internal object ExperimentalConsoles {
     val names =
         mapOf(
             SystemID.PLAYSTATION_3.dbname to "PlayStation 3",
-        )
+        ).filterKeys(NativeGameSystems::active)
 
     fun allowed(
         context: Context,
         system: String,
-    ): Boolean = system !in names || context.getSharedPreferences("experimental-consoles", 0).getBoolean(system, false)
+    ): Boolean =
+        NativeGameSystems.active(system) &&
+            (system !in names || context.getSharedPreferences("experimental-consoles", 0).getBoolean(system, false))
 
     suspend fun change(
         context: Context,

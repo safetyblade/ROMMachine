@@ -5,6 +5,8 @@ object VitaLaunchContract {
     const val SYSTEM_ID = "vita"
     const val ENGINE_ID = "vita3k"
     const val ACTIVITY = "com.swordfish.lemuroid.app.vita.VitaRuntimeGateActivity"
+    const val EXTRA_VERIFY_REMOVED = "cartdeck.vita.verify_removed"
+    const val EXTRA_REPLACE = "cartdeck.vita.replace"
     const val EXTRA_TITLE_ID = "title_id"
     const val EXTRA_DISCOVER = "cartdeck.vita.discover"
     const val EXTRA_OPERATION = "cartdeck.vita.operation"

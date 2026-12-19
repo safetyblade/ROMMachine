@@ -129,6 +129,7 @@ internal object SessionExitEvidence {
         buildString {
             appendLine("androidProcessExit=reason=${exit.reason}; status=${exit.status}; timestamp=${exit.timestamp}")
             appendLine("process=${exit.processName}; pid=${exit.pid}")
+            appendLine("exit_pss_kib=${exit.pss}; exit_rss_kib=${exit.rss}; importance=${exit.importance}")
             when {
                 exit.reason == ApplicationExitInfo.REASON_ANR -> {
                     appendLine("ANR stack frames")

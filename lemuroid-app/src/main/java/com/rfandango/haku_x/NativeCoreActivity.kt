@@ -26,6 +26,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import com.swordfish.lemuroid.app.shared.game.xbox.XboxButtonBindingStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxHardwareKeyRouter
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxLaunchWatchdog
+import com.swordfish.lemuroid.app.shared.game.xbox.XboxOrientation
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPixelProbeCapture
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
@@ -98,6 +100,7 @@ class NativeCoreActivity : SDLActivity() {
     private var paused = true
     private var recoveryDialog: AlertDialog? = null
     private var menuOpen by mutableStateOf(false)
+    private val companionState = com.swordfish.lemuroid.app.mobile.feature.main.CompanionState()
     private val pauseGate = GameMenuPauseGate()
     private val menuHost by lazy {
         GameplayMenuHostAdapter(
@@ -374,6 +377,27 @@ class NativeCoreActivity : SDLActivity() {
                 emptyArray()
             }
 
+    private var layoutEpoch by androidx.compose.runtime.mutableStateOf(0)
+
+    override fun setOrientationBis(
+        w: Int,
+        h: Int,
+        resizable: Boolean,
+        hint: String?,
+    ) {
+        runOnUiThread { XboxOrientation.apply(this) }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        layoutEpoch++
+        releaseTouch()
+        hardware.clear()
+        hardwareOwners.clear()
+        if (ready) sendHardware()
+        mSurface?.requestLayout()
+        super.onConfigurationChanged(newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val preparation =
             runCatching {
@@ -405,6 +429,7 @@ class NativeCoreActivity : SDLActivity() {
             }
         startupFailure = preparation.exceptionOrNull()
         super.onCreate(savedInstanceState)
+        XboxOrientation.apply(this)
         observeControllerMenuEdges(this, menuEdge, mappingCaptureEdge)
         if (SDLActivity.mBrokenLibraries) {
             if (startupFailure == null) {
@@ -475,40 +500,73 @@ class NativeCoreActivity : SDLActivity() {
                         ),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            XboxGameControls(
-                                game = registryGame(),
-                                onInput = ::onTouchInput,
-                                nativeMotionArc = motionArc,
-                                nativeMotionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
-                                canUseGrip = { ready && !leaving && !paused && !menuShowing },
-                                onGripMenu = ::showMenu,
-                                pivotGate = pivotGate,
-                                onTogglePivotHold = { code ->
-                                    if (ready && !leaving && !paused && !menuShowing) pivotGate.toggleHold(code)
-                                },
-                                settingsManager = settingsManager,
-                                physicalControllerConnected = physicalPadConnected,
-                                presentationAspect =
-                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX),
-                                onViewport = { viewport ->
-                                    viewportAudit.request(viewport.width(), viewport.height())
-                                    val current = mSurface?.layoutParams as? RelativeLayout.LayoutParams
-                                    if (
-                                        viewport.width() > 0 && viewport.height() > 0 &&
-                                        (
-                                            current == null || current.width != viewport.width() ||
-                                                current.height != viewport.height() ||
-                                                current.leftMargin != viewport.left || current.topMargin != viewport.top
-                                        )
-                                    ) {
-                                        mSurface?.layoutParams =
-                                            RelativeLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                                leftMargin = viewport.left
-                                                topMargin = viewport.top
+                            val activeGame = registryGame()
+                            val controls: @androidx.compose.runtime.Composable () -> Unit = {
+                                val epoch = layoutEpoch
+                                key(epoch) {
+                                    XboxGameControls(
+                                        game = registryGame(),
+                                        onInput = { events -> if (epoch == layoutEpoch) onTouchInput(events) },
+                                        nativeMotionArc = motionArc,
+                                        nativeMotionArcHost = MotionArcCapabilityRegistry.Host.HAKUX,
+                                        canUseGrip = { ready && !leaving && !paused && !menuShowing },
+                                        onGripMenu = ::showMenu,
+                                        pivotGate = pivotGate,
+                                        onTogglePivotHold = { code ->
+                                            if (ready && !leaving && !paused && !menuShowing) pivotGate.toggleHold(code)
+                                        },
+                                        settingsManager = settingsManager,
+                                        physicalControllerConnected = physicalPadConnected,
+                                        presentationAspect =
+                                            NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX),
+                                        onViewport = { viewport ->
+                                            if (epoch != layoutEpoch) return@XboxGameControls
+                                            viewportAudit.request(viewport.width(), viewport.height())
+                                            val current = mSurface?.layoutParams as? RelativeLayout.LayoutParams
+                                            if (
+                                                viewport.width() > 0 && viewport.height() > 0 &&
+                                                (
+                                                    current == null || current.width != viewport.width() ||
+                                                        current.height != viewport.height() ||
+                                                        current.leftMargin != viewport.left ||
+                                                        current.topMargin != viewport.top
+                                                )
+                                            ) {
+                                                mSurface?.layoutParams =
+                                                    RelativeLayout.LayoutParams(
+                                                        viewport.width(),
+                                                        viewport.height(),
+                                                    ).apply {
+                                                        leftMargin = viewport.left
+                                                        topMargin = viewport.top
+                                                    }
                                             }
-                                    }
-                                },
-                            )
+                                        },
+                                    )
+                                }
+                            }
+                            if (activeGame != null) {
+                                com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay(
+                                    activeGame,
+                                    companionState,
+                                    enabled =
+                                        com.swordfish.lemuroid.app.mobile.feature.main.eligible(
+                                            this@NativeCoreActivity,
+                                            activeGame,
+                                        ),
+                                    mappedButtons = {
+                                        val pad = controllerDevices.firstOrNull { gameplayControllers.port(it.id) == 0 }
+                                        referenceButtons(pad, activeGame.fileUri.toString())
+                                    },
+                                    play = controls,
+                                    open = {
+                                        companionState.consult = true
+                                        showMenu()
+                                    },
+                                )
+                            } else {
+                                controls()
+                            }
                             if (awaitingFirstFrame && !menuOpen && startupFailure == null) {
                                 com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen(
                                     "Starting Xbox game",
@@ -536,6 +594,11 @@ class NativeCoreActivity : SDLActivity() {
                                         ),
                                     pauseFeedback = menuPauseFeedback,
                                     onResume = ::closeMenu,
+                                    openCompanion = companionState.consult,
+                                    onPin = {
+                                        companionState.reference = it
+                                        companionState.hidden = false
+                                    },
                                     onRestart = {
                                         restartRequested = true
                                         leave()
@@ -590,6 +653,7 @@ class NativeCoreActivity : SDLActivity() {
 
     override fun onResume() {
         super.onResume()
+        XboxOrientation.apply(this)
         loadTriggerPressure()
         physicalMapping.start()
         paused = false
@@ -862,6 +926,8 @@ class NativeCoreActivity : SDLActivity() {
     }
 
     private fun closeMenu() {
+        companionState.consult = false
+        XboxOrientation.apply(this)
         nativeMappingDraft?.cancel()
         mappingCaptureEdge.clear()
         mappingProbe.clear()
@@ -892,6 +958,35 @@ class NativeCoreActivity : SDLActivity() {
 
     private val backEdge = ControllerMenuEdge()
     private val menuEdge = ControllerMenuEdge()
+
+    private fun referenceButtons(
+        device: android.view.InputDevice?,
+        cartridge: String,
+    ): Map<String, String> {
+        val shared =
+            device != null && (
+                physicalMapping.hasCanonicalBinding(device, cartridgeOnly = true) ||
+                    (!xboxBindings.hasCustom(device, cartridge) && physicalMapping.hasCanonicalBinding(device))
+            )
+        val outputs =
+            XboxButtonBindingStore.editableKeys.groupBy { source ->
+                if (shared && device != null) {
+                    physicalMapping.referenceKey(device, source)
+                } else {
+                    xboxBindings.output(device, source, cartridge)
+                }
+            }
+
+        fun label(code: Int) = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_").removePrefix("BUTTON_")
+        return listOf(
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_BUTTON_X,
+            KeyEvent.KEYCODE_BUTTON_Y,
+        ).associate { key ->
+            label(key) to (outputs[key]?.firstOrNull()?.let(::label) ?: "Unbound")
+        }
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!ready) return super.dispatchKeyEvent(event)

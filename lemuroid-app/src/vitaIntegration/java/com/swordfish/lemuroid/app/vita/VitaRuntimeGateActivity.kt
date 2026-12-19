@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.vita
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,8 @@ import android.provider.OpenableColumns
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PixelCopy
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -23,11 +26,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.BuildConfig
@@ -35,16 +42,31 @@ import com.swordfish.lemuroid.app.mobile.feature.game.ControlsOrientation
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcSettingsStore
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuAction
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuAppearanceLink
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuPanel
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostKind
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayMenuHostProfiles
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.LibretroGameplayAudioSettings
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.NativeControllerMappingSession
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.RestartGameLink
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.SharedGameMenuHome
+import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
+import com.swordfish.lemuroid.app.mobile.feature.main.Consult
+import com.swordfish.lemuroid.app.mobile.feature.main.eligible
+import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.cartvault.ScreenshotLibrary
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
+import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
@@ -52,9 +74,17 @@ import com.swordfish.lemuroid.app.shared.game.GameplayAudio
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaDependencies
+import com.swordfish.lemuroid.app.shared.game.vita.VitaGameData
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.app.shared.game.vita.VitaLifecyclePolicy
+import com.swordfish.lemuroid.app.shared.game.vita.VitaPresentationSettings
 import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
+import com.swordfish.lemuroid.app.shared.game.vita.VitaRearPadView
+import com.swordfish.lemuroid.app.shared.game.vita.VitaStartup
+import com.swordfish.lemuroid.app.shared.game.vita.VitaTitleFiles
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
@@ -63,6 +93,7 @@ import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import dagger.Lazy
 import dev.prestwich.cartdeck.vita.sdl.SDLActivity
 import dev.prestwich.cartdeck.vita.sdl.SDLControllerManager
@@ -83,7 +114,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     private var operationStatus by mutableStateOf("Preparing PlayStation Vita…")
     private var canCancel by mutableStateOf(true)
     private var needsLicense = false
-    private var diagnosticStage = "PREPARATION"
+
+    @Volatile private var diagnosticStage = "PREPARATION"
+    private var installedId: String? = null
     private val installPhase = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun requestOperationCancellation() {
@@ -163,7 +196,11 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             ) {
                 CartdeckSafeSaveTheme {
                     androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
-                        Text("Preparing PlayStation Vita…", Modifier.padding(24.dp))
+                        CartdeckLoadingScreen(
+                            message = operationStatus,
+                            title = game?.displayName(),
+                            operationKind = "PlayStation Vita",
+                        )
                     }
                 }
             }
@@ -172,6 +209,13 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             fail("Vita session interrupted. Return to Shelf and reopen the cartridge.")
             return
         }
+        val deadline =
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(90_000L)
+                fail(
+                    "Vita preparation timed out at $diagnosticStage. Check firmware and games in CARTVAULT.",
+                )
+            }
         lifecycleScope.launch {
             val result =
                 runCatching {
@@ -191,6 +235,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             "This cartridge is not approved for the active player profile."
                         }
                         GameProcessLock.acquireExclusive(this@VitaRuntimeGateActivity)
+                        VitaTitleFiles.recover(filesDir.canonicalFile)
                         check(
                             GameSessionCheckpoint(this@VitaRuntimeGateActivity)
                                 .current()?.getProperty("cartridgeId") == selected.cartridgeId,
@@ -199,21 +244,35 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         }
                         // APK upgrades invalidate cached observations. Verify the actual
                         // installed components instead; native recovery protection still applies.
+                        runOnUiThread { operationStatus = "Checking firmware and fonts…" }
                         check(initialiseNative()) {
                             "Could not initialise the Vita engine. " +
                                 "Verify firmware setup in CARTVAULT → PlayStation Vita → Setup."
                         }
+                        diagnosticStage = "GAME_DATA_RECOVERY"
+                        VitaGameData.recover(filesDir.canonicalFile, titleId)
+                        diagnosticStage = "INSTALLED_TITLE"
+                        runOnUiThread { operationStatus = "Checking the installed game…" }
                         val titles = readNativeTitles()
                         VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
                         check(titles.any { it.id == titleId }) {
                             "Title $titleId is not installed in Vita storage. Reinstall it in CARTVAULT."
                         }
+                        val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                        diagnosticStage = "GUEST_DEPENDENCIES"
+                        VitaDependencies.prepare(nativeRoot, titleId)
+                        if (titleId == VitaGameData.DOUBLE_DRAGON) {
+                            VitaGameData.verify(nativeRoot, titleId)
+                        }
                         titleId
                     }
                 }
+            deadline.cancel()
             if (isFinishing || isDestroyed) return@launch
             result.fold(
                 onSuccess = { titleId ->
+                    operationStatus = "Starting the Vita engine…"
+                    GameSessionCheckpoint(this@VitaRuntimeGateActivity).observe("VITA_ENGINE_INITIALIZED")
                     val appearance = ShelfStore.readSavedAppearance(this@VitaRuntimeGateActivity)
                     val edition = cartdeckEditionPreset(appearance.edition)
                     val palette =
@@ -308,7 +367,20 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                 operation = operationKind,
                             ) {
                                 ensurePreparing()
+                                VitaTitleFiles.recover(filesDir.canonicalFile)
                                 val ready = initialiseNative()
+                                val removed = intent.getStringExtra(VitaLaunchContract.EXTRA_VERIFY_REMOVED)
+                                if (removed != null && !ready) {
+                                    throw VitaInstallRejected(
+                                        "Restore firmware before verifying removal.",
+                                    )
+                                }
+                                val before =
+                                    if (operation == VitaLaunchContract.GAME && ready) {
+                                        runCatching { readNativeTitles().map { it.id }.toSet() }.getOrNull()
+                                    } else {
+                                        null
+                                    }
                                 if (operation != null) {
                                     if (operation == VitaLaunchContract.GAME && !ready) {
                                         throw VitaInstallRejected("Install required firmware and fonts first.")
@@ -331,7 +403,31 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     VitaReadiness.firmwareRecoveryRequired(this@VitaRuntimeGateActivity)
                                 if (currentReady.hasRequiredComponents && !recoveryRequired) {
                                     diagnosticStage = "CATALOGUE_REFRESH"
-                                    VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, readNativeTitles())
+                                    val titles = readNativeTitles()
+                                    VitaInstalledCatalogue.publish(this@VitaRuntimeGateActivity, titles)
+                                    if (removed != null) {
+                                        val root = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                                        if (VitaLaunchContract.installedTitleUri(removed) == null ||
+                                            titles.any { it.id == removed } || File(root, "ux0/app/$removed").exists()
+                                        ) {
+                                            throw VitaInstallRejected(
+                                                "Title still present. Refresh installed games and retry.",
+                                            )
+                                        }
+                                        receipt = "Removal verified in Vita3K and storage."
+                                    }
+                                    if (operation == VitaLaunchContract.GAME && !needsLicense) {
+                                        val added = titles.filter { before != null && it.id !in before }
+                                        val title =
+                                            titles.singleOrNull { it.id == installedId } ?: added.singleOrNull()
+                                                ?: throw VitaInstallRejected(
+                                                    "Refresh Vita Games to identify the installed title.",
+                                                )
+                                        installedId = title.id
+                                        val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                                        val status = VitaGameData.verify(nativeRoot, title.id)
+                                        receipt = "${title.name} · $status"
+                                    }
                                 } else {
                                     val suffix =
                                         if (recoveryRequired) {
@@ -360,6 +456,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         when (failure) {
                             is VitaInstallRejected -> failure.message.orEmpty()
                             is SecurityException -> "File or storage access denied. Select the document again."
+                            is java.util.zip.ZipException -> "Damaged ZIP or VPK. Check the original package."
                             is java.io.IOException ->
                                 "Storage read or write failed. Check available space and file access."
                             is LinkageError ->
@@ -372,6 +469,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
             setResult(
                 if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
                 Intent().putExtra(VitaLaunchContract.EXTRA_RECEIPT, message)
+                    .putExtra(VitaLaunchContract.EXTRA_TITLE_ID, installedId)
                     .putExtra(VitaLaunchContract.NEEDS_LICENSE, needsLicense),
             )
             finish()
@@ -498,6 +596,14 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                             while (entries.hasMoreElements()) {
                                 ensurePreparing()
                                 val entry = entries.nextElement()
+                                if (entry.name.removeSuffix("/").split('/').any {
+                                        it.isBlank() || it == ".." || it == "." || '\\' in it || ':' in it
+                                    }
+                                ) {
+                                    throw VitaInstallRejected(
+                                        "Unsafe archive path. Choose a clean application package.",
+                                    )
+                                }
                                 if (entry.size !in 0..remaining) {
                                     throw VitaInstallRejected(
                                         "Not enough storage for the expanded game. Free space and retry.",
@@ -510,7 +616,16 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         throw VitaInstallRejected("Free space for the installed game and retry.")
                     }
                     diagnosticStage = "NATIVE_GAME_INSTALL"
-                    val installed =
+                    val expected = intent.getStringExtra(VitaLaunchContract.EXTRA_REPLACE)
+                    if (extension != "pkg") {
+                        VitaTitleFiles.archiveIssue(staged)?.let { throw VitaInstallRejected(it) }
+                    }
+                    val packageId = VitaTitleFiles.packageId(staged, extension == "pkg")
+                    if (expected != null && packageId != expected) {
+                        throw VitaInstallRejected("Select the original package for $expected. No files changed.")
+                    }
+
+                    fun installTitle(): Boolean =
                         if (extension == "pkg") {
                             val license = NativeLib.findPkgZrif(staged.absolutePath)
                             if (license.isBlank()) {
@@ -519,14 +634,30 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                     "Import the matching PKG license first, then retry installation.",
                                 )
                             }
-                            beginNativeOperation()
+                            if (expected == null) beginNativeOperation()
                             NativeLib.installPkg(staged.absolutePath, license, callback)
                         } else {
-                            beginNativeOperation()
+                            if (expected == null) beginNativeOperation()
                             NativeLib.installArchive(staged.absolutePath, callback, false)
                         }
-                    if (!installed) throw VitaInstallRejected("Vita3K rejected the game installation.")
-                    "Vita game installation completed."
+                    val installed =
+                        if (expected == null) {
+                            installTitle()
+                        } else {
+                            beginNativeOperation()
+                            VitaTitleFiles.replace(filesDir.canonicalFile, expected, ::installTitle)
+                        }
+                    if (!installed) {
+                        throw VitaInstallRejected(
+                            when {
+                                extension == "pkg" -> "PKG rejected. Check file integrity and matching licence."
+                                packageId == null -> "Check param.sfo, eboot.bin and dump format."
+                                else -> "Vita3K rejected $packageId. Check dump format, licence and available space."
+                            },
+                        )
+                    }
+                    installedId = packageId
+                    "Vita package processed."
                 }
             }
         } finally {
@@ -541,8 +672,9 @@ class VitaRuntimeGateActivity : ComponentActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_RUNTIME) return
+        runCatching { VitaDependencies.clearSession(File(filesDir.canonicalFile, "cartdeck/vita-owner/vita")) }
         if (resultCode != Activity.RESULT_OK) {
-            fail("Vita stopped before a verified native session exit.")
+            fail(data?.getStringExtra("cartdeck.failure") ?: "Vita stopped before a verified native session exit.")
             return
         }
         setResult(
@@ -596,7 +728,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 
 /** Inherit the pinned SDL renderer and JNI callbacks, not a mock frontend. */
 class VitaGameplayActivity : Emulator() {
-    private val palette by lazy { intent.getIntArrayExtra("cartdeck.vita.palette")?.takeIf { it.size == 6 } }
+    private var palette: IntArray? = null
     private val handler = Handler(Looper.getMainLooper())
     private val pressedControllerKeys = mutableMapOf<Pair<Int, Int>, android.view.KeyEvent>()
     private val controllerManager by lazy {
@@ -604,6 +736,13 @@ class VitaGameplayActivity : Emulator() {
     }
     private val cartridgeId by lazy {
         (intent.getSerializableExtra("cartdeck.game") as? Game)?.cartridgeId
+    }
+
+    private val companion = CompanionState()
+    private val shortcuts by lazy {
+        NativeControllerMappingSession(this, lifecycleScope, TouchControllerID.PSX_DUALSHOCK, cartridgeId) {
+            arcPresence.port(it.id)
+        }
     }
 
     private fun applyCartdeckOrientation() {
@@ -646,24 +785,6 @@ class VitaGameplayActivity : Emulator() {
         Map<com.swordfish.lemuroid.app.shared.input.InputKey, com.swordfish.lemuroid.app.shared.input.RetroKey>
     )? = null
 
-    private fun nativeKey(key: Int): Int? =
-        when (key) {
-            android.view.KeyEvent.KEYCODE_BUTTON_A -> android.view.KeyEvent.KEYCODE_BUTTON_B
-            android.view.KeyEvent.KEYCODE_BUTTON_B -> android.view.KeyEvent.KEYCODE_BUTTON_A
-            android.view.KeyEvent.KEYCODE_BUTTON_X -> android.view.KeyEvent.KEYCODE_BUTTON_Y
-            android.view.KeyEvent.KEYCODE_BUTTON_Y -> android.view.KeyEvent.KEYCODE_BUTTON_X
-            android.view.KeyEvent.KEYCODE_BUTTON_START,
-            android.view.KeyEvent.KEYCODE_BUTTON_SELECT,
-            android.view.KeyEvent.KEYCODE_BUTTON_L1,
-            android.view.KeyEvent.KEYCODE_BUTTON_R1,
-            android.view.KeyEvent.KEYCODE_DPAD_UP,
-            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
-            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
-            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> key
-            else -> null
-        }
-
     private fun translated(
         event: android.view.KeyEvent,
         key: Int,
@@ -683,58 +804,148 @@ class VitaGameplayActivity : Emulator() {
 
     private var rearPad: VitaRearPadView? = null
     private var arcControls: VitaArcControls? = null
+
+    // Only an explicit recovery choice can grant native artwork/touch ownership.
     private var arcFallback = false
+    private var arcInstallFailed = false
+    private var arcResumed = false
     private var arcRearBounds: android.graphics.Rect? = null
-    private var arcPhysical = false
+    private var arcPhysicalDevice: Int? = null
+    private var arcNativeRunning = false
+    private var arcInputWasVisible = false
     private val arcPresence by lazy { GameplayControllerPresence(this, maxPorts = 1) }
 
     private fun refreshArcControls() {
-        val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
-        // Standard and inherited layouts use the same shared host. Native controls are recovery only.
-        val desired = !arcFallback && !arcPhysical
-        if (!desired) {
+        val overlay = getmOverlay() ?: return
+        if (arcFallback || quitRequested || isFinishing || isDestroyed) return
+        if (arcControls?.boundToCurrentViews() == false) {
+            releaseGameplayInputs()
             removeArcControls()
+            rearPad?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            rearPad = null
+            installRearPad()
+        }
+        overlay.setCartdeckSharedControls(true)
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
+        arcControls?.let { current ->
+            current.setPhysicalControllerConnected(arcPhysicalDevice != null)
             return
         }
-        if (arcControls != null || getmOverlay()?.parent == null || cartdeckGuestSurface()?.parent == null) return
+        if (!arcResumed || !hasWindowFocus() || arcInstallFailed ||
+            overlay.parent == null || cartdeckGuestSurface()?.parent == null
+        ) {
+            return
+        }
         val candidate =
             runCatching {
                 VitaArcControls(
                     this,
                     game,
                     ::openPauseMenuFromController,
+                    companion,
+                    onCompanion = { openMenu(true) },
                     onRearBounds = { bounds ->
+                        if (arcRearBounds != bounds) {
+                            rearPad?.release()
+                            rearPad?.visibility = android.view.View.INVISIBLE
+                        }
                         arcRearBounds = bounds
                         positionRearPad()
                     },
-                    onFallback = {
-                        arcFallback = true
-                        handler.post { removeArcControls() }
+                    onFallback = { current ->
+                        // The shared layout dialog's affirmative recovery action only.
+                        handler.post {
+                            if (current() && arcResumed && !quitRequested && !arcFallback &&
+                                !isFinishing && !isDestroyed
+                            ) {
+                                releaseGameplayInputs()
+                                arcFallback = true
+                                removeArcControls()
+                                getmOverlay()?.setCartdeckSharedControls(false)
+                                refreshControllerOverlayScope()
+                                positionRearPad()
+                                android.widget.Toast.makeText(
+                                    this,
+                                    "Native recovery controls active for this session. Restore CARTDECK in Controls.",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
                     },
                 )
             }.getOrElse {
-                arcFallback = true
-                android.util.Log.e("CartdeckVita", "Shared controller construction failed", it)
-                android.widget.Toast.makeText(
-                    this,
-                    "Vita shared layout could not start. Native recovery controls are active.",
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
+                reportArcInstallFailure(it)
                 return
             }
         arcControls = candidate
-        runCatching { candidate.install() }.onFailure {
-            arcFallback = true
-            android.util.Log.e("CartdeckVita", "Shared controller installation failed", it)
+        runCatching {
+            candidate.setPhysicalControllerConnected(arcPhysicalDevice != null)
+            candidate.install()
+            applyControllerPresentation()
+        }.onFailure {
             removeArcControls()
-            android.widget.Toast.makeText(
-                this,
-                "Vita shared layout could not start. Native recovery controls are active.",
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
+            reportArcInstallFailure(it)
         }
         rearPad?.bringToFront()
         ensureOverlayUiOrder()
+    }
+
+    private fun reportArcInstallFailure(error: Throwable) {
+        arcInstallFailed = true
+        getmOverlay()?.setCartdeckSharedControls(true)
+        android.util.Log.e("CartdeckVita", "Shared controller installation failed", error)
+        android.widget.Toast.makeText(
+            this,
+            "CARTDECK controls could not start. Rotate or reopen the game to retry.",
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    private fun gameplayControlsVisible(): Boolean =
+        VitaLifecyclePolicy.allowsGameplay(
+            resumed = arcResumed,
+            focused = hasWindowFocus(),
+            running = arcNativeRunning && firstFrame,
+            quitting = quitRequested,
+            menuOpen = cartdeckMenuOpen,
+            nativeAcceptsInput =
+                arcNativeRunning &&
+                    runCatching { !NativeLib.isImeActive() && !NativeLib.isAppPaused() }.getOrDefault(false),
+        )
+
+    private fun retrySharedControls() {
+        releaseGameplayInputs()
+        arcFallback = false
+        arcInstallFailed = false
+        getmOverlay()?.setCartdeckSharedControls(true)
+        arcControls?.rebindLayout()
+        if (arcNativeRunning) refreshArcControls()
+        refreshArcVisibility()
+    }
+
+    private fun refreshArcVisibility(focused: Boolean = hasWindowFocus()) {
+        val visible = focused && gameplayControlsVisible()
+        val retain = VitaLifecyclePolicy.retainDeck(arcNativeRunning, firstFrame, cartdeckMenuOpen, quitRequested)
+        if (arcInputWasVisible && !visible) releaseGameplayInputs()
+        arcInputWasVisible = visible
+        // Compose must measure the actual deck behind the loader before a present can match it.
+        arcControls?.setVisible(
+            visible,
+            retainDeck = retain,
+        )
+        rearPad?.let { pad ->
+            val bounds = arcRearBounds
+            val parent = pad.parent as? android.widget.RelativeLayout
+            val aligned =
+                bounds != null && parent != null &&
+                    pad.left == bounds.left + parent.paddingLeft && pad.top == bounds.top + parent.paddingTop &&
+                    pad.width == bounds.width() && pad.height == bounds.height()
+            val rearVisible =
+                (visible || (retain && firstFrame)) &&
+                    (arcFallback || (arcControls?.hasViewport == true && aligned))
+            if (!visible || !rearVisible) pad.release()
+            pad.visibility = if (rearVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+        }
     }
 
     private fun removeArcControls() {
@@ -749,14 +960,15 @@ class VitaGameplayActivity : Emulator() {
         val parent = overlay.parent as? android.widget.RelativeLayout ?: return
         val pad =
             VitaRearPadView(this, palette) { action, id, x, y ->
-                if (action < 2 && (cartdeckMenuOpen || !observedRunning || NativeLib.isImeActive())) {
+                if (action < 2 && (!gameplayControlsVisible() || (!arcFallback && arcControls?.hasViewport != true))) {
                     false
                 } else {
                     runCatching { overlay.cartdeckRearTouch(action, id, x, y) }.getOrDefault(false)
                 }
             }
         rearPad = pad
-        applyControllerOpacity()
+        pad.visibility = android.view.View.INVISIBLE
+        applyControllerPresentation()
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(pad)
         parent.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oldRight, ob ->
@@ -766,9 +978,29 @@ class VitaGameplayActivity : Emulator() {
         ensureOverlayUiOrder()
     }
 
-    private fun applyControllerOpacity() {
-        val opacity = getSharedPreferences("vita-controls", MODE_PRIVATE).getInt("opacity", 100) / 100f
+    private fun applyControllerPresentation() {
+        val appearance = ShelfStore.readSavedAppearance(this)
+        val resolved =
+            resolveCartdeckAppearance(
+                appearance,
+                resolveCartdeckEdition(cartdeckEditionPreset(appearance.edition)),
+            )
+        val pad = resolved.controllerPalette
+        val colours =
+            intArrayOf(
+                pad.bezel.toArgb(),
+                pad.button.toArgb(),
+                pad.trim.toArgb(),
+                pad.accent.toArgb(),
+                pad.onButton.toArgb(),
+                pad.focus.toArgb(),
+            )
+        palette = colours
+        CartdeckControlArt.configure(colours[0], colours[1], colours[2], colours[3], colours[4], colours[5])
+        val opacity = VitaPresentationSettings(this).readOpacity(cartridgeId) / 100f
+        arcControls?.setPresentation(appearance, opacity)
         getmOverlay()?.alpha = opacity
+        rearPad?.setPalette(colours)
         rearPad?.alpha = opacity
     }
 
@@ -778,6 +1010,8 @@ class VitaGameplayActivity : Emulator() {
         arcRearBounds?.let { bounds ->
             pad.layoutParams =
                 android.widget.RelativeLayout.LayoutParams(bounds.width(), bounds.height()).apply {
+                    addRule(android.widget.RelativeLayout.ALIGN_PARENT_LEFT)
+                    addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
                     leftMargin = bounds.left
                     topMargin = bounds.top
                 }
@@ -785,6 +1019,7 @@ class VitaGameplayActivity : Emulator() {
             ensureOverlayUiOrder()
             return
         }
+        if (!arcFallback) return
         val density = resources.displayMetrics.density
         val portrait =
             resources.configuration.orientation ==
@@ -802,11 +1037,12 @@ class VitaGameplayActivity : Emulator() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         releaseGameplayInputs()
+        arcControls?.rebindLayout()
+        arcInstallFailed = false
         super.onConfigurationChanged(newConfig)
         getmOverlay()?.post {
             if (!isFinishing && !isDestroyed) {
-                refreshControllerOverlayScope()
-                getmOverlay()?.refreshControls()
+                retrySharedControls()
                 positionRearPad()
             }
         }
@@ -815,18 +1051,33 @@ class VitaGameplayActivity : Emulator() {
     private var restartRequested = false
     private var cartdeckMenuOpen = false
 
-    override fun openPauseMenuFromController() {
-        if (cartdeckMenuOpen || quitRequested || !observedRunning) return
+    override fun openPauseMenuFromController() = openMenu(false)
+
+    private fun openMenu(consult: Boolean) {
+        if (cancellingTouches || cartdeckMenuOpen || quitRequested || !arcNativeRunning ||
+            !arcResumed || !firstFrame
+        ) {
+            return
+        }
         releaseGameplayInputs()
-        if (!NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, true)) return
-        if (!NativeLib.setInputIntercepted(true)) {
+        if (!NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, true) || !NativeLib.isAppPaused() ||
+            !NativeLib.setInputIntercepted(true)
+        ) {
             NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, false)
+            android.widget.Toast.makeText(
+                this,
+                "Could not pause the game. Try again.",
+                android.widget.Toast.LENGTH_LONG,
+            )
+                .show()
             return
         }
         cartdeckMenuOpen = true
+        refreshArcVisibility()
         try {
             startActivityForResult(
                 Intent(this, VitaCartdeckMenuActivity::class.java)
+                    .putExtra("cartlink.open", consult)
                     .putExtra("cartdeck.game", intent.getSerializableExtra("cartdeck.game")),
                 913,
             )
@@ -839,8 +1090,11 @@ class VitaGameplayActivity : Emulator() {
         if (!cartdeckMenuOpen) return
         cartdeckMenuOpen = false
         releaseGameplayInputs()
-        NativeLib.setInputIntercepted(false)
-        NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, false)
+        if (!NativeLib.setInputIntercepted(false) ||
+            !NativeLib.setPauseReasonEnabled(NativeLib.PAUSE_REASON_MENU, false)
+        ) {
+            failRuntime("Vita could not release the menu pause. Reopen the game from Shelf.")
+        }
     }
 
     override fun onBackPressed() {
@@ -861,25 +1115,118 @@ class VitaGameplayActivity : Emulator() {
             return
         }
         val exit = resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.exit", false) == true
-        closeCartdeckMenu()
         if (exit) {
             restartRequested = data?.getBooleanExtra("cartdeck.reopen", false) == true
             requestNativeQuit()
+        } else {
+            if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.screenshot", false) == true) {
+                captureScreenshot()
+            }
+            val game = intent.getSerializableExtra("cartdeck.game") as? Game
+            if (game != null) {
+                companion.reload(this, game)
+            }
+            closeCartdeckMenu()
+            if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.retryControls", false) == true) {
+                retrySharedControls()
+            }
+        }
+    }
+
+    private var capturing = false
+
+    private fun captureScreenshot() {
+        fun notify(message: String) {
+            if (!isFinishing && !isDestroyed) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
+
+        if (capturing) return notify("Saving the previous screenshot…")
+        val surface = cartdeckGuestSurface()
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val unavailable = "No game frame available. Resume play and try again."
+        if (android.os.Build.VERSION.SDK_INT < 28 || !firstFrame || quitRequested || game == null ||
+            surface == null || !surface.isAttachedToWindow ||
+            !surface.holder.surface.isValid || surface.width <= 0 || surface.height <= 0
+        ) {
+            return notify(unavailable)
+        }
+
+        // Copy the last presented SDL buffer while the menu pause is still held.
+        // A window capture would include the menu and miss the Vulkan surface.
+        val takenAt = System.currentTimeMillis()
+        val width = surface.width
+        val height = surface.height
+        val scale = minOf(1f, 2560f / maxOf(width, height))
+        val frame =
+            try {
+                Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                return notify("Not enough memory to capture a screenshot.")
+            }
+        capturing = true
+        try {
+            PixelCopy.request(surface, frame, { status ->
+                if (status != PixelCopy.SUCCESS || quitRequested || isDestroyed ||
+                    !surface.isAttachedToWindow || width != surface.width || height != surface.height
+                ) {
+                    capturing = false
+                    frame.recycle()
+                    notify(unavailable)
+                } else {
+                    lifecycleScope.launch {
+                        try {
+                            val saved =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val library = ScreenshotLibrary.active(this@VitaGameplayActivity)
+                                        library.save(game.displayName(), takenAt) {
+                                            frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                                        }
+                                    }.isSuccess
+                                }
+                            notify(
+                                if (saved) {
+                                    "Saved to CARTVAULT › Screenshots"
+                                } else {
+                                    "Could not save screenshot. Check available storage."
+                                },
+                            )
+                        } finally {
+                            capturing = false
+                            frame.recycle()
+                        }
+                    }
+                }
+            }, handler)
+        } catch (_: IllegalArgumentException) {
+            capturing = false
+            frame.recycle()
+            notify(unavailable)
         }
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU ||
-            (event.keyCode == KeyEvent.KEYCODE_BACK && !NativeLib.isImeActive())
-        ) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) openPauseMenuFromController()
-            return true
-        }
-        if (cartdeckMenuOpen) return true
         val controller =
             event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
                 event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
+        if (controller && !cartdeckMenuOpen && gameplayControlsVisible() &&
+            VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId) &&
+            shortcuts.shortcut(event, ::openPauseMenuFromController, ::dispatchKeyEvent)
+        ) {
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU ||
+            (event.keyCode == KeyEvent.KEYCODE_BACK && !NativeLib.isImeActive())
+        ) {
+            val allowed = !controller || VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)
+            if (allowed && event.action == KeyEvent.ACTION_UP && !event.isCanceled) openPauseMenuFromController()
+            return true
+        }
+        if (cartdeckMenuOpen) return true
         if (!controller) return super.dispatchKeyEvent(event)
+        if (!gameplayControlsVisible() || !VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)) {
+            return true
+        }
         val identity = event.deviceId to event.keyCode
         if (event.action == android.view.KeyEvent.ACTION_UP) {
             val held = pressedControllerKeys.remove(identity) ?: return true
@@ -887,12 +1234,14 @@ class VitaGameplayActivity : Emulator() {
         }
         if (event.action != android.view.KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         val existing = pressedControllerKeys[identity]
+        // A key held through a pause or mapping change cannot restart via repeat.
+        if (!VitaLifecyclePolicy.acceptsKeyDown(existing != null, event.repeatCount)) return true
         val target =
             existing?.keyCode ?: run {
                 val device = event.device ?: return true
                 val resolver = bindings ?: return true
                 val mapped = resolver(device).entries.firstOrNull { it.key.keyCode == event.keyCode }?.value?.keyCode
-                nativeKey(mapped ?: return true) ?: return true
+                VitaControlContract.nativeAndroidKey(mapped ?: return true) ?: return true
             }
         val outgoing = translated(event, target)
         pressedControllerKeys[identity] = outgoing
@@ -904,7 +1253,9 @@ class VitaGameplayActivity : Emulator() {
         val held = pressedControllerKeys.values.toList()
         pressedControllerKeys.clear()
         held.forEach { down ->
-            super.dispatchKeyEvent(android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP))
+            runCatching {
+                super.dispatchKeyEvent(android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP))
+            }
         }
     }
 
@@ -988,9 +1339,10 @@ class VitaGameplayActivity : Emulator() {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.actionMasked != MotionEvent.ACTION_MOVE) {
             return super.dispatchGenericMotionEvent(event)
         }
-        if (runCatching { NativeLib.isAppPaused() }.getOrDefault(true)) {
+        if (!VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)) return true
+        if (!gameplayControlsVisible()) {
             releaseJoystickAxes()
-            return super.dispatchGenericMotionEvent(event)
+            return true
         }
         val resolver = bindings ?: return true
         val device = event.device ?: return true
@@ -999,7 +1351,8 @@ class VitaGameplayActivity : Emulator() {
         try {
             lastJoystickEvents.put(event.deviceId, MotionEvent.obtain(event))?.recycle()
             // The isolated SDL frontend exposes this exact public physical pad route.
-            return SDLControllerManager.handleJoystickMotionEvent(outgoing)
+            SDLControllerManager.handleJoystickMotionEvent(outgoing)
+            return true
         } finally {
             outgoing.recycle()
         }
@@ -1010,11 +1363,13 @@ class VitaGameplayActivity : Emulator() {
         lastJoystickEvents.clear()
         for (event in held) {
             try {
-                val neutral = calibratedJoystick(event, neutral = true)
-                try {
-                    SDLControllerManager.handleJoystickMotionEvent(neutral)
-                } finally {
-                    neutral.recycle()
+                runCatching {
+                    val neutral = calibratedJoystick(event, neutral = true)
+                    try {
+                        SDLControllerManager.handleJoystickMotionEvent(neutral)
+                    } finally {
+                        neutral.recycle()
+                    }
                 }
             } finally {
                 event.recycle()
@@ -1022,7 +1377,22 @@ class VitaGameplayActivity : Emulator() {
         }
     }
 
+    private var lastTouch: MotionEvent? = null
+    private var cancellingTouches = false
+
     private fun releaseGameplayInputs() {
+        // Cancel the entire split gesture, including Compose recognisers and native recovery.
+        lastTouch?.let { event ->
+            lastTouch = null
+            cancellingTouches = true
+            try {
+                event.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(event)
+            } finally {
+                cancellingTouches = false
+                event.recycle()
+            }
+        }
         releaseControllerKeys()
         releaseJoystickAxes()
         releaseControllerOverlayInputs()
@@ -1031,8 +1401,71 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) releaseGameplayInputs()
+        if (!hasFocus) {
+            releaseGameplayInputs()
+            refreshArcVisibility(focused = false)
+        }
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && arcResumed && observedRunning) {
+            refreshArcControls()
+            refreshArcVisibility()
+        }
+    }
+
+    private val startup = VitaStartup()
+    private var loading: ComposeView? = null
+    private var stage by mutableStateOf(VitaStartup.Stage.ENGINE)
+    private var firstFrame = false
+    private var runtimeFailure: String? = null
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!firstFrame || quitRequested || cartdeckMenuOpen || !arcResumed || !hasWindowFocus()) return true
+        if (lastTouch == null && event.actionMasked != MotionEvent.ACTION_DOWN) return true
+        lastTouch?.recycle()
+        lastTouch =
+            when (event.actionMasked) {
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> null
+                else -> MotionEvent.obtainNoHistory(event)
+            }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun failRuntime(detail: String) {
+        runtimeFailure = detail
+        requestNativeQuit()
+    }
+
+    private fun checkPresentation(
+        active: Boolean,
+        running: Boolean,
+    ) {
+        val surface = cartdeckGuestSurface()
+        val aligned =
+            surface != null && surface.holder.surface.isValid &&
+                (arcFallback || arcControls?.hasViewport == true)
+        val presented = aligned && running && NativeLib.cartdeckPresented(surface.width, surface.height)
+        val next = startup.stage(active, running, aligned, presented)
+        if (stage != next) {
+            stage = next
+            GameSessionCheckpoint(this).observe("VITA_${next.name}")
+        }
+        if (next == VitaStartup.Stage.PRESENTED) {
+            firstFrame = true
+            GameSessionCheckpoint(this).observe(
+                "VITA_FIRST_FRAME",
+                mapOf(
+                    "selectedEngineVersion" to "Vita3K d9c2be18",
+                    "actualEngine" to "vita3k",
+                    "nativePresentation" to "Vulkan guest present ${surface.width}x${surface.height}",
+                    "renderer" to "Vulkan",
+                ),
+            )
+            loading?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            loading = null
+            refreshArcVisibility()
+        } else if (startup.expired(SystemClock.elapsedRealtime())) {
+            failRuntime("Vita timed out at ${stage.name}. Check firmware and game files in CARTVAULT, then retry.")
+        }
     }
 
     @Volatile private var observedRunning = false
@@ -1041,8 +1474,16 @@ class VitaGameplayActivity : Emulator() {
     private val probe =
         object : Runnable {
             override fun run() {
-                if (isFinishing || isDestroyed) return
-                if (runCatching { NativeLib.isAppRunning() }.getOrDefault(false)) {
+                if (isFinishing || isDestroyed || quitRequested) return
+                val active = NativeLib.isAppRunning()
+                val running = active && NativeLib.cartdeckGuestRunning()
+                if (!running && arcNativeRunning) {
+                    arcNativeRunning = false
+                    releaseGameplayInputs()
+                    refreshArcVisibility()
+                }
+                if (running) {
+                    arcNativeRunning = true
                     if (!observedRunning) {
                         GameSessionCheckpoint(this@VitaGameplayActivity).observe(
                             "NATIVE_RUNNING",
@@ -1057,13 +1498,9 @@ class VitaGameplayActivity : Emulator() {
                     observedRunning = true
                     installRearPad()
                     refreshArcControls()
-                    val visible = !cartdeckMenuOpen && !NativeLib.isImeActive() && !NativeLib.isAppPaused()
-                    arcControls?.setVisible(visible)
-                    rearPad?.let { pad ->
-                        if (!visible) pad.release()
-                        pad.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
-                    }
+                    refreshArcVisibility()
                 }
+                if (!firstFrame && arcResumed) checkPresentation(active, running)
                 handler.postDelayed(this, 250)
             }
         }
@@ -1071,25 +1508,51 @@ class VitaGameplayActivity : Emulator() {
     override fun onCreate(savedInstanceState: Bundle?) {
         check(GameSessionCheckpoint(this).current()?.getProperty("component") == VitaLaunchContract.ACTIVITY)
         check(NativeLib.isInitialized())
+        palette = intent.getIntArrayExtra("cartdeck.vita.palette")?.takeIf { it.size == 6 }
         palette?.let { CartdeckControlArt.configure(it[0], it[1], it[2], it[3], it[4], it[5]) }
         applyAudioGain()
         super.onCreate(savedInstanceState)
+        if (isFinishing) return
+        loading =
+            ComposeView(this).also { view ->
+                view.setContent {
+                    GameMenuTheme {
+                        CartdeckLoadingScreen(
+                            message = stage.message,
+                            title = intent.getStringExtra(Emulator.EXTRA_GAME_TITLE),
+                            operationKind = "PlayStation Vita",
+                        )
+                    }
+                }
+                addContentView(view, android.view.ViewGroup.LayoutParams(-1, -1))
+            }
+        getmOverlay()?.setCartdeckSharedControls(true)
         applyCartdeckOrientation()
         handler.post(probe)
     }
 
     override fun onResume() {
         super.onResume()
+        startup.foreground(SystemClock.elapsedRealtime())
+        arcResumed = true
+        arcInstallFailed = false
         applyCartdeckOrientation()
         audioSelection = audioStore.read(SystemID.PLAYSTATION_VITA, cartridgeId)
         audioFocus.acquire(audioSelection.behaviour)
         applyAudioGain()
-        applyControllerOpacity()
+        applyControllerPresentation()
+        arcControls?.rebindLayout()
+        shortcuts.start()
         arcPresence.start { devices ->
-            arcPhysical = devices.isNotEmpty()
-            if (observedRunning) refreshArcControls()
+            shortcuts.retainDevices(devices.map { it.id }.toSet())
+            val selected = VitaLifecyclePolicy.selectedDevice(devices.map { it.id to arcPresence.port(it.id) })
+            if (selected != arcPhysicalDevice) {
+                releaseGameplayInputs()
+                arcPhysicalDevice = selected
+            }
+            if (arcNativeRunning) refreshArcControls()
         }
-        if (observedRunning) refreshArcControls()
+        if (arcNativeRunning) refreshArcControls()
         mappingJob?.cancel()
         mappingJob =
             lifecycleScope.launch {
@@ -1102,10 +1565,13 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onPause() {
+        startup.background(SystemClock.elapsedRealtime())
+        arcResumed = false
+        refreshArcVisibility()
         audioFocus.release()
         applyAudioGain()
+        shortcuts.stop()
         arcPresence.stop()
-        arcControls?.setVisible(false)
         mappingJob?.cancel()
         bindings = null
         releaseGameplayInputs()
@@ -1117,235 +1583,219 @@ class VitaGameplayActivity : Emulator() {
         if (quitRequested) return
         releaseGameplayInputs()
         quitRequested = true
+        refreshArcVisibility()
         EngineShutdownDeadline.arm(applicationContext)
         if (!runCatching { NativeLib.requestAppQuit() }.getOrDefault(false)) {
-            setResult(Activity.RESULT_CANCELED)
+            setFailureResult()
             super.finish()
         }
     }
 
+    private fun setFailureResult() {
+        val detail = runtimeFailure ?: "Vita stopped at ${stage.name} before a verified native exit. Reopen from Shelf."
+        setResult(Activity.RESULT_CANCELED, Intent().putExtra("cartdeck.failure", detail))
+    }
+
     override fun finish() {
-        if (quitRequested && observedRunning && runCatching { !NativeLib.isAppRunning() }.getOrDefault(false)) {
+        if (runtimeFailure == null && quitRequested && firstFrame &&
+            runCatching { !NativeLib.isAppRunning() }.getOrDefault(false)
+        ) {
             setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.reopen", restartRequested))
         } else {
-            setResult(Activity.RESULT_CANCELED)
+            setFailureResult()
         }
         super.finish()
     }
 
     override fun onDestroy() {
+        arcResumed = false
+        shortcuts.stop()
+        arcPresence.stop()
         mappingJob?.cancel()
         releaseGameplayInputs()
-        handler.removeCallbacks(probe)
+        handler.removeCallbacksAndMessages(null)
         removeArcControls()
+        rearPad?.let { pad ->
+            (pad.parent as? android.view.ViewGroup)?.removeView(pad)
+        }
+        rearPad = null
         super.onDestroy()
     }
 }
 
-/** Shared CARTDECK presentation; native gameplay stays paused in the private Vita process. */
+// Keep the shared mapping session and its preference listeners in the gameplay process.
+class VitaControllerSettingsActivity : ControllerSettingsActivity()
+
 class VitaCartdeckMenuActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return finish()
+        val titleId = VitaLaunchContract.titleId(game.systemId, game.fileUri)
+        val capabilities =
+            GameMenuCapabilities(
+                controls = true,
+                states = true,
+                display = titleId != null,
+                audio = true,
+                reporting = true,
+            )
         setContent {
             GameMenuTheme {
+                var page by rememberSaveable { mutableStateOf<GameMenuAction?>(null) }
+                val available = eligible(this@VitaCartdeckMenuActivity, game)
+                var consult by rememberSaveable { mutableStateOf(intent.getBooleanExtra("cartlink.open", false)) }
+                if (consult && available) {
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                        Consult(game = game, fullScreen = true, close = { finish() }, pin = { ref ->
+                            val state = CompanionState()
+                            state.bindWorkspace(
+                                this@VitaCartdeckMenuActivity,
+                                game,
+                                settings(this@VitaCartdeckMenuActivity, game).name,
+                            )
+                            state.commitPin(ref)
+                            finish()
+                        })
+                    }
+                    return@GameMenuTheme
+                }
                 GameMenuPanel(
-                    title = game?.displayName() ?: "PlayStation Vita",
+                    title = game.displayName(),
                     console = "PlayStation Vita",
-                    page = "Game menu",
-                    canGoBack = false,
-                    onBack = ::finish,
+                    page = page?.label ?: "Game menu",
+                    canGoBack = page != null,
+                    onBack = { if (page == null) finish() else page = null },
                     onResume = ::finish,
                 ) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        GameMenuLink("Resume") { finish() }
-                        com.swordfish.lemuroid.app.mobile.feature.gamemenu.RestartGameLink {
-                            setResult(
-                                Activity.RESULT_OK,
-                                Intent().putExtra("cartdeck.exit", true).putExtra("cartdeck.reopen", true),
-                            )
-                            finish()
-                        }
-                        val id = game?.let { VitaLaunchContract.titleId(it.systemId, it.fileUri) }
-                        if (id != null) {
-                            var visual by androidx.compose.runtime.remember {
-                                androidx.compose.runtime.mutableStateOf("SmartVisual · display options")
+                    if (page == null) {
+                        SharedGameMenuHome(capabilities, extras = {
+                            if (available) GameMenuLink("CARTLINK") { consult = true }
+                            GameMenuLink("Take screenshot", icon = com.swordfish.lemuroid.R.drawable.ic_menu_image) {
+                                setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.screenshot", true))
+                                finish()
                             }
-                            var expanded by androidx.compose.runtime.remember {
-                                androidx.compose.runtime.mutableStateOf(false)
-                            }
-                            GameMenuLink(visual) { expanded = !expanded }
-                            if (expanded) {
-                                for (filter in listOf("Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR")) {
-                                    GameMenuLink(filter) {
-                                        visual =
-                                            runCatching {
-                                                val cfg = NativeLib.getCustomConfig(id) ?: NativeLib.getGlobalConfig()
-                                                cfg.screenFilter = filter
-                                                cfg.stretchDisplayArea = false
-                                                val restart = NativeLib.saveSettings(id, cfg)
-                                                if (restart.isEmpty()) {
-                                                    "SmartVisual · $filter"
-                                                } else {
-                                                    "$filter · restart game"
-                                                }
-                                            }.getOrDefault("Could not save filter · retry")
-                                        expanded = false
-                                    }
-                                }
-                            }
-                        }
-                        var showAudio by androidx.compose.runtime.remember { mutableStateOf(false) }
-                        if (game != null) {
-                            GameMenuLink("Audio") { showAudio = !showAudio }
-                            if (showAudio) LibretroGameplayAudioSettings(game)
-                            val orientationStore =
-                                androidx.compose.runtime.remember {
-                                    GripArcProfileStore(this@VitaCartdeckMenuActivity)
-                                }
-                            var orientation by androidx.compose.runtime.remember {
-                                mutableStateOf(orientationStore.orientationOverride(game))
-                            }
-                            var showOrientation by androidx.compose.runtime.remember { mutableStateOf(false) }
-                            val inherited = PivotArcSettingsStore(this@VitaCartdeckMenuActivity).read().orientation
-                            GameMenuLink("Gameplay orientation · ${(orientation ?: inherited).name.lowercase()}") {
-                                showOrientation = !showOrientation
-                            }
-                            if (showOrientation) {
-                                for (choice in ControlsOrientation.entries) {
-                                    GameMenuLink(choice.name.lowercase().replaceFirstChar(Char::uppercaseChar)) {
-                                        if (orientationStore.saveOrientation(game, choice)) orientation = choice
-                                    }
-                                }
-                                GameMenuLink("Use global orientation") {
-                                    if (orientationStore.saveOrientation(game, null)) orientation = null
-                                }
-                            }
-                        }
-                        GameMenuLink("Controls") {
-                            startActivity(
-                                Intent(this@VitaCartdeckMenuActivity, ControllerSettingsActivity::class.java)
-                                    .putExtra("cartdeck.game", game),
-                            )
-                        }
-                        val controls = getSharedPreferences("vita-controls", MODE_PRIVATE)
-                        var opacity by androidx.compose.runtime.remember {
-                            androidx.compose.runtime.mutableStateOf(controls.getInt("opacity", 100))
-                        }
-                        GameMenuLink("Controller opacity · $opacity%") {
-                            opacity = if (opacity <= 40) 100 else opacity - 20
-                            controls.edit().putInt("opacity", opacity).apply()
-                        }
-                        GameMenuLink("Controller mapping") {
-                            startActivity(
-                                Intent(this@VitaCartdeckMenuActivity, ControllerSettingsActivity::class.java)
-                                    .putExtra("cartdeck.game", game)
-                                    .putExtra("cartdeck.mapping_only", true),
-                            )
-                        }
-                        GameMenuLink("Report a Problem") {
-                            val report =
-                                com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.persistFailureReport(
-                                    this@VitaCartdeckMenuActivity,
-                                    com.swordfish.lemuroid.app.shared.game.SessionDiagnostics.report(
+                            RestartGameLink { exitGame(true) }
+                            GameMenuAppearanceLink()
+                            GameMenuLink("Help Centre") {
+                                startActivity(
+                                    com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
                                         context = this@VitaCartdeckMenuActivity,
-                                        title = game?.displayName() ?: "PlayStation Vita",
-                                        system = "PlayStation Vita",
-                                        requestedEngine = "Vita3K",
-                                        game = game,
+                                        articleId = "returning_to_shelf",
+                                        inGameplay = true,
                                     ),
                                 )
-                            startActivity(
-                                com.swordfish.lemuroid.app.shared.support.SupportActivity.intent(
-                                    this@VitaCartdeckMenuActivity,
-                                    report,
-                                    game,
-                                ),
-                            )
+                            }
+                        }) { action ->
+                            when (action) {
+                                GameMenuAction.RESUME -> finish()
+                                GameMenuAction.RETURN_TO_SHELF -> exitGame(false)
+                                GameMenuAction.REPORT_PROBLEM -> report(game)
+                                else -> page = action
+                            }
                         }
-                        GameMenuLink("Return to Shelf") {
-                            setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.exit", true))
-                            finish()
+                    } else {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            when (page) {
+                                GameMenuAction.DISPLAY ->
+                                    titleId?.let {
+                                        Display(it)
+                                        DisplaySettingsScreen(game, libretroHost = false, scrollable = false)
+                                    }
+                                GameMenuAction.CONTROLS -> Controls(game)
+                                GameMenuAction.AUDIO -> LibretroGameplayAudioSettings(game)
+                                GameMenuAction.STATES ->
+                                    Text(
+                                        GameplayMenuHostProfiles.capabilities(GameplayMenuHostKind.VITA3K)
+                                            .saveMethodDescription,
+                                        Modifier.padding(16.dp),
+                                    )
+                                else -> Unit
+                            }
                         }
                     }
                 }
             }
         }
     }
-}
 
-/** Distinct multi-touch target; the front gameplay surface keeps its own input stream. */
-private class VitaRearPadView(
-    context: android.content.Context,
-    private val palette: IntArray?,
-    private val send: (Int, Int, Float, Float) -> Boolean,
-) : android.view.View(context) {
-    private val contacts = mutableMapOf<Int, Pair<Float, Float>>()
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-
-    init {
-        contentDescription = "Vita rear touchpad"
-        isClickable = true
+    private fun exitGame(restart: Boolean) {
+        setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.exit", true).putExtra("cartdeck.reopen", restart))
+        finish()
     }
 
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        super.onDraw(canvas)
-        val bounds = android.graphics.RectF(2f, 2f, width - 2f, height - 2f)
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.color = palette?.get(1)?.let { (it and 0x00ffffff) or 0xcc000000.toInt() } ?: 0xcc111923.toInt()
-        canvas.drawRoundRect(bounds, 12f, 12f, paint)
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = 2f
-        paint.color = palette?.get(3) ?: 0xff4ed8c4.toInt()
-        canvas.drawRoundRect(bounds, 12f, 12f, paint)
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.color = palette?.get(4) ?: 0xffedf6f2.toInt()
-        paint.textSize = minOf(height * .24f, 13f * resources.displayMetrics.scaledDensity)
-        paint.textAlign = android.graphics.Paint.Align.CENTER
-        canvas.drawText("REAR TOUCH", width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
-        contacts.values.forEach { (x, y) ->
-            paint.color = palette?.get(3) ?: 0xff4ed8c4.toInt()
-            canvas.drawCircle(x * width, y * height, 7f, paint)
+    @Composable
+    private fun Controls(game: Game) {
+        val controls = remember { VitaPresentationSettings(this) }
+        var opacity by remember { mutableStateOf(controls.readOpacity(game.cartridgeId)) }
+        GameMenuLink("Controller configuration") { configure(game, false) }
+        GameMenuLink("Controller mapping") { configure(game, true) }
+        GameMenuLink("Controller opacity · $opacity%") {
+            val next = VitaPresentationSettings.nextOpacity(opacity)
+            if (controls.saveOpacity(game.cartridgeId, next)) opacity = next
+        }
+        GameMenuLink("Restore CARTDECK controls") {
+            setResult(Activity.RESULT_OK, Intent().putExtra("cartdeck.retryControls", true))
+            finish()
         }
     }
 
-    private fun update(
-        event: MotionEvent,
-        index: Int,
-        action: Int,
+    private fun configure(
+        game: Game,
+        mapping: Boolean,
     ) {
-        val id = event.getPointerId(index)
-        val x = (event.getX(index) / width.coerceAtLeast(1)).coerceIn(0f, 1f)
-        val y = (event.getY(index) / height.coerceAtLeast(1)).coerceIn(0f, 1f)
-        if (action == 0) {
-            if (contacts.size < 8 && id !in contacts && send(action, id, x, y)) contacts[id] = x to y
-        } else if (id in contacts) {
-            if (send(action, id, x, y)) {
-                if (action == 1) contacts[id] = x to y else contacts.remove(id)
+        startActivity(
+            Intent(this, VitaControllerSettingsActivity::class.java)
+                .putExtra("cartdeck.game", game)
+                .putExtra("cartdeck.mapping_only", mapping),
+        )
+    }
+
+    @Composable
+    private fun Display(id: String) {
+        var selected by remember(id) {
+            mutableStateOf(
+                runCatching { (NativeLib.getCustomConfig(id) ?: NativeLib.getGlobalConfig()).screenFilter }
+                    .getOrNull(),
+            )
+        }
+        var feedback by rememberSaveable { mutableStateOf("") }
+        Text("Screen filter", Modifier.padding(16.dp))
+        if (selected == null) {
+            Text("Display settings are unavailable for this game.")
+            return
+        }
+        Text("FSR requires an RGBA8 surface. Other formats use bilinear filtering.", Modifier.padding(16.dp))
+        if (feedback.isNotBlank()) Text(feedback, Modifier.padding(16.dp))
+        for (filter in listOf("Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR")) {
+            GameMenuLink(filter + if (filter == selected) " · Selected" else "") {
+                feedback =
+                    runCatching {
+                        val cfg = NativeLib.getCustomConfig(id) ?: NativeLib.getGlobalConfig()
+                        cfg.screenFilter = filter
+                        cfg.stretchDisplayArea = false
+                        val restart = NativeLib.saveSettings(id, cfg)
+                        check(NativeLib.getCustomConfig(id)?.screenFilter == filter)
+                        selected = filter
+                        if (restart.isEmpty()) "Filter saved." else "Restart game to apply the change."
+                    }.getOrDefault("Could not verify the saved filter. Try again.")
             }
         }
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> update(event, event.actionIndex, 0)
-            MotionEvent.ACTION_MOVE -> repeat(event.pointerCount) { update(event, it, 1) }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> update(event, event.actionIndex, 2)
-            MotionEvent.ACTION_CANCEL -> release()
-        }
-        invalidate()
-        return true
-    }
-
-    fun release() {
-        contacts.toMap().forEach { (id, position) ->
-            if (send(3, id, position.first, position.second)) contacts.remove(id)
-        }
-        invalidate()
-    }
-
-    override fun onDetachedFromWindow() {
-        release()
-        super.onDetachedFromWindow()
+    private fun report(game: Game) {
+        val report =
+            SessionDiagnostics.persistFailureReport(
+                this,
+                SessionDiagnostics.report(
+                    context = this,
+                    title = game.displayName(),
+                    system = "PlayStation Vita",
+                    requestedEngine = "Vita3K",
+                    game = game,
+                ),
+            )
+        startActivity(com.swordfish.lemuroid.app.shared.support.SupportActivity.intent(this, report, game))
     }
 }
+
+/** Distinct multi-touch target; the front gameplay surface keeps its own input stream. */

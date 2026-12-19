@@ -223,7 +223,7 @@ internal object HelpCentreCatalog {
                 id = "supported_consoles",
                 category = HelpCategory.CONSOLE_MANAGEMENT,
                 title = "Supported consoles",
-                summary = "Handhelds and home consoles including Vita; PlayStation 3 remains Experimental.",
+                summary = "Supported handhelds and home consoles, including PlayStation Vita.",
                 body =
                     listOf(
                         "CARTDECK supports NES, SNES, GB/GBC, GBA, DS, 3DS, N64, GameCube, Wii, Wii U, " +
@@ -233,8 +233,8 @@ internal object HelpCentreCatalog {
                         "PlayStation 3 (ARMSX3 and RPCS3 Libretro) remains Experimental and requires Manager opt-in.",
                         "PC, Wine, DOSBox Pure, CARTMOD and Showcase remain retired.",
                     ),
-                keywords = listOf("consoles", "systems", "list", "experimental"),
-                relatedIds = listOf("experimental_access", "devicefit_overview", "ps3_setup", "vita_setup"),
+                keywords = listOf("consoles", "systems", "list", "vita"),
+                relatedIds = listOf("devicefit_overview", "vita_setup"),
                 actions = listOf(HelpActionTarget.OPEN_DEVICE_FIT, HelpActionTarget.OPEN_SYSTEM_MANAGEMENT),
             ),
             HelpArticle(
@@ -325,13 +325,12 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "PlayStation 3 remains Experimental while engine recovery continues.",
-                        "PlayStation Vita is supported; title compatibility and device readiness still vary.",
                         "Classification ('Experimental') and your current setting ('Enabled' or 'Disabled') are " +
                             "displayed independently. Enabling a console requires Manager verification.",
                     ),
                 keywords = listOf("experimental", "enabled", "disabled", "manager"),
-                relatedIds = listOf("ps3_setup", "vita_setup", "experimental_console_permissions"),
-                actions = listOf(HelpActionTarget.OPEN_VITA_MANAGEMENT, HelpActionTarget.OPEN_PS3_MANAGEMENT),
+                relatedIds = listOf("ps3_setup", "experimental_console_permissions"),
+                actions = listOf(HelpActionTarget.OPEN_PS3_MANAGEMENT),
             ),
             HelpArticle(
                 id = "ps2_setup",
@@ -374,7 +373,7 @@ internal object HelpCentreCatalog {
                 summary = "Install and verify required system files inside PlayStation Vita management.",
                 body =
                     listOf(
-                        "Open CARTVAULT -> PlayStation Vita -> Setup to complete setup in order without " +
+                        "Open CARTVAULT -> PlayStation Vita -> Firmware and Dependencies to finish setup without " +
                             "leaving the Vita destination: check the engine, install missing main firmware " +
                             "(PSVUPDAT.PUP) and system fonts (PSP2UPDAT.PUP), verify readiness, then install a game.",
                         "Both PSVUPDAT.PUP and PSP2UPDAT.PUP must be installed and verified independently before " +
@@ -462,7 +461,7 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Emulation accuracy depends on your device GPU driver, Android version, and the " +
                             "specific title.",
-                        "PlayStation 3 remains Experimental. For PS3 and Vita, firmware readiness is a " +
+                        "For PlayStation Vita, firmware readiness is a " +
                             "prerequisite for attempting launch, not a guarantee every commercial title works.",
                         "Dual-screen Nintendo DS/3DS games are designed for handheld/tablet orientation rather " +
                             "than single-screen TV fullscreen.",
@@ -866,11 +865,11 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "Only a verified Manager can enable or disable Experimental PlayStation 3 access " +
-                            "or install official firmware packages for PS3 and Vita.",
+                            "or install official firmware packages for PS3.",
                     ),
-                keywords = listOf("experimental", "permissions", "ps3", "vita", "manager"),
+                keywords = listOf("experimental", "permissions", "ps3", "manager"),
                 relatedIds = listOf("experimental_access", "profiles_permissions"),
-                actions = listOf(HelpActionTarget.OPEN_VITA_MANAGEMENT, HelpActionTarget.OPEN_PS3_MANAGEMENT),
+                actions = listOf(HelpActionTarget.OPEN_PS3_MANAGEMENT),
             ),
             HelpArticle(
                 id = "profiles_companion_permissions",

@@ -13,7 +13,7 @@ if source.count(old) != 1:
 path.write_bytes(source.replace(old, new))
 
 # Keep the pinned native overlay and its real SDL virtual pad. CARTDECK supplies
-# orientation-specific defaults; native per-title editing remains authoritative.
+# orientation-specific defaults for explicitly selected native recovery only.
 overlay = root / "android/app/src/main/java/org/vita3k/emulator/overlay/OverlayStore.kt"
 source = overlay.read_text()
 
@@ -134,13 +134,37 @@ input_overlay = root / "android/app/src/main/java/org/vita3k/emulator/overlay/In
 source = input_overlay.read_text()
 replace_once(
     "  public void draw(Canvas canvas)\n",
-    """  private boolean cartdeckSharedControls = false;
+    """  // CARTDECK owns presentation from construction, including before first frame.
+  private boolean cartdeckSharedControls = true;
+  private boolean cartdeckVirtualPadRequested = false;
 
   public void setCartdeckSharedControls(boolean enabled) {
     if (enabled == cartdeckSharedControls) return;
     releaseAllInputs();
     cartdeckSharedControls = enabled;
+    cartdeckVirtualPadRequested = false;
+    updateVirtualControllerState();
     invalidate();
+  }
+
+  public boolean isCartdeckSharedControls() {
+    return cartdeckSharedControls;
+  }
+
+  public void cartdeckSelectFrontTouch() {
+    if (cartdeckSharedControls) setTouchState(false);
+  }
+
+  public void setCartdeckVirtualPadActive(boolean active) {
+    if (!cartdeckSharedControls || active == cartdeckVirtualPadRequested) return;
+    releaseAllInputs();
+    cartdeckVirtualPadRequested = active;
+    updateVirtualControllerState();
+  }
+
+  @Override
+  public boolean dispatchTouchEvent(MotionEvent event) {
+    return !cartdeckSharedControls && super.dispatchTouchEvent(event);
   }
 
   public void draw(Canvas canvas)
@@ -148,7 +172,7 @@ replace_once(
 )
 replace_once(
     "    super.draw(canvas);",
-    "    super.draw(canvas);\n    if (cartdeckSharedControls) return;"
+    "    if (cartdeckSharedControls) return;\n    super.draw(canvas);"
 )
 replace_once(
     "    if (mOverlayMask == 0)\n      return false;",
@@ -183,6 +207,12 @@ segment = segment.replace(
     "                setButton(dpad.getControl(i), dpadPressed[i]);"
 )
 source = source[:start] + segment + source[end:]
+# In shared mode the transport follows CARTDECK's request, not native art visibility or edit state.
+replace_once(
+    "boolean shouldAttach = mAllowVirtualController && mOverlayMask != 0 && getWindowToken() != null;",
+    """boolean shouldAttach = (cartdeckSharedControls ? cartdeckVirtualPadRequested
+        : (mAllowVirtualController && mOverlayMask != 0)) && getWindowToken() != null;"""
+)
 # Scale the entire physical cluster consistently, not individual symbols.
 if source.count("    scale *= globalScale;") != 3:
     raise SystemExit("Unexpected Vita overlay scaling")
@@ -209,6 +239,30 @@ replace_once(
 """
 )
 input_overlay.write_text(source)
+
+# SDL receives front-touch events only through the explicit CARTDECK front pad
+# while CARTDECK owns presentation. Native recovery keeps upstream dispatch.
+surface = root / "android/app/src/main/java/org/vita3k/emulator/EmuSurface.java"
+source = surface.read_text()
+replace_once(
+    """    @Override
+    public boolean onTouch(View v, MotionEvent event) {
+        if(mOverlay.onTouch(v, event)){""",
+    """    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return !mOverlay.isCartdeckSharedControls() && super.dispatchTouchEvent(event);
+    }
+
+    public boolean cartdeckFrontTouch(MotionEvent event) {
+        return mOverlay.isCartdeckSharedControls() && super.onTouch(this, event);
+    }
+
+    @Override
+    public boolean onTouch(View v, MotionEvent event) {
+        if (mOverlay.isCartdeckSharedControls()) return false;
+        if(mOverlay.onTouch(v, event)){"""
+)
+surface.write_text(source)
 
 # Render the established CARTDECK control masters into bitmaps at runtime.
 # Upstream uses BitmapFactory (not VectorDrawable), so keep its exact hit

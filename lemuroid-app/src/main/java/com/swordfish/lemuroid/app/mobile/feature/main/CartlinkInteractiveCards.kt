@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,11 +26,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collect
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.Locale
 
 internal val LocalCartlinkCardPreferences = compositionLocalOf<SharedPreferences?> { null }
+
+internal data class CartlinkTrainerHost(val input: CartlinkRuntimeInput, val edition: String?)
+
+internal val LocalCartlinkTrainerHost = compositionLocalOf<CartlinkTrainerHost?> { null }
 
 /** Small per-profile/cartridge interaction store, bounded to 32 card revisions. */
 internal object CartlinkCardState {
@@ -84,7 +90,56 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when (card) {
             is CartlinkCard.Combo -> {
+                val host = LocalCartlinkTrainerHost.current
+                val spar = rememberCartlinkSpar(store, stateKey)
+                val plan =
+                    card.trainer?.takeIf {
+                        reference.companionId == CartlinkRegistry.FIGHTDEX_ID && host?.edition == it.edition
+                    }
+                var auto by remember(stateKey) { mutableStateOf(false) }
+                var reverse by remember(stateKey) { mutableStateOf(false) }
+                var capture by remember(stateKey) { mutableStateOf<String?>(null) }
+                var bindings by remember(store, plan?.edition) {
+                    mutableStateOf(plan?.let { CartlinkTrainerBindings.read(store, it.edition) }.orEmpty())
+                }
                 val step = saved.toIntOrNull()?.coerceIn(0, card.steps.size) ?: 0
+                val ready = plan != null && plan.actions.all { it in bindings }
+                LaunchedEffect(host, plan, auto, capture, reverse, bindings, stateKey) {
+                    if (host == null || plan == null || (!auto && capture == null)) return@LaunchedEffect
+                    val matcher = CartlinkTrainerMatcher(plan, bindings, reverse)
+                    host.input.events.collect { event ->
+                        val target = capture
+                        if (target != null && event.port == 0 && event.kind == "button" &&
+                            event.down == true && CartlinkTrainerMatcher.bindable(event.code)
+                        ) {
+                            bindings = bindings + (target to event.code)
+                            CartlinkTrainerBindings.write(store, plan.edition, bindings)
+                            capture = null
+                        } else if (auto) {
+                            val position = saved.toIntOrNull()?.coerceIn(0, card.steps.size) ?: 0
+                            matcher.accept(event, position)?.let { next ->
+                                update(next.toString())
+                                when {
+                                    next == 0 -> spar.emit(CartlinkSparEvent.INPUT_RESET)
+                                    next == card.steps.size -> spar.emit(CartlinkSparEvent.SEQUENCE_MATCHED)
+                                    next > position -> spar.emit(CartlinkSparEvent.STEP_MATCHED)
+                                    else -> Unit
+                                }
+                            }
+                        }
+                    }
+                }
+                if (LocalCartlinkInfo.current?.compact == true) {
+                    val current = card.steps.getOrNull(step)
+                    CartlinkInfoPanel(
+                        reference,
+                        listOf(
+                            current?.let { it.input + " · " + it.note } ?: "Input sequence complete",
+                            "Practice steps · $step/${card.steps.size}",
+                        ),
+                    )
+                    return@Column
+                }
                 Text("Practice steps · $step/${card.steps.size}", style = MaterialTheme.typography.labelMedium)
                 if (step < card.steps.size) {
                     Text(card.steps[step].input, style = MaterialTheme.typography.titleLarge)
@@ -92,21 +147,82 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                         Text(card.steps[step].note, style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
-                    Text("Sequence complete", style = MaterialTheme.typography.titleMedium)
+                    Text("Input sequence complete", style = MaterialTheme.typography.titleMedium)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
-                        onClick = { update((step - 1).coerceAtLeast(0).toString()) },
+                        onClick = {
+                            auto = false
+                            capture = null
+                            update((step - 1).coerceAtLeast(0).toString())
+                            spar.emit(CartlinkSparEvent.MANUAL_ADVANCED)
+                        },
                         enabled = step > 0,
                     ) { Text("Previous") }
                     TextButton(
-                        onClick = { update((step + 1).toString()) },
+                        onClick = {
+                            auto = false
+                            capture = null
+                            update((step + 1).toString())
+                            spar.emit(
+                                if (step + 1 == card.steps.size) {
+                                    CartlinkSparEvent.MANUAL_FINISHED
+                                } else {
+                                    CartlinkSparEvent.MANUAL_ADVANCED
+                                },
+                            )
+                        },
                         enabled = step < card.steps.size,
                     ) { Text("Next") }
-                    TextButton(onClick = { update("0") }) { Text("Reset") }
+                    TextButton(onClick = {
+                        auto = false
+                        capture = null
+                        update("0")
+                        spar.emit(CartlinkSparEvent.RESTARTED)
+                    }) { Text("Reset") }
                 }
-                Text("Manual practice guide · no gameplay input capture", style = MaterialTheme.typography.labelSmall)
+                if (plan != null) {
+                    Text(
+                        if (auto) "Live input practice · not confirmed hits" else "Manual practice guide",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Row {
+                        TextButton(
+                            onClick = {
+                                auto = !auto
+                                capture = null
+                                if (auto) update("0")
+                            },
+                            enabled = ready,
+                        ) { Text(if (auto) "Manual" else "Start live") }
+                        TextButton(onClick = {
+                            reverse = !reverse
+                            auto = false
+                        }) { Text(if (reverse) "Facing left" else "Facing right") }
+                    }
+                    if (!auto) {
+                        Text("Bind actions using gameplay buttons. Inputs still reach the game.")
+                        if (plan.actions.any { it == "P" || it == "K" }) {
+                            Text("P / K: bind one preferred punch or kick strength.")
+                        }
+                        plan.actions.forEach { action ->
+                            val bound = bindings[action]?.let { android.view.KeyEvent.keyCodeToString(it) } ?: "Unbound"
+                            TextButton(onClick = { capture = action }) {
+                                Text(if (capture == action) "Press $action now" else "$action · $bound")
+                            }
+                        }
+                    } else {
+                        Text("Move the D-pad to establish direction. Set facing after side changes.")
+                    }
+                } else {
+                    Text(
+                        "Manual practice guide · no gameplay input capture",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                if (reference.companionId == CartlinkRegistry.FIGHTDEX_ID) CartlinkSparStrip(spar)
             }
+            is CartlinkCard.Playlist -> CartlinkPlaylistBody(card, reference, store, stateKey, saved, ::update)
             is CartlinkCard.Checklist -> {
                 val done = saved.split(",").filter { id -> card.entries.any { it.id == id } }.toSet()
                 Text("${done.size}/${card.entries.size} complete", style = MaterialTheme.typography.labelMedium)

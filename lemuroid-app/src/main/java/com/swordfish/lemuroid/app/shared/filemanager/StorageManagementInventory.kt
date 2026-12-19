@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
 import com.swordfish.lemuroid.lib.storage.cache.CacheCleaner
 import com.swordfish.lemuroid.lib.storage.cache.RomCachePruner
@@ -47,7 +48,7 @@ internal enum class StorageCategoryId(
     ),
     NATIVE_CONSOLE_CONTENT(
         title = "Native console HDD, NAND & content",
-        description = "Per-console virtual storage (PS2, PS3, Wii, Wii U, 3DS, Xbox, Xbox 360, GameCube).",
+        description = "Per-console virtual storage (PS2, Wii, Wii U, 3DS, Xbox, Xbox 360, GameCube).",
         protectedReason = "Protected: installed console titles, DLC, updates, and system NAND.",
         safeCleanupEligible = false,
     ),
@@ -264,7 +265,7 @@ internal object StorageManagementInventory {
                     val niceName =
                         when (consoleDir.name.lowercase()) {
                             "ps2" -> "PlayStation 2 (ARMSX2 / Play!)"
-                            "ps3" -> "PlayStation 3 (ARMSX3 / RPCS3)"
+                            "ps3" -> if (NativeGameSystems.ps3Active) "PlayStation 3" else "Retained console data"
                             "wiiu" -> "Wii U (Cemu)"
                             "xbox360" -> "Xbox 360 (Xenia)"
                             "xbox" -> "Original Xbox (hakuX)"

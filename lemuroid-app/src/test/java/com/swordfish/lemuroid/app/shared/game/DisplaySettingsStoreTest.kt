@@ -19,6 +19,16 @@ import java.io.File
 class DisplaySettingsStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun standardTouchChassisRespectsInheritedAndLocalOverrides() {
+        val store = DisplaySettingsStore(temporary.newFolder())
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, true))
+        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.touchBorder(true, false))
+        store.set(null, "landscapeBorder", "MINIMAL")
+        store.set("one", "landscapeBorder", "OFF")
+        assertEquals(DisplaySettingsStore.Border.MINIMAL, store.read("two").effective.touchBorder(true, true))
+        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.touchBorder(true, true))
+    }
+
     @Test
     fun firstOpenToleratesAnotherProcessWinningDirectoryCreation() {
         val path = temporary.root.resolve("first-open")

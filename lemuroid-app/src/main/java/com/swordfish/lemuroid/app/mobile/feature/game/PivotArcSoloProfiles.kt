@@ -667,19 +667,24 @@ object PivotArcSoloSolver {
         requestedDx: Float,
         requestedDy: Float,
         landscape: Boolean,
+        sidePanel: Boolean = false,
     ): PivotArcResolution {
-        if (landscape || !requestedDx.isFinite() || !requestedDy.isFinite()) {
+        if ((landscape && !sidePanel) || !requestedDx.isFinite() || !requestedDy.isFinite()) {
             return PivotArcResolution.Unavailable("PivotArc requires a valid portrait layout.")
         }
         val available =
             PivotArcBounds(
                 safe.left + GAP,
-                max(safe.top, viewport.bottom + PIVOT_ARC_DISPLAY_CLEARANCE_DP) +
-                    PIVOT_ARC_LABEL_HEIGHT_DP + PIVOT_ARC_EDGE_DP / 3f + 1f,
+                if (sidePanel) {
+                    safe.top + GAP
+                } else {
+                    max(safe.top, viewport.bottom + PIVOT_ARC_DISPLAY_CLEARANCE_DP) +
+                        PIVOT_ARC_LABEL_HEIGHT_DP + PIVOT_ARC_EDGE_DP / 3f + 1f
+                },
                 safe.right - GAP,
                 safe.bottom,
             )
-        if (safe.bottom <= max(safe.top, viewport.bottom)) {
+        if (!sidePanel && safe.bottom <= max(safe.top, viewport.bottom)) {
             return PivotArcResolution.Unavailable("No safe space below the game screen.")
         }
         if (available.width <= 0f || available.height <= 0f) {
@@ -749,7 +754,7 @@ object PivotArcSoloSolver {
                 continue
             }
             val hardware = PivotArcModuleGeometry.resolveDp(placed, viewport, safe, profile.hardwareUtilities)
-            if (hardware?.wordmark == null) continue
+            if (!sidePanel && hardware?.wordmark == null) continue
             return PivotArcResolution.Fits(
                 PivotArcPlacement(
                     controls = placed,

@@ -3,39 +3,51 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,25 +59,24 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.swordfish.lemuroid.R
-import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
-import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
-import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import org.json.JSONArray
 
@@ -74,12 +85,60 @@ internal class CompanionState {
     private var index by mutableStateOf(0)
     private var workspace: SharedPreferences? = null
     private var workspaceKey: String? = null
-    val pinCount: Int get() = cards.size
-    val pinPosition: Int get() = if (cards.isEmpty()) 0 else index + 1
+    private var followCard by mutableStateOf<CartlinkReference?>(null)
+    private var followEnabled = false
+    private var followDismissed = false
+    private var followSelected by mutableStateOf(false)
+
+    val followSampling: Boolean get() = followEnabled && !followDismissed
+    val displayReference: CartlinkReference?
+        get() = if (followSelected || cards.isEmpty()) followCard ?: reference else reference
+    private val singleWorkspace: Boolean
+        get() = workspace != null && displayReference?.companionId == CartlinkRegistry.POKEDECK_ID
+    val pinCount: Int get() = if (singleWorkspace) 1 else cards.size + if (followCard != null) 1 else 0
+    val pinPosition: Int
+        get() =
+            if (displayReference == null) {
+                0
+            } else if (singleWorkspace) {
+                1
+            } else if (displayReference === followCard) {
+                cards.size + 1
+            } else {
+                index + 1
+            }
+
+    fun configureFollow(enabled: Boolean) {
+        if (followEnabled != enabled) {
+            followEnabled = enabled
+            followDismissed = false
+            followSelected = false
+        }
+        if (!enabled) clearFollow()
+    }
+
+    fun updateFollow(card: CartlinkReference) {
+        if (followSampling && followCard != card) followCard = card
+    }
+
+    fun clearFollow() {
+        followCard = null
+    }
 
     var reference: CartlinkReference?
         get() = cards.getOrNull(index)
         set(value) {
+            if (value != null) {
+                fullyHidden = false
+                hidden = false
+            }
+            followSelected = false
+            if (value?.companionId == CartlinkRegistry.POKEDECK_ID && workspace != null) {
+                cards = listOf(value)
+                index = 0
+                persist()
+                return
+            }
             if (value == null) {
                 cards = emptyList()
                 index = 0
@@ -110,16 +169,52 @@ internal class CompanionState {
             persist()
         }
 
+    fun otherPins() = cards.filterNot { it == displayReference }
+
     fun nextPin() {
-        if (cards.isNotEmpty()) index = (index + 1) % cards.size
+        if (cards.isEmpty()) return
+        if (followSelected) {
+            followSelected = false
+            index = 0
+        } else if (index == cards.lastIndex && followCard != null) {
+            followSelected = true
+        } else {
+            index = (index + 1) % cards.size
+        }
         persist()
     }
 
     fun removeCurrentPin() {
+        if (followCard != null && (followSelected || cards.isEmpty())) {
+            followDismissed = true
+            followSelected = false
+            clearFollow()
+            return
+        }
         if (cards.isEmpty()) return
         cards = cards.filterIndexed { i, _ -> i != index }
         index = index.coerceAtMost(cards.lastIndex).coerceAtLeast(0)
         persist()
+    }
+
+    fun reload(
+        context: Context,
+        game: Game,
+    ) {
+        workspaceKey = null
+        cards = emptyList()
+        index = 0
+        quick = false
+        bindWorkspace(context, game, settings(context, game).name)
+    }
+
+    val liveAvailable get() = followCard != null
+    val showingLive get() = liveAvailable && displayReference === followCard
+
+    fun returnLive() {
+        reference = null
+        followDismissed = false
+        followSelected = true
     }
 
     fun bindWorkspace(
@@ -129,9 +224,17 @@ internal class CompanionState {
     ) {
         if (workspaceKey == key) return
         val initial = if (workspaceKey == null) reference else null
+        if (workspaceKey != null) {
+            fullyHidden = false
+            hidden = false
+            quick = false
+            locked = false
+            clearFollow()
+        }
         workspaceKey = key
         workspace = context.getSharedPreferences("cartlink-workspace-$key", 0)
         val assigned = CartlinkPreferencesStore.activeCompanion(context, game)?.id
+        if (assigned != null) quick = CartlinkPreferencesStore.load(context, game).effectiveShortcutVisible
         cards =
             if (assigned == null) {
                 emptyList()
@@ -146,7 +249,26 @@ internal class CompanionState {
                 }.getOrDefault(emptyList())
             }
         index = (workspace?.getInt("index", 0) ?: 0).coerceAtMost(cards.lastIndex).coerceAtLeast(0)
-        if (initial != null && initial.companionId == assigned) reference = initial else persist()
+        if (assigned == CartlinkRegistry.POKEDECK_ID) {
+            val saved = PokemonSaved(context, key)
+            if (!saved.migrated) {
+                saved.migrate(cards)
+            }
+            if (cards.size > 1) {
+                cards = listOfNotNull(reference)
+                index = 0
+                persist()
+            }
+        }
+        // A saved Activity bundle may predate an explicit selection committed by the menu.
+        if (cards.isEmpty() && initial != null && initial.companionId == assigned) reference = initial
+    }
+
+    fun commitPin(card: CartlinkReference): Boolean {
+        reference = card
+        val store = workspace ?: return false
+        return store.edit().putLong("lastPin", System.nanoTime()).commit() &&
+            JSONArray(store.getString("cards", "[]")).optString(index) == card.toJson()
     }
 
     private fun persist() {
@@ -156,6 +278,7 @@ internal class CompanionState {
         store.edit().putString("cards", array.toString()).putInt("index", index).apply()
     }
 
+    var fullyHidden by mutableStateOf(false)
     var hidden by mutableStateOf(false)
     var locked by mutableStateOf(false)
 
@@ -172,11 +295,14 @@ internal class CompanionState {
  *   bezel, surface pattern and finish, cleanly restoring gameplay layout on undock
  * - Zero continuously running interactive WebView during active gameplay
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun ReferenceOverlay(
     game: Game,
     state: CompanionState,
     enabled: Boolean,
+    trainerInput: CartlinkRuntimeInput? = null,
+    mappedButtons: (() -> Map<String, String>)? = null,
     play: @Composable () -> Unit,
     open: () -> Unit,
 ) {
@@ -186,386 +312,307 @@ internal fun ReferenceOverlay(
         return
     }
     val workspaceKey = settings(context, game).name
-    LaunchedEffect(workspaceKey) { state.bindWorkspace(context, game, workspaceKey) }
+    LaunchedEffect(workspaceKey, state) { state.bindWorkspace(context, game, workspaceKey) }
+    // The game menu can run in a second Activity. Both hosts share this cartridge/profile key.
+    DisposableEffect(workspaceKey, state) {
+        val preferences = context.getSharedPreferences("cartlink", 0)
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { source, changed ->
+                when (changed) {
+                    workspaceKey -> state.quick = source.getBoolean(workspaceKey, false)
+                    "restore-$workspaceKey" -> {
+                        state.fullyHidden = false
+                        state.hidden = false
+                    }
+                }
+            }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val trainerEdition =
+        CartlinkContextProtocol.fightingEdition(game.title, game.displayName())
+            ?: CartlinkContextProtocol.fightingEdition(game.fileName)
+    val trainer = trainerInput?.let { CartlinkTrainerHost(it, trainerEdition) }
     val orientation = LocalConfiguration.current.orientation
-    val store =
-        remember(workspaceKey, orientation) {
-            context.getSharedPreferences("reference-" + workspaceKey + "-" + orientation, 0)
-        }
     val card =
-        state.reference?.takeIf {
+        state.displayReference?.takeIf {
             CartlinkRegistry.byId(it.companionId) != null ||
                 CartlinkPackStore.isInstalled(context, it.companionId) ||
                 CartlinkWebStore.isInstalled(context, it.companionId)
         }
-    var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
+    val companion =
+        card?.companionId ?: remember(workspaceKey, state.quick) {
+            CartlinkPreferencesStore.activeCompanion(context, game)?.id
+        }.orEmpty()
+    val store =
+        remember(workspaceKey, orientation, companion) {
+            val legacy = "reference-$workspaceKey-$orientation"
+            context.getSharedPreferences("$legacy-$companion", 0).also { scoped ->
+                if (!scoped.contains("migrated")) {
+                    val editor = scoped.edit()
+                    context.getSharedPreferences(legacy, 0).all.forEach { (name, value) ->
+                        when (value) {
+                            is Boolean -> editor.putBoolean(name, value)
+                            is Float -> editor.putFloat(name, value)
+                            is Int -> editor.putInt(name, value)
+                        }
+                    }
+                    editor.putBoolean("migrated", true).apply()
+                }
+            }
+        }
+    LaunchedEffect(store) { state.locked = store.getBoolean("locked", false) }
+    val locked = state.locked
+    val xbox = game.systemId == SystemID.XBOX.dbname || game.systemId == SystemID.XBOX360.dbname
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
+    var turned by remember(store) { mutableStateOf(store.getBoolean("turned", false)) }
+    var compact by remember(store) { mutableStateOf(store.getBoolean("compact", false)) }
+    var cycle by remember(store) { mutableStateOf(store.getBoolean("cycle", false)) }
+
+    fun resize() {
+        size = (size + 1) % 3
+        store.edit().putInt("size", size).apply()
+    }
+    var miniEditing by remember(store) { mutableStateOf(false) }
+    val info =
+        CartlinkInfoOptions(
+            editing = miniEditing,
+            edit = { miniEditing = !miniEditing },
+            hideAll = {
+                miniEditing = false
+                state.fullyHidden = true
+            },
+            turned,
+            turn = {
+                turned = !turned
+                store.edit().putBoolean("turned", turned).apply()
+            },
+            compact,
+            size,
+            cycle,
+            if (companion == CartlinkRegistry.POKEDECK_ID) emptyList() else state.otherPins(),
+            toggleCompact = {
+                compact = !compact
+                miniEditing = compact
+                store.edit().putBoolean("compact", compact).apply()
+            },
+            toggleCycle = {
+                cycle = !cycle
+                store.edit().putBoolean("cycle", cycle).apply()
+            },
+            resize = ::resize,
+        )
     val interactions =
         remember(workspaceKey) {
             context.getSharedPreferences("cartlink-interactive-$workspaceKey", 0)
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = maxWidth >= 600.dp && maxHeight >= 360.dp
-        val top = !side && maxHeight >= 560.dp && maxWidth >= 320.dp
-        // Keep the accepted top dock and side-dock geometry as the default tier.
-        // Compact mode returns space to the existing gameplay layout without stretching it.
-        val normalWidth = if (maxWidth >= 880.dp) 292.dp else 248.dp
-        val normalHeight = if (maxHeight >= 820.dp) 220.dp else 184.dp
-        val dockWidth = (normalWidth + 40.dp * (size - 1)).coerceAtMost(maxWidth * 0.45f)
-        val dockHeight = (normalHeight + 40.dp * (size - 1)).coerceAtMost(maxHeight * 0.34f)
-        val docked = dock && card != null && !state.hidden && (side || top)
-        val inset =
-            when {
-                docked && side -> PaddingValues(end = dockWidth)
-                docked -> PaddingValues(top = dockHeight)
-                else -> PaddingValues(0.dp)
-            }
-        Box(Modifier.fillMaxSize().padding(inset)) { play() }
-        if (card == null && !state.quick) return@BoxWithConstraints
-
-        var x by remember(store) { mutableStateOf(store.getFloat("x", 0.98f)) }
-        var y by remember(store) { mutableStateOf(store.getFloat("y", 0.02f)) }
-        var opacity by remember(store) { mutableStateOf(store.getFloat("opacity", 0.92f).coerceIn(0.45f, 1f)) }
-
-        if (docked) {
-            val dockModifier =
-                if (side) {
-                    Modifier.align(Alignment.TopEnd).width(dockWidth).height(maxHeight)
-                } else {
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(dockHeight)
+        var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
+        var left by remember(store) { mutableStateOf(store.getBoolean("left", false)) }
+        val canSplit = maxWidth > maxHeight && maxWidth >= 660.dp && maxHeight >= 260.dp
+        val split = dock && canSplit && card != null && !state.hidden && !state.fullyHidden
+        val dockWidth = if (split) minOf((272 + size * 20).dp, maxWidth * 0.41f) else 0.dp
+        val geometry = remember(workspaceKey) { CartlinkGeometry() }
+        CompositionLocalProvider(LocalCartlinkGeometry provides geometry) {
+            val direction = LocalLayoutDirection.current
+            val safePadding = WindowInsets.safeDrawing.asPaddingValues()
+            val allocation =
+                when {
+                    !split -> PaddingValues(0.dp)
+                    left -> PaddingValues(start = dockWidth + safePadding.calculateStartPadding(direction))
+                    else -> PaddingValues(end = dockWidth + safePadding.calculateEndPadding(direction))
                 }
-            CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
-                CartlinkDockedHousing(
-                    card = card,
-                    dockedTop = top,
-                    locked = state.locked,
-                    sizeTier = size,
-                    modifier = dockModifier,
-                    onUndock = {
-                        dock = false
-                        store.edit().putBoolean("dock", false).apply()
-                    },
-                    onToggleLock = { state.locked = !state.locked },
-                    onHide = { state.hidden = true },
-                    onUnpin = { state.removeCurrentPin() },
-                    onReopen = open,
-                    pinPosition = state.pinPosition,
-                    pinCount = state.pinCount,
-                    onNextPin = state::nextPin,
-                    onCycleDockSize = {
-                        size = (size + 1) % 3
-                        store.edit().putInt("size", size).apply()
-                    },
+            Box(Modifier.fillMaxSize().padding(allocation)) { play() }
+        }
+        if (state.fullyHidden || (card == null && !state.quick)) return@BoxWithConstraints
+        val icon = card == null || state.hidden
+        val prefix = if (icon) "icon-" else ""
+        var opacity by remember(store) { mutableStateOf(store.getFloat("opacity", 0.94f).coerceIn(0.55f, 1f)) }
+        val startX = if (xbox && maxWidth > maxHeight) 0.5f else 1f
+        var x by remember(store, prefix) { mutableStateOf(store.getFloat(prefix + "x", startX)) }
+        var y by remember(store, prefix) { mutableStateOf(store.getFloat(prefix + "y", 0f)) }
+        var manual by remember(store, prefix) { mutableStateOf(store.contains(prefix + "x")) }
+        var safe by remember { mutableStateOf(Rect.Zero) }
+        val accent = com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance().tokens.accent
+        val night =
+            remember(accent) {
+                darkColorScheme(
+                    surface = Color(0xff101822),
+                    onSurface = Color(0xfff4f7fc),
+                    onSurfaceVariant = Color(0xffc2ccda),
+                    surfaceVariant = Color(0xff202e40),
+                    primary = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.36f),
+                    primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xff101822), accent, 0.33f),
+                    onPrimaryContainer = Color.White,
                 )
             }
-            return@BoxWithConstraints
-        }
-
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
-            var bounds by remember { mutableStateOf(IntSize.Zero) }
-            val dx = (constraints.maxWidth - bounds.width).coerceAtLeast(0)
-            val dy = (constraints.maxHeight - bounds.height).coerceAtLeast(0)
-            val movable =
-                Modifier
-                    .offset { IntOffset((dx * x).toInt(), (dy * y).toInt()) }
-                    .onSizeChanged { bounds = it }
-            val drag =
-                if (state.locked) {
-                    Modifier
-                } else {
-                    Modifier.pointerInput(dx, dy) {
-                        detectDragGestures(
-                            onDragEnd = { store.edit().putFloat("x", x).putFloat("y", y).apply() },
-                        ) { change, delta ->
-                            change.consume()
-                            x = (x + delta.x / dx.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            y = (y + delta.y / dy.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        }
-                    }
-                }
-
-            if (card == null || state.hidden) {
-                val label = if (card == null) "Open CARTLINK companion" else "Restore pinned CARTLINK reference"
-                Surface(
-                    onClick = {
-                        if (card == null) open() else state.hidden = false
-                    },
-                    modifier =
-                        movable
-                            .then(drag)
-                            .heightIn(min = 42.dp)
-                            .semantics { contentDescription = label },
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)),
-                    shadowElevation = 2.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        if (card != null) {
-                            Text(
-                                "Show",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            } else {
-                CompositionLocalProvider(LocalCartlinkCardPreferences provides interactions) {
-                    CartlinkNativeReferenceCard(
-                        card = card,
-                        docked = false,
-                        dockedTop = false,
-                        canDock = side || top,
-                        sizeTier = size,
-                        opacity = opacity,
-                        locked = state.locked,
-                        maxWidth = maxWidth,
-                        modifier = movable.then(drag),
-                        onToggleDock = {
-                            dock = true
-                            store.edit().putBoolean("dock", true).apply()
-                        },
-                        onCycleSize = {
-                            size = (size + 1) % 3
-                            store.edit().putInt("size", size).apply()
-                        },
-                        onOpacityChange = { opacity = it.coerceIn(0.45f, 1f) },
-                        onOpacityCommit = { store.edit().putFloat("opacity", opacity).apply() },
-                        onToggleLock = { state.locked = !state.locked },
-                        onHide = { state.hidden = true },
-                        onUnpin = { state.removeCurrentPin() },
-                        onReopen = open,
-                        pinPosition = state.pinPosition,
-                        pinCount = state.pinCount,
-                        onNextPin = state::nextPin,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Hardware-integrated docked companion display using the active CARTDECK chassis,
- * surface pattern/finish, bezel and accent palette so docking feels native to the handheld.
- */
-@Composable
-internal fun CartlinkDockedHousing(
-    card: CartlinkReference,
-    dockedTop: Boolean,
-    locked: Boolean,
-    sizeTier: Int,
-    modifier: Modifier = Modifier,
-    onUndock: () -> Unit,
-    onToggleLock: () -> Unit,
-    onHide: () -> Unit,
-    onUnpin: () -> Unit,
-    onReopen: () -> Unit,
-    pinPosition: Int = 1,
-    pinCount: Int = 1,
-    onNextPin: () -> Unit = {},
-    onCycleDockSize: () -> Unit = {},
-) {
-    val context = LocalContext.current
-    val appearance = LocalShelfAppearance.current
-    val resolved =
-        remember(context, appearance) {
-            resolveCartdeckAppearance(
-                appearance,
-                context.resolveCartdeckEdition(cartdeckEditionPreset(appearance.edition)),
-            )
-        }
-    val chassis = resolved.tokens.chassis
-    val bezel = resolved.tokens.bezel
-    val accent = resolved.tokens.accent
-    val onChassis = readableColor(resolved.tokens.onChassis, listOf(chassis), 4.5f)
-    val accentOnBezel = readableColor(accent, listOf(bezel), 3.0f)
-    val displaySurface = MaterialTheme.colorScheme.surface
-    val displayInk = MaterialTheme.colorScheme.onSurface
-    var controlsExpanded by remember(locked) { mutableStateOf(false) }
-
-    Box(
-        modifier =
-            modifier
-                .background(chassis)
-                .safeDrawingPadding(),
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCartdeckSurfaceDesign(
-                patternId = resolved.patternId,
-                stampId = resolved.stampId,
-                frame = Rect(0f, 0f, size.width, size.height),
-                exclusions =
-                    listOf(
-                        Rect(size.width * 0.05f, size.height * 0.06f, size.width * 0.95f, size.height * 0.94f),
-                    ),
-                lineColour = accent,
-                stampColour = onChassis,
-                cellSize = maxOf(14.dp.toPx(), minOf(size.width, size.height) / 5f),
-                clearance = 2.dp.toPx(),
-                finishId = resolved.finishId,
-            )
-            // Subtle machined divider seam between docked display and game viewport
-            val seamColor = bezel.copy(alpha = 0.85f)
-            if (dockedTop) {
-                drawLine(
-                    seamColor,
-                    Offset(0f, size.height - 1.5.dp.toPx()),
-                    Offset(size.width, size.height - 1.5.dp.toPx()),
-                    3.dp.toPx(),
-                )
-            } else {
-                drawLine(seamColor, Offset(1.5.dp.toPx(), 0f), Offset(1.5.dp.toPx(), size.height), 3.dp.toPx())
-            }
-        }
-        // Recessed hardware bezel framing the dedicated secondary reference screen
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = bezel,
-            border = BorderStroke(1.5.dp, accentOnBezel.copy(alpha = 0.55f)),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+        MaterialTheme(colorScheme = night, typography = MaterialTheme.typography) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize().safeDrawingPadding().padding(6.dp)
+                    .onGloballyPositioned { safe = it.boundsInRoot() },
             ) {
-                // Compact hardware bezel strip (LED + CARTLINK + Open + Tools)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Canvas(Modifier.size(6.dp)) { drawCircle(accentOnBezel) }
-                    Icon(
-                        painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                        contentDescription = null,
-                        tint = accentOnBezel,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = card.title,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = readableColor(Color.White, listOf(bezel), 4.5f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (pinCount > 1 && !locked) {
-                        TextButton(
-                            onClick = onNextPin,
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) {
-                            Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
-                    }
-                    TextButton(
-                        onClick = onReopen,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.heightIn(min = 28.dp),
-                    ) {
-                        Text("Open", style = MaterialTheme.typography.labelSmall, color = accentOnBezel, maxLines = 1)
-                    }
-                    if (locked) {
-                        TextButton(
-                            onClick = onToggleLock,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 28.dp),
-                        ) {
-                            Text(
-                                "Unlock",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accentOnBezel,
-                                maxLines = 1,
-                            )
-                        }
+                val panel =
+                    if (split) {
+                        Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd).width(dockWidth - 8.dp)
                     } else {
-                        TextButton(
-                            onClick = { controlsExpanded = !controlsExpanded },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 28.dp),
-                        ) {
-                            Text(
-                                if (controlsExpanded) "Done" else "Tools",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accentOnBezel,
-                                maxLines = 1,
-                            )
-                        }
+                        Modifier
                     }
-                }
-                // Secondary display viewport
-                Surface(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    color = displaySurface,
-                    contentColor = displayInk,
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(8.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        CartlinkReferenceBody(
-                            card = card,
-                            sizeTier = sizeTier,
-                            compact = dockedTop,
-                            contentAlpha = 1f,
-                        )
-                        if (!locked && controlsExpanded) {
-                            HorizontalDivider()
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                TextButton(
-                                    onClick = onUndock,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Float", maxLines = 1) }
-                                TextButton(
-                                    onClick = onCycleDockSize,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Size", maxLines = 1) }
-                                TextButton(
-                                    onClick = onToggleLock,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Lock", maxLines = 1) }
-                                TextButton(
-                                    onClick = onHide,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Hide", maxLines = 1) }
-                                TextButton(
-                                    onClick = onUnpin,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                ) { Text("Unpin", maxLines = 1) }
+                var bounds by remember { mutableStateOf(IntSize.Zero) }
+                val dx = (constraints.maxWidth - bounds.width).coerceAtLeast(1)
+                val dy = (constraints.maxHeight - bounds.height).coerceAtLeast(1)
+                val frame = geometry.frame
+                var dragging by remember { mutableStateOf(false) }
+                val automatic = ((!icon && dock) || !manual) && !dragging
+                val snap = with(LocalDensity.current) { 12.dp.toPx() }
+                val position =
+                    remember(frame, safe, bounds, x, y, automatic, snap) {
+                        frame.place(safe, bounds, Offset(x, y), automatic, snap)
+                    }
+                val movable = Modifier.offset { position }.onSizeChanged { bounds = it }
+                val drag =
+                    if (locked && !icon) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(dx, dy, store, icon, frame, dock, manual) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    val actual = frame.place(safe, bounds, Offset(x, y), automatic, snap)
+                                    dragging = true
+                                    x = actual.x.toFloat() / dx
+                                    y = actual.y.toFloat() / dy
+                                },
+                                onDragCancel = { dragging = false },
+                                onDragEnd = {
+                                    dragging = false
+                                    manual = true
+                                    val edit = store.edit().putFloat(prefix + "x", x).putFloat(prefix + "y", y)
+                                    if (!icon) {
+                                        dock = false
+                                        edit.putBoolean("dock", false)
+                                    }
+                                    edit.apply()
+                                },
+                            ) { change, delta ->
+                                change.consume()
+                                x = (x + delta.x / dx).coerceIn(0f, 1f)
+                                y = (y + delta.y / dy).coerceIn(0f, 1f)
                             }
                         }
                     }
+                if (card == null || state.hidden) {
+                    val label = if (card == null) "Open CARTLINK companion" else "Restore pinned CARTLINK reference"
+                    Surface(
+                        modifier =
+                            movable
+                                .then(drag)
+                                .combinedClickable(
+                                    onLongClickLabel = "Hide CARTLINK until reopened from the game menu",
+                                    onLongClick = { state.fullyHidden = true },
+                                    onClick = { if (card == null) open() else state.hidden = false },
+                                )
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = label },
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)),
+                        shadowElevation = 2.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (card != null) {
+                                Text(
+                                    "Show",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    CompositionLocalProvider(
+                        LocalContentColor provides night.onSurface,
+                        LocalCartlinkInfo provides info,
+                        LocalCartlinkCardPreferences provides interactions,
+                        LocalCartlinkTrainerHost provides trainer,
+                        LocalFightButtons provides
+                            if (xbox) {
+                                mappedButtons?.invoke()
+                                    ?: listOf("A", "B", "X", "Y").associateWith { it }
+                            } else {
+                                emptyMap()
+                            },
+                    ) {
+                        CartlinkNativeReferenceCard(
+                            card = card,
+                            docked = dock,
+                            drag = if (split) Modifier else drag,
+                            state = state,
+                            game = game,
+                            side = if (canSplit) left else null,
+                            selectSide = { side ->
+                                left = side
+                                dock = true
+                                store.edit().putBoolean("dock", true).putBoolean("left", side).apply()
+                            },
+                            sizeTier = size,
+                            opacity = opacity,
+                            locked = locked,
+                            maxWidth = if (turned) maxHeight else maxWidth,
+                            modifier =
+                                (if (split) panel else movable).testTag(
+                                    if (dock) "cartlink-docked" else "cartlink-floating",
+                                ).confirmCardDraw(workspaceKey, card)
+                                    .turnInformation(turned)
+                                    .heightIn(
+                                        max =
+                                            if (turned && split) {
+                                                dockWidth - 8.dp
+                                            } else if (turned) {
+                                                maxWidth * 0.95f
+                                            } else {
+                                                maxHeight * 0.92f
+                                            },
+                                    ),
+                            onToggleDock = {
+                                dock = !dock
+                                store.edit().putBoolean("dock", dock).apply()
+                            },
+                            onCycleSize = ::resize,
+                            onOpacityChange = { opacity = it.coerceIn(0.55f, 1f) },
+                            onOpacityCommit = { store.edit().putFloat("opacity", opacity).apply() },
+                            onToggleLock = {
+                                state.locked = !locked
+                                store.edit().putBoolean("locked", !locked).apply()
+                            },
+                            onHide = { state.hidden = true },
+                            onUnpin = { state.removeCurrentPin() },
+                            onReopen = open,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun CartlinkNativeReferenceCard(
     card: CartlinkReference,
     docked: Boolean,
-    dockedTop: Boolean,
-    canDock: Boolean,
+    drag: Modifier,
     sizeTier: Int,
     opacity: Float,
     locked: Boolean,
@@ -579,152 +626,189 @@ internal fun CartlinkNativeReferenceCard(
     onHide: () -> Unit,
     onUnpin: () -> Unit,
     onReopen: () -> Unit,
-    pinPosition: Int = 1,
-    pinCount: Int = 1,
-    onNextPin: () -> Unit = {},
+    state: CompanionState,
+    game: Game,
+    side: Boolean?,
+    selectSide: (Boolean) -> Unit,
 ) {
-    var controlsExpanded by remember(locked) { mutableStateOf(false) }
-    val cardWidth = if (dockedTop) maxWidth else (228 + sizeTier * 48).dp.coerceAtMost(maxWidth)
-    val surfaceAlpha = opacity.coerceIn(0.45f, 1f)
-    val contentAlpha = (surfaceAlpha + 0.35f).coerceIn(0.84f, 1f)
-
-    Surface(
-        modifier = modifier.width(cardWidth),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = surfaceAlpha),
-        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = contentAlpha)),
-        shadowElevation = 4.dp,
+    val info = LocalCartlinkInfo.current ?: return
+    val mini = info.compact
+    var editing by remember(locked, docked) { mutableStateOf(false) }
+    val tools = if (mini) info.editing else editing
+    val context = LocalContext.current
+    val pokemon = card.companionId == CartlinkRegistry.POKEDECK_ID
+    var library by remember(card) { mutableStateOf(false) }
+    val saved = remember(game) { PokemonSaved(context, settings(context, game).name) }
+    val width = ((if (mini) 262 else 286) + 26 * (sizeTier - 1)).dp.coerceIn(minOf(maxWidth, 260.dp), maxWidth)
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    val scroll = rememberScrollState()
+    LaunchedEffect(tools, card.title) { scroll.scrollTo(0) }
+    // No Surface pointer blocker. Only the handle, buttons and overflowing scroll area own gestures.
+    Column(
+        modifier.width(width).clip(shape).background(colors.surface.copy(alpha = opacity))
+            .border(1.dp, colors.primary.copy(alpha = if (docked) 0.88f else 0.44f), shape)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .padding(10.dp)
-                    .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // Compact information-first header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-                    modifier = Modifier.size(16.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = card.title,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    card.subtitle?.let { sub ->
-                        Text(
-                            text = sub,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (locked) {
-                    TextButton(
-                        onClick = onToggleLock,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
-                    ) { Text("Unlock", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+        FlowRow(Modifier.fillMaxWidth().then(drag), horizontalArrangement = Arrangement.SpaceBetween) {
+            CartlinkCollapseIcon(onHide, info.hideAll, colors.primary)
+            androidx.compose.material3.IconButton(onClick = {
+                val key = settings(context, game).name
+                if (pokemon) {
+                    context.getSharedPreferences(
+                        "cartlink-pokemon-$key",
+                        0,
+                    ).edit().remove("selected").remove("query").apply()
                 } else {
-                    if (pinCount > 1) {
-                        TextButton(
-                            onClick = onNextPin,
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) {
-                            Text("$pinPosition/$pinCount ›", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
-                    }
-                    TextButton(
-                        onClick = onReopen,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
-                    ) { Text("Open", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    TextButton(
-                        onClick = { controlsExpanded = !controlsExpanded },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
-                    ) {
-                        Text(
-                            if (controlsExpanded) "Done" else "Tools",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                        )
-                    }
+                    context.getSharedPreferences("cartlink", 0).edit().putBoolean("browse-$key", true).apply()
                 }
+                onReopen()
+            }) {
+                Icon(
+                    painterResource(R.drawable.cartlink_search),
+                    contentDescription = if (pokemon) "Search PokéDeck" else "Find moves",
+                )
+            }
+            androidx.compose.material3.IconButton(onClick = { library = !library }) {
+                Icon(
+                    painterResource(R.drawable.cartlink_bookmark),
+                    contentDescription = if (library) "Back" else "Saved",
+                )
+            }
+            androidx.compose.material3.IconButton(onClick = onReopen) {
+                Icon(painterResource(R.drawable.cartlink_expand), contentDescription = "Expand CARTLINK")
+            }
+            TextButton(onClick = {
+                when {
+                    locked -> onToggleLock()
+                    mini -> info.edit()
+                    else -> editing = !editing
+                }
+            }, contentPadding = PaddingValues(3.dp)) {
+                Text(
+                    if (locked) {
+                        "Unlock"
+                    } else if (tools) {
+                        "Done"
+                    } else {
+                        "More"
+                    },
+                )
+            }
+        }
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(scroll, enabled = scroll.maxValue > 0),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (library) {
+                if (pokemon) {
+                    SavedPokemonList(saved, card, {
+                        state.commitPin(it)
+                        library = false
+                    })
+                } else {
+                    Text("Playlists and references")
+                    state.otherPins().forEach { ref ->
+                        TextButton(onClick = {
+                            state.commitPin(ref)
+                            library = false
+                        }) { Text(ref.title) }
+                    }
+                    TextButton(onClick = onReopen) { Text("Browse and edit playlists") }
+                }
+                return@Column
             }
 
-            CartlinkReferenceBody(
-                card = card,
-                sizeTier = sizeTier,
-                compact = dockedTop && !locked,
-                contentAlpha = contentAlpha,
-            )
-
-            // Collapsible management controls — hidden while locked or collapsed so information stays front and centre.
-            if (!locked && controlsExpanded) {
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (canDock) {
-                        TextButton(
-                            onClick = onToggleDock,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        ) { Text(if (docked) "Float" else "Dock", maxLines = 1) }
+            @Composable
+            fun Controls() {
+                if (!locked && tools) {
+                    HorizontalDivider()
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = onToggleDock) { Text(if (docked) "Float" else "Dock") }
+                        if (side != null) {
+                            TextButton(onClick = {
+                                editing = false
+                                if (mini) info.edit()
+                                selectSide(true)
+                            }) { Text("Left dock") }
+                            TextButton(onClick = {
+                                editing = false
+                                if (mini) info.edit()
+                                selectSide(false)
+                            }) { Text("Right dock") }
+                        }
+                        TextButton(onClick = onToggleLock) { Text("Lock") }
+                        TextButton(onClick = onHide) { Text("Hide") }
+                        if (!mini) {
+                            TextButton(onClick = {
+                                editing = false
+                                info.toggleCompact()
+                            }) { Text("Mini") }
+                            TextButton(onClick = onCycleSize) { Text("Size") }
+                            TextButton(onClick = info.turn) { Text(if (info.turned) "0°" else "Turn") }
+                        }
+                        TextButton(onClick = {
+                            val prefs = CartlinkPreferencesStore.load(context, game)
+                            CartlinkPreferencesStore.save(context, game, prefs.copy(shortcutVisible = !state.quick))
+                            state.quick = !prefs.effectiveShortcutVisible
+                        }) { Text(if (state.quick) "Disable launcher" else "Enable launcher") }
+                        TextButton(onClick = info.hideAll) { Text("Hide all") }
+                        TextButton(onClick = onUnpin) { Text("Unpin") }
                     }
-                    TextButton(
-                        onClick = onCycleSize,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    ) { Text("Size", maxLines = 1) }
-                    TextButton(
-                        onClick = onToggleLock,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    ) { Text("Lock", maxLines = 1) }
-                    TextButton(
-                        onClick = onHide,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    ) { Text("Hide", maxLines = 1) }
-                    TextButton(
-                        onClick = onUnpin,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    ) { Text("Unpin", maxLines = 1) }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "Opacity",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text("Background · ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
                     Slider(
+                        modifier = Modifier.testTag("cartlink-opacity"),
                         value = opacity,
                         onValueChange = onOpacityChange,
                         onValueChangeFinished = onOpacityCommit,
-                        valueRange = 0.45f..1f,
-                        modifier = Modifier.weight(1f),
+                        valueRange = 0.55f..1f,
                     )
+                    HorizontalDivider()
                 }
             }
+            if (!mini) Controls()
+            if (!mini) {
+                Text(card.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                card.subtitle?.takeIf {
+                    it.isNotBlank()
+                }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) }
+            }
+            if (pokemon && !mini && state.liveAvailable) {
+                if (state.showingLive) {
+                    Text("Live encounter")
+                } else {
+                    TextButton(onClick = state::returnLive) { Text("Return to Live") }
+                }
+            }
+            CartlinkReferenceBody(card, sizeTier, false, 1f)
+            if (mini) Controls()
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun CartlinkCollapseIcon(
+    collapse: () -> Unit,
+    hideAll: (() -> Unit)?,
+    tint: Color,
+) {
+    Box(
+        modifier =
+            Modifier.size(48.dp).combinedClickable(
+                onClick = collapse,
+                onLongClick = hideAll,
+                onLongClickLabel = "Hide CARTLINK completely",
+            ).semantics { contentDescription = "Collapse to floating CARTLINK icon" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -738,7 +822,30 @@ private fun CartlinkReferenceBody(
     val onSurface = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
 
+    val mini = LocalCartlinkInfo.current?.compact == true
+    val interactive = remember(card.interactiveCard) { card.interactiveCard?.let { CartlinkCardContract.parse(it) } }
+    var training by remember(card.interactiveCard) { mutableStateOf(false) }
+    if (card.companionId == CartlinkRegistry.FIGHTDEX_ID &&
+        (interactive is CartlinkCard.Combo || interactive is CartlinkCard.Playlist) && !training && !mini
+    ) {
+        FightReference(card, interactive) { training = true }
+        return
+    }
+    if (training && !mini) {
+        TextButton(onClick = { training = false }) { Text("Move reference") }
+    }
+    if (mini && interactive !is CartlinkCard.Combo && interactive !is CartlinkCard.Playlist) {
+        CartlinkInfoPanel(card)
+        return
+    }
+    if (!mini && interactive == null && card.companionId == CartlinkRegistry.POKEDECK_ID &&
+        card.sequences.isEmpty() && card.tableRows.isEmpty()
+    ) {
+        PokemonReference(card)
+        return
+    }
     CartlinkInteractiveBody(card)
+    if (mini || interactive is CartlinkCard.Playlist) return
 
     if (!card.imageUrl.isNullOrBlank() || card.tags.isNotEmpty()) {
         Row(
@@ -822,8 +929,7 @@ private fun CartlinkReferenceBody(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

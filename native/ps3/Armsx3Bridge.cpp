@@ -56,8 +56,12 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(load)(JNIEnv* e, jobject, jstring
         return true;
     } catch (const std::exception& x) { failure(e,x); return false; }
 }
-extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(initialize)(JNIEnv* e, jobject, jstring root, jstring user) {
-    try { return symbol<bool(*)(std::string_view,std::string_view)>("_armsx3_initialize")(text(e,root),text(e,user)); } catch (const std::exception& x) { failure(e,x); return false; }
+extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(initialize)(JNIEnv* e, jobject, jstring root, jstring user, jstring cache, jstring soc) {
+    try {
+        symbol<void(*)(std::string_view)>("_armsx3_setPrivateCacheDir")(text(e,cache));
+        symbol<void(*)(std::string_view)>("_armsx3_setSocInfo")(text(e,soc));
+        return symbol<bool(*)(std::string_view,std::string_view)>("_armsx3_initialize")(text(e,root),text(e,user));
+    } catch (const std::exception& x) { failure(e,x); return false; }
 }
 extern "C" JNIEXPORT jint JNICALL JNI_NAME(boot)(JNIEnv* e, jobject, jstring path) {
     try { return symbol<int(*)(std::string_view)>("_armsx3_boot")(text(e,path)); } catch (const std::exception& x) { failure(e,x); return -1; }
@@ -65,8 +69,14 @@ extern "C" JNIEXPORT jint JNICALL JNI_NAME(boot)(JNIEnv* e, jobject, jstring pat
 extern "C" JNIEXPORT jint JNICALL JNI_NAME(state)(JNIEnv* e,jobject) {
     try { return symbol<int(*)()>("_armsx3_getState")(); } catch(const std::exception& x) { failure(e,x); return -1; }
 }
-extern "C" JNIEXPORT void JNICALL JNI_NAME(process)(JNIEnv* e,jobject,jboolean compilation) {
-    try { symbol<bool(*)(JNIEnv*)>(compilation ? "_armsx3_processCompilationQueue" : "_armsx3_startMainThreadProcessor")(e); } catch(const std::exception& x) { failure(e,x); }
+extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(process)(JNIEnv* e,jobject,jboolean compilation) {
+    try { return symbol<bool(*)(JNIEnv*)>(compilation ? "_armsx3_processCompilationQueue" : "_armsx3_startMainThreadProcessor")(e); } catch(const std::exception& x) { failure(e,x); return false; }
+}
+extern "C" JNIEXPORT jint JNICALL JNI_NAME(compileState)(JNIEnv* e,jobject) {
+    try { return symbol<int(*)()>("_armsx3_getPlayCompileState")(); } catch(const std::exception& x) { failure(e,x); return 0; }
+}
+extern "C" JNIEXPORT jint JNICALL JNI_NAME(rsxThreadId)(JNIEnv* e,jobject) {
+    try { return symbol<int(*)()>("_armsx3_getRsxThreadTid")(); } catch(const std::exception& x) { failure(e,x); return 0; }
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(surface)(JNIEnv* e,jobject,jobject surface,jint event,jint width,jint height) {
     try {
@@ -94,4 +104,12 @@ extern "C" JNIEXPORT jlong JNICALL JNI_NAME(framePeriod)(JNIEnv* e,jobject) {
 extern "C" JNIEXPORT void JNICALL JNI_NAME(setGain)(JNIEnv* e, jobject, jint percent) {
     try { symbol<void(*)(int)>("_armsx3_cartdeckSetAudioGain")(percent); }
     catch (const std::exception& x) { failure(e,x); }
+}
+
+// A manually rolled-back core can predate the startup counters. Never
+// manufacture zeros for a missing ABI or prevent that core from launching.
+extern "C" JNIEXPORT jstring JNICALL JNI_NAME(startupReport)(JNIEnv* e, jobject) {
+    using Report = const char* (*)();
+    static const auto read = reinterpret_cast<Report>(dlsym(library, "_armsx3_cartdeckStartupReport"));
+    return e->NewStringUTF(read ? read() : "arms_metrics=UNAVAILABLE\n");
 }

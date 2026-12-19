@@ -10,6 +10,8 @@ internal object Ps3Native {
     external fun initialize(
         root: String,
         user: String,
+        cache: String,
+        soc: String,
     ): Boolean
 
     external fun boot(path: String): Int
@@ -20,7 +22,13 @@ internal object Ps3Native {
 
     external fun framePeriod(): Long
 
-    external fun process(compilation: Boolean)
+    external fun process(compilation: Boolean): Boolean
+
+    external fun compileState(): Int
+
+    external fun startupReport(): String
+
+    external fun rsxThreadId(): Int
 
     external fun surface(
         surface: Surface?,

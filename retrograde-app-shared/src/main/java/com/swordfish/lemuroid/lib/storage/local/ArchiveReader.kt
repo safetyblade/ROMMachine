@@ -231,6 +231,62 @@ object ArchiveReader {
         memberName: String,
     ): String = "$sourceUri|${metadata.size}|${metadata.modifiedAt}|$memberName"
 
+    /** Stream solid 7z once into private ZIP staging for the existing install verifier. */
+    fun stageSevenZip(
+        source: File,
+        destination: File,
+        maxBytes: Long,
+        progress: (Long) -> Unit,
+    ) {
+        try {
+            val session = openSession(source, SEVEN_ZIP)
+            try {
+                java.util.zip.ZipOutputStream(destination.outputStream().buffered()).use { output ->
+                    output.setLevel(0)
+                    var count = 0
+                    var total = 0L
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val entry = Archive.readNextHeader(session.archive)
+                        if (entry == 0L) break
+                        require(++count <= 50000) { "Too many 7z entries." }
+                        val name = requireNotNull(ArchiveEntry.pathnameUtf8(entry))
+                        validateArchivePath(name)
+                        require(name.length <= 1024 && !name.contains('\\'))
+                        require(!ArchiveEntry.hardlinkIsSet(entry) && !ArchiveEntry.isEncrypted(entry))
+                        if (ArchiveEntry.filetype(entry) == ArchiveEntry.AE_IFDIR) {
+                            Archive.readDataSkip(session.archive)
+                            continue
+                        }
+                        require(ArchiveEntry.filetype(entry) == ArchiveEntry.AE_IFREG && ArchiveEntry.sizeIsSet(entry))
+                        val expected = ArchiveEntry.size(entry)
+                        require(expected in 0L..(maxBytes - total)) { "Insufficient space or oversized 7z content." }
+                        output.putNextEntry(java.util.zip.ZipEntry(name))
+                        var written = 0L
+                        ArchiveEntryInputStream(session, false).use { input ->
+                            while (true) {
+                                val bytes = input.read(buffer)
+                                if (bytes < 0) break
+                                written += bytes
+                                require(written <= expected)
+                                total += bytes
+                                progress(total)
+                                output.write(buffer, 0, bytes)
+                            }
+                        }
+                        require(written == expected) { "Incomplete 7z member." }
+                        output.closeEntry()
+                    }
+                    require(Archive.readHasEncryptedEntries(session.archive) <= 0)
+                }
+            } finally {
+                session.close()
+            }
+        } catch (error: LinkageError) {
+            throw IOException("7z reader unavailable. Choose a ZIP or extracted folder.", error)
+        }
+    }
+
     private fun scanWithLibarchive(
         archiveFile: File,
         extension: String,

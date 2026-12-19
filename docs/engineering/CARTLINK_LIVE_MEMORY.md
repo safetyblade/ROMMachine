@@ -1,0 +1,9 @@
+# CL-DATA-02B — live battle observation candidate
+
+Manual search and pinning remain independent of any memory adapter. Separate per-cartridge opt-in "Detect current battle"; off by default; no JUNIOR access. Existing saved-party consent is separate. The companion pulls topic battle on its existing nonce-scoped connection. Snapshot captured on Consult/menu open, not continuously refreshed; no active card replacement.
+
+Native host: mGBA exact library name, libretro SET_MEMORY_MAPS exact EWRAM and IWRAM descriptors, no arbitrary read offsets or raw memory exported. The fixed snapshot runs under the existing core lock using try_lock and the GL thread, timeout 120 ms; unavailable or transition means no inferred opponent. The ROM SHA-1 gate is inherited from CL-DATA-02A; only materialized original English Emerald. No guessed ROM-hack layouts. No writes, save modifications, pointers or raw RAM sent to plugin. Only active non-fainted opponents' species, level, HP/maxHP and wild/trainer classification. No unrevealed party members. Normal single/double battle candidate; link, safari, recorded and unsupported states fail closed. Native map lifetime reset at core creation/destruction; no sampling during pause.
+
+Evidence: https://github.com/mgba-emu/mgba/blob/master/src/platform/libretro/libretro.c ; https://raw.githubusercontent.com/pret/pokeemerald/symbols/pokeemerald.sym ; https://github.com/pret/pokeemerald/blob/master/include/main.h ; https://github.com/pret/pokeemerald/blob/master/include/pokemon.h ; https://github.com/pret/pokeemerald/blob/master/include/constants/battle.h .
+
+Acceptance requires actual patched native host build, exact-ROM device tests for overworld, encounter, opponent switch, double battle, battle end, reset, unsupported ROM, consent off and manual search. No production or continuous live update claim. CL-DATA-03 will handle updates during active play without keeping WebView alive.

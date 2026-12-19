@@ -19,8 +19,11 @@ internal object NativeViewportPolicy {
 
     // Conservative initial surface shapes. Each engine must continue to
     // letterbox/fit its own title-specific video within this Android surface.
-    fun presentationAspect(host: Host): Float =
-        when (host) {
+    fun presentationAspect(
+        host: Host,
+        guestDisplayAspect: Float? = null,
+    ): Float =
+        guestDisplayAspect?.takeIf { it.isFinite() && it in 0.25f..4f } ?: when (host) {
             Host.XBOX, Host.ARMSX2 -> 4f / 3f
             Host.XBOX360, Host.CEMU, Host.PS3 -> 16f / 9f
         }

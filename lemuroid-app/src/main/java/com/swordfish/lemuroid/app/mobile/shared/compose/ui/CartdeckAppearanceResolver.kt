@@ -99,16 +99,21 @@ internal fun resolveCartdeckAppearance(
 
 /** Load once per gameplay composition. ShelfStore owns IO and atomic persistence. */
 @Composable
-internal fun rememberGameplayAppearance(): ResolvedCartdeckAppearance {
+internal fun rememberGameplayAppearance(appearanceOverride: ShelfAppearance? = null): ResolvedCartdeckAppearance {
     val context = LocalContext.current
-    val appearance =
-        produceState(initialValue = CartdeckCuratedDesigns.defaultAppearance(), key1 = context) {
+    val persisted =
+        produceState(
+            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
+            key1 = context,
+            key2 = appearanceOverride,
+        ) {
             value =
-                runCatching { ShelfStore(context).read().appearance }.getOrElse {
+                appearanceOverride ?: runCatching { ShelfStore(context).read().appearance }.getOrElse {
                     if (it is CancellationException) throw it
                     CartdeckCuratedDesigns.defaultAppearance()
                 }
         }.value
+    val appearance = appearanceOverride ?: persisted
     val edition = cartdeckEditionPreset(appearance.edition)
     val base = remember(context, edition) { context.resolveCartdeckEdition(edition) }
     return remember(base, appearance) { resolveCartdeckAppearance(appearance, base) }

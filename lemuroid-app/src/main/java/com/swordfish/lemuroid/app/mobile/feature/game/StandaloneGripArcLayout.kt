@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
 import android.view.KeyEvent
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WonderSwanPivotInput
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.touchinput.radial.layouts.pceSixButtonLabels
@@ -485,6 +486,10 @@ internal object StandaloneGripArcLayout {
     private val dualShockLandscape =
         playStationLandscape + mapOf("AnalogL" to Seat(82, 242, 74f), "AnalogR" to Seat(648, 275, 62f))
 
+    // Vita has two analogue sticks and one shoulder button per side, not DualShock triggers.
+    private val vitaPortrait = dualShockPortrait.filterKeys { it in VitaControlContract.seatKeys }
+    private val vitaLandscape = dualShockLandscape.filterKeys { it in VitaControlContract.seatKeys }
+
     private val sonyHostPortrait =
         dualShockPortrait + mapOf("LS" to Seat(148, 285), "RS" to Seat(205, 310))
     private val sonyHostLandscape =
@@ -833,19 +838,7 @@ internal object StandaloneGripArcLayout {
             TouchControllerID.MELONDS, TouchControllerID.DESMUME -> NativeControlInventory.forHoldTray(controller)
             TouchControllerID.PSP, TouchControllerID.PSX_DUALSHOCK, TouchControllerID.NINTENDO_3DS -> {
                 if (controller == TouchControllerID.PSX_DUALSHOCK && system == SystemID.PLAYSTATION_VITA) {
-                    NativeControlInventory.forController(controller)?.let { inventory ->
-                        inventory.copy(
-                            controls =
-                                inventory.controls.filterNot {
-                                    it.key in setOf("L2", "R2", "LS", "RS", "L3", "R3")
-                                }.map { seat ->
-                                    when (seat.key) {
-                                        "L", "R" -> seat.copy(label = seat.key, pressCode = null)
-                                        else -> seat.copy(pressCode = null)
-                                    }
-                                },
-                        )
-                    }
+                    VitaControlContract.inventory()
                 } else if (controller == TouchControllerID.PSX_DUALSHOCK &&
                     system in setOf(SystemID.PLAYSTATION_2, SystemID.PLAYSTATION_3)
                 ) {
@@ -1126,6 +1119,56 @@ internal object StandaloneGripArcLayout {
                 )
             }
 
+    /**
+     * Vita fits the existing approved Sony seat geometry before committing a guest aperture.
+     * Keep the preferred aperture whenever the whole deck fits. On smaller phones reserve
+     * more of the measured safe area for controls; never move individual seats or drop inputs.
+     * The native surface/rear touch split is applied by the Vita host after this measurement.
+     */
+    internal fun fitVitaAperture(
+        native: NativeControlInventory,
+        safe: PivotArcBounds,
+        preferred: PivotArcBounds,
+        landscape: Boolean,
+        accepts: (PivotArcBounds) -> Boolean = {
+            resolveStandaloneBaseline(native, safe, it, landscape) != null
+        },
+    ): PivotArcBounds? {
+        if (native.controller != TouchControllerID.PSX_DUALSHOCK ||
+            native.controls.map { it.key }.toSet() != VitaControlContract.seatKeys ||
+            !safe.isFiniteArea() || !preferred.isFiniteArea()
+        ) {
+            return null
+        }
+
+        fun fits(aperture: PivotArcBounds): Boolean = aperture.inside(safe, tolerance = 0f) && accepts(aperture)
+
+        // The explicit minimum prevents declaring a postage-stamp viewport a successful fit.
+        val minimum = if (landscape) 192f else 160f
+        if (preferred.width < minimum) return null
+        if (fits(preferred)) return preferred
+
+        // Search the same 16:9 glass, anchored to the existing top and horizontal centre.
+        val aspect = 16f / 9f
+        var width = minOf(preferred.width, safe.width, safe.height * aspect)
+        while (width >= minimum) {
+            val height = width / aspect
+            val left = (preferred.centerX - width / 2f).coerceIn(safe.left, maxOf(safe.left, safe.right - width))
+            val top = preferred.top.coerceIn(safe.top, maxOf(safe.top, safe.bottom - height))
+            val candidate = PivotArcBounds(left, top, left + width, top + height)
+            if (fits(candidate)) return candidate
+            // Landscape uses the existing bottom utility rail. Move only the entire aperture
+            // up when needed; the left/right controller constellations are unchanged.
+            if (landscape && top > safe.top) {
+                val raised = PivotArcBounds(candidate.left, safe.top, candidate.right, safe.top + height)
+                if (fits(raised)) return raised
+            }
+            if (width == minimum) break
+            width = (width - 8f).coerceAtLeast(minimum)
+        }
+        return null
+    }
+
     /** The approved C07-A fit is the lower bound; sizing never trades away a working target. */
     internal fun resolveStandaloneBaseline(
         native: NativeControlInventory,
@@ -1174,6 +1217,9 @@ internal object StandaloneGripArcLayout {
         val wiiu = native.controller == TouchControllerID.WII_CLASSIC && !wiiClassic
         val wiiuPro = wiiu && native.controls.none { it.key == "Screen" }
         val sonyHost = native.controller == TouchControllerID.PSX_DUALSHOCK && native.controls.any { it.key == "LS" }
+        val vita =
+            native.controller == TouchControllerID.PSX_DUALSHOCK &&
+                native.controls.map { it.key }.toSet() == VitaControlContract.seatKeys
         val height =
             if (landscape) {
                 390f
@@ -1267,6 +1313,7 @@ internal object StandaloneGripArcLayout {
                             )
                     }
                 }
+                vita -> if (landscape) vitaLandscape else vitaPortrait
                 sonyHost -> if (landscape) sonyHostLandscape else sonyHostPortrait
                 wonderSwan -> if (landscape) wonderSwanLandscape else wonderSwanPortrait
                 native.controller == TouchControllerID.ARCADE_2 ->
@@ -1604,6 +1651,24 @@ internal object StandaloneGripArcLayout {
     }
 
     /** Build the placement (caps, visuals, seats, dock, geometry) from resolved target bounds. */
+    internal fun dualLandscape(
+        native: NativeControlInventory,
+        safe: PivotArcBounds,
+        glass: PivotArcBounds,
+        directionSize: GripArcDirectionSize,
+    ): GripArcCombinedPlacement? {
+        val threeDS = native.controller == TouchControllerID.NINTENDO_3DS
+        val seats = if (threeDS) threeDsLandscape else dsLandscape
+        if (native.controls.map { it.key }.toSet() != seats.keys) return null
+        val fitted = DualDeck.targets(safe, glass, threeDS) ?: return null
+        val base =
+            placementFromFitted(
+                native, seats, if (threeDS) threeDsProgramLandscape else dsProgramLandscape,
+                fitted, safe, safe, glass, 730f, 390f, AUTHORED_LANDSCAPE_FIT,
+            )
+        return GripArcMaximumSize.withDirectionSize(base, base, true, directionSize)
+    }
+
     private fun placementFromFitted(
         native: NativeControlInventory,
         nativeSeats: Map<String, Seat>,

@@ -1,0 +1,135 @@
+[
+  {
+    "v": 2,
+    "type": "context-request",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "requestId": 1,
+    "topic": "game"
+  },
+  {
+    "v": 2,
+    "type": "context-request",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "requestId": 2,
+    "topic": "runtime"
+  },
+  {
+    "v": 2,
+    "type": "context-request",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "requestId": 3,
+    "topic": "battle"
+  },
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "query": "",
+    "kind": "pokemon",
+    "kinds": [
+      {
+        "id": "pokemon",
+        "label": "Pokémon"
+      },
+      {
+        "id": "move",
+        "label": "Moves"
+      },
+      {
+        "id": "ability",
+        "label": "Abilities"
+      },
+      {
+        "id": "item",
+        "label": "Items"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "pokedeck",
+    "title": "Mudkip · Saved party",
+    "subtitle": "Emerald · last saved",
+    "body": "Not live battle data",
+    "attributes": [
+      {
+        "k": "Level",
+        "v": "5"
+      },
+      {
+        "k": "HP",
+        "v": "20/20"
+      },
+      {
+        "k": "Status bits",
+        "v": "0"
+      }
+    ],
+    "items": [
+      "Move #33 · 35 PP"
+    ]
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "pokedeck",
+    "title": "Zigzagoon · Battle snapshot",
+    "subtitle": "Emerald · captured on open",
+    "body": "Not continuously updated",
+    "attributes": [
+      {
+        "k": "Level",
+        "v": "3"
+      },
+      {
+        "k": "HP",
+        "v": "10/14"
+      }
+    ],
+    "items": []
+  },
+  {
+    "v": 2,
+    "type": "search-results",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "requestId": 1,
+    "query": "mudkip",
+    "kind": "pokemon",
+    "offset": 0,
+    "total": 1,
+    "results": [
+      {
+        "id": "mudkip",
+        "title": "Mudkip"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "pokedeck",
+    "title": "Mudkip",
+    "subtitle": "Emerald · Gen 3",
+    "body": "Species reference; specific form availability is not verified.",
+    "attributes": [
+      {
+        "k": "National Pokédex",
+        "v": "#258"
+      },
+      {
+        "k": "Type",
+        "v": "Water"
+      },
+      {
+        "k": "Edition",
+        "v": "Emerald"
+      }
+    ],
+    "items": []
+  }
+]

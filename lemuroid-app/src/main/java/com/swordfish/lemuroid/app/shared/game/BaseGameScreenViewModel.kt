@@ -17,6 +17,8 @@ import com.swordfish.lemuroid.app.mobile.feature.game.GripArcAction
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfile
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.StandaloneGripArcLayout
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkAdapterSession
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkEditionAdapters
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelInput
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelRetroGameView
@@ -28,6 +30,8 @@ import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WonderSwanPivotInput
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.profile.ProfileKind
+import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.app.shared.rumble.RumbleManager
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
@@ -54,7 +58,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import kotlin.coroutines.resume
 
 class BaseGameScreenViewModel(
     private val appContext: Context,
@@ -72,6 +80,62 @@ class BaseGameScreenViewModel(
     rumbleManager: RumbleManager,
 ) : ViewModel(), DefaultLifecycleObserver {
     private val preparation = LaunchPreparation()
+    private val cartlinkAdapters = CartlinkAdapterSession()
+
+    internal suspend fun cartlinkLiveBattle(): String? {
+        val identity = ProfileRuntimeResolver.activeIdentity(appContext)
+        if (identity.kind == ProfileKind.JUNIOR) return null
+        val binding = cartlinkAdapters.binding(identity.profileId) ?: return null
+        val method = binding.adapter.nativeBattleMethod() ?: return null
+        val view = retroGameView.retroGameView ?: return null
+        val values =
+            withTimeoutOrNull(120L) {
+                suspendCancellableCoroutine<IntArray?> { continuation ->
+                    try {
+                        view.queueEvent {
+                            if (continuation.isActive && cartlinkAdapters.current(binding, identity.profileId)) {
+                                val snapshot =
+                                    runCatching {
+                                        view.javaClass.getMethod(method).invoke(view) as? IntArray
+                                    }.getOrNull()
+                                continuation.resume(snapshot)
+                            } else if (continuation.isActive) {
+                                continuation.resume(null)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                }
+            }
+        val currentIdentity = ProfileRuntimeResolver.activeIdentity(appContext)
+        if (currentIdentity.kind == ProfileKind.JUNIOR ||
+            !cartlinkAdapters.current(binding, currentIdentity.profileId)
+        ) {
+            return null
+        }
+        return values?.let(binding.adapter::decodeBattle)
+    }
+
+    internal fun cartlinkSavedParty(): String? {
+        val identity = ProfileRuntimeResolver.activeIdentity(appContext)
+        if (identity.kind == ProfileKind.JUNIOR) return null
+        return cartlinkAdapters.savedParty(identity.profileId)
+    }
+
+    private fun cartlinkSaveBinding(): CartlinkAdapterSession.Binding? {
+        val identity = ProfileRuntimeResolver.activeIdentity(appContext)
+        if (identity.kind == ProfileKind.JUNIOR) return null
+        return cartlinkAdapters.binding(identity.profileId)
+    }
+
+    private fun updateCartlinkSavedParty(
+        binding: CartlinkAdapterSession.Binding?,
+        sram: ByteArray?,
+    ) {
+        if (binding == null) return
+        cartlinkAdapters.publishSave(binding, sram?.let(binding.adapter::decodeSave))
+    }
 
     fun launchCancelling(): StateFlow<Boolean> = preparation.cancelling
 
@@ -368,6 +432,28 @@ class BaseGameScreenViewModel(
         lifecycle: LifecycleOwner,
     ): GLRetroView {
         val (gameData, result) = retroGameView.createRetroView(context, lifecycle)
+        val identity = ProfileRuntimeResolver.activeIdentity(appContext)
+        val ticket = cartlinkAdapters.begin(identity.profileId)
+        val files = gameData.gameFiles as? com.swordfish.lemuroid.lib.storage.RomFiles.Standard
+        if (identity.kind != ProfileKind.JUNIOR && gameData.game.systemId == "gba") {
+            viewModelScope.launch {
+                val rom = files?.files?.singleOrNull() ?: return@launch
+                val adapter =
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        CartlinkEditionAdapters.resolve(gameData.game.systemId, gameData.coreLibrary, rom)
+                    } ?: return@launch
+                val currentIdentity = ProfileRuntimeResolver.activeIdentity(appContext)
+                if (currentIdentity.profileId != ticket.profileId || currentIdentity.kind == ProfileKind.JUNIOR) {
+                    return@launch
+                }
+                val binding = cartlinkAdapters.bind(ticket, adapter) ?: return@launch
+                val snapshot =
+                    withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        gameData.saveRAMData?.let(adapter::decodeSave)
+                    }
+                cartlinkAdapters.publishSave(binding, snapshot)
+            }
+        }
         viewModelScope.launch {
             gameData.quickSaveData?.let {
                 saves.restoreAutoSaveAsync(it)
@@ -385,6 +471,7 @@ class BaseGameScreenViewModel(
         profileRuntime: com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves? = null,
     ) {
         pivotArcHeldInputGate.clear()
+        cartlinkAdapters.invalidate()
         Timber.i("Calling load game: $game")
         preparation.start(viewModelScope) {
             retroGameView.initialize(
@@ -528,9 +615,11 @@ class BaseGameScreenViewModel(
         if (loadingState.value) return
         viewModelScope.launch {
             withLoading {
+                val cartlinkBinding = cartlinkSaveBinding()
                 val snapshot = saves.captureSaveSnapshot(true) ?: return@launch
                 try {
                     saves.writeSaveSnapshot(snapshot)
+                    updateCartlinkSavedParty(cartlinkBinding, snapshot.sram)
                     sideEffects.requestSuccessfulFinish()
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
@@ -545,10 +634,12 @@ class BaseGameScreenViewModel(
     fun requestBackgroundSave() {
         pivotArcHeldInputGate.clear()
         if (loadingState.value) return
+        val cartlinkBinding = cartlinkSaveBinding()
         GameService.schedule {
             val snapshot = saves.captureSaveSnapshot(false)
             try {
                 saves.writeSaveSnapshot(snapshot)
+                updateCartlinkSavedParty(cartlinkBinding, snapshot?.sram)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -608,6 +699,7 @@ class BaseGameScreenViewModel(
     }
 
     override fun onCleared() {
+        cartlinkAdapters.invalidate()
         retroGameView.setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
         pivotArcHeldInputGate.setEnabled(false)
         pivotArcHeldInputGate.setGripEnabled(false)

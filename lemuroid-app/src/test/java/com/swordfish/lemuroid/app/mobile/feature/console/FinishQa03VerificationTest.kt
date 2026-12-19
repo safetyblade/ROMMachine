@@ -655,7 +655,7 @@ class FinishQa03VerificationTest {
         saveScreenshot("cartlink-floating-compact")
 
         // Expand Tools drawer -> opacity, size, dock, lock, hide, unpin appear
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Dock").assertIsDisplayed()
         compose.onNodeWithText("Lock").assertIsDisplayed()
@@ -703,7 +703,7 @@ class FinishQa03VerificationTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Dock").assertIsDisplayed().performClick()
         compose.waitForIdle()
@@ -815,7 +815,6 @@ class FinishQa03VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.OVERVIEW,
-                                        experimentalEnabled = true,
                                         firmwareObserved = null,
                                         fontsObserved = null,
                                         evidenceSummary = "Installation not confirmed yet.",

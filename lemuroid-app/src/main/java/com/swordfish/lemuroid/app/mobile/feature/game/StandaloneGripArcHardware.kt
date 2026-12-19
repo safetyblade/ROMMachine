@@ -22,7 +22,10 @@ internal fun StandaloneGripArcHardware(
     showGrip: Boolean = true,
 ) {
     val panel = placement.dock.housing
-    val occupied = placement.controls.values + if (showGrip) placement.dock.targets.values else emptyList()
+    val glass = placement.standaloneGeometry?.viewport
+    val occupied =
+        placement.controls.values + listOfNotNull(glass) +
+            if (showGrip) placement.dock.targets.values else emptyList()
     val rail =
         if (landscape) {
             val centralUtilities =
@@ -68,7 +71,7 @@ internal fun StandaloneGripArcHardware(
         }
     }
     Canvas(Modifier.fillMaxSize()) {
-        if (rail != null) {
+        if (rail != null && glass?.intersects(rail) != true) {
             val bounds = Rect(rail.left.dp.toPx(), rail.top.dp.toPx(), rail.right.dp.toPx(), rail.bottom.dp.toPx())
             drawControllerInset(
                 chamferedIsland(bounds, 8.dp.toPx()),

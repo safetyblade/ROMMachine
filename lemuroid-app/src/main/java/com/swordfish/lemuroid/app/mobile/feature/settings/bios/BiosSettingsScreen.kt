@@ -35,6 +35,7 @@ import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGro
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsMenuLink
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsPage
 import com.swordfish.lemuroid.lib.bios.Bios
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage
 import kotlinx.coroutines.launch
@@ -55,7 +56,7 @@ fun BiosScreen(
     onOpenVitaManagement: (() -> Unit)? = null,
     onOpenPs3Management: (() -> Unit)? = null,
     onOpenHelp: ((String) -> Unit)? = null,
-    authoriseVita: suspend () -> Boolean = { false },
+    authoriseConsoleAccess: suspend () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val uiState =
@@ -65,13 +66,14 @@ fun BiosScreen(
 
     val vitaUnavailable = remember(context) { VitaReadiness.runtimeUnavailable(context) }
     val vitaState = remember(context) { VitaReadiness.components(context) }
-    val vitaAllowed = remember(context) { ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID) }
+    val vitaAllowed = remember(context) { NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID) }
     val ps3Allowed = remember(context) { ExperimentalConsoles.allowed(context, SystemID.PLAYSTATION_3.dbname) }
     val ps3Ready =
         remember(context) {
-            listOf("armsx3", "rpcs3-libretro").any { id ->
-                Ps3Engine.readiness(context, id) == null && Ps3Storage(context.filesDir, id).firmwareReady()
-            }
+            NativeGameSystems.ps3Active &&
+                listOf("armsx3", "rpcs3-libretro").any { id ->
+                    Ps3Engine.readiness(context, id) == null && Ps3Storage(context.filesDir, id).firmwareReady()
+                }
         }
 
     LemuroidSettingsPage(
@@ -130,20 +132,22 @@ fun BiosScreen(
                 },
                 onClick = { onOpenVitaManagement?.invoke() ?: onOpenVault?.invoke() },
             )
-            LemuroidSettingsMenuLink(
-                title = { Text("PlayStation 3 management") },
-                subtitle = {
-                    val ps3StateLabel = if (ps3Allowed) "Enabled" else "Disabled"
-                    val summary =
-                        if (ps3Ready) {
-                            "ARMSX3 / RPCS3 Libretro firmware verified · $ps3StateLabel"
-                        } else {
-                            "PS3UPDAT.PUP preparation for ARMSX3 & RPCS3 Libretro · $ps3StateLabel"
-                        }
-                    Text(summary)
-                },
-                onClick = { onOpenPs3Management?.invoke() ?: onOpenVault?.invoke() },
-            )
+            if (NativeGameSystems.ps3Active) {
+                LemuroidSettingsMenuLink(
+                    title = { Text("PlayStation 3 management") },
+                    subtitle = {
+                        val ps3StateLabel = if (ps3Allowed) "Enabled" else "Disabled"
+                        val summary =
+                            if (ps3Ready) {
+                                "ARMSX3 / RPCS3 Libretro firmware verified · $ps3StateLabel"
+                            } else {
+                                "PS3UPDAT.PUP preparation for ARMSX3 & RPCS3 Libretro · $ps3StateLabel"
+                            }
+                        Text(summary)
+                    },
+                    onClick = { onOpenPs3Management?.invoke() ?: onOpenVault?.invoke() },
+                )
+            }
             if (onOpenVault != null) {
                 LemuroidSettingsMenuLink(
                     title = { Text("Open CARTVAULT") },
@@ -153,7 +157,7 @@ fun BiosScreen(
             }
         }
 
-        ExperimentalAccess(authoriseVita)
+        if (ExperimentalConsoles.names.isNotEmpty()) ExperimentalAccess(authoriseConsoleAccess)
         Armsx2SetupSection()
         if (uiState.detected.isNotEmpty()) {
             DetectedEntries(uiState.detected)

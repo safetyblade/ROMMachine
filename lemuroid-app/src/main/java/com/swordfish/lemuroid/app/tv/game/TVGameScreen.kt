@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -17,6 +18,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.rememberDisplaySetting
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.DualGlass
+import com.swordfish.lemuroid.lib.library.SystemID
 
 @Composable
 fun TVGameScreen(viewModel: BaseGameScreenViewModel) {
@@ -34,7 +37,15 @@ fun TVGameScreen(viewModel: BaseGameScreenViewModel) {
         }
 
     AndroidView(
-        modifier = Modifier.fillMaxSize().then(frame),
+        modifier =
+            Modifier.fillMaxSize().then(frame).onSizeChanged { size ->
+                if (viewModel.systemId == SystemID.NDS || viewModel.systemId == SystemID.NINTENDO_3DS) {
+                    viewModel.retroGameView.dualGlass.value =
+                        DualGlass(
+                            size.width > size.height, false, size.width.toFloat(), size.height.toFloat(), true,
+                        )
+                }
+            },
         factory = {
             viewModel.createRetroView(localContext, lifecycle)
         },

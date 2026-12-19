@@ -41,9 +41,12 @@ def check() -> None:
     gradle = content("lemuroid-app/build.gradle.kts")
     assert 'applicationId = "com.swordfish.lemuroid"' in gradle, "P0 test update ID changed"
     assert 'namespace = "com.swordfish.lemuroid"' in gradle
-    assert 'resValue("string", "cartdeck_name", "CARTDECK")' in gradle
-    assert 'resValue("string", "cartdeck_name", "CARTDECK Debug")' in gradle
-    assert 'resValue("string", "lemuroid_name", "CARTDECK")' in gradle
+    build_types = gradle.split("buildTypes {", 1)[1]
+    for variant in ("release", "debug"):
+        block = build_types.split(f'getByName("{variant}") {{', 1)[1].split("}", 1)[0]
+        for label in ("cartdeck_name", "lemuroid_name"):
+            assert f'resValue("string", "{label}", "CARTDECK")' in block, f"{variant} label changed: {label}"
+    assert 'applicationIdSuffix = ".debug"' in block, "Installed engineering package changed"
 
     strings = content("lemuroid-app/src/main/res/values/strings.xml")
     assert '<string name="cartdeck_launch_title">CARTDECK</string>' in strings
