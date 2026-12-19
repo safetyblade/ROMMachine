@@ -718,15 +718,21 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                     isLandscape,
                                     pivotSettings.pspAnalogPrimary,
                                     directionSize,
+                                    dualTouch,
                                 ) {
-                                    dualPad ?: StandaloneGripArcLayout.resolveStandalone(
-                                        standaloneInventory,
-                                        safeBounds,
-                                        viewportBounds,
-                                        isLandscape,
-                                        pivotSettings.pspAnalogPrimary,
-                                        directionSize,
-                                    )
+                                    if (dualTouch) {
+                                        // Dual-screen glass and controls must come from the same stable fit.
+                                        dualPad
+                                    } else {
+                                        StandaloneGripArcLayout.resolveStandalone(
+                                            standaloneInventory,
+                                            safeBounds,
+                                            viewportBounds,
+                                            isLandscape,
+                                            pivotSettings.pspAnalogPrimary,
+                                            directionSize,
+                                        )
+                                    }
                                 }
                             combinedPlacement?.let { GripArcFit.Fits(it.dock) }
                                 ?: GripArcFit.Unavailable(
@@ -825,6 +831,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 } else {
                     null
                 }
+            // Keep the native dual-screen hardware even when optional GripARC cannot fit.
+            if (dualTouch && combinedPlacement == null && pivotPlacement == null) {
+                combinedPlacement = dualPad
+            }
             val gripPlacement = (gripResolution as? GripArcFit.Fits)?.placement
             // GripArc is a visual touch accessory. In controller-driven
             // fullscreen, hide it along with Standard/PivotArc controls.
@@ -954,7 +964,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         standaloneGrip,
                         shellTokens,
                         isLandscape,
-                        showGrip = effectiveArcMode.hasGrip,
+                        showGrip = gripEnabled,
                     )
                 }
             }
@@ -1081,14 +1091,22 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 isLandscape && hardwareBorder && touchControlsVisibleState.value &&
                     currentControllerConfig != null &&
                     effectiveArcMode == ArcControlMode.STANDARD_GRIPARC &&
+                    (!dualTouch || dualPad != null) &&
                     (standaloneGripSelected || (maxWidth >= 680.dp && maxHeight >= 320.dp))
             val dedicatedHardwareLayout =
                 isLandscape && activePanel == null && touchControlsVisibleState.value &&
                     currentControllerConfig != null &&
-                    (effectiveArcMode == ArcControlMode.STANDARD || gripArcLandscape)
+                    (
+                        effectiveArcMode == ArcControlMode.STANDARD || gripArcLandscape ||
+                            (dualTouch && pivotPlacement == null && combinedPlacement == null)
+                    )
             val useFullLandscapeViewport =
-                activePanel != null || !dedicatedHardwareLayout &&
-                    (fullscreenWithGamepad || (currentControllerConfig?.allowTouchOverlay ?: true))
+                GameScreenLayout.useFullLandscapeViewport(
+                    activePanel = activePanel != null,
+                    dedicatedHardwareLayout = dedicatedHardwareLayout,
+                    fullscreenWithGamepad = fullscreenWithGamepad,
+                    allowTouchOverlay = currentControllerConfig?.allowTouchOverlay ?: true,
+                )
             ConstraintLayout(
                 modifier =
                     if (isLandscape && activePanel == null) {

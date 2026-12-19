@@ -108,6 +108,15 @@ object GameScreenLayout {
         return settings.copy(scale = minOf(settings.scale, maximumSetting))
     }
 
+    // A full constraint viewport is safe for an explicitly fitted dual panel because its
+    // measured glass is applied separately. A dedicated fallback must never overlay its pads.
+    internal fun useFullLandscapeViewport(
+        activePanel: Boolean,
+        dedicatedHardwareLayout: Boolean,
+        fullscreenWithGamepad: Boolean,
+        allowTouchOverlay: Boolean,
+    ): Boolean = activePanel || !dedicatedHardwareLayout && (fullscreenWithGamepad || allowTouchOverlay)
+
     internal fun gripArcLandscapeSideWidth(availableWidth: Dp): Dp = (availableWidth * 0.24f).coerceIn(132.dp, 260.dp)
 
     /** Reserve the central utility rail before enlarging the landscape thumb zones. */

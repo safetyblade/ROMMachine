@@ -32,6 +32,13 @@ class AdaptiveLandscapeTest {
     private fun tenInchTablet(threeDS: Boolean) = DualGlass(true, true, 824f, 720f, true).sideBySide(threeDS, "Auto")
 
     @Test
+    fun dedicatedTouchFallbackDoesNotOverlayDualScreenGlass() {
+        assertFalse(GameScreenLayout.useFullLandscapeViewport(false, true, false, true))
+        assertTrue(GameScreenLayout.useFullLandscapeViewport(true, false, false, true))
+        assertTrue(GameScreenLayout.useFullLandscapeViewport(false, false, true, true))
+    }
+
+    @Test
     fun bothNativeInventoriesAndProgramButtonsClearTheTouchscreen() {
         for ((w, h) in listOf(568f to 280f, 640f to 320f, 852f to 393f, 1280f to 800f)) {
             val safe = PivotArcBounds(23f, 8f, w - 8f, h - 20f)
