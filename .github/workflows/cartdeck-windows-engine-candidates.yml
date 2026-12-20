@@ -1,0 +1,34 @@
+name: CARTDECK Windows experimental engine isolation
+on:
+  push:
+    branches: ['integration/win-01e-engine-isolation', 'integration/win-engine-candidate-*']
+    paths: ['cartdeck-windows/engines/candidates/**', '.github/workflows/cartdeck-windows-engine-candidates.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  intentional_failure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            arch: x64
+          - runner: windows-11-arm
+            arch: ARM64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure deliberate experimental failure
+        run: cmake -S cartdeck-windows/engines/candidates/isolation-probe -B candidate-build -A ${{ matrix.arch }}
+      - name: Compile experimental engine (intentional failure)
+        id: candidate
+        continue-on-error: true
+        run: cmake --build candidate-build --config Release
+      - name: Verify candidate rejection
+        if: always()
+        shell: pwsh
+        run: |
+          if ('${{ steps.candidate.outcome }}' -ne 'failure') { throw 'Expected experimental compilation failure' }
+          if (Test-Path candidate-build/Release/experimental-engine.dll) { throw 'Failed candidate unexpectedly produced a DLL' }
+          Write-Host "ENGINE_ISOLATION_PASS candidate_failed=1 promoted=0 architecture=${{ matrix.arch }}"
