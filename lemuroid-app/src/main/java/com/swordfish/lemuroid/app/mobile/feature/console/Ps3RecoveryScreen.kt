@@ -52,6 +52,13 @@ internal enum class Ps3RecoveryCause(
     val summary: String,
     val nextAction: String,
 ) {
+    STARTUP_WAIT(
+        title = "PS3 startup is taking longer than expected",
+        badge = "Waiting",
+        tone = StatusTone.WARNING,
+        summary = "No new startup progress has been observed for two minutes. The engine is still active.",
+        nextAction = "Keep waiting, copy the report for diagnosis, or retry the game.",
+    ),
     SETUP_COMPLETED(
         title = "PS3 firmware preparation completed",
         badge = "Setup complete",
@@ -215,6 +222,7 @@ internal fun Ps3SetupAndRecoveryScreen(
     onCopyReport: () -> Unit,
     onReportProblem: () -> Unit,
     onReturnToShelf: () -> Unit,
+    onKeepWaiting: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val engineName = ps3EngineDisplayName(engineId)
@@ -304,6 +312,11 @@ internal fun Ps3SetupAndRecoveryScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    if (onKeepWaiting != null) {
+                        Button(onClick = onKeepWaiting, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Keep waiting")
+                        }
+                    }
                     if (canImportFirmware) {
                         Button(
                             onClick = onImportFirmware,
@@ -328,11 +341,13 @@ internal fun Ps3SetupAndRecoveryScreen(
                             Text("Try $alternateName (separate firmware & saves)")
                         }
                     }
-                    OutlinedButton(
-                        onClick = onOpenSetup,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text("Complete PS3 Setup & Console Management")
+                    if (onKeepWaiting == null) {
+                        OutlinedButton(
+                            onClick = onOpenSetup,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text("Complete PS3 Setup & Console Management")
+                        }
                     }
                     OutlinedButton(
                         onClick = onReturnToShelf,

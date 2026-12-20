@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
@@ -437,6 +438,9 @@ class Stage3BTo3DVerificationTest {
         }
         compose.onNodeWithText("ROM Library").assertExists()
         compose.onNodeWithText("PlayStation Vita").assertExists()
+        compose.onNodeWithText("Supported").assertExists()
+        compose.onNodeWithText("Experimental", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("PlayStation 3").assertDoesNotExist()
         compose.onNodeWithText("PC Games").assertDoesNotExist()
         capture("cartvault-home-clean")
     }
@@ -513,15 +517,15 @@ class Stage3BTo3DVerificationTest {
         }
         compose.onNodeWithText("Eevee").assertIsDisplayed()
         capture("cartlink-pinned")
-        compose.onNodeWithText("Tools").performClick()
-        compose.onNodeWithText("Dock").performClick()
-        compose.onNodeWithText("Tools").performClick()
+        compose.onNodeWithContentDescription("Card settings").performClick()
+        compose.onNodeWithText("Right dock").performClick()
+        compose.onNodeWithContentDescription("Card settings").performClick()
         compose.onNodeWithText("Float").assertIsDisplayed()
         capture("cartlink-docked")
-        compose.onNodeWithText("Hide").performClick()
+        compose.onNodeWithText("Minimise to icon").assertIsDisplayed().performClick()
         compose.onNodeWithText("Show").performClick()
-        compose.onNodeWithText("Tools").performClick()
-        compose.onNodeWithText("Lock").performClick()
+        compose.onNodeWithContentDescription("Card settings").performClick()
+        compose.onNodeWithText("Lock position").performClick()
         compose.onNodeWithText("Eevee").assertIsDisplayed()
         compose.onNodeWithText("Playing").assertIsDisplayed()
         assertEquals(1, mounts)

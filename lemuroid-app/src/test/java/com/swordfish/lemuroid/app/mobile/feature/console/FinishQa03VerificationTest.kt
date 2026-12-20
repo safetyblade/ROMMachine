@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -655,14 +656,14 @@ class FinishQa03VerificationTest {
         saveScreenshot("cartlink-floating-compact")
 
         // Expand Tools drawer -> opacity, size, dock, lock, hide, unpin appear
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Card settings").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Dock").assertIsDisplayed()
-        compose.onNodeWithText("Lock").assertIsDisplayed()
+        compose.onNodeWithText("Auto place").assertIsDisplayed()
+        compose.onNodeWithText("Lock position").assertIsDisplayed()
         saveScreenshot("cartlink-floating-tools-expanded")
 
         // Dock into hardware-integrated portrait secondary display
-        compose.onNodeWithText("Dock").performClick()
+        compose.onNodeWithText("Auto place").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Pikachu").assertIsDisplayed()
         saveScreenshot("cartlink-docked-portrait-thunder")
@@ -703,9 +704,9 @@ class FinishQa03VerificationTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Tools").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Card settings").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Dock").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Right dock").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Pikachu").assertIsDisplayed()
         saveScreenshot("cartlink-docked-landscape-velocity")
@@ -815,7 +816,6 @@ class FinishQa03VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.OVERVIEW,
-                                        experimentalEnabled = true,
                                         firmwareObserved = null,
                                         fontsObserved = null,
                                         evidenceSummary = "Installation not confirmed yet.",

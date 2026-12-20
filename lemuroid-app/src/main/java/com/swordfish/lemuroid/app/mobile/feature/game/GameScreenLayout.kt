@@ -108,6 +108,15 @@ object GameScreenLayout {
         return settings.copy(scale = minOf(settings.scale, maximumSetting))
     }
 
+    // A full constraint viewport is safe for an explicitly fitted dual panel because its
+    // measured glass is applied separately. A dedicated fallback must never overlay its pads.
+    internal fun useFullLandscapeViewport(
+        activePanel: Boolean,
+        dedicatedHardwareLayout: Boolean,
+        fullscreenWithGamepad: Boolean,
+        allowTouchOverlay: Boolean,
+    ): Boolean = activePanel || !dedicatedHardwareLayout && (fullscreenWithGamepad || allowTouchOverlay)
+
     internal fun gripArcLandscapeSideWidth(availableWidth: Dp): Dp = (availableWidth * 0.24f).coerceIn(132.dp, 260.dp)
 
     /** Reserve the central utility rail before enlarging the landscape thumb zones. */
@@ -140,6 +149,7 @@ object GameScreenLayout {
         standalonePortraitBottomReserve: Dp = 0.dp,
         motionArcLandscape: Boolean = false,
         nativeMotionArc: Boolean = false,
+        gameFirst: Boolean = false,
     ): ConstraintSet {
         return when {
             !isLandscape ->
@@ -163,6 +173,7 @@ object GameScreenLayout {
                     standaloneGripRailInset,
                     motionArcLandscape,
                     nativeMotionArc,
+                    gameFirst,
                 )
         }
     }
@@ -311,8 +322,15 @@ object GameScreenLayout {
         standaloneGripRailInset: Dp,
         motionArcLandscape: Boolean,
         nativeMotionArc: Boolean,
+        gameFirst: Boolean,
     ): ConstraintSet {
-        val insets = landscapeHardwareInsets(availableWidth, availableHeight)
+        val standard = landscapeHardwareInsets(availableWidth, availableHeight)
+        val insets =
+            if (gameFirst && !gripArcLandscape && !motionArcLandscape) {
+                standard.copy(sideInset = 4.dp, screenHorizontal = 3.dp, screenVertical = 0.dp)
+            } else {
+                standard
+            }
         return ConstraintSet {
             val gameView = createRefFor(CONSTRAINTS_GAME_VIEW)
             val leftPad = createRefFor(CONSTRAINTS_LEFT_PAD)

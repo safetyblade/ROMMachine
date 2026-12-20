@@ -74,6 +74,11 @@ class DisplaySettingsStore(
                 surroundArt ?: parent.surroundArt,
             )
 
+        fun touchBorder(
+            landscape: Boolean,
+            touch: Boolean,
+        ): Border = if (landscape && touch) landscapeBorder ?: Border.STANDARD else border(landscape)
+
         fun border(landscape: Boolean): Border =
             if (landscape) landscapeBorder ?: Border.OFF else portraitBorder ?: Border.STANDARD
     }

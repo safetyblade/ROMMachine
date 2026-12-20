@@ -85,7 +85,18 @@ private fun nativeSeats(
                 control.key,
                 0f,
                 0f,
-                label = control.label,
+                label =
+                    if (system == SystemID.PLAYSTATION_VITA) {
+                        when (control.icon) {
+                            NativeControlIcon.CIRCLE -> "Circle"
+                            NativeControlIcon.CROSS -> "Cross"
+                            NativeControlIcon.TRIANGLE -> "Triangle"
+                            NativeControlIcon.SQUARE -> "Square"
+                            else -> control.label
+                        }
+                    } else {
+                        control.label
+                    },
                 keyCode = control.keyCode,
                 direction = control.motionSource,
                 analog = control.kind == NativeControlKind.ANALOG,

@@ -52,6 +52,14 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        // Keep the original gameplay WebView profile. SDL and Xenia are separate Android
+        // processes and may still be shutting down when the next cartridge is opened.
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val process = android.app.Application.getProcessName()
+            if (process == base.packageName + ":xbox" || process == base.packageName + ":xbox360") {
+                android.webkit.WebView.setDataDirectorySuffix(process.substringAfterLast(':'))
+            }
+        }
         ContextHandler.attachBaseContext(base)
     }
 

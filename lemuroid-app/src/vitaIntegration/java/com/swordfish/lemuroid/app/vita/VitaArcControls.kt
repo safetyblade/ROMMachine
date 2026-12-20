@@ -5,13 +5,23 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.RelativeLayout
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import com.swordfish.lemuroid.app.mobile.feature.game.XboxGameControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuTheme
+import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
+import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
+import com.swordfish.lemuroid.app.mobile.feature.main.eligible
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
+import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
+import com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -24,22 +34,38 @@ internal class VitaArcControls(
     private val host: Emulator,
     private val game: Game,
     private val onMenu: () -> Unit,
+    private val companion: CompanionState,
+    private val onCompanion: () -> Unit,
     private val onRearBounds: (Rect?) -> Unit,
-    private val onFallback: () -> Unit,
+    private val onFallback: (() -> Boolean) -> Unit,
 ) {
     private val overlay = requireNotNull(host.getmOverlay())
     private val guest = requireNotNull(host.cartdeckGuestSurface())
     private val parent = requireNotNull(guest.parent as? RelativeLayout)
     private val originalLayout = guest.layoutParams
-    private var visible = true
+    private var visible = false
     private var closed = false
-    private var viewport: Rect? = null
-    private var frontDownTime: Long? = null
+    private var installed = false
+    private var physicalController by mutableStateOf(false)
+    private var appearance by mutableStateOf(ShelfStore.readSavedAppearance(host))
+    private var controlOpacity by mutableStateOf(1f)
+    private var layoutGeneration by mutableStateOf(0)
+    private val pressedVirtualKeys = mutableSetOf<Int>()
+    private var releasing = false
+    private var allocation: VitaViewportGeometry.Allocation? = null
+    private var gripChassis = false
+    private var lastRootAperture: Rect? = null
+    private var lastFrontEvent: MotionEvent? = null
+    val hasViewport: Boolean
+        get() {
+            val current = allocation ?: return false
+            return !closed && matches(guest, current.guest) && matches(front, current.front)
+        }
     private val gate = PivotArcHeldInputGate { action, code -> sendButton(code, action == KeyEvent.ACTION_DOWN) }
     private val motion =
         MotionArcNativeSession(
             gate,
-            canBegin = { visible && !closed },
+            canBegin = ::virtualInputReady,
         ) { stick, x, y ->
             sendStick(if (stick == MotionArcCapabilityRegistry.Stick.LEFT) 1 else 2, x, y)
         }.also { session -> gate.onNeutralized = session::gateCleared }
@@ -47,43 +73,102 @@ internal class VitaArcControls(
         View(host).apply {
             contentDescription = "Vita front touchscreen"
             setOnTouchListener { _, event ->
-                if (!visible || closed) {
+                if (!visible || !hasViewport) {
                     false
                 } else {
-                    when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> frontDownTime = event.downTime
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> frontDownTime = null
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        if (VitaViewportGeometry.contact(event.x, event.y, width, height, true) == null) {
+                            return@setOnTouchListener false
+                        }
+                        this@VitaArcControls.overlay.cartdeckSelectFrontTouch()
                     }
-                    guest.onTouch(guest, event)
+                    if (event.actionMasked != MotionEvent.ACTION_DOWN && lastFrontEvent == null) {
+                        return@setOnTouchListener false
+                    }
+                    val accepted = guest.cartdeckFrontTouch(event)
+                    lastFrontEvent?.recycle()
+                    lastFrontEvent =
+                        if (event.actionMasked == MotionEvent.ACTION_UP ||
+                            event.actionMasked == MotionEvent.ACTION_CANCEL
+                        ) {
+                            null
+                        } else if (accepted) {
+                            MotionEvent.obtainNoHistory(event)
+                        } else {
+                            null
+                        }
+                    accepted
                 }
             }
         }
     private val deck =
         ComposeView(host).apply {
             setContent {
-                GameMenuTheme(ShelfStore.readSavedAppearance(host)) {
-                    XboxGameControls(
-                        onInput = ::input,
-                        controllerId = TouchControllerID.PSX_DUALSHOCK,
-                        game = game,
-                        canUseGrip = { visible && !closed },
-                        onGripMenu = onMenu,
-                        presentationAspect = 16f / 9f,
-                        pivotSystem = SystemID.PLAYSTATION_VITA,
-                        pivotGate = gate,
-                        onTogglePivotHold = gate::toggleHold,
-                        nativeMotionArc = motion,
-                        nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
-                        onLayoutFallback = onFallback,
-                        onViewport = ::placeGuest,
-                    )
+                val generation = layoutGeneration
+                key(generation) {
+                    GameMenuTheme(appearance) {
+                        ReferenceOverlay(
+                            game = game,
+                            state = companion,
+                            enabled =
+                                eligible(
+                                    host,
+                                    game,
+                                ),
+                            open = onCompanion,
+                            play = {
+                                XboxGameControls(
+                                    onInput = { events -> if (generation == layoutGeneration) input(events) },
+                                    controllerId = TouchControllerID.PSX_DUALSHOCK,
+                                    physicalControllerConnected = physicalController,
+                                    game = game,
+                                    canUseGrip = { generation == layoutGeneration && virtualInputReady() },
+                                    onGripMenu = {
+                                        if (generation == layoutGeneration && virtualInputReady()) onMenu()
+                                    },
+                                    presentationAspect = 16f / 9f,
+                                    pivotSystem = SystemID.PLAYSTATION_VITA,
+                                    pivotGate = gate,
+                                    onTogglePivotHold = { key ->
+                                        if (generation == layoutGeneration && virtualInputReady()) gate.toggleHold(key)
+                                    },
+                                    nativeMotionArc = motion,
+                                    nativeMotionArcHost = MotionArcCapabilityRegistry.Host.VITA3K,
+                                    onLayoutFallback = {
+                                        onFallback { !closed && generation == layoutGeneration }
+                                    },
+                                    onControlModeReleased = ::release,
+                                    appearanceOverride = appearance,
+                                    controlOpacity = controlOpacity,
+                                    onViewportUnavailable = {
+                                        if (generation == layoutGeneration) invalidateViewport()
+                                    },
+                                    onVitaViewport = { bounds, grip ->
+                                        if (generation == layoutGeneration) placeGuest(bounds, grip)
+                                    },
+                                    onViewport = { bounds ->
+                                        if (generation == layoutGeneration) placeGuest(bounds)
+                                    },
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
 
+    private val surfaceLayoutListener =
+        View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncFrontVisibility() }
+    private val deckLayoutListener =
+        View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (deck.isLaidOut && !closed) lastRootAperture?.let { placeGuest(it, gripChassis) }
+        }
+
     fun install() {
-        check(overlay.parent === parent)
+        check(!installed && !closed && overlay.parent === parent)
         overlay.setCartdeckSharedControls(true)
+        deck.visibility = View.INVISIBLE
+        front.visibility = View.INVISIBLE
         parent.setMotionEventSplittingEnabled(true)
         parent.addView(
             deck,
@@ -92,84 +177,175 @@ internal class VitaArcControls(
                 RelativeLayout.LayoutParams.MATCH_PARENT,
             ),
         )
-        parent.addView(front, RelativeLayout.LayoutParams(1, 1))
+        // Compose handles only card actions and controller targets. Forward remaining touches to the guest.
+        parent.addView(front, parent.indexOfChild(deck), RelativeLayout.LayoutParams(1, 1))
+        guest.addOnLayoutChangeListener(surfaceLayoutListener)
+        front.addOnLayoutChangeListener(surfaceLayoutListener)
+        deck.addOnLayoutChangeListener(deckLayoutListener)
+        installed = true
+        overlay.cartdeckSelectFrontTouch()
+        overlay.setCartdeckVirtualPadActive(!physicalController)
         host.ensureOverlayUiOrder()
     }
 
-    private fun placeGuest(bounds: Rect) {
-        if (closed || bounds.width() <= 0 || bounds.height() <= 0 || viewport == bounds) return
-        viewport = Rect(bounds)
+    fun setPresentation(
+        value: ShelfAppearance,
+        opacity: Float,
+    ) {
+        appearance = value
+        controlOpacity = opacity.coerceIn(.4f, 1f)
+    }
+
+    fun setPhysicalControllerConnected(value: Boolean) {
+        if (closed || physicalController == value) return
+        rebindLayout()
+        physicalController = value
+        if (installed) overlay.setCartdeckVirtualPadActive(!value)
+    }
+
+    private fun placeGuest(
+        bounds: Rect,
+        grip: Boolean = false,
+    ) {
+        if (closed) return
+        gripChassis = grip
+        lastRootAperture = Rect(bounds)
+        val rootLocation = IntArray(2)
+        val parentLocation = IntArray(2)
+        deck.getLocationInWindow(rootLocation)
+        parent.getLocationInWindow(parentLocation)
+        val next =
+            VitaViewportGeometry.allocate(
+                VitaViewportGeometry.Pixels(bounds.left, bounds.top, bounds.right, bounds.bottom),
+                rootLocation[0],
+                rootLocation[1],
+                parentLocation[0] + parent.paddingLeft,
+                parentLocation[1] + parent.paddingTop,
+                parent.width - parent.paddingLeft - parent.paddingRight,
+                parent.height - parent.paddingTop - parent.paddingBottom,
+                host.resources.displayMetrics.density,
+                grip,
+            )
+        if (next == null) {
+            clearAllocation()
+            return
+        }
+        if (next == allocation) {
+            syncFrontVisibility()
+            return
+        }
+        clearAllocation()
+        allocation = next
+        guest.layoutParams = params(next.guest)
+        front.layoutParams = params(next.front)
+        onRearBounds(Rect(next.rear.left, next.rear.top, next.rear.right, next.rear.bottom))
+        syncFrontVisibility()
+        host.ensureOverlayUiOrder()
+    }
+
+    private fun matches(
+        view: View,
+        bounds: VitaViewportGeometry.Pixels,
+    ): Boolean =
+        view.left == bounds.left + parent.paddingLeft && view.top == bounds.top + parent.paddingTop &&
+            view.width == bounds.width && view.height == bounds.height &&
+            view.right <= parent.width - parent.paddingRight && view.bottom <= parent.height - parent.paddingBottom
+
+    private fun syncFrontVisibility() {
+        front.visibility = if (visible && hasViewport) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun clearAllocation() {
+        if (allocation != null) release()
+        allocation = null
+        front.visibility = View.INVISIBLE
+        onRearBounds(null)
+    }
+
+    fun invalidateViewport() {
+        lastRootAperture = null
+        clearAllocation()
+    }
+
+    /** Force a fresh Compose measurement and discard old pointer recognisers. */
+    fun boundToCurrentViews() =
+        !closed && host.getmOverlay() === overlay &&
+            host.cartdeckGuestSurface() === guest && guest.parent === parent && deck.parent === parent
+
+    fun rebindLayout() {
+        if (closed) return
         release()
-        // Reserve a real rear-touch strip inside the aperture. Front touch uses
-        // exactly the remaining native surface, not coordinates from the rear panel.
-        val rearHeight = minOf((48f * host.resources.displayMetrics.density).toInt(), bounds.height() / 5)
-        val gap = (4f * host.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        val available = bounds.height() - rearHeight - gap
-        if (available <= 0) {
-            onFallback()
-            return
-        }
-        val width = minOf(bounds.width(), (available * 16f / 9f).toInt())
-        val height = (width * 9f / 16f).toInt()
-        if (width <= 0 || height <= 0) {
-            onFallback()
-            return
-        }
-        val x = bounds.centerX() - width / 2
-        val y = bounds.top + (available - height) / 2
-        val native = Rect(x, y, x + width, y + height)
-        guest.layoutParams = params(native)
-        front.layoutParams = params(native)
-        val rearWidth = minOf(bounds.width(), (180f * host.resources.displayMetrics.density).toInt())
-        val rearX = bounds.centerX() - rearWidth / 2
-        onRearBounds(Rect(rearX, bounds.bottom - rearHeight, rearX + rearWidth, bounds.bottom))
-        host.ensureOverlayUiOrder()
+        invalidateViewport()
+        layoutGeneration++
     }
 
-    private fun params(bounds: Rect): RelativeLayout.LayoutParams =
-        RelativeLayout.LayoutParams(bounds.width(), bounds.height()).apply {
+    private fun virtualInputReady(): Boolean = visible && hasViewport && !physicalController && !releasing
+
+    private fun params(bounds: VitaViewportGeometry.Pixels): RelativeLayout.LayoutParams =
+        RelativeLayout.LayoutParams(bounds.width, bounds.height).apply {
+            addRule(RelativeLayout.ALIGN_PARENT_LEFT)
+            addRule(RelativeLayout.ALIGN_PARENT_TOP)
             leftMargin = bounds.left
             topMargin = bounds.top
         }
 
-    fun setVisible(value: Boolean) {
-        if (closed || visible == value) return
-        if (!value) release()
+    fun setVisible(
+        value: Boolean,
+        retainDeck: Boolean = false,
+    ) {
+        if (closed) return
+        if (visible && !value) release()
         visible = value
-        deck.visibility = if (value) View.VISIBLE else View.INVISIBLE
-        front.visibility = if (value) View.VISIBLE else View.INVISIBLE
+        deck.visibility = if (value || retainDeck) View.VISIBLE else View.INVISIBLE
+        syncFrontVisibility()
     }
 
     fun release() {
-        gate.clear()
-        overlay.releaseAllInputs()
-        frontDownTime?.let { down ->
-            val event =
-                MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        if (closed || releasing) return
+        releasing = true
+        try {
+            gate.clear()
+            pressedVirtualKeys.toList().forEach { sendButton(it, false) }
+            sendStick(1, 0f, 0f)
+            sendStick(2, 0f, 0f)
+            overlay.releaseAllInputs()
+            cancelFrontContacts()
+        } finally {
+            releasing = false
+        }
+    }
+
+    private fun cancelFrontContacts() {
+        lastFrontEvent?.let { event ->
+            lastFrontEvent = null
             try {
-                guest.onTouch(guest, event)
+                event.action = MotionEvent.ACTION_CANCEL
+                guest.cartdeckFrontTouch(event)
             } finally {
                 event.recycle()
             }
         }
-        frontDownTime = null
     }
 
     fun close() {
         if (closed) return
         release()
         closed = true
+        guest.removeOnLayoutChangeListener(surfaceLayoutListener)
+        front.removeOnLayoutChangeListener(surfaceLayoutListener)
+        deck.removeOnLayoutChangeListener(deckLayoutListener)
         parent.removeView(front)
         parent.removeView(deck)
         deck.disposeComposition()
         guest.layoutParams = originalLayout
-        overlay.setCartdeckSharedControls(false)
-        host.refreshControllerOverlayScope()
+        // Removing a deck is not permission to enable the engine overlay.
+        installed = false
+        overlay.setCartdeckVirtualPadActive(false)
         onRearBounds(null)
     }
 
     private fun input(events: List<InputEvent>) {
-        if (!visible || closed) return
+        if (!virtualInputReady()) return
         for (event in events) {
             when (event) {
                 is InputEvent.Button ->
@@ -204,6 +380,8 @@ internal class VitaArcControls(
         x: Float,
         y: Float,
     ) {
+        if (closed || (!virtualInputReady() && (x != 0f || y != 0f))) return
+        if (!x.isFinite() || !y.isFinite()) return
         val axis = (source - 1) * 2
         overlay.setAxis(axis, (x.coerceIn(-1f, 1f) * 32767).toInt().toShort())
         overlay.setAxis(axis + 1, (y.coerceIn(-1f, 1f) * 32767).toInt().toShort())
@@ -213,12 +391,13 @@ internal class VitaArcControls(
         key: Int,
         down: Boolean,
     ) {
+        if (closed || (down && !virtualInputReady())) return
         val id =
-            when (key) {
-                KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.b
-                KeyEvent.KEYCODE_BUTTON_B -> InputOverlay.ControlId.a
-                KeyEvent.KEYCODE_BUTTON_X -> InputOverlay.ControlId.y
-                KeyEvent.KEYCODE_BUTTON_Y -> InputOverlay.ControlId.x
+            when (VitaControlContract.nativeAndroidKey(key)) {
+                KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.a
+                KeyEvent.KEYCODE_BUTTON_B -> InputOverlay.ControlId.b
+                KeyEvent.KEYCODE_BUTTON_X -> InputOverlay.ControlId.x
+                KeyEvent.KEYCODE_BUTTON_Y -> InputOverlay.ControlId.y
                 KeyEvent.KEYCODE_BUTTON_L1 -> InputOverlay.ControlId.l1
                 KeyEvent.KEYCODE_BUTTON_R1 -> InputOverlay.ControlId.r1
                 KeyEvent.KEYCODE_BUTTON_SELECT -> InputOverlay.ControlId.select
@@ -229,6 +408,11 @@ internal class VitaArcControls(
                 KeyEvent.KEYCODE_DPAD_RIGHT -> InputOverlay.ControlId.dright
                 else -> return
             }
+        if (down) {
+            if (!pressedVirtualKeys.add(key)) return
+        } else if (!pressedVirtualKeys.remove(key)) {
+            return
+        }
         overlay.setButton(id, down)
     }
 }

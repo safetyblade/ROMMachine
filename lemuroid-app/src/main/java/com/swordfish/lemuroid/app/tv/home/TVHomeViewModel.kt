@@ -48,7 +48,7 @@ class TVHomeViewModel(retrogradeDb: RetrogradeDatabase, appContext: Context) : V
     private val viewStates = MutableStateFlow(HomeViewState())
     private val shelfStore = ShelfStore(appContext.applicationContext)
     internal val shelfSections =
-        retrogradeDb.gameDao().selectShelfGames().map { games ->
+        retrogradeDb.gameDao().visibleGames().map { games ->
             val layout = runCatching { shelfStore.read() }.getOrNull()
             if (layout == null) emptyList() else tvShelfSections(layout, games)
         }.flowOn(Dispatchers.IO)

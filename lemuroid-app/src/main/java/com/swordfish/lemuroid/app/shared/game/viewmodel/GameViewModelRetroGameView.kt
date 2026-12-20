@@ -14,7 +14,10 @@ import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemPlayInterval
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
+import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.DualGlass
+import com.swordfish.lemuroid.app.shared.game.DualScreen
 import com.swordfish.lemuroid.app.shared.game.FrameProgressMonitor
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
@@ -253,6 +256,8 @@ class GameViewModelRetroGameView(
         return true
     }
 
+    internal val dualGlass = MutableStateFlow<DualGlass?>(null)
+
     private val wiiPointerMode = MutableStateFlow("2")
     val activeWiiPointerMode: StateFlow<String> = wiiPointerMode
 
@@ -263,6 +268,7 @@ class GameViewModelRetroGameView(
 
     private val controllerLightingSession = CartdeckReactiveLightingSession(scope)
     val controllerActivityStrength: StateFlow<Float> = controllerLightingSession.strength
+    internal val cartlinkInput = com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRuntimeInput()
     private val mappedButtonActivity =
         CartdeckMappedInputActivityGate { controllerLightingSession.onControllerActivity() }
 
@@ -284,11 +290,25 @@ class GameViewModelRetroGameView(
         mappedKey: Int,
         action: Int,
         eventTimeMs: Long? = null,
+        port: Int = 0,
     ) {
         if (eventTimeMs != null) {
             perfProbe.recordInputDispatchLatency(android.os.SystemClock.uptimeMillis() - eventTimeMs)
         }
         mappedButtonActivity.observe(source, mappedKey, action)
+        cartlinkInput.button(port, mappedKey, action)
+    }
+
+    fun forwardObservedMotion(
+        source: Int,
+        x: Float,
+        y: Float,
+        port: Int = 0,
+    ) {
+        retroGameView?.let { view ->
+            view.sendMotionEvent(source, x, y, port)
+            cartlinkInput.motion(port, source, x, y)
+        }
     }
 
     private val retroGameViewFlow = MutableStateFlow<GLRetroView?>(null)
@@ -318,7 +338,7 @@ class GameViewModelRetroGameView(
         launchedGame = game
 
         val autoSaveEnabled = settingsManager.autoSave()
-        val display =
+        val launchDisplay =
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 DisplaySettingsStore(
                     applicationContext,
@@ -326,8 +346,9 @@ class GameViewModelRetroGameView(
                     game.cartridgeId.takeIf {
                         it.isNotBlank()
                     },
-                ).effective
+                )
             }
+        val display = launchDisplay.effective
         val alignment = display.alignment ?: settingsManager.viewportAlignment()
         val lowLatencyAudio = settingsManager.lowLatencyAudio()
         val enableRumble = settingsManager.enableRumble()
@@ -409,20 +430,43 @@ class GameViewModelRetroGameView(
                                 null
                             }
                         val displayNamespace =
-                            com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+                            DisplayEngineOptions.namespace(
                                 system.id.dbname,
                                 systemCoreConfig,
                             )
                         val smartVisualStartup =
                             withContext(Dispatchers.IO) {
                                 runCatching {
-                                    com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(applicationContext)
+                                    DisplayEngineOptions(applicationContext)
                                         .startupOverrides(displayNamespace, systemCoreConfig, display)
                                 }.getOrDefault(emptyList())
+                            }
+                        val dual =
+                            if (system.id == SystemID.NDS || system.id == SystemID.NINTENDO_3DS) {
+                                // The renderer may start before Compose measures the panels.
+                                val screen = applicationContext.resources.configuration
+                                val glass =
+                                    dualGlass.value ?: DualGlass(
+                                        screen.screenWidthDp > screen.screenHeightDp,
+                                        virtual = true,
+                                        width = screen.screenWidthDp.toFloat(),
+                                        height = screen.screenHeightDp.toFloat(),
+                                        controlsFit = false,
+                                    )
+                                withContext(Dispatchers.IO) {
+                                    val catalogue = DisplayEngineOptions(applicationContext)
+                                    DualScreen.variable(
+                                        launchDisplay, system.id.dbname, systemCoreConfig,
+                                        catalogue.readEffective(displayNamespace, systemCoreConfig), glass,
+                                    )
+                                }
+                            } else {
+                                null
                             }
                         val priorityOverrides =
                             listOfNotNull(
                                 wiiPointerOverride(display, systemCoreConfig),
+                                dual,
                                 controllerMode,
                                 CoreOptionRefresh.recoveryOverride(system.id),
                             )
@@ -890,7 +934,7 @@ class GameViewModelRetroGameView(
         config: SystemCoreConfig,
     ): CoreVariable? {
         if (system.id != SystemID.WII) return null
-        val namespace = com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(system.id.dbname, config)
+        val namespace = DisplayEngineOptions.namespace(system.id.dbname, config)
         val selection = MotionArcSettings(appContext).read(launchedGame?.cartridgeId)
         val controllers = controllerConfigsManager.getControllerConfigs(system.id, config, launchedGame)
         val controller = controllers[0]?.touchControllerID
@@ -905,8 +949,12 @@ class GameViewModelRetroGameView(
     private suspend fun initializeCoreVariablesFlow() {
         try {
             waitRetroGameViewInitialized()
-            val variables = retroGameViewFlow().getVariables()
-            applyCoreVariablesFromRuntime(variables)
+            val view = retroGameViewFlow()
+            if (system.id == SystemID.NDS || system.id == SystemID.NINTENDO_3DS) {
+                dualGlass.collect { applyCoreVariablesFromRuntime(view.getVariables()) }
+            } else {
+                applyCoreVariablesFromRuntime(view.getVariables())
+            }
         } catch (e: Exception) {
             Timber.e(e)
         }
@@ -915,11 +963,11 @@ class GameViewModelRetroGameView(
     private suspend fun applyCoreVariablesFromRuntime(variables: Array<Variable>) {
         val options = coreVariablesManager.getOptionsForCore(system.id, systemCoreConfig)
         val namespace =
-            com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions.namespace(
+            DisplayEngineOptions.namespace(
                 system.id.dbname,
                 systemCoreConfig,
             )
-        val catalogue = com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions(appContext)
+        val catalogue = DisplayEngineOptions(appContext)
         val reported =
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -927,9 +975,14 @@ class GameViewModelRetroGameView(
                     recorded.ifEmpty { catalogue.readEffective(namespace, systemCoreConfig) }
                 }.getOrDefault(emptyList())
             }
-        val display =
+        val snapshot =
             withContext(Dispatchers.IO) {
-                DisplaySettingsStore(appContext).readSafely(launchedGame?.cartridgeId).effective
+                DisplaySettingsStore(appContext).readSafely(launchedGame?.cartridgeId)
+            }
+        val display = snapshot.effective
+        val dual =
+            dualGlass.value?.let {
+                DualScreen.variable(snapshot, system.id.dbname, systemCoreConfig, reported, it)
             }
         val current =
             variables.mapNotNull { variable ->
@@ -938,7 +991,9 @@ class GameViewModelRetroGameView(
         val overrides =
             reported.mapNotNull { option ->
                 val existing = options.firstOrNull { it.key == option.key }?.value
-                val chosen = display.engineOptions["$namespace:${option.key}"] ?: existing ?: current[option.key]
+                val chosen =
+                    dual?.takeIf { it.key == option.key }?.value
+                        ?: display.engineOptions["$namespace:${option.key}"] ?: existing ?: current[option.key]
                 chosen?.takeIf { it in option.values }?.let { CoreVariable(option.key, it) }
             }
         val keys = overrides.map { it.key }.toSet()
@@ -973,6 +1028,7 @@ class GameViewModelRetroGameView(
 
     override fun onPause(owner: LifecycleOwner) {
         isViewResumed = false
+        cartlinkInput.configure(false)
         resetTiming = true
         perfProbe.onPause()
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
@@ -981,6 +1037,7 @@ class GameViewModelRetroGameView(
 
     override fun onDestroy(owner: LifecycleOwner) {
         isViewResumed = false
+        cartlinkInput.configure(false)
         setReactiveLightingSources(coreFeedback = false, controllerActivity = false)
         super.onDestroy(owner)
     }

@@ -21,7 +21,7 @@ enum class Ps3LaunchStage(
     GAME_MEDIA_STAGED(6, "Preparing game files", "GAME_MEDIA_STAGED"),
     NATIVE_BOOT_REQUESTED(7, "Starting game", "NATIVE_BOOT_REQUESTED"),
     BOOT_ACCEPTED(8, "Loading game", "BOOT_ACCEPTED"),
-    GUEST_INITIALIZATION(9, "Loading game modules", "GUEST_INITIALIZATION"),
+    GUEST_INITIALIZATION(9, "Starting the PS3 guest", "GUEST_INITIALIZATION"),
     GUEST_RUNNING(10, "Starting display", "GUEST_RUNNING"),
     FIRST_FRAME_PRESENTED(11, "Opening game", "FIRST_FRAME_PRESENTED"),
     INTERACTIVE_GAMEPLAY(12, "Playing", "INTERACTIVE_GAMEPLAY"),
@@ -127,7 +127,7 @@ class Ps3LaunchStateMachine(
                 advanceTo(Ps3LaunchStage.GUEST_INITIALIZATION)
                 Armsx3SampleDecision.Continue(
                     stage = stage,
-                    playerStatus = progressMessage.ifBlank { "Loading game modules" },
+                    playerStatus = progressMessage.ifBlank { "Waiting for native startup" },
                     hasFrameTiming = false,
                 )
             }

@@ -57,6 +57,10 @@ dependencies {
 android {
     buildFeatures { buildConfig = true }
     defaultConfig {
+        // Suspended by owner. Keep the registry, native payload and existing storage intact.
+        val ps3Active = false
+        buildConfigField("String", "SUSPENDED_SYSTEM", if (ps3Active) "\"\"" else "\"ps3\"")
+        resValue("bool", "cartdeck_ps3_active", ps3Active.toString())
         val nativeSystems = providers.gradleProperty("cartdeckNativeSystems").orElse("").get()
         require(nativeSystems.split(",").all { it in setOf("", "dc", "gc", "ps2", "wii", "xbox", "xbox360") })
         buildConfigField("String", "NATIVE_SYSTEMS", "\"$nativeSystems\"")

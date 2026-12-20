@@ -178,22 +178,55 @@ jobs:
         with:
           script: |
             const names = ['PS3_ENGINE_armsx3', 'PS3_ENGINE_rpcs3-libretro', 'PS3_QA04_AUDIO_ABI'];
+            // PS3 host and core share a private boot-receipt protocol. Never pair a
+            // changed source recipe with an older binary just because CI was green.
+            const recipePaths = [
+              '.github/workflows/cartdeck-ps3-source.yml',
+              'scripts/ps3/prepare_rpcs3.py',
+              'scripts/ps3/prepare_armsx3_audio.py',
+              'scripts/ps3/verify_engine.py',
+              'scripts/ps3/collect_build_input.py'
+            ];
+            async function recipe(ref) {
+              const hashes = await Promise.all(recipePaths.map(async path => {
+                const {data} = await github.rest.repos.getContent({...context.repo, path, ref});
+                if (Array.isArray(data) || data.type !== 'file' || !data.sha) {
+                  throw new Error('Missing PS3 source recipe: ' + path);
+                }
+                return data.sha;
+              }));
+              return hashes.join(':');
+            }
+            const requiredRecipe = await recipe(context.sha);
             const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
               ...context.repo, workflow_id: 'cartdeck-ps3-source.yml',
               status: 'success', per_page: 50
             });
             for (const run of runs) {
               if (run.head_repository?.full_name !== context.repo.owner + '/' + context.repo.repo) continue;
+              if (!run.head_sha) continue;
               const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
                 ...context.repo, run_id: run.id, per_page: 100
               });
               if (names.every(name => artifacts.filter(a => a.name === name && !a.expired).length === 1)) {
+                let candidateRecipe;
+                try {
+                  candidateRecipe = await recipe(run.head_sha);
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                  core.info('Skip PS3 run ' + run.id + ': source recipe unavailable');
+                  continue;
+                }
+                if (candidateRecipe !== requiredRecipe) {
+                  core.info('Skip PS3 run ' + run.id + ': source recipe differs from APK');
+                  continue;
+                }
                 core.setOutput('run', String(run.id));
                 core.info('Both PS3 engine inputs selected from verified run ' + run.id);
                 return;
               }
             }
-            core.setFailed('No successful PS3 source run with both current unexpired artifacts. Refresh PS3 inputs only.');
+            core.setFailed('No successful PS3 source run with both current unexpired artifacts and matching source recipe. Complete PS3 source build, then rerun the APK.');
 
   griparc-engineering-review:
     name: Mark GripArc PR ready after source and APK gates

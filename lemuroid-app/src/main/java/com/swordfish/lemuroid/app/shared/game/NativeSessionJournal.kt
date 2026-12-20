@@ -44,6 +44,31 @@ object NativeSessionJournal {
 
     fun finish(context: Context) = journal(context).delete()
 
+    /** Recover legacy PS3 receipts using the still-retained journal for that exact engine root. */
+    internal fun exitEvidenceForReceipt(
+        context: Context,
+        root: File,
+        lastSampleAt: Long,
+    ): String? {
+        if (Build.VERSION.SDK_INT < 30 || lastSampleAt <= 0L) return null
+        val props =
+            runCatching {
+                Properties().apply { journal(context).openRead().use { load(it) } }
+            }.getOrNull() ?: return null
+        val process = props.getProperty("process") ?: return null
+        val pid = props.getProperty("pid")?.toIntOrNull() ?: return null
+        val started = props.getProperty("started")?.toLongOrNull() ?: return null
+        val recordedRoot = props.getProperty("root") ?: return null
+        if (props.getProperty("console") != "PS3" || started > lastSampleAt ||
+            !process.startsWith("${context.packageName}:") ||
+            runCatching { File(recordedRoot).canonicalFile != root.canonicalFile }.getOrDefault(true)
+        ) {
+            return null
+        }
+        return SessionExitEvidence.find(context, process, pid, lastSampleAt, props.getProperty("session"))
+            ?.let(SessionExitEvidence::render)
+    }
+
     fun consumeCrash(
         context: Context,
         expectedPid: Int? = null,

@@ -1,13 +1,18 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeGestures
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -20,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layoutId
@@ -31,6 +37,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.rememberDisplaySettings
+import com.swordfish.lemuroid.app.mobile.feature.main.ReportCartlinkFrame
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.game.ControllerType
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
@@ -68,6 +76,11 @@ internal fun XboxGameControls(
     nativeMotionArc: MotionArcNativeSession? = null,
     nativeMotionArcHost: MotionArcCapabilityRegistry.Host? = null,
     onLayoutFallback: (() -> Unit)? = null,
+    onControlModeReleased: () -> Unit = {},
+    onVitaViewport: ((AndroidRect, Boolean) -> Unit)? = null,
+    onViewportUnavailable: () -> Unit = {},
+    appearanceOverride: ShelfAppearance? = null,
+    controlOpacity: Float = 1f,
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
@@ -75,10 +88,38 @@ internal fun XboxGameControls(
         pivotSystem ?: game?.let { selected ->
             SystemID.entries.firstOrNull { it.dbname == selected.systemId }
         } ?: if (controllerId == TouchControllerID.XBOX360) SystemID.XBOX360 else SystemID.XBOX
+    // SDL hosts already arbitrate their own window requests. Other native menus
+    // can change Controls without pausing the Activity, including during pad play.
+    if (directionSystem != SystemID.XBOX && directionSystem != SystemID.PLAYSTATION_VITA) {
+        DisposableEffect(context, game) {
+            val activity =
+                generateSequence<Context>(context) { (it as? ContextWrapper)?.baseContext }
+                    .filterIsInstance<Activity>().firstOrNull()
+            val global = PivotArcSettingsStore(context)
+            val profiles = GripArcProfileStore(context)
+
+            fun applyOrientation() {
+                if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                    activity.applyGameplayOrientation(game)
+                }
+            }
+            val listener =
+                SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                    if (key == null || key.endsWith("orientation")) applyOrientation()
+                }
+            global.register(listener)
+            profiles.listen(listener)
+            applyOrientation()
+            onDispose {
+                profiles.unlisten(listener)
+                global.unregister(listener)
+            }
+        }
+    }
     val directionSize by rememberGripArcDirectionSize(directionSystem)
     val scope = rememberCoroutineScope()
     val display = rememberDisplaySettings(game?.cartridgeId)
-    val resolved = rememberGameplayAppearance()
+    val resolved = rememberGameplayAppearance(appearanceOverride)
     val appearance = resolved.source
     val edition = resolved.edition
     val tokens = resolved.tokens
@@ -89,24 +130,28 @@ internal fun XboxGameControls(
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = constraints.maxWidth > constraints.maxHeight
-        val border = display.effective.border(landscape)
         // SDL owns the guest surface beneath this transparent Compose overlay.
         // The maximised path must not instantiate PadKit's virtual controller.
         val isTv =
             remember(context) {
                 context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
             }
+        val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
         if (landscape && (physicalControllerConnected || isTv)) {
-            CartdeckMaximisedFrame(
-                tokens,
-                onViewport,
-                presentationAspect,
-                isTv,
-                border != DisplaySettingsStore.Border.OFF,
-                lighting = resolved.lighting,
-                highContrast = appearance.highContrast,
-                surroundArt = display.effective.surroundArt,
-            )
+            ReportCartlinkFrame(null, emptyList())
+            val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
+            Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
+                CartdeckMaximisedFrame(
+                    tokens,
+                    onViewport,
+                    presentationAspect,
+                    isTv,
+                    border != DisplaySettingsStore.Border.OFF,
+                    lighting = resolved.lighting,
+                    highContrast = appearance.highContrast,
+                    surroundArt = display.effective.surroundArt,
+                )
+            }
             return@BoxWithConstraints
         }
         val orientation =
@@ -123,6 +168,7 @@ internal fun XboxGameControls(
             }.collectAsState(TouchControllerSettingsManager.Settings()).value
         val root = remember { mutableStateOf<Rect?>(null) }
         val video = remember { mutableStateOf<Rect?>(null) }
+        val measuredVitaVideo = remember(landscape) { mutableStateOf<Rect?>(null) }
         val bounds = remember(landscape) { mutableStateMapOf<String, Rect>() }
         val observe: (String, Rect) -> Unit =
             remember(bounds) {
@@ -131,9 +177,17 @@ internal fun XboxGameControls(
         val assignmentMode = gripArcAssignmentMode(controllerId, wiiuPro = wiiuPro)
         var useStandardForSession by remember(game) { mutableStateOf(false) }
         val savedArc = game?.let { rememberGripArcProfile(it, assignmentMode).value }
-        val legacyArc = savedArc.takeUnless { useStandardForSession }
         val hostSystem =
             pivotSystem ?: if (controllerId == TouchControllerID.XBOX360) SystemID.XBOX360 else SystemID.XBOX
+        val vitaHost = hostSystem == SystemID.PLAYSTATION_VITA
+        val legacyArc =
+            savedArc.takeUnless { useStandardForSession }?.let { profile ->
+                if (vitaHost) {
+                    profile.copy(mode = VitaControllerGeometry.orientationMode(profile.mode, landscape))
+                } else {
+                    profile
+                }
+            }
         val cartridge = game?.cartridgeId
         val motionStore = remember(context) { MotionArcSettings(context) }
         var selection by remember(cartridge, nativeMotionArc) {
@@ -159,9 +213,12 @@ internal fun XboxGameControls(
         val useMotionArc = capability != null && !physicalControllerConnected && !isTv
         val motionProfile = capability?.let(selection::profile)
         val arc = legacyArc.takeUnless { useMotionArc }
+        DisposableEffect(controllerType, landscape, motionProfile) {
+            onDispose { onControlModeReleased() }
+        }
         val standalone = supportsStandaloneGripActions(hostSystem) && StandaloneGripArcLayout.supports(controllerId)
         val gripChassis = standalone && arc?.mode == ArcControlMode.STANDARD_GRIPARC && !physicalControllerConnected
-        val hardwareBorder = gripChassis || border == DisplaySettingsStore.Border.STANDARD
+        val hardwareBorder = border == DisplaySettingsStore.Border.STANDARD
         val wiiuStandard =
             hostSystem == SystemID.WII_U && standalone && !physicalControllerConnected && !isTv &&
                 (arc == null || arc.mode == ArcControlMode.STANDARD)
@@ -182,14 +239,118 @@ internal fun XboxGameControls(
             remember(game, standalone) {
                 if (game != null && !standalone) runCatching { GripArcManifest.load(context) }.getOrNull() else null
             }
-        val viewport = video.value
         var chassisWindowBottom by remember { mutableFloatStateOf(0f) }
         val windowView = LocalView.current
         val origin = root.value
         val safeDrawing = WindowInsets.safeDrawing
         val safeGestures = WindowInsets.safeGestures
+        val pivotSettings = rememberPivotArcSettings().value
+        val pivotProfile =
+            if (arc?.mode == ArcControlMode.PIVOTARC && pivotGate != null && !physicalControllerConnected && !isTv) {
+                PivotArcSoloProfiles.forNativeHost(hostSystem, controllerId)
+            } else {
+                null
+            }
+        val fitVita =
+            vitaHost && (authoredDeck || useMotionArc || pivotProfile != null) &&
+                !physicalControllerConnected && !isTv
+        val preferredVita = measuredVitaVideo.value
+        val vitaSafe =
+            if (fitVita && origin != null) {
+                val scale = density.density
+                val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
+                PivotArcBounds(
+                    maxOf(safeDrawing.getLeft(density, direction), safeGestures.getLeft(density, direction)) /
+                        scale + 8f,
+                    maxOf(safeDrawing.getTop(density), safeGestures.getTop(density)) / scale + 8f,
+                    origin.width / scale -
+                        maxOf(safeDrawing.getRight(density, direction), safeGestures.getRight(density, direction)) /
+                        scale - 8f,
+                    if (pivotProfile != null) {
+                        pivotChassisBottom(
+                            origin.height / scale -
+                                maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)) / scale - 8f,
+                            chassisWindowBottom,
+                            windowView.rootView.height,
+                            maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)),
+                            scale,
+                        )
+                    } else {
+                        origin.height / scale -
+                            maxOf(safeDrawing.getBottom(density), safeGestures.getBottom(density)) / scale - 8f
+                    },
+                )
+            } else {
+                null
+            }
+        val vitaViewport =
+            if (fitVita && origin != null && preferredVita != null && vitaSafe != null && inventory != null) {
+                val scale = density.density
+                val preferred =
+                    PivotArcBounds(
+                        (preferredVita.left - origin.left) / scale,
+                        (preferredVita.top - origin.top) / scale,
+                        (preferredVita.right - origin.left) / scale,
+                        (preferredVita.bottom - origin.top) / scale,
+                    )
+                val fitted =
+                    remember(
+                        inventory,
+                        vitaSafe,
+                        preferred,
+                        landscape,
+                        motionProfile,
+                        pivotProfile,
+                        pivotSettings,
+                        gripChassis,
+                        directionSize,
+                    ) {
+                        VitaControllerGeometry.fit(
+                            inventory,
+                            vitaSafe,
+                            preferred,
+                            landscape,
+                            motionProfile,
+                            pivotProfile,
+                            pivotSettings,
+                            directionSize,
+                            gripChassis,
+                        )
+                    }
+                fitted?.let {
+                    Rect(
+                        origin.left + it.left * scale,
+                        origin.top + it.top * scale,
+                        origin.left + it.right * scale,
+                        origin.top + it.bottom * scale,
+                    )
+                }
+            } else {
+                null
+            }
+        val viewport = if (fitVita) vitaViewport ?: preferredVita else video.value
+        androidx.compose.runtime.LaunchedEffect(fitVita, vitaViewport, preferredVita, gripChassis) {
+            if (fitVita) {
+                val fitted = vitaViewport
+                if (fitted == null) {
+                    onViewportUnavailable()
+                } else {
+                    NativeViewportPolicy.inwardPixels(
+                        fitted.left,
+                        fitted.top,
+                        fitted.right,
+                        fitted.bottom,
+                    )?.let { pixels ->
+                        val bounds = AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom)
+                        onVitaViewport?.invoke(bounds, gripChassis) ?: onViewport(bounds)
+                    } ?: onViewportUnavailable()
+                }
+            }
+        }
         val motionFit =
-            if (useMotionArc && origin != null && viewport != null && motionProfile != null) {
+            if (useMotionArc && origin != null && viewport != null && motionProfile != null &&
+                (!fitVita || vitaViewport != null)
+            ) {
                 val scale = density.density
                 val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
                 val safe =
@@ -226,7 +387,8 @@ internal fun XboxGameControls(
         }
         val placement =
             if (motionFit == null && (arc?.mode == ArcControlMode.STANDARD_GRIPARC || authoredStandard) &&
-                inventory != null && viewport != null && origin != null && !physicalControllerConnected && !isTv
+                inventory != null && viewport != null && origin != null && !physicalControllerConnected && !isTv &&
+                (!fitVita || vitaViewport != null)
             ) {
                 val scale = density.density
                 val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
@@ -287,15 +449,8 @@ internal fun XboxGameControls(
             onDispose { pivotGate?.setGripEnabled(false) }
         }
         val latchedSlots = pivotGate?.gripLatches?.collectAsState()?.value.orEmpty()
-        val pivotSettings = rememberPivotArcSettings().value
-        val pivotProfile =
-            if (arc?.mode == ArcControlMode.PIVOTARC && pivotGate != null && !physicalControllerConnected && !isTv) {
-                PivotArcSoloProfiles.forNativeHost(hostSystem, controllerId)
-            } else {
-                null
-            }
         val pivotPlacement =
-            if (pivotProfile != null && viewport != null && origin != null) {
+            if (pivotProfile != null && viewport != null && origin != null && (!fitVita || vitaViewport != null)) {
                 val scale = density.density
                 val direction = androidx.compose.ui.unit.LayoutDirection.Ltr
                 val safe =
@@ -368,8 +523,27 @@ internal fun XboxGameControls(
             } else {
                 bounds
             }
+        val arcRects =
+            if (origin != null && placement != null) {
+                val scale = density.density
+                (placement.controls.values + placement.dock.targets.values).map {
+                    Rect(
+                        origin.left + it.left * scale,
+                        origin.top + it.top * scale,
+                        origin.left + it.right * scale,
+                        origin.top + it.bottom * scale,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+        ReportCartlinkFrame(
+            viewport,
+            if (physicalControllerConnected || isTv) emptyList() else measuredBounds.values + arcRects,
+        )
         val unavailable =
-            (useMotionArc && motionFit == null && origin != null && viewport != null) ||
+            (fitVita && origin != null && preferredVita != null && vitaViewport == null) ||
+                (useMotionArc && motionFit == null && origin != null && viewport != null) ||
                 (vitaStandard && placement == null && origin != null && viewport != null) ||
                 arc != null && arc.mode != ArcControlMode.STANDARD &&
                 (arc.mode != ArcControlMode.STANDARD_GRIPARC || placement == null) &&
@@ -385,8 +559,12 @@ internal fun XboxGameControls(
         if (settledFailure && !useStandardForSession) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = {
-                    useStandardForSession = true
-                    onLayoutFallback?.invoke()
+                    if (vitaHost) {
+                        settledFailure = false
+                    } else {
+                        useStandardForSession = true
+                        onLayoutFallback?.invoke()
+                    }
                 },
                 title = { androidx.compose.material3.Text("CARTDECK controller layout") },
                 text = {
@@ -405,7 +583,16 @@ internal fun XboxGameControls(
                     androidx.compose.material3.TextButton(onClick = {
                         useStandardForSession = true
                         onLayoutFallback?.invoke()
-                    }) { androidx.compose.material3.Text("Continue") }
+                    }) {
+                        androidx.compose.material3.Text(if (vitaHost) "Use native recovery controls" else "Continue")
+                    }
+                },
+                dismissButton = {
+                    if (vitaHost) {
+                        androidx.compose.material3.TextButton(onClick = { settledFailure = false }) {
+                            androidx.compose.material3.Text("Keep CARTDECK controls")
+                        }
+                    }
                 },
             )
         }
@@ -416,15 +603,21 @@ internal fun XboxGameControls(
             },
             onInputEvents = onInput,
         ) {
-            if (gripChassis || border != DisplaySettingsStore.Border.OFF) {
+            if (border != DisplaySettingsStore.Border.OFF) {
                 CartdeckConsoleShell(
                     tokens = tokens,
-                    videoBounds = video.value,
+                    videoBounds = viewport,
                     rootBounds = root.value,
                     isLandscape = landscape,
                     controlBounds = measuredBounds.values.toList(),
                     patternId = resolved.patternId,
                     stampId = resolved.stampId,
+                    finishId =
+                        if (vitaHost) {
+                            resolved.finishId
+                        } else {
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign.FINISH_NONE
+                        },
                     decal = resolved.decal,
                     // Native hosts currently provide baseline lighting, not core-feedback events.
                     lighting = resolved.lighting,
@@ -434,7 +627,7 @@ internal fun XboxGameControls(
                 )
             }
             if (border != DisplaySettingsStore.Border.OFF) {
-                SmartVisualSurround(display.effective.surroundArt, video.value, root.value)
+                SmartVisualSurround(display.effective.surroundArt, viewport, root.value)
             }
             if (standalone && hardwareBorder && placement != null) {
                 StandaloneGripArcHardware(placement, tokens, landscape, showGrip = gripChassis)
@@ -442,7 +635,7 @@ internal fun XboxGameControls(
             if (motionFit == null && (!standalone || placement == null) && (hardwareBorder || activePivot)) {
                 CartdeckHardwareSeats(
                     rootBounds = root.value,
-                    videoBounds = video.value,
+                    videoBounds = viewport,
                     inputBounds = measuredBounds,
                     tokens = tokens,
                     edition = edition,
@@ -470,16 +663,24 @@ internal fun XboxGameControls(
                             )
                         )
                 val dedicatedHardwareLayout =
-                    landscape && (hardwareBorder || authoredStandard || useMotionArc) &&
+                    landscape &&
                         (arc == null || arc.mode == ArcControlMode.STANDARD || gripArcLandscape)
                 ConstraintLayout(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        if (landscape) {
+                            Modifier.fillMaxSize().windowInsetsPadding(
+                                safeDrawing,
+                            )
+                        } else {
+                            Modifier.fillMaxSize()
+                        },
                     constraintSet =
                         GameScreenLayout.buildConstraintSet(
                             landscape,
                             !dedicatedHardwareLayout,
                             CartdeckViewportPolicy.PortraitMode.STANDARD,
                             hardwareLandscape = dedicatedHardwareLayout,
+                            gameFirst = !hardwareBorder,
                             gripArcLandscape = gripArcLandscape || (landscape && useMotionArc),
                             motionArcLandscape = landscape && useMotionArc,
                             nativeMotionArc = useMotionArc,
@@ -530,16 +731,20 @@ internal fun XboxGameControls(
                                         measured.left + fit.right,
                                         measured.top + fit.bottom,
                                     )
-                                if (video.value != fitted) video.value = fitted
-                                NativeViewportPolicy.inwardPixels(
-                                    fitted.left,
-                                    fitted.top,
-                                    fitted.right,
-                                    fitted.bottom,
-                                )?.let { pixels ->
-                                    onViewport(
-                                        AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom),
-                                    )
+                                if (fitVita) {
+                                    if (measuredVitaVideo.value != fitted) measuredVitaVideo.value = fitted
+                                } else {
+                                    if (video.value != fitted) video.value = fitted
+                                    NativeViewportPolicy.inwardPixels(
+                                        fitted.left,
+                                        fitted.top,
+                                        fitted.right,
+                                        fitted.bottom,
+                                    )?.let { pixels ->
+                                        onViewport(
+                                            AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom),
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -569,61 +774,75 @@ internal fun XboxGameControls(
                         )
                     }
                 }
-                if (motionFit != null) {
-                    MotionArcNativeControls(motionFit, hardwareBorder, tokens, hostSystem, wiiuPro)
-                }
-                if (pivotPlacement != null && pivotProfile != null) {
-                    PivotArcControlGroup(
-                        placement = pivotPlacement,
-                        system = hostSystem,
-                        heldKeys = pivotHeld,
-                        accent = tokens.accent,
-                        onToggleHold = onTogglePivotHold,
-                        touchController = controllerId,
-                        soloProfile = pivotProfile,
-                    )
-                }
-                if (placement != null && !physicalControllerConnected && !isTv) {
-                    GripArcCombinedControls(placement, standalone = standalone)
-                }
-                if (placement != null && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
-                    !physicalControllerConnected && !isTv
-                ) {
-                    GripArcAccessory(
-                        placement.dock,
-                        arc,
-                        tokens,
-                        false,
-                        false,
-                        onPressed = { slot, pressed, keys ->
-                            if (!standalone) {
-                                onGripPressed(slot, pressed, keys)
-                            } else if (gripEnabled && canUseGrip()) {
-                                when (val action = StandaloneGripArcLayout.guestAction(arc, slot, placement.native)) {
-                                    GripArcAction.OpenMenu -> if (pressed) onGripMenu()
-                                    null -> Unit
-                                    else -> pivotGate?.applyGripAction(slot, pressed, action, scope)
+                val controlLayer: @Composable () -> Unit = {
+                    if (motionFit != null) {
+                        MotionArcNativeControls(motionFit, hardwareBorder, tokens, hostSystem, wiiuPro)
+                    }
+                    if (pivotPlacement != null && pivotProfile != null) {
+                        PivotArcControlGroup(
+                            placement = pivotPlacement,
+                            system = hostSystem,
+                            heldKeys = pivotHeld,
+                            accent = tokens.accent,
+                            onToggleHold = onTogglePivotHold,
+                            touchController = controllerId,
+                            soloProfile = pivotProfile,
+                        )
+                    }
+                    if (placement != null && !physicalControllerConnected && !isTv) {
+                        GripArcCombinedControls(placement, standalone = standalone)
+                    }
+                    if (placement != null && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                        !physicalControllerConnected && !isTv
+                    ) {
+                        GripArcAccessory(
+                            placement.dock,
+                            arc,
+                            tokens,
+                            false,
+                            false,
+                            onPressed = { slot, pressed, keys ->
+                                if (!standalone) {
+                                    onGripPressed(slot, pressed, keys)
+                                } else if (gripEnabled && canUseGrip()) {
+                                    val action = StandaloneGripArcLayout.guestAction(arc, slot, placement.native)
+                                    when (action) {
+                                        GripArcAction.OpenMenu -> if (pressed) onGripMenu()
+                                        null -> Unit
+                                        else -> pivotGate?.applyGripAction(slot, pressed, action, scope)
+                                    }
                                 }
-                            }
-                        },
-                        inputLabels =
-                            if (standalone) {
-                                StandaloneGripArcLayout.actionLabels(placement.native)
-                            } else {
-                                GripArcInputCatalog.forSystem(hostSystem).associate { it.code to it.label }
                             },
-                        typedActions = standalone,
-                        latchedSlots = latchedSlots,
-                        drawHousing = hardwareBorder && !standalone,
-                        lighting = resolved.lighting,
-                        highContrast = appearance.highContrast,
-                    )
+                            inputLabels =
+                                if (standalone) {
+                                    StandaloneGripArcLayout.actionLabels(placement.native)
+                                } else {
+                                    GripArcInputCatalog.forSystem(hostSystem).associate { it.code to it.label }
+                                },
+                            typedActions = standalone,
+                            latchedSlots = latchedSlots,
+                            drawHousing = hardwareBorder && !standalone,
+                            lighting = resolved.lighting,
+                            highContrast = appearance.highContrast,
+                        )
+                    }
+                }
+                if (vitaHost) {
+                    Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) { controlLayer() }
+                } else {
+                    controlLayer()
                 }
             }
         }
         if (motionFit != null && motionProfile != null && capability != null) {
             CompositionLocalProvider(LocalLemuroidPadTheme provides theme) {
-                MotionArcNativeEntries(motionFit, motionProfile, nativeMotionArc, capability)
+                if (directionSystem == SystemID.PLAYSTATION_VITA) {
+                    Box(Modifier.fillMaxSize().alpha(controlOpacity.coerceIn(.4f, 1f))) {
+                        MotionArcNativeEntries(motionFit, motionProfile, nativeMotionArc, capability)
+                    }
+                } else {
+                    MotionArcNativeEntries(motionFit, motionProfile, nativeMotionArc, capability)
+                }
             }
         }
     }

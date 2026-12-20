@@ -1,0 +1,111 @@
+name: CARTDECK Windows engine isolation
+on:
+  push:
+    branches: ['integration/win-01e-engine-isolation']
+    paths: ['cartdeck-windows/**', '.github/workflows/cartdeck-windows-engine-isolation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine_x64:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and prove stable mGBA engine
+        shell: pwsh
+        run: ./cartdeck-windows/engines/build-mgba.ps1 -Architecture x64 -OutputDirectory engine-output
+      - name: Recheck engine bundle
+        run: python cartdeck-windows/engines/manifest.py verify --directory engine-output --arch x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartdeck-engine-mgba-x64
+          path: engine-output/
+          if-no-files-found: error
+          retention-days: 90
+  installer_x64:
+    needs: engine_x64
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: x64
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cartdeck-engine-mgba-x64
+          path: cartdeck-windows/native-package
+      - name: Verify architecture and bundle integrity before packaging
+        shell: pwsh
+        run: |
+          $settings = java -XshowSettings:properties -version 2>&1 | Out-String
+          if ($settings -notmatch 'os\.arch\s*=\s*(amd64|x86_64)\b') { throw 'Wrong JVM architecture' }
+          python cartdeck-windows/engines/manifest.py verify --directory cartdeck-windows/native-package --arch x64
+          if ($LASTEXITCODE) { throw 'engine bundle verification failed' }
+          python cartdeck-windows/native/make_fixture.py "$env:RUNNER_TEMP/fixture.gba"
+          if ($LASTEXITCODE) { throw 'fixture generation failed' }
+          "CARTDECK_VIEWPORT_FIXTURE=$env:RUNNER_TEMP/fixture.gba" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify application and package MSI
+        working-directory: cartdeck-windows
+        run: gradle --no-daemon check packageMsi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartdeck-windows-isolation-x64
+          path: cartdeck-windows/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 90
+  engine_arm64:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and prove stable mGBA engine
+        shell: pwsh
+        run: ./cartdeck-windows/engines/build-mgba.ps1 -Architecture arm64 -OutputDirectory engine-output
+      - name: Recheck engine bundle
+        run: python cartdeck-windows/engines/manifest.py verify --directory engine-output --arch arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartdeck-engine-mgba-arm64
+          path: engine-output/
+          if-no-files-found: error
+          retention-days: 90
+  installer_arm64:
+    needs: engine_arm64
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: aarch64
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cartdeck-engine-mgba-arm64
+          path: cartdeck-windows/native-package
+      - name: Verify architecture and bundle integrity before packaging
+        shell: pwsh
+        run: |
+          $settings = java -XshowSettings:properties -version 2>&1 | Out-String
+          if ($settings -notmatch 'os\.arch\s*=\s*(aarch64|arm64)\b') { throw 'Wrong JVM architecture' }
+          python cartdeck-windows/engines/manifest.py verify --directory cartdeck-windows/native-package --arch arm64
+          if ($LASTEXITCODE) { throw 'engine bundle verification failed' }
+          python cartdeck-windows/native/make_fixture.py "$env:RUNNER_TEMP/fixture.gba"
+          if ($LASTEXITCODE) { throw 'fixture generation failed' }
+          "CARTDECK_VIEWPORT_FIXTURE=$env:RUNNER_TEMP/fixture.gba" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify application and package MSI
+        working-directory: cartdeck-windows
+        run: gradle --no-daemon check packageMsi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartdeck-windows-isolation-arm64
+          path: cartdeck-windows/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 90

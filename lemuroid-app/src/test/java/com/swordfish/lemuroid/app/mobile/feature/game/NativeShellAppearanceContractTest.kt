@@ -15,7 +15,13 @@ class NativeShellAppearanceContractTest {
                     .firstOrNull { it.isFile }
                     ?: error("Gameplay source is unavailable: $name")
             val text = source.readText()
-            assertTrue(text.contains("val resolved = rememberGameplayAppearance()"))
+            val resolverCall =
+                if (name == "XboxGameControls.kt") {
+                    "val resolved = rememberGameplayAppearance(appearanceOverride)"
+                } else {
+                    "val resolved = rememberGameplayAppearance()"
+                }
+            assertTrue("$name must use the shared appearance resolver", text.contains(resolverCall))
             assertFalse(text.contains("ShelfStore("))
             val shellCall = text.substringAfter("CartdeckConsoleShell(").substringBefore("\n                )")
             listOf(

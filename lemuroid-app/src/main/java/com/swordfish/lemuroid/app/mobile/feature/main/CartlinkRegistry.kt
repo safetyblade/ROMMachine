@@ -64,6 +64,7 @@ internal data class CartlinkCompanionSpec(
 
 internal object CartlinkRegistry {
     const val POKEDECK_ID = "pokedeck"
+    const val FIGHTDEX_ID = "fightdex"
     const val PROTOCOL_VERSION_V1 = 1
     const val PROTOCOL_VERSION_V2 = 2
     const val MAX_V1_PAYLOAD_BYTES = 2048
@@ -125,7 +126,46 @@ internal object CartlinkRegistry {
             },
         )
 
-    val companions: List<CartlinkCompanionSpec> = listOf(pokedeck)
+    val fightdex =
+        CartlinkCompanionSpec(
+            id = FIGHTDEX_ID,
+            displayName = "FIGHTDEX",
+            summary = "Fighting-game moves, combos and interactive reference training.",
+            iconRes = R.drawable.cartdeck_brand_cartlink,
+            trustedOrigin = "https://fightdex.vercel.app/",
+            entryUrl = "https://fightdex.vercel.app/cartlink-reference.html",
+            allowedSubresourceHosts = mapOf("fightdex.vercel.app" to listOf("/")),
+            capabilities =
+                setOf(
+                    CartlinkCapability.INTERACTIVE_PANEL,
+                    CartlinkCapability.FULL_SCREEN_WORKSPACE,
+                    CartlinkCapability.PINNED_REFERENCE,
+                    CartlinkCapability.DOCKED_REFERENCE,
+                ),
+            supportedModes =
+                setOf(
+                    CartlinkPresentationMode.PANEL,
+                    CartlinkPresentationMode.FULL_SCREEN,
+                    CartlinkPresentationMode.PINNED,
+                    CartlinkPresentationMode.DOCKED,
+                    CartlinkPresentationMode.CLOSED,
+                ),
+            protocolVersion = PROTOCOL_VERSION_V2,
+            juniorAllowed = false,
+            requiresConfiguration = false,
+            compatibilityMatcher = { game ->
+                if (CartlinkContextProtocol.fightingEdition(game.title) != null ||
+                    CartlinkContextProtocol.fightingEdition(game.displayName()) != null ||
+                    CartlinkContextProtocol.fightingEdition(game.fileName) != null
+                ) {
+                    CartlinkRecommendation(CartlinkMatchKind.RECOMMENDED, "FIGHTDEX edition match")
+                } else {
+                    CartlinkRecommendation(CartlinkMatchKind.AVAILABLE, "Available for manual assignment")
+                }
+            },
+        )
+
+    val companions: List<CartlinkCompanionSpec> = listOf(pokedeck, fightdex)
 
     fun byId(id: String?): CartlinkCompanionSpec? = companions.firstOrNull { it.id == id }
 
@@ -453,7 +493,14 @@ internal object CartlinkProtocol {
                     val interactive =
                         if (obj.has("interactive")) {
                             obj.getJSONObject("interactive").toString().also {
-                                require(CartlinkCardContract.parse(it) != null)
+                                val parsed = requireNotNull(CartlinkCardContract.parse(it))
+                                require(
+                                    spec.id == CartlinkRegistry.FIGHTDEX_ID ||
+                                        (
+                                            parsed !is CartlinkCard.Playlist &&
+                                                (parsed !is CartlinkCard.Combo || parsed.trainer == null)
+                                        ),
+                                )
                             }
                         } else {
                             null

@@ -36,6 +36,7 @@ import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsSwitch
 import com.swordfish.lemuroid.app.utils.android.settings.booleanPreferenceState
 import com.swordfish.lemuroid.app.utils.android.settings.indexPreferenceState
 import com.swordfish.lemuroid.app.utils.android.stringListResource
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 
 @Composable
 fun SettingsScreen(
@@ -188,11 +189,13 @@ private fun MiscSettings(
             subtitle = { Text("Firmware, fonts, game installation and recovery") },
             onClick = { navController.navigateToRoute(MainRoute.CONSOLE_VITA) },
         )
-        LemuroidSettingsMenuLink(
-            title = { Text("PlayStation 3") },
-            subtitle = { Text("ARMSX3, RPCS3 Libretro, firmware, users and saves") },
-            onClick = { navController.navigateToRoute(MainRoute.CONSOLE_PS3) },
-        )
+        if (NativeGameSystems.ps3Active) {
+            LemuroidSettingsMenuLink(
+                title = { Text("PlayStation 3") },
+                subtitle = { Text("ARMSX3, RPCS3 Libretro, firmware, users and saves") },
+                onClick = { navController.navigateToRoute(MainRoute.CONSOLE_PS3) },
+            )
+        }
         LemuroidSettingsMenuLink(
             title = { Text("Console Manager") },
             subtitle = { Text("Managed console volumes, inventory and readiness") },

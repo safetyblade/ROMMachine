@@ -1,0 +1,124 @@
+name: CARTDECK Windows classic engine candidates
+on:
+  push:
+    branches: ['integration/win-01e-classic']
+    paths: ['cartdeck-windows/engines/classic/**', '.github/workflows/cartdeck-windows-classic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [mgba, nestopia, snes9x, genesis-plus-gx]
+        target:
+          - {runner: windows-2025, arch: x64, cmake: x64, shell: CLANG64, toolchain: mingw-w64-clang-x86_64-clang}
+          - {runner: windows-11-arm, arch: arm64, cmake: ARM64, shell: CLANGARM64, toolchain: mingw-w64-clang-aarch64-clang}
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned mGBA ABI and selected engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone --filter=blob:none https://github.com/mgba-emu/mgba.git engine-mgba
+          if ($LASTEXITCODE) { throw 'mGBA checkout failed' }
+          git -C engine-mgba checkout --detach 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
+          if ($LASTEXITCODE) { throw 'mGBA pin failed' }
+          $engine = '${{ matrix.engine }}'
+          $pins = @{
+            nestopia = @('libretro/nestopia','d071ee07c39b5501bb7de5122beae05e11649fc6','COPYING')
+            snes9x = @('libretro/snes9x','af870e0e46e02c64818d02db221040cc06d4aafc','LICENSE')
+            'genesis-plus-gx' = @('libretro/Genesis-Plus-GX','51348f65738b0c75f4b8b4488fbc67645e3769af','LICENSE.txt')
+          }
+          New-Item -ItemType Directory -Force candidate-output | Out-Null
+          if ($engine -eq 'mgba') {
+            Copy-Item engine-mgba/LICENSE candidate-output/UPSTREAM-LICENSE
+            'https://github.com/mgba-emu/mgba/tree/26b7884bc25a5933960f3cdcd98bac1ae14d42e2' | Set-Content candidate-output/SOURCE.txt
+          } else {
+            $pin = $pins[$engine]
+            git clone --filter=blob:none "https://github.com/$($pin[0]).git" engine-source
+            if ($LASTEXITCODE) { throw 'candidate checkout failed' }
+            git -C engine-source checkout --detach $pin[1]
+            if ($LASTEXITCODE) { throw 'candidate pin failed' }
+            git -C engine-source submodule update --init --recursive
+            if ($LASTEXITCODE) { throw 'candidate submodule checkout failed' }
+            Copy-Item "engine-source/$($pin[2])" candidate-output/UPSTREAM-LICENSE
+            "https://github.com/$($pin[0])/tree/$($pin[1])" | Set-Content candidate-output/SOURCE.txt
+          }
+      - name: Build architecture-native execution probe and fixture pair
+        shell: pwsh
+        run: |
+          cmake -S cartdeck-windows/engines/classic -B probe-build -A ${{ matrix.target.cmake }} "-DLIBRETRO_INCLUDE=$pwd/engine-mgba/src/platform/libretro"
+          if ($LASTEXITCODE) { throw 'probe configure failed' }
+          cmake --build probe-build --config Release
+          if ($LASTEXITCODE) { throw 'probe build failed' }
+          python cartdeck-windows/engines/classic/make_fixtures.py classic-fixtures
+          if ($LASTEXITCODE) { throw 'fixture generation failed' }
+      - name: Build mGBA natively
+        if: matrix.engine == 'mgba'
+        shell: pwsh
+        run: |
+          cmake -S engine-mgba -B mgba-build -A ${{ matrix.target.cmake }} "-DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5" -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DLIBMGBA_ONLY=ON -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF
+          if ($LASTEXITCODE) { throw 'mGBA configure failed' }
+          cmake --build mgba-build --config Release --target mgba_libretro
+          if ($LASTEXITCODE) { throw 'mGBA build failed' }
+          Copy-Item mgba-build/Release/mgba_libretro.dll candidate-output/core.dll
+      - uses: msys2/setup-msys2@v2
+        if: matrix.engine != 'mgba'
+        with:
+          msystem: ${{ matrix.target.shell }}
+          update: true
+          install: make ${{ matrix.target.toolchain }}
+      - name: Build pinned candidate libretro core
+        if: matrix.engine != 'mgba'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          case "${{ matrix.engine }}" in
+            nestopia) make -C engine-source/libretro -j2 platform=win CC=clang CXX=clang++ 'SHARED=-shared -static -Wl,--export-all-symbols'; cp engine-source/libretro/nestopia_libretro.dll candidate-output/core.dll ;;
+            snes9x) make -C engine-source/libretro -j2 platform=win CC=clang CXX=clang++ 'SHARED=-shared -static -Wl,--export-all-symbols'; cp engine-source/libretro/snes9x_libretro.dll candidate-output/core.dll ;;
+            genesis-plus-gx) make -C engine-source -f Makefile.libretro -j2 platform=win CC=clang CXX=clang++ 'SHARED=-shared -static -Wl,--export-all-symbols'; cp engine-source/genesis_plus_gx_libretro.dll candidate-output/core.dll ;;
+          esac
+      - name: Reject wrong architecture and record candidate provenance
+        shell: pwsh
+        run: |
+          python cartdeck-windows/engines/classic/verify_machine.py "${{ matrix.target.arch }}" "${{ matrix.engine }}" candidate-output/core.dll probe-build/Release/classic-probe.exe
+          if ($LASTEXITCODE) { throw 'candidate machine mismatch' }
+      - name: Execute Game Boy and Game Boy Color fixtures
+        if: matrix.engine == 'mgba'
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($system in @('gb','gbc')) {
+            & ./probe-build/Release/classic-probe.exe candidate-output/core.dll $system "classic-fixtures/cartdeck-0.$system" "classic-fixtures/cartdeck-1.$system" | Tee-Object -FilePath candidate-output/receipt.log -Append
+            if ($LASTEXITCODE) { $failed = $true; Write-Host "Guest execution failed: $system" }
+          }
+          if ($failed) { throw 'One or more handheld fixtures failed' }
+      - name: Execute classic-console fixtures
+        if: matrix.engine != 'mgba'
+        shell: msys2 {0}
+        run: |
+          set -uo pipefail
+          case "${{ matrix.engine }}" in
+            nestopia) systems="nes" ;;
+            snes9x) systems="sfc" ;;
+            genesis-plus-gx) systems="md sms gg" ;;
+          esac
+          failed=0
+          for system in $systems; do
+            ./probe-build/Release/classic-probe.exe candidate-output/core.dll "$system" "classic-fixtures/cartdeck-0.$system" "classic-fixtures/cartdeck-1.$system" | tee -a candidate-output/receipt.log || failed=1
+          done
+          exit "$failed"
+      - name: Record evidence (not promoted)
+        shell: pwsh
+        run: |
+          Write-Host "CLASSIC_CANDIDATE_PASS engine=${{ matrix.engine }} architecture=${{ matrix.target.arch }} promoted=0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartdeck-classic-candidate-${{ matrix.engine }}-${{ matrix.target.arch }}
+          path: candidate-output/
+          if-no-files-found: error
+          retention-days: 30

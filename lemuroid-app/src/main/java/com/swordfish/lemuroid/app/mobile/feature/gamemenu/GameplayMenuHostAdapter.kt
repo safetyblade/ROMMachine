@@ -11,6 +11,7 @@ internal enum class GameplayMenuHostKind {
     ARMSX2,
     CEMU,
     PS3,
+    VITA3K,
 }
 
 internal object GameplayMenuHostProfiles {
@@ -40,6 +41,13 @@ internal object GameplayMenuHostProfiles {
                 GameplayMenuHostCapabilities(
                     canPause = true,
                     saveMethodDescription = "Save inside the PS2 game to its existing memory card.",
+                )
+            GameplayMenuHostKind.VITA3K ->
+                GameplayMenuHostCapabilities(
+                    canPause = true,
+                    saveMethodDescription =
+                        "Save and load through the game itself. Vita savedata stays on this device. " +
+                            "Emulator save states are unavailable.",
                 )
             GameplayMenuHostKind.PS3 ->
                 GameplayMenuHostCapabilities(

@@ -22,6 +22,63 @@ internal sealed interface CartlinkSearchEvent {
 
 /** Bounded v2 search extension. Existing v1/v2 pin messages remain unchanged. */
 internal object CartlinkSearchProtocol {
+    // FightDEX renders its own move picker but still negotiates v2 search for pin delivery.
+    // PokéDeck's page search hides its fields if it receives search-init.
+    enum class Mode(val inPage: Boolean, val negotiate: Boolean) {
+        ANDROID(false, true),
+        BUILDER(true, true),
+        PAGE(true, false),
+    }
+
+    fun mode(
+        companion: String,
+        pageSearch: Boolean,
+    ): Mode =
+        when {
+            companion == CartlinkRegistry.FIGHTDEX_ID -> Mode.BUILDER
+            companion == CartlinkRegistry.POKEDECK_ID && pageSearch -> Mode.PAGE
+            else -> Mode.ANDROID
+        }
+
+    fun lookup(
+        companion: String,
+        kind: String,
+        query: String,
+    ): String =
+        if (companion == CartlinkRegistry.POKEDECK_ID && kind == "pokemon" && query.trim().equals("Metung", true)) {
+            "Metang"
+        } else {
+            query
+        }
+
+    // A provider can refresh its game, fighter or installed packs without changing the query.
+    // Retire the last request before debounce so those results cannot reopen stale records.
+    class Request(
+        val id: Int,
+        val query: String,
+        val kind: String,
+        val offset: Int,
+    ) {
+        fun matches(response: CartlinkSearchEvent.Results): Boolean =
+            response.requestId == id && response.query == query && response.kind == kind && response.offset == offset
+
+        fun timeout() =
+            CartlinkSearchEvent.Results(
+                id,
+                query,
+                kind,
+                offset,
+                0,
+                emptyList(),
+                "Search timed out. Retry or reopen the companion.",
+            )
+    }
+
+    fun showResults(
+        companionId: String,
+        query: String,
+    ): Boolean = companionId == CartlinkRegistry.FIGHTDEX_ID || query.isNotBlank()
+
     private val idPattern = Regex("[-a-z0-9]{1,100}")
     private val kindPattern = Regex("[-a-z0-9]{1,32}")
 

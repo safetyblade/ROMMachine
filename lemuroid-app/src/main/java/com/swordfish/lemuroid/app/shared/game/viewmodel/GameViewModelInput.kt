@@ -133,7 +133,7 @@ class GameViewModelInput(
                 calibratedAxis(event, MotionEvent.AXIS_GAS),
             ).coerceIn(0f, 1f)
         // Source 4 is the versioned CARTDECK host's pair of analog trigger axes.
-        retroGameView.retroGameView?.sendMotionEvent(4, left, right, port)
+        retroGameView.forwardObservedMotion(4, left, right, port)
     }
 
     private val controllerConfigsState = MutableStateFlow<Map<Int, ControllerConfig>>(mapOf())
@@ -197,8 +197,8 @@ class GameViewModelInput(
         val xVal = events.maxByOrNull { abs(it.x) }?.x ?: 0f
         val yVal = events.maxByOrNull { abs(it.y) }?.y ?: 0f
 
-        retroGameView.retroGameView?.sendMotionEvent(MOTION_SOURCE_DPAD, xVal, yVal, port)
-        retroGameView.retroGameView?.sendMotionEvent(MOTION_SOURCE_ANALOG_LEFT, xVal, yVal, port)
+        retroGameView.forwardObservedMotion(MOTION_SOURCE_DPAD, xVal, yVal, port)
+        retroGameView.forwardObservedMotion(MOTION_SOURCE_ANALOG_LEFT, xVal, yVal, port)
 
         sendStickMotion(
             event,
@@ -226,7 +226,7 @@ class GameViewModelInput(
             } else {
                 coords.x to coords.y
             }
-        retroGameView.retroGameView?.sendMotionEvent(source, x, y, port)
+        retroGameView.forwardObservedMotion(source, x, y, port)
     }
 
     private fun sendDPADMotion(
@@ -236,7 +236,7 @@ class GameViewModelInput(
         yAxis: Int,
         port: Int,
     ) {
-        retroGameView.retroGameView?.sendMotionEvent(
+        retroGameView.forwardObservedMotion(
             source,
             calibratedAxis(event, xAxis),
             calibratedAxis(event, yAxis),
@@ -363,6 +363,7 @@ class GameViewModelInput(
 
     fun releasePhysicalInputs() {
         inputGeneration++
+        retroGameView.cartlinkInput.reset()
         menuChord.clear()
         pivotArcHoldGate.clear()
         val view = retroGameView.retroGameView ?: return
@@ -472,9 +473,9 @@ class GameViewModelInput(
             }
             (lastPorts.values.toSet() + forwarded.values.map { it.first }).forEach { port ->
                 listOf(MOTION_SOURCE_DPAD, MOTION_SOURCE_ANALOG_LEFT, MOTION_SOURCE_ANALOG_RIGHT).forEach { source ->
-                    retroGameView.retroGameView?.sendMotionEvent(source, 0f, 0f, port)
+                    retroGameView.forwardObservedMotion(source, 0f, 0f, port)
                 }
-                if (hasNativeTriggers) retroGameView.retroGameView?.sendMotionEvent(4, 0f, 0f, port)
+                if (hasNativeTriggers) retroGameView.forwardObservedMotion(4, 0f, 0f, port)
             }
             forwarded.clear()
             pressedByDevice.clear()
@@ -635,6 +636,7 @@ class GameViewModelInput(
                                 source = "physical:${device.id}:${output.first}",
                                 mappedKey = output.second,
                                 action = action,
+                                port = output.first,
                             )
                         }
                     }
@@ -703,6 +705,7 @@ class GameViewModelInput(
                         source = "axis:$port:$code",
                         mappedKey = code,
                         action = action,
+                        port = port,
                     )
                 }
                 digital.update(port, next).forEach { edge ->

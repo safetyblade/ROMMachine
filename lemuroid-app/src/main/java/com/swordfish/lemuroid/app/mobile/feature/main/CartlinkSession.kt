@@ -49,7 +49,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,6 +157,14 @@ internal fun inferredPokemonEdition(game: Game): String? {
             "pokemon ultra sun" to "ultra-sun-ultra-moon", "pokemon ultra moon" to "ultra-sun-ultra-moon",
         )
     return editions[title]
+}
+
+internal fun pokemonVersion(game: Game): String? {
+    if (inferredPokemonEdition(game) == null) return null
+    return game.displayName().lowercase().substringBefore("(").trim().removeSuffix(" version")
+        .substringAfter(" ").replace(" ", "").replace("black2", "black-2").replace("white2", "white-2")
+        .replace("omegaruby", "omega-ruby").replace("alphasapphire", "alpha-sapphire")
+        .replace("ultrasun", "ultra-sun").replace("ultramoon", "ultra-moon")
 }
 
 internal fun inferredGeneration(game: Game): Int? {
@@ -270,9 +280,12 @@ internal fun CartlinkCompanionSelector(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val junior = ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR
     val recommendations =
-        remember(game.cartridgeId, game.title, game.customName) {
-            CartlinkRegistry.installedRecommendations(context, game)
+        remember(game.cartridgeId, game.title, game.customName, junior) {
+            CartlinkRegistry.installedRecommendations(context, game).filter { (spec, _) ->
+                !junior || spec.juniorAllowed
+            }
         }
     val assignedId = prefs.assignedCompanionId
     val selectedGen = prefs.setting(CartlinkRegistry.POKEDECK_ID, "generation")?.toIntOrNull() ?: 0
@@ -421,7 +434,7 @@ internal fun CartlinkCompanionSelector(
                             if (!isAssigned) {
                                 OutlinedButton(
                                     onClick = { onPrefsChanged(prefs.withAssignedCompanion(spec.id)) },
-                                    modifier = Modifier.heightIn(min = 40.dp),
+                                    modifier = Modifier.heightIn(min = 40.dp).testTag("cartlink-assign-${spec.id}"),
                                 ) { Text("Assign to cartridge", maxLines = 1, softWrap = false) }
                             } else {
                                 OutlinedButton(
@@ -431,6 +444,75 @@ internal fun CartlinkCompanionSelector(
                             }
                         }
 
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Share last saved party")
+                                    Text(
+                                        "Supported exact editions only. Not live battle data.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                Switch(
+                                    checked = prefs.setting(spec.id, "saved-party") == "true",
+                                    onCheckedChange = { enabled ->
+                                        onPrefsChanged(
+                                            prefs.withSetting(spec.id, "saved-party", if (enabled) "true" else null),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Detect current battle")
+                                    Text(
+                                        "Optional · supported GBA editions. Manual search remains available.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                Switch(
+                                    checked = prefs.setting(spec.id, "live-battle") == "true",
+                                    onCheckedChange = { enabled ->
+                                        onPrefsChanged(
+                                            prefs.withSetting(spec.id, "live-battle", if (enabled) "true" else null)
+                                                .let {
+                                                    if (enabled) {
+                                                        it
+                                                    } else {
+                                                        it.withSetting(spec.id, "follow-encounter", null)
+                                                    }
+                                                },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (spec.id == CartlinkRegistry.POKEDECK_ID && isAssigned && !junior) {
+                            val detectionEnabled = prefs.setting(spec.id, "live-battle") == "true"
+                            val follow = detectionEnabled && prefs.setting(spec.id, "follow-encounter") == "true"
+                            Text("Display mode", style = MaterialTheme.typography.labelMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !follow,
+                                    onClick = { onPrefsChanged(prefs.withSetting(spec.id, "follow-encounter", null)) },
+                                    label = { Text("Manual") },
+                                )
+                                FilterChip(
+                                    selected = follow,
+                                    enabled = detectionEnabled,
+                                    onClick = {
+                                        onPrefsChanged(prefs.withSetting(spec.id, "follow-encounter", "true"))
+                                    },
+                                    label = { Text("Follow Encounter") },
+                                )
+                            }
+                            Text(
+                                "Automatic card is separate. Manual pins are never replaced.",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                         if (CartlinkCapability.GENERATION_RULESET in spec.capabilities) {
                             HorizontalDivider()
                             Text(
@@ -503,12 +585,42 @@ internal fun Consult(
     onUnlockReference: (() -> Unit)? = null,
     onUnpinReference: (() -> Unit)? = null,
     onPrefsUpdated: ((CartlinkCartridgePrefs) -> Unit)? = null,
+    savedPartySnapshot: String? = null,
+    liveBattleSnapshot: String? = null,
 ) {
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
     var prefs by remember(game.cartridgeId) { mutableStateOf(CartlinkPreferencesStore.load(context, game)) }
-    val assignedInitial = remember(game.cartridgeId) { CartlinkPreferencesStore.activeCompanion(context, game) }
+    val assignedInitial =
+        remember(game.cartridgeId, isJunior) {
+            CartlinkPreferencesStore.activeCompanion(context, game)?.takeIf { !isJunior || it.juniorAllowed }
+        }
+    val workspaceKey = settings(context, game).name
+    LaunchedEffect(workspaceKey) {
+        context.getSharedPreferences("cartlink", 0).edit()
+            .putLong("restore-$workspaceKey", System.nanoTime()).apply()
+    }
+    var pageSearch by remember(workspaceKey) { mutableStateOf(true) }
+    var targetPokemon by remember(workspaceKey) { mutableStateOf<String?>(null) }
     var activeSpec by remember(game.cartridgeId) { mutableStateOf(assignedInitial) }
+    val practice =
+        remember(workspaceKey, activeSpec?.id) {
+            if (activeSpec?.id == CartlinkRegistry.FIGHTDEX_ID) {
+                val saved = CompanionState().apply { bindWorkspace(context, game, workspaceKey) }
+                (listOfNotNull(saved.reference) + saved.otherPins()).filter {
+                    it.interactiveCard?.let(CartlinkCardContract::parse) is CartlinkCard.Playlist
+                }
+            } else {
+                emptyList()
+            }
+        }
+    var editingPlaylist by remember(workspaceKey) {
+        mutableStateOf(context.getSharedPreferences("cartlink", 0).getBoolean("browse-$workspaceKey", false))
+    }
+    LaunchedEffect(workspaceKey) {
+        context.getSharedPreferences("cartlink", 0).edit().remove("browse-$workspaceKey").apply()
+    }
+    var advancedPokemon by remember(workspaceKey) { mutableStateOf(false) }
     var showSelector by remember(game.cartridgeId, initialShowSelector) {
         mutableStateOf(initialShowSelector || assignedInitial == null)
     }
@@ -517,6 +629,8 @@ internal fun Consult(
     BackHandler {
         when {
             showSelector && activeSpec != null && !initialShowSelector -> showSelector = false
+            editingPlaylist && practice.isNotEmpty() -> editingPlaylist = false
+            advancedPokemon && activeSpec?.id == CartlinkRegistry.POKEDECK_ID -> advancedPokemon = false
             fullScreen && onToggleFullScreen != null -> onToggleFullScreen(false)
             else -> close()
         }
@@ -604,6 +718,56 @@ internal fun Consult(
                     onUnpinReference = onUnpinReference,
                 )
             }
+        } else if (isJunior && !currentSpec.juniorAllowed) {
+            Text("This companion is unavailable for the active profile.", modifier = Modifier.padding(12.dp))
+        } else if (currentSpec.id == CartlinkRegistry.FIGHTDEX_ID && !editingPlaylist && practice.isNotEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Training playlists", style = MaterialTheme.typography.titleLarge)
+                Button(onClick = { editingPlaylist = true }) { Text("Browse moves · create or edit playlists") }
+                practice.forEach { ref ->
+                    val playlist =
+                        CartlinkCardContract.parse(
+                            requireNotNull(ref.interactiveCard),
+                        ) as CartlinkCard.Playlist
+                    HorizontalDivider()
+                    Text(ref.title, style = MaterialTheme.typography.titleMedium)
+                    playlist.entries.forEachIndexed { i, entry ->
+                        val step = entry.combo.steps.first()
+                        Text("${i + 1}   " + step.note.removeSuffix(" (${step.input})") + "  ·  ×${entry.target}")
+                    }
+                    OutlinedButton(onClick = { pin(ref) }) { Text("Resume practice") }
+                }
+            }
+        } else if (currentSpec.id == CartlinkRegistry.POKEDECK_ID && !advancedPokemon) {
+            CartlinkPokemonBrowser(
+                workspace = workspaceKey,
+                generation = resolvedGen,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                save = { reference ->
+                    val permitted =
+                        eligible(context, game) &&
+                            activeProfileMayUseCompanion(context) &&
+                            CartlinkPreferencesStore.activeCompanion(context, game)?.id == currentSpec.id
+                    val saved =
+                        permitted &&
+                            runCatching {
+                                CompanionState().apply { bindWorkspace(context, game, workspaceKey) }
+                                    .commitPin(reference)
+                            }.getOrDefault(false)
+                    if (saved) pin(reference)
+                    saved
+                },
+                edition = inferredPokemonEdition(game)?.takeIf { resolvedGen == inferredGeneration(game) },
+                version = pokemonVersion(game)?.takeIf { resolvedGen == inferredGeneration(game) },
+                advanced = {
+                    targetPokemon = it
+                    pageSearch = it == null
+                    advancedPokemon = true
+                },
+            )
         } else if (currentSpec.id.startsWith("pack-")) {
             val pack = remember(currentSpec.id) { CartlinkPackStore.find(context, currentSpec.id) }
             if (pack == null) {
@@ -614,7 +778,9 @@ internal fun Consult(
         } else {
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
             // Expanding Panel <-> Full screen preserves WebView navigation and search state.
-            key(currentSpec.id, resolvedGen, ruleset, attempt) {
+            key(currentSpec.id, resolvedGen, ruleset, attempt, pageSearch, workspaceKey) {
+                val searchMode = CartlinkSearchProtocol.mode(currentSpec.id, pageSearch)
+                val inPage = searchMode.inPage
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
                 val edition =
@@ -630,6 +796,9 @@ internal fun Consult(
                     remember(origin, resolvedGen, ruleset, nonce, edition, workspace) {
                         Uri.parse(currentSpec.entryUrl).buildUpon()
                             .apply {
+                                if (currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) {
+                                    appendQueryParameter("library", "1")
+                                }
                                 if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
                                     appendPath("cartlink-reference.html")
                                     appendQueryParameter("workspace", workspace)
@@ -639,7 +808,7 @@ internal fun Consult(
                             .appendQueryParameter("cartlink", "1")
                             .appendQueryParameter("embed", "1")
                             .apply {
-                                if (!currentSpec.externalWeb) {
+                                if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
                                     appendQueryParameter("gen", resolvedGen?.toString() ?: "auto")
                                     if (!ruleset.isNullOrBlank()) appendQueryParameter("ruleset", ruleset)
                                 }
@@ -671,46 +840,72 @@ internal fun Consult(
                 var ready by remember { mutableStateOf(false) }
                 var pageLoaded by remember { mutableStateOf(false) }
                 var browser by remember { mutableStateOf<WebView?>(null) }
+                val handshake = remember { CartlinkHandshake<WebMessagePort> { runCatching { it.close() } } }
                 var port by remember { mutableStateOf<WebMessagePort?>(null) }
                 var searchKinds by remember { mutableStateOf<List<CartlinkSearchKind>>(emptyList()) }
                 var searchKind by remember { mutableStateOf("") }
                 var searchQuery by remember { mutableStateOf("") }
                 var searchOffset by remember { mutableStateOf(0) }
-                var searchRequest by remember { mutableStateOf(0) }
+                var sequence by remember { mutableStateOf(0) }
+                var pending by remember { mutableStateOf<CartlinkSearchProtocol.Request?>(null) }
+                var reading by remember { mutableStateOf(false) }
+                val focus = androidx.compose.ui.platform.LocalFocusManager.current
                 var searchResults by remember { mutableStateOf<CartlinkSearchEvent.Results?>(null) }
                 var searchRetry by remember { mutableStateOf(0) }
+
+                fun invalidateResults() {
+                    pending = null
+                    searchResults = null
+                    reading = false
+                    searchRetry++
+                }
 
                 fun sendSearch() {
                     val channel = port ?: return
                     if (!ready || failed || searchKind.isBlank()) return
-                    searchRequest++
+                    val query = CartlinkSearchProtocol.lookup(currentSpec.id, searchKind, searchQuery)
+                    val request = CartlinkSearchProtocol.Request(++sequence, query, searchKind, searchOffset)
+                    pending = request
                     searchResults = null
                     runCatching {
                         channel.postMessage(
                             WebMessage(
                                 CartlinkSearchProtocol.search(
                                     nonce,
-                                    searchRequest,
-                                    searchQuery,
+                                    request.id,
+                                    request.query,
                                     searchKind,
                                     searchOffset,
                                 ),
                             ),
                         )
+                    }.onFailure { failed = true }
+                }
+
+                LaunchedEffect(pending) {
+                    val request = pending ?: return@LaunchedEffect
+                    delay(20_000)
+                    if (pending === request) {
+                        searchResults = request.timeout()
+                        pending = null
                     }
                 }
 
                 LaunchedEffect(ready, searchKinds, searchKind, searchQuery, searchOffset, searchRetry) {
-                    if (!ready || searchKinds.isEmpty()) return@LaunchedEffect
+                    if (inPage || !ready || searchKinds.isEmpty()) return@LaunchedEffect
                     delay(220)
                     sendSearch()
                 }
 
                 fun sendHandshake(view: WebView) {
                     if (ready || failed || browser !== view) return
-                    runCatching { port?.close() }
                     val channels = view.createWebMessageChannel()
-                    port = channels[0]
+                    if (!handshake.offer(channels[0])) {
+                        channels.forEach { it.close() }
+                        return
+                    }
+                    val receipts = CartlinkDelivery(context, workspace, currentSpec.id, nonce)
+                    val builtIn = currentSpec.id in setOf(CartlinkRegistry.FIGHTDEX_ID, CartlinkRegistry.POKEDECK_ID)
                     var remaining = 160
                     var remainingPins = 24
                     channels[0].setWebMessageCallback(
@@ -719,19 +914,45 @@ internal fun Consult(
                                 sender: WebMessagePort,
                                 message: WebMessage,
                             ) {
-                                if (sender !== port || --remaining < 0) {
+                                if (browser !== view || failed) return
+                                val payload = message.data ?: return
+                                val acknowledged =
+                                    payload == "ready/2/$nonce" ||
+                                        (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
+                                if (!handshake.accept(channels[0], acknowledged)) return
+                                if (--remaining < 0 || settings(context, game).name != workspace ||
+                                    !activeProfileMayUseCompanion(context)
+                                ) {
+                                    errorDetail = "The CARTLINK session ended. Resume and reopen the companion."
+                                    failed = true
                                     sender.close()
                                     return
                                 }
-                                val payload = message.data ?: return
+
+                                fun send(data: String) {
+                                    runCatching { sender.postMessage(WebMessage(data)) }
+                                }
+
+                                fun reject(reason: String) {
+                                    if (builtIn) send(receipts.status("rejected", reason))
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        reason,
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                }
                                 if (!ready) {
-                                    if (payload == "ready/2/$nonce" ||
-                                        (!currentSpec.externalWeb && payload == "ready/1/$nonce")
-                                    ) {
+                                    if (acknowledged) {
+                                        port = channels[0]
                                         ready = true
                                         if (payload == "ready/2/$nonce") {
                                             runCatching {
-                                                sender.postMessage(WebMessage(CartlinkSearchProtocol.initialise(nonce)))
+                                                if (searchMode.negotiate) {
+                                                    sender.postMessage(
+                                                        WebMessage(CartlinkSearchProtocol.initialise(nonce)),
+                                                    )
+                                                }
+                                                if (builtIn) receipts.previous()?.let(::send)
                                             }
                                         }
                                     }
@@ -742,21 +963,79 @@ internal fun Consult(
                                 ) {
                                     return
                                 }
+                                if (isJunior && !currentSpec.juniorAllowed) return
+                                if (!currentSpec.externalWeb &&
+                                    (
+                                        currentSpec.id == CartlinkRegistry.POKEDECK_ID ||
+                                            currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                                    )
+                                ) {
+                                    val contextReply =
+                                        CartlinkContextProtocol.reply(
+                                            payload, nonce, currentSpec.id, game.systemId,
+                                            game.title, game.displayName(), edition, resolvedGen,
+                                            manualGen != null, ruleset,
+                                            if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                                prefs.assignedCompanionId == currentSpec.id &&
+                                                prefs.setting(currentSpec.id, "saved-party") == "true"
+                                            ) {
+                                                savedPartySnapshot
+                                            } else {
+                                                null
+                                            },
+                                            if (!isJunior && currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                                prefs.assignedCompanionId == currentSpec.id &&
+                                                prefs.setting(currentSpec.id, "live-battle") == "true"
+                                            ) {
+                                                liveBattleSnapshot
+                                            } else {
+                                                null
+                                            },
+                                            fileName = game.fileName,
+                                        )
+                                    if (contextReply != null) {
+                                        runCatching { sender.postMessage(WebMessage(contextReply)) }
+                                        return
+                                    }
+                                }
+                                if (currentSpec.id == CartlinkRegistry.FIGHTDEX_ID &&
+                                    CartlinkPreferencesStore.activeCompanion(context, game)?.id == currentSpec.id &&
+                                    receipts.library(payload, ::send)
+                                ) {
+                                    return
+                                }
                                 when (val event = CartlinkSearchProtocol.parse(payload, nonce)) {
                                     is CartlinkSearchEvent.State -> {
                                         searchKinds = event.kinds
-                                        searchKind = event.kind
-                                        searchQuery = event.query
+                                        val selected =
+                                            targetPokemon?.takeIf {
+                                                currentSpec.id == CartlinkRegistry.POKEDECK_ID && !inPage
+                                            }
+                                        searchKind = if (selected != null) "pokemon" else event.kind
+                                        searchQuery = selected ?: event.query
                                         searchOffset = 0
-                                        searchResults = null
-                                        searchRetry++
+                                        invalidateResults()
                                         return
                                     }
                                     is CartlinkSearchEvent.Results -> {
-                                        if (event.requestId == searchRequest && event.query == searchQuery &&
-                                            event.kind == searchKind && event.offset == searchOffset
-                                        ) {
+                                        if (pending?.matches(event) == true) {
+                                            pending = null
                                             searchResults = event
+                                            if (
+                                                currentSpec.id == CartlinkRegistry.POKEDECK_ID &&
+                                                targetPokemon != null
+                                            ) {
+                                                val chosen = event.results.firstOrNull { it.id == targetPokemon }
+                                                targetPokemon = null
+                                                if (chosen != null) {
+                                                    sender.postMessage(
+                                                        WebMessage(
+                                                            CartlinkSearchProtocol.open(nonce, event.kind, chosen.id),
+                                                        ),
+                                                    )
+                                                    reading = true
+                                                }
+                                            }
                                         }
                                         return
                                     }
@@ -768,20 +1047,36 @@ internal fun Consult(
                                         nonce = nonce,
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
-                                    ) ?: return
-                                if (currentSpec.externalWeb &&
+                                    ) ?: return reject("Card invalid or too large. Reopen the record.")
+                                if ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) &&
                                     (parsed.protocolVersion != 2 || searchKinds.isEmpty())
                                 ) {
-                                    return
+                                    return reject("Search is not connected. Reopen CARTLINK.")
                                 }
-                                if (--remainingPins < 0) return
+                                if (--remainingPins < 0) return reject("Pin limit reached. Reopen CARTLINK.")
+                                if (!eligible(context, game) ||
+                                    CartlinkPreferencesStore.activeCompanion(context, game)?.id != currentSpec.id
+                                ) {
+                                    return reject("Assign this companion to the active cartridge before pinning.")
+                                }
+                                if (builtIn) send(receipts.status("accepted", parsed.title))
                                 val enriched =
                                     PokeDeckReferenceEnricher.enrich(
                                         reference = parsed,
                                         spec = currentSpec,
                                         resources = resources,
                                     )
-                                if (eligible(context, game)) pin(enriched)
+                                if (builtIn) {
+                                    val stored =
+                                        runCatching {
+                                            val state = CompanionState()
+                                            state.bindWorkspace(context, game, workspace)
+                                            state.commitPin(enriched) && receipts.saved(enriched)
+                                        }.getOrDefault(false)
+                                    if (!stored) return reject("Could not save this pin. Check device storage.")
+                                    send(receipts.status("persisted", enriched.title))
+                                }
+                                pin(enriched)
                             }
                         },
                     )
@@ -804,7 +1099,7 @@ internal fun Consult(
 
                 DisposableEffect(failed) {
                     onDispose {
-                        runCatching { port?.close() }
+                        handshake.dispose()
                         port = null
                         browser?.apply {
                             stopLoading()
@@ -817,7 +1112,8 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    if (!ready || (currentSpec.externalWeb && searchKinds.isEmpty())) {
+                    val requiresSearch = currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                    if (!ready || (requiresSearch && searchKinds.isEmpty())) {
                         errorDetail =
                             "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
                         failed = true
@@ -843,6 +1139,9 @@ internal fun Consult(
                             Button(onClick = { attempt++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Retry")
                             }
+                            if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
+                                TextButton(onClick = { advancedPokemon = false }) { Text("Quick search") }
+                            }
                             if (!isJunior && !currentSpec.externalWeb) {
                                 OutlinedButton(
                                     onClick = {
@@ -862,9 +1161,27 @@ internal fun Consult(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
-                    if (ready && searchKinds.isNotEmpty()) {
+                    if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
+                        TextButton(onClick = { advancedPokemon = false }) { Text("Back to quick Pokémon search") }
+                        if (ready && !reading) {
+                            TextButton(onClick = { pageSearch = !pageSearch }) {
+                                Text(if (inPage) "Use Android search" else "Search in PokéDeck")
+                            }
+                        }
+                    }
+                    if (!inPage && ready && searchKinds.isNotEmpty() && reading) {
+                        TextButton(onClick = { reading = false }) { Text("Back to search results") }
+                    } else if (!inPage && ready && searchKinds.isNotEmpty()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            modifier =
+                                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                                    // Keep the reference reachable with the keyboard open.
+                                    val child =
+                                        measurable.measure(
+                                            constraints.copy(maxHeight = constraints.maxHeight / 2),
+                                        )
+                                    layout(child.width, child.height) { child.placeRelative(0, 0) }
+                                }.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             OutlinedTextField(
@@ -872,7 +1189,7 @@ internal fun Consult(
                                 onValueChange = {
                                     searchQuery = it.take(100).filterNot { ch -> ch.isISOControl() }
                                     searchOffset = 0
-                                    searchResults = null
+                                    invalidateResults()
                                 },
                                 label = { Text("Search companion") },
                                 singleLine = true,
@@ -888,14 +1205,14 @@ internal fun Consult(
                                         onClick = {
                                             searchKind = kind.id
                                             searchOffset = 0
-                                            searchResults = null
+                                            invalidateResults()
                                         },
                                         label = { Text(kind.label) },
                                     )
                                 }
                             }
                             val result = searchResults
-                            if (searchQuery.isNotBlank()) {
+                            if (CartlinkSearchProtocol.showResults(currentSpec.id, searchQuery)) {
                                 if (result == null) {
                                     Text("Searching…", style = MaterialTheme.typography.bodySmall)
                                 } else if (result.error.isNotBlank()) {
@@ -905,7 +1222,7 @@ internal fun Consult(
                                             Modifier.weight(1f),
                                             style = MaterialTheme.typography.bodySmall,
                                         )
-                                        TextButton(onClick = { searchRetry++ }) { Text("Retry") }
+                                        TextButton(onClick = { invalidateResults() }) { Text("Retry") }
                                     }
                                 } else {
                                     Text(
@@ -917,28 +1234,36 @@ internal fun Consult(
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         if (searchOffset > 0) {
                                             TextButton(onClick = {
+                                                invalidateResults()
                                                 searchOffset = (searchOffset - 12).coerceAtLeast(0)
                                             }) { Text("Previous") }
                                         }
                                         result.results.forEach { hit ->
-                                            OutlinedButton(onClick = {
-                                                runCatching {
-                                                    port?.postMessage(
-                                                        WebMessage(
-                                                            CartlinkSearchProtocol.open(nonce, searchKind, hit.id),
-                                                        ),
-                                                    )
-                                                }
-                                            }) { Text(hit.title) }
+                                            OutlinedButton(
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                                onClick = {
+                                                    runCatching {
+                                                        requireNotNull(port).postMessage(
+                                                            WebMessage(
+                                                                CartlinkSearchProtocol.open(nonce, searchKind, hit.id),
+                                                            ),
+                                                        )
+                                                    }.onSuccess {
+                                                        focus.clearFocus()
+                                                        reading = true
+                                                    }.onFailure { failed = true }
+                                                },
+                                            ) { Text(hit.title) }
                                         }
                                         if (result.offset + 12 < result.total && result.offset < 10_000) {
                                             TextButton(onClick = {
+                                                invalidateResults()
                                                 searchOffset = (searchOffset + 12).coerceAtMost(10_000)
                                             }) { Text("More") }
                                         }

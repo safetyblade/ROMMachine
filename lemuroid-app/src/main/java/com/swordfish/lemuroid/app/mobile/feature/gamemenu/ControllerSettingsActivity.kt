@@ -24,7 +24,7 @@ import dagger.Lazy
 import kotlinx.coroutines.launch
 
 /** Settings and cartridge entry points use the same editor, tester and store as native hosts. */
-class ControllerSettingsActivity : ComponentActivity() {
+open class ControllerSettingsActivity : ComponentActivity() {
     private lateinit var session: NativeControllerMappingSession
 
     override fun onCreate(savedInstanceState: Bundle?) {

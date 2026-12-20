@@ -138,7 +138,7 @@ class HomeViewModel(
                 combine(
                     // Room invalidates even when a custom cover is replaced at the
                     // same managed URI. Carry that revision through StateFlow equality.
-                    retrogradeDb.gameDao().selectShelfGames().map { games -> ++artworkRevision to games },
+                    retrogradeDb.gameDao().visibleGames().map { games -> ++artworkRevision to games },
                     indexingInProgress(appContext),
                     notificationsPermissionEnabledState,
                     microphoneNotification(retrogradeDb),

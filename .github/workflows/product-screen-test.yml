@@ -101,6 +101,15 @@ jobs:
             --tests '*ControllerMappingEditorModelTest' \
             --tests '*SmartVisualTest' \
             --tests '*CartdeckViewportPolicyTest' \
+            --tests '*VitaViewportGeometryTest' \
+            --tests '*VitaGameDataTest' \
+            --tests '*AdaptiveLandscapeTest' \
+            --tests '*CartlinkPokemonLookupTest' \
+            --tests '*VitaPresentationSettingsTest' \
+            --tests '*VitaLifecyclePolicyTest' \
+            --tests '*NativeViewportPolicyTest' \
+            --tests '*NativeShellAppearanceContractTest' \
+            --tests '*GripArcRenderingTest' \
             --tests '*DisplaySettingsScreenTest' \
             --tests '*DisplayEngineOptionsTest' \
             --tests '*DisplaySettingsStoreTest' \

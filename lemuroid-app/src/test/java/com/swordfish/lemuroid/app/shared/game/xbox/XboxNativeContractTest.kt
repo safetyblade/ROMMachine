@@ -75,6 +75,38 @@ class XboxNativeContractTest {
         assertEquals(8 or 32, pad.buttons)
     }
 
+    @Test fun saveRootsSurviveRelaunchAndRespectCaseAndConflicts() {
+        val disk = temporary.newFolder()
+        val slot = java.io.File(disk, "Partition1/udata/12345678/slot")
+        slot.parentFile!!.mkdirs()
+        slot.writeText("progress")
+        XboxStorage.prepareSaveRoots(disk)
+        XboxStorage.prepareSaveRoots(disk)
+        assertEquals("progress", slot.readText())
+        assertEquals(listOf("TDATA", "udata"), disk.resolve("Partition1").list()!!.sorted())
+        val conflict = temporary.newFolder()
+        conflict.resolve("Partition1").mkdir()
+        val file = conflict.resolve("Partition1/TDATA").apply { writeText("retain") }
+        check(runCatching { XboxStorage.prepareSaveRoots(conflict) }.isFailure)
+        assertEquals("retain", file.readText())
+    }
+
+    @Test fun androidFilesAliasPreservesHddButPartitionLinksAreRejected() {
+        val files = temporary.newFolder().canonicalFile
+        val alias = temporary.root.resolve("alias")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(), files.toPath())
+        val revision = "b".repeat(40)
+        val hdd = XboxStorage.prepare(alias, revision)
+        val save = hdd.resolve("Partition1/UDATA/slot").apply { writeText("saved") }
+        assertEquals(hdd, XboxStorage.prepare(files, revision))
+        assertEquals("saved", save.readText())
+        val other = temporary.newFolder()
+        val partition = other.resolve("native/xbox/hdd/Partition1")
+        partition.parentFile!!.mkdirs()
+        java.nio.file.Files.createSymbolicLink(partition.toPath(), hdd.toPath())
+        assertTrue(runCatching { XboxStorage.prepare(other, revision) }.isFailure)
+    }
+
     @Test fun upgradingEngineKeepsHddAndMakesRecoverableBackup() {
         val files = temporary.newFolder()
         val revisionA = "a".repeat(40)

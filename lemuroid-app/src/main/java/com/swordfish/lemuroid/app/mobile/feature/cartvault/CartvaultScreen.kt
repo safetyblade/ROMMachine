@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
 import com.swordfish.lemuroid.app.shared.game.ExperimentalConsoles
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
@@ -66,6 +67,7 @@ internal fun CartvaultScreen(
     onInitialPageConsumed: (() -> Unit)? = null,
     librarySyncInProgress: Boolean = !enabled,
     authoriseVita: suspend () -> Boolean = { false },
+    titleDatabase: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase? = null,
     onVitaCatalogueChanged: suspend (Boolean) -> Unit = {},
     onOpenVitaFirmware: (() -> Unit)? = null,
     onOpenCartridge: (Game) -> Unit = onOpenGuest,
@@ -88,6 +90,10 @@ internal fun CartvaultScreen(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
+            if (page == "screenshots") {
+                ScreenshotGallery { page = "home" }
+                return@Surface
+            }
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -141,13 +147,30 @@ internal fun CartvaultScreen(
                         ),
                     ) { page = it }
 
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "Screenshots",
+                            "Game pictures for this player",
+                            R.drawable.ic_menu_image,
+                            "screenshots",
+                        ),
+                        visibility?.let {
+                            VaultDestination(
+                                "Recovery",
+                                "Hidden and deleted cartridges",
+                                R.drawable.cartdeck_action_refresh,
+                                "recovery",
+                            )
+                        },
+                    ) { page = it }
+
                     Text(
                         "Console management",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    val vitaEnabled = ExperimentalConsoles.allowed(context, VitaLaunchContract.SYSTEM_ID)
+                    val vitaEnabled = NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)
                     val ps3Enabled = ExperimentalConsoles.allowed(context, SystemID.PLAYSTATION_3.dbname)
                     VaultDestinationRow(
                         VaultDestination(
@@ -155,30 +178,22 @@ internal fun CartvaultScreen(
                             description = "Setup, firmware, fonts & games",
                             icon = com.swordfish.lemuroid.lib.R.drawable.game_system_vita,
                             page = "vita",
-                            badge = if (vitaEnabled) "Experimental · Enabled" else "Experimental · Disabled",
+                            badge = if (vitaEnabled) "Supported" else "Unavailable",
                             badgeTone = if (vitaEnabled) StatusTone.POSITIVE else StatusTone.WARNING,
                         ),
-                        VaultDestination(
-                            title = "PlayStation 3",
-                            description = "ARMSX3, RPCS3 Libretro & saves",
-                            icon = com.swordfish.lemuroid.lib.R.drawable.game_system_ps3,
-                            page = "ps3",
-                            badge = if (ps3Enabled) "Experimental · Enabled" else "Experimental · Disabled",
-                            badgeTone = if (ps3Enabled) StatusTone.POSITIVE else StatusTone.WARNING,
-                        ),
-                    ) { page = it }
-
-                    if (visibility != null) {
-                        VaultDestinationRow(
+                        if (!NativeGameSystems.ps3Active) {
+                            null
+                        } else {
                             VaultDestination(
-                                "Recovery",
-                                "Hidden and deleted cartridges",
-                                R.drawable.cartdeck_action_refresh,
-                                "recovery",
-                            ),
-                            null,
-                        ) { page = it }
-                    }
+                                title = "PlayStation 3",
+                                description = "ARMSX3, RPCS3 Libretro & saves",
+                                icon = com.swordfish.lemuroid.lib.R.drawable.game_system_ps3,
+                                page = "ps3",
+                                badge = if (ps3Enabled) "Experimental · Enabled" else "Experimental · Disabled",
+                                badgeTone = if (ps3Enabled) StatusTone.POSITIVE else StatusTone.WARNING,
+                            )
+                        },
+                    ) { page = it }
 
                     Text(
                         "System & storage tools",
@@ -240,6 +255,7 @@ internal fun CartvaultScreen(
                     when (page) {
                         "vita" -> {
                             VitaManagement(
+                                titleDatabase = titleDatabase,
                                 authorise = authoriseVita,
                                 onCatalogueChanged = onVitaCatalogueChanged,
                                 contentManagement = true,
@@ -254,18 +270,19 @@ internal fun CartvaultScreen(
                                 onOpenHelp = onOpenHelp,
                             )
                         }
-                        "ps3" -> {
-                            Ps3Management(
-                                authorise = authoriseVita,
-                                games = games,
-                                onOpenGuest = onOpenGuest,
-                                onOpenCartridge = onOpenCartridge,
-                                onOpenSafeSave = onOpenSafeSave,
-                                onOpenStorageBrowser = onOpenStorageBrowser,
-                                onOpenShelf = onOpenShelf,
-                                onOpenHelp = onOpenHelp,
-                            )
-                        }
+                        "ps3" ->
+                            if (NativeGameSystems.ps3Active) {
+                                Ps3Management(
+                                    authorise = authoriseVita,
+                                    games = games,
+                                    onOpenGuest = onOpenGuest,
+                                    onOpenCartridge = onOpenCartridge,
+                                    onOpenSafeSave = onOpenSafeSave,
+                                    onOpenStorageBrowser = onOpenStorageBrowser,
+                                    onOpenShelf = onOpenShelf,
+                                    onOpenHelp = onOpenHelp,
+                                )
+                            }
                         "library" -> {
                             Text("ROM Library", style = MaterialTheme.typography.titleLarge)
                             Text(

@@ -1,0 +1,312 @@
+[
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Owner test",
+    "body": "Ordered practice · input matching and manual progression",
+    "interactive": {
+      "id": "cartlink-cb66c755973cee5f1f5cdb2e8d76fd29",
+      "kind": "playlist",
+      "edition": "sc2",
+      "entries": [
+        {
+          "combo": {
+            "id": "sc2-sophitia-aa",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "A, A",
+                "note": "Athenian Slash (A, A)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-236b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "↓↘→+B",
+                "note": "Angel Step Launch (236+B)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-aa",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "A, A",
+                "note": "Athenian Slash (A, A)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-236b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "↓↘→+B",
+                "note": "Angel Step Launch (236+B)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-aa",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "A, A",
+                "note": "Athenian Slash (A, A)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-236b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "↓↘→+B",
+                "note": "Angel Step Launch (236+B)"
+              }
+            ]
+          },
+          "target": 3
+        }
+      ]
+    }
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Athenian Slash (A, A)",
+    "body": "Command reference · pending-fd02",
+    "subtitle": "Sophitia",
+    "interactive": {
+      "id": "sc2-sophitia-aa",
+      "kind": "combo",
+      "steps": [
+        {
+          "input": "A, A",
+          "note": "Athenian Slash (A, A)"
+        }
+      ]
+    }
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Xbox practice 2",
+    "body": "Ordered practice · input matching and manual progression",
+    "interactive": {
+      "id": "cartlink-84585dac28b52a6023f61c946391ac40",
+      "kind": "playlist",
+      "edition": "sc2",
+      "entries": [
+        {
+          "combo": {
+            "id": "sc2-spawn-2b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "2B",
+                "note": "Hell Splitter"
+              }
+            ]
+          },
+          "target": 7
+        },
+        {
+          "combo": {
+            "id": "sc2-spawn-3b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "3B",
+                "note": "Jealous Rage"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-spawn-4ab",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "4A+B",
+                "note": "Necro Blast"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-spawn-bk",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "B+K",
+                "note": "Levitation"
+              }
+            ]
+          },
+          "target": 3
+        }
+      ]
+    }
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Necro Blast",
+    "body": "Command reference · Xbox command · 8WAYRUN",
+    "subtitle": "Spawn",
+    "interactive": {
+      "id": "sc2-spawn-4ab",
+      "kind": "combo",
+      "steps": [
+        {
+          "input": "4A+B",
+          "note": "Necro Blast"
+        }
+      ]
+    }
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Angel Step Launch (236+B)",
+    "body": "Command reference · pending-fd02",
+    "subtitle": "Sophitia",
+    "interactive": {
+      "id": "sc2-sophitia-236b",
+      "kind": "combo",
+      "steps": [
+        {
+          "input": "↓↘→+B",
+          "note": "Angel Step Launch (236+B)"
+        }
+      ]
+    }
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Owner test",
+    "body": "Ordered practice · input matching and manual progression",
+    "interactive": {
+      "id": "cartlink-cb66c755973cee5f1f5cdb2e8d76fd29",
+      "kind": "playlist",
+      "edition": "sc2",
+      "entries": [
+        {
+          "combo": {
+            "id": "sc2-sophitia-aa",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "A, A",
+                "note": "Athenian Slash (A, A)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-236b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "↓↘→+B",
+                "note": "Angel Step Launch (236+B)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-aa",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "A, A",
+                "note": "Athenian Slash (A, A)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-236b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "↓↘→+B",
+                "note": "Angel Step Launch (236+B)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-aa",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "A, A",
+                "note": "Athenian Slash (A, A)"
+              }
+            ]
+          },
+          "target": 3
+        },
+        {
+          "combo": {
+            "id": "sc2-sophitia-236b",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "↓↘→+B",
+                "note": "Angel Step Launch (236+B)"
+              }
+            ]
+          },
+          "target": 3
+        }
+      ]
+    }
+  }
+]

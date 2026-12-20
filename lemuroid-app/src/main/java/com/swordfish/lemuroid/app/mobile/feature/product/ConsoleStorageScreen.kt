@@ -40,6 +40,7 @@ import com.swordfish.lemuroid.app.shared.game.ps3.Ps3Engine
 import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360Activity
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.lib.bios.BiosManager
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
@@ -143,12 +144,14 @@ internal fun ConsoleStorageScreen(
                     bios = biosManager.manualEntries()
                     biosArchives = biosManager.archivedBios()
                     volumes = NativeConsoleInventory.volumes(context, games)
-                    titles = NativeConsoleInventory.ps3Titles(context.filesDir)
-                    archives = NativeConsoleInventory.archivedPs3Titles(context.filesDir)
-                    recovery =
-                        listOf("armsx3", "rpcs3-libretro").filter {
-                            Ps3PackageInstall.pending(Ps3Storage(context.filesDir, it))
-                        }.toSet()
+                    if (NativeGameSystems.ps3Active) {
+                        titles = NativeConsoleInventory.ps3Titles(context.filesDir)
+                        archives = NativeConsoleInventory.archivedPs3Titles(context.filesDir)
+                        recovery =
+                            listOf("armsx3", "rpcs3-libretro").filter {
+                                Ps3PackageInstall.pending(Ps3Storage(context.filesDir, it))
+                            }.toSet()
+                    }
                     addons = NativeAddonStore(context).receipts() + NativeAddonStore(context, citra = true).receipts()
                     ciaAvailable = CitraCiaInstall.verifiedLibrary(context) != null
                     nintendoTitles = NintendoInstallEvidence.observed(context)
@@ -449,26 +452,28 @@ internal fun ConsoleStorageScreen(
             TextButton(enabled = !busy, onClick = {
                 nativeSetup.launch(Armsx2BiosRecovery.fromSettings(context))
             }) { Text("ARMSX2 BIOS setup") }
-            TextButton(enabled = !busy, onClick = {
-                nativeSetup.launch(
-                    Intent().setClassName(context, "com.swordfish.lemuroid.app.debug.ps3.Ps3ManagementActivity"),
-                )
-            }) { Text("PS3 firmware setup") }
-            for (engine in listOf("armsx3", "rpcs3-libretro")) {
-                TextButton(
-                    enabled = !busy && engine !in recovery,
-                    onClick = {
-                        ps3Engine = engine
-                        packagePicker.launch(arrayOf("*/*"))
-                    },
-                ) { Text("Install PS3 game / update / DLC · $engine") }
-                if (engine in recovery) {
-                    TextButton(enabled = !busy, onClick = {
-                        nativeSetup.launch(
-                            Intent().setClassName(context, Ps3Engine.ACTIVITY)
-                                .putExtra("cartdeck.engine", engine).putExtra("cartdeck.package-recover", true),
-                        )
-                    }) { Text("Recover interrupted PS3 package · $engine") }
+            if (NativeGameSystems.ps3Active) {
+                TextButton(enabled = !busy, onClick = {
+                    nativeSetup.launch(
+                        Intent().setClassName(context, "com.swordfish.lemuroid.app.debug.ps3.Ps3ManagementActivity"),
+                    )
+                }) { Text("PS3 firmware setup") }
+                for (engine in listOf("armsx3", "rpcs3-libretro")) {
+                    TextButton(
+                        enabled = !busy && engine !in recovery,
+                        onClick = {
+                            ps3Engine = engine
+                            packagePicker.launch(arrayOf("*/*"))
+                        },
+                    ) { Text("Install PS3 game / update / DLC · $engine") }
+                    if (engine in recovery) {
+                        TextButton(enabled = !busy, onClick = {
+                            nativeSetup.launch(
+                                Intent().setClassName(context, Ps3Engine.ACTIVITY)
+                                    .putExtra("cartdeck.engine", engine).putExtra("cartdeck.package-recover", true),
+                            )
+                        }) { Text("Recover interrupted PS3 package · $engine") }
+                    }
                 }
             }
             TextButton(enabled = !busy, onClick = { xeniaPicker.launch(arrayOf("*/*")) }) {
@@ -519,7 +524,7 @@ internal fun ConsoleStorageScreen(
             }) { Text("Restore BIOS") }
         }
         item { Text("Virtual storage") }
-        items(volumes) { volume ->
+        items(volumes.filter { NativeGameSystems.ps3Active || !it.label.startsWith("PS3 ") }) { volume ->
             Text("${volume.label} · ${volume.owner}")
             Text(
                 when {
@@ -529,20 +534,22 @@ internal fun ConsoleStorageScreen(
                 },
             )
         }
-        item { Text("PS3 installed titles · metadata evidence, not guest verification") }
-        items(titles) { title ->
-            Text("${title.title} · ${title.id} · ${title.engine}")
-            val version = title.version ?: "unknown"
-            val executable = if (title.executablePresent) "present" else "absent"
-            Text("Version $version · executable $executable")
-            TextButton(enabled = !busy && title.bytes != null, onClick = {
-                confirmation =
-                    "Archive entire installed title ${title.title}?" to
-                    suspend {
-                        val name = NativeConsoleInventory.archivePs3Title(context.filesDir, title)
-                        "Installed title archived: $name. Saves and user data retained."
-                    }
-            }) { Text("Archive installed title") }
+        if (NativeGameSystems.ps3Active) {
+            item { Text("PS3 installed titles · metadata evidence, not guest verification") }
+            items(titles) { title ->
+                Text("${title.title} · ${title.id} · ${title.engine}")
+                val version = title.version ?: "unknown"
+                val executable = if (title.executablePresent) "present" else "absent"
+                Text("Version $version · executable $executable")
+                TextButton(enabled = !busy && title.bytes != null, onClick = {
+                    confirmation =
+                        "Archive entire installed title ${title.title}?" to
+                        suspend {
+                            val name = NativeConsoleInventory.archivePs3Title(context.filesDir, title)
+                            "Installed title archived: $name. Saves and user data retained."
+                        }
+                }) { Text("Archive installed title") }
+            }
         }
         item { Text("Managed Wii channels · original WAD retained") }
         items(wiiChannels, key = { it.title }) { channel ->

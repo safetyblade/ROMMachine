@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.mods.ModFiles
@@ -269,7 +270,11 @@ internal fun NativeStorageImportScreen(
                 when {
                     kind == null -> {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(NativeStorageImports.Family.entries) { option ->
+                            items(
+                                NativeStorageImports.Family.entries.filter {
+                                    NativeGameSystems.ps3Active || it != NativeStorageImports.Family.PS3
+                                },
+                            ) { option ->
                                 SafeSaveBrandCard {
                                     TextButton(onClick = {
                                         message = null

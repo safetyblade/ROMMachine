@@ -59,6 +59,7 @@ internal class NativeControllerMappingSession(
     private var perCartridge by mutableStateOf(cartridge != null)
     private var bindingJob: Job? = null
     private var liveBindings: (InputDevice?) -> Map<InputKey, RetroKey> = { emptyMap() }
+    private var referenceBindings by mutableStateOf(liveBindings)
     private var selected: InputDevice? = null
     private var enabledIds: Set<Int>? = null
     private val heldOutputs = NativeControllerKeyMapping.HeldOutputs()
@@ -130,6 +131,7 @@ internal class NativeControllerMappingSession(
                 }.collect { (bindings, ids, combos) ->
                     shortcuts = combos
                     liveBindings = bindings
+                    referenceBindings = bindings
                     enabledIds = ids
                     if (selected != null && selected?.id !in ids) select(null)
                 }
@@ -142,6 +144,7 @@ internal class NativeControllerMappingSession(
         chord.clear()
         navigationHats.clear()
         liveBindings = { emptyMap() }
+        referenceBindings = liveBindings
         enabledIds = null
         discard()
         selected = null
@@ -188,6 +191,15 @@ internal class NativeControllerMappingSession(
             event.device?.let { device ->
                 ControllerHardwareProfile.isGameplayPad(device) && acceptsDevice(device, event.deviceId)
             } == true
+
+    // A reference lookup must never change the held-button transaction.
+    fun referenceKey(
+        device: InputDevice,
+        source: Int,
+    ): Int {
+        val lookup = referenceBindings
+        return NativeControllerKeyMapping.output(source, lookup(device)[InputKey(source)]?.keyCode)
+    }
 
     fun gameplayKey(event: KeyEvent): Int {
         // A previous menu binding must not close the editor while learning its replacement.

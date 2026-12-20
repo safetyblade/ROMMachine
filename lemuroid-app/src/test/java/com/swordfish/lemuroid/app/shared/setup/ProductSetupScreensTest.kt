@@ -142,7 +142,9 @@ class ProductSetupScreensTest {
     @Test
     fun catalogueCoversEveryRecognisedConsoleExactlyOnce() {
         val ids = DeviceFitSystemCatalogue.all().map { it.id }
-        assertEquals(SystemID.entries.toSet(), ids.toSet())
+        assertTrue(SystemID.PLAYSTATION_3 !in ids)
+        val retained = com.swordfish.lemuroid.lib.library.GameSystem.findById("ps3")
+        assertEquals(SystemID.entries.toSet(), ids.toSet() + retained.id)
         assertEquals(ids.size, ids.distinct().size)
     }
 

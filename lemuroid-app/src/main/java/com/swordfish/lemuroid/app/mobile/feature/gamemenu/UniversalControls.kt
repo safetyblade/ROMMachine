@@ -87,6 +87,7 @@ import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuEngine
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -190,7 +191,7 @@ internal fun UniversalControls(
                 examplesOpen = !examplesOpen
             }
             if (examplesOpen) {
-                SystemID.entries.forEach {
+                SystemID.entries.filter { NativeGameSystems.active(it.dbname) }.forEach {
                     GameMenuLink(stringResource(GameSystem.findById(it.dbname).titleResId)) {
                         example = it
                         examplesOpen = false
@@ -201,7 +202,8 @@ internal fun UniversalControls(
         if (system == SystemID.PLAYSTATION_VITA) {
             Text("Vita controller · dual analogue, L/R, Start and Select")
             Text("Front touchscreen and rear touchpad are separate Vita inputs.")
-            Text("Standard, GripARC and MotionARC use the shared CARTDECK layout. Native controls are recovery only.")
+            Text("Standard, GripARC, MotionARC and PivotARC use CARTDECK controls. Native controls are recovery only.")
+            Text("PivotARC is portrait-only. Landscape uses Standard and retains your PivotARC selection.")
         }
         if (controllers.size > 1) {
             var chooseNative by remember { mutableStateOf(false) }

@@ -106,7 +106,9 @@ class DisplayEngineOptions(private val context: Context) {
                 if (known != null) {
                     val reportedValues = core.optionValues
                     val filteredPairs =
-                        known.values.zip(known.labels).filter { (value, _) -> value in reportedValues }
+                        known.values.zip(known.labels).filter { (value, _) -> value in reportedValues } +
+                            reportedValues.filter { DualScreen.supports(known.key) && DualScreen.hybrid(it) }
+                                .map { it to it }
                     if (filteredPairs.isNotEmpty()) {
                         return@mapNotNull Option(
                             key = known.key,

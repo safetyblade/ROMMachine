@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import com.swordfish.lemuroid.app.shared.game.TriggerPressureSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
+import com.swordfish.lemuroid.app.shared.game.xbox.XboxOrientation
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
@@ -147,6 +149,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private var booted = false
     private var subsystemsReady = false
     private val reportCheckpoint = NativeReportCheckpoint()
+    private val companionState = com.swordfish.lemuroid.app.mobile.feature.main.CompanionState()
     private var foreground = false
     private val preparation = com.swordfish.lemuroid.app.shared.game.LaunchPreparation()
     private var leaving = false
@@ -301,8 +304,18 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             }
         }
 
+    private var layoutEpoch by androidx.compose.runtime.mutableStateOf(0)
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        layoutEpoch++
+        releaseInputs()
+        if (::surface.isInitialized) surface.requestLayout()
+        super.onConfigurationChanged(newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        XboxOrientation.apply(this)
         pipelineABQueued =
             if (BuildConfig.DEBUG) Xbox360PipelineAB.queued(this) else Xbox360PipelineAB.Mode.NORMAL
         observeControllerMenuEdges(this, menuEdge)
@@ -324,43 +337,73 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         ),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            XboxGameControls(
-                                ::onTouchInput,
-                                settings,
-                                TouchControllerID.XBOX360,
-                                pivotGate = pivotGate,
-                                nativeMotionArc = motionArc,
-                                nativeMotionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
-                                onTogglePivotHold = { code ->
-                                    if (!leaving && !menuOpen && this@Xbox360Activity.foreground) {
-                                        pivotGate.toggleHold(
-                                            code,
-                                        )
-                                    }
-                                },
-                                physicalControllerConnected = physicalConnected,
-                                presentationAspect =
-                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX360),
-                                game =
-                                    intent.getSerializableExtra(
-                                        "cartdeck.game",
-                                    ) as? Game,
-                                canUseGrip = { this@Xbox360Activity.foreground && booted && !menuOpen && !leaving },
-                                onGripMenu = ::openMenu,
-                            ) { viewport ->
-                                viewportAudit.request(viewport.width(), viewport.height())
-                                if (viewport.width() > 0 && viewport.height() > 0) {
-                                    val old = surface.layoutParams as FrameLayout.LayoutParams
-                                    if (old.width != viewport.width() || old.height != viewport.height() ||
-                                        old.leftMargin != viewport.left || old.topMargin != viewport.top
-                                    ) {
-                                        surface.layoutParams =
-                                            FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                                leftMargin = viewport.left
-                                                topMargin = viewport.top
+                            val activeGame = intent.getSerializableExtra("cartdeck.game") as? Game
+                            val controls: @androidx.compose.runtime.Composable () -> Unit = {
+                                val epoch = layoutEpoch
+                                key(epoch) {
+                                    XboxGameControls(
+                                        { events -> if (epoch == layoutEpoch) onTouchInput(events) },
+                                        settings,
+                                        TouchControllerID.XBOX360,
+                                        pivotGate = pivotGate,
+                                        nativeMotionArc = motionArc,
+                                        nativeMotionArcHost = MotionArcCapabilityRegistry.Host.XENIA,
+                                        onTogglePivotHold = { code ->
+                                            if (!leaving && !menuOpen && this@Xbox360Activity.foreground) {
+                                                pivotGate.toggleHold(
+                                                    code,
+                                                )
                                             }
+                                        },
+                                        physicalControllerConnected = physicalConnected,
+                                        presentationAspect =
+                                            NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX360),
+                                        game =
+                                            intent.getSerializableExtra(
+                                                "cartdeck.game",
+                                            ) as? Game,
+                                        canUseGrip = {
+                                            this@Xbox360Activity.foreground && booted && !menuOpen && !leaving
+                                        },
+                                        onGripMenu = ::openMenu,
+                                    ) { viewport ->
+                                        if (epoch != layoutEpoch) return@XboxGameControls
+                                        viewportAudit.request(viewport.width(), viewport.height())
+                                        if (viewport.width() > 0 && viewport.height() > 0) {
+                                            val old = surface.layoutParams as FrameLayout.LayoutParams
+                                            if (old.width != viewport.width() || old.height != viewport.height() ||
+                                                old.leftMargin != viewport.left || old.topMargin != viewport.top
+                                            ) {
+                                                surface.layoutParams =
+                                                    FrameLayout.LayoutParams(
+                                                        viewport.width(),
+                                                        viewport.height(),
+                                                    ).apply {
+                                                        leftMargin = viewport.left
+                                                        topMargin = viewport.top
+                                                    }
+                                            }
+                                        }
                                     }
                                 }
+                            }
+                            if (activeGame != null) {
+                                com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay(
+                                    activeGame,
+                                    companionState,
+                                    enabled =
+                                        com.swordfish.lemuroid.app.mobile.feature.main.eligible(
+                                            this@Xbox360Activity,
+                                            activeGame,
+                                        ),
+                                    play = controls,
+                                    open = {
+                                        companionState.consult = true
+                                        openMenu()
+                                    },
+                                )
+                            } else {
+                                controls()
                             }
                             if (message.isNotEmpty() && !menuOpen && !failed) {
                                 CartdeckLoadingScreen(
@@ -427,6 +470,11 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                                     pauseFeedback = menuPauseFeedback,
                                     canResume = !failed && !leaving,
                                     onResume = ::closeMenu,
+                                    openCompanion = companionState.consult,
+                                    onPin = {
+                                        companionState.reference = it
+                                        companionState.hidden = false
+                                    },
                                     onRestart = {
                                         restartRequested = true
                                         leave()
@@ -786,6 +834,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        XboxOrientation.apply(this)
         loadTriggerPressure()
         physicalMapping.start()
         foreground = true
@@ -866,6 +915,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun closeMenu() {
+        companionState.consult = false
+        XboxOrientation.apply(this)
         physicalMapping.discard()
         if (!menuOpen || failed || leaving) return
         loadTriggerPressure()

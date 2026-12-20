@@ -30,8 +30,12 @@ import com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreScreen
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
 import com.swordfish.lemuroid.app.mobile.feature.main.contextualHelpArticleFor
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDataAction
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaDocument
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagementPreviewState
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.selectInstallSet
+import com.swordfish.lemuroid.app.mobile.feature.settings.bios.selectVitaPackage
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3EngineStatusSnapshot
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3ManagementPreviewState
@@ -98,7 +102,6 @@ class FinishQa02VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.OVERVIEW,
-                                        experimentalEnabled = true,
                                         firmwareObserved = false,
                                         fontsObserved = false,
                                         evidenceSummary = "No native installation receipt.",
@@ -110,11 +113,14 @@ class FinishQa02VerificationTest {
             }
         }
 
-        // Owner-promoted Vita has no experimental opt-in step.
+        // Vita setup is available directly.
         compose.onAllNodesWithText("Supported console").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("Experimental").fetchSemanticsNodes().isEmpty())
         compose.onAllNodesWithText("Setup incomplete").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("off by default", substring = true).fetchSemanticsNodes().isEmpty())
+        for (label in listOf("Install Game", "Installed Games", "Firmware and Dependencies", "Storage Management")) {
+            compose.onNodeWithText(label).assertExists()
+        }
         saveScreenshot("vita-overview-portrait")
 
         // Tap Complete Setup -> switches in-place to Setup tab, never redirects to BIOS Management
@@ -128,6 +134,9 @@ class FinishQa02VerificationTest {
         compose.onNodeWithText("Select firmware").assertExists()
         compose.onNodeWithText("Select fonts").assertExists()
         compose.onNodeWithText("Verify firmware & fonts").assertExists()
+        compose.onNodeWithText("Import files").assertExists()
+        compose.onNodeWithText("kubridge.skprx ·", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Official download").assertExists()
         saveScreenshot("vita-setup-firmware-fonts")
     }
 
@@ -163,7 +172,6 @@ class FinishQa02VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.SETUP,
-                                        experimentalEnabled = true,
                                         firmwareObserved = null,
                                         fontsObserved = null,
                                         evidenceSummary = "No native installation receipt.",
@@ -189,6 +197,50 @@ class FinishQa02VerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("IllegalStateException", substring = true).performScrollTo().assertIsDisplayed()
         saveScreenshot("vita-storage-lock-recovery")
+    }
+
+    @Test
+    fun vitaFolderReviewAndRepairUseTheConfirmedTitleAndStorageLease() {
+        val context = compose.activity
+        val app = File(context.filesDir, "cartdeck/vita-owner/vita/ux0/app/DDIV00001")
+        app.mkdirs()
+        File(app, "eboot.bin").writeText("unchanged")
+        val zip = File(context.cacheDir, "Media.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use {
+            it.putNextEntry(java.util.zip.ZipEntry("Media/music/test.ogg"))
+            it.write("sound".toByteArray())
+            it.closeEntry()
+        }
+        val media = VitaDocument("Media.zip", android.net.Uri.fromFile(zip))
+        val packageFile = VitaDocument("Double Dragon IV.vpk", android.net.Uri.EMPTY)
+        val pair = selectVitaPackage(listOf(media, packageFile, VitaDocument("readme.txt", android.net.Uri.EMPTY)))
+        val seven = VitaDocument("Audio.7z", android.net.Uri.EMPTY)
+        assertEquals(packageFile to listOf(media, seven), selectInstallSet(listOf(media, packageFile, seven)))
+        assertTrue(runCatching { selectInstallSet(listOf(packageFile, packageFile, media)) }.isFailure)
+        assertEquals(packageFile, pair.first)
+        assertEquals(listOf(media), pair.second)
+        assertTrue(runCatching { selectVitaPackage(listOf(packageFile, packageFile, media)) }.isFailure)
+        val refreshed = java.util.concurrent.atomic.AtomicBoolean(false)
+        compose.setContent {
+            CartridgeLibraryTheme(appearanceFor("original")) {
+                CartdeckSafeSaveTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        VitaDataAction("DDIV00001", { true }, suggestions = pair.second) { refreshed.set(true) }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Install Additional Game Data").assertIsDisplayed()
+        compose.onNodeWithText("Review Media.zip").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("ux0:app/DDIV00001/Media").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertFalse(File(app, "Media").exists())
+        compose.onNodeWithText("Install").performClick()
+        compose.waitUntil(10000) { refreshed.get() }
+        assertEquals("sound", File(app, "Media/music/test.ogg").readText())
+        assertEquals("unchanged", File(app, "eboot.bin").readText())
+        compose.onNodeWithText("Verified 1 file in ux0:app/DDIV00001/Media", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -226,7 +278,6 @@ class FinishQa02VerificationTest {
                                 previewState =
                                     VitaManagementPreviewState(
                                         initialSection = ConsoleManagementSection.GAMES,
-                                        experimentalEnabled = true,
                                         firmwareObserved = true,
                                         fontsObserved = true,
                                         evidenceSummary = "Last attempt: ACCEPTED · PSP2UPDAT.PUP",
@@ -322,6 +373,43 @@ class FinishQa02VerificationTest {
         compose.onNodeWithText("Verify / Replace ARMSX3 firmware").assertExists()
         compose.onNodeWithText("Prepare RPCS3 Libretro firmware").assertExists()
         saveScreenshot("ps3-management-setup")
+    }
+
+    @Test
+    fun ps3StartupRecoveryKeepsTheRunningAttemptAvailable() {
+        var continued = false
+        compose.setContent {
+            CartridgeLibraryTheme(appearanceFor("ember-carbon")) {
+                CartdeckSafeSaveTheme {
+                    Ps3SetupAndRecoveryScreen(
+                        title = "CDHB00001",
+                        engineId = "armsx3",
+                        isSetupMode = false,
+                        cause = Ps3RecoveryCause.STARTUP_WAIT,
+                        message = "Starting the main PPU thread · 120s",
+                        diagnosticReport = "startup_step=PPU_WAKE",
+                        canRetry = true,
+                        canTryAlternateEngine = true,
+                        canImportFirmware = false,
+                        onRetry = {},
+                        onTryAlternateEngine = {},
+                        onOpenSetup = {},
+                        onImportFirmware = {},
+                        onCopyReport = {},
+                        onReportProblem = {},
+                        onReturnToShelf = {},
+                        onKeepWaiting = { continued = true },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Retry ARMSX3").assertExists()
+        compose.onNodeWithText("Try RPCS3 Libretro (separate firmware & saves)").assertExists()
+        compose.onNodeWithText("Report a Problem").assertExists()
+        compose.onNodeWithText("Return to Shelf").assertExists()
+        assertTrue(compose.onAllNodesWithText("Resume").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Keep waiting").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(continued) }
     }
 
     @Test
@@ -492,7 +580,6 @@ class FinishQa02VerificationTest {
                                     previewState =
                                         VitaManagementPreviewState(
                                             initialSection = ConsoleManagementSection.OVERVIEW,
-                                            experimentalEnabled = true,
                                             firmwareObserved = true,
                                             fontsObserved = false,
                                             evidenceSummary = "Last attempt: ACCEPTED · PSVUPDAT.PUP",

@@ -1,0 +1,198 @@
+[
+  {
+    "v": 2,
+    "type": "context-request",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "requestId": 1,
+    "topic": "game"
+  },
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "query": "",
+    "kind": "moves",
+    "kinds": [
+      {
+        "id": "moves",
+        "label": "Moves"
+      },
+      {
+        "id": "combos",
+        "label": "Combos"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "query": "",
+    "kind": "moves",
+    "kinds": [
+      {
+        "id": "moves",
+        "label": "Moves"
+      },
+      {
+        "id": "combos",
+        "label": "Combos"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "query": "",
+    "kind": "moves",
+    "kinds": [
+      {
+        "id": "moves",
+        "label": "Moves"
+      },
+      {
+        "id": "combos",
+        "label": "Combos"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-results",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "requestId": 1,
+    "query": "ryu",
+    "kind": "moves",
+    "offset": 0,
+    "total": 20,
+    "results": [
+      {
+        "id": "sf3-ryu-st-lp",
+        "title": "Ryu · Standing Light Punch"
+      },
+      {
+        "id": "sf3-ryu-st-mp",
+        "title": "Ryu · Standing Medium Punch"
+      },
+      {
+        "id": "sf3-ryu-st-hp",
+        "title": "Ryu · Standing Heavy Punch"
+      },
+      {
+        "id": "sf3-ryu-cr-mk",
+        "title": "Ryu · Crouching Medium Kick"
+      },
+      {
+        "id": "sf3-ryu-cr-hk",
+        "title": "Ryu · Crouching Heavy Kick (Sweep)"
+      },
+      {
+        "id": "sf3-ryu-6mp",
+        "title": "Ryu · Collarbone Breaker (6+MP)"
+      },
+      {
+        "id": "sf3-ryu-6hp",
+        "title": "Ryu · Solar Plexus Strike (6+HP)"
+      },
+      {
+        "id": "sf3-ryu-hadoken",
+        "title": "Ryu · Hadoken"
+      },
+      {
+        "id": "sf3-ryu-ex-hadoken",
+        "title": "Ryu · EX Hadoken (2-Punch Chord)"
+      },
+      {
+        "id": "sf3-ryu-shoryuken-lp",
+        "title": "Ryu · Shoryuken (Light)"
+      },
+      {
+        "id": "sf3-ryu-tatsu",
+        "title": "Ryu · Tatsumaki Senpukyaku"
+      },
+      {
+        "id": "sf3-ryu-joudan",
+        "title": "Ryu · Joudan Sokutogeri (Donkey Kick)"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Standing Light Punch",
+    "body": "Command reference · partial-seed",
+    "subtitle": "Ryu",
+    "interactive": {
+      "id": "sf3-ryu-st-lp",
+      "kind": "combo",
+      "steps": [
+        {
+          "input": "LP",
+          "note": "Standing Light Punch"
+        }
+      ],
+      "trainer": {
+        "v": 1,
+        "edition": "sf3-3s",
+        "steps": [
+          {
+            "directions": [
+              5
+            ],
+            "motion": [],
+            "action": "LP",
+            "windowMs": 420,
+            "gapMs": 650
+          }
+        ]
+      }
+    }
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "c22b4741-ec9d-d736-667f-5e004e3a7d74",
+    "companionId": "fightdex",
+    "title": "Ryu training",
+    "body": "Ordered practice · input matching and manual progression",
+    "interactive": {
+      "id": "cartlink-bdfe06dd-993d-4d3a-acdd-45c81828447c",
+      "kind": "playlist",
+      "edition": "sf3-3s",
+      "entries": [
+        {
+          "combo": {
+            "id": "sf3-ryu-st-lp",
+            "kind": "combo",
+            "steps": [
+              {
+                "input": "LP",
+                "note": "Standing Light Punch"
+              }
+            ],
+            "trainer": {
+              "v": 1,
+              "edition": "sf3-3s",
+              "steps": [
+                {
+                  "directions": [
+                    5
+                  ],
+                  "motion": [],
+                  "action": "LP",
+                  "windowMs": 420,
+                  "gapMs": 650
+                }
+              ]
+            }
+          },
+          "target": 3
+        }
+      ]
+    }
+  }
+]
