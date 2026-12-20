@@ -657,12 +657,12 @@ class FinishQa03VerificationTest {
         // Expand Tools drawer -> opacity, size, dock, lock, hide, unpin appear
         compose.onNodeWithText("More").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Dock").assertIsDisplayed()
+        compose.onNodeWithText("Auto place").assertIsDisplayed()
         compose.onNodeWithText("Lock position").assertIsDisplayed()
         saveScreenshot("cartlink-floating-tools-expanded")
 
         // Dock into hardware-integrated portrait secondary display
-        compose.onNodeWithText("Dock").performClick()
+        compose.onNodeWithText("Auto place").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Pikachu").assertIsDisplayed()
         saveScreenshot("cartlink-docked-portrait-thunder")

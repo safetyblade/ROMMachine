@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +31,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -50,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,10 +72,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -83,6 +88,7 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppea
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import org.json.JSONArray
+import kotlin.math.roundToInt
 
 internal class CompanionState {
     private var cards by mutableStateOf<List<CartlinkReference>>(emptyList())
@@ -373,8 +379,8 @@ internal fun ReferenceOverlay(
     var compact by remember(store) { mutableStateOf(store.getBoolean("compact", false)) }
     var cycle by remember(store) { mutableStateOf(store.getBoolean("cycle", false)) }
 
-    fun resize() {
-        size = (size + 1) % 3
+    fun resize(tier: Int) {
+        size = tier
         store.edit().putInt("size", size).apply()
     }
     val info =
@@ -502,29 +508,32 @@ internal fun ReferenceOverlay(
                 val dx = (constraints.maxWidth - bounds.width).coerceAtLeast(1)
                 val dy = (constraints.maxHeight - bounds.height).coerceAtLeast(1)
                 val frame = geometry.frame
-                var dragging by remember { mutableStateOf(false) }
-                val automatic = ((!icon && dock) || !manual) && !dragging
-                val snap = with(LocalDensity.current) { 12.dp.toPx() }
+                // A drag is a screen-space preview. Resolve control collisions only on drop.
+                var preview by remember(store, prefix) { mutableStateOf<Offset?>(null) }
+                val automatic = (!icon && dock) || !manual
+                val snap = if (automatic) with(LocalDensity.current) { 12.dp.toPx() } else 0f
                 val position =
-                    remember(frame, safe, bounds, x, y, automatic, snap) {
-                        frame.place(safe, bounds, Offset(x, y), automatic, snap)
-                    }
+                    preview?.let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) }
+                        ?: remember(frame, safe, bounds, x, y, automatic, snap) {
+                            frame.place(safe, bounds, Offset(x, y), automatic, snap)
+                        }
+                val displayed by rememberUpdatedState(position)
                 val movable = Modifier.offset { position }.onSizeChanged { bounds = it }
                 val drag =
                     if (locked && !icon) {
                         Modifier
                     } else {
-                        Modifier.pointerInput(dx, dy, store, icon, frame, dock, manual) {
+                        Modifier.pointerInput(dx, dy, store, icon, turned) {
                             detectDragGestures(
                                 onDragStart = {
-                                    val actual = frame.place(safe, bounds, Offset(x, y), automatic, snap)
-                                    dragging = true
-                                    x = actual.x.toFloat() / dx
-                                    y = actual.y.toFloat() / dy
+                                    preview = Offset(displayed.x.toFloat(), displayed.y.toFloat())
                                 },
-                                onDragCancel = { dragging = false },
+                                onDragCancel = { preview = null },
                                 onDragEnd = {
-                                    dragging = false
+                                    val drop = preview ?: return@detectDragGestures
+                                    preview = null
+                                    x = drop.x / dx
+                                    y = drop.y / dy
                                     manual = true
                                     val edit = store.edit().putFloat(prefix + "x", x).putFloat(prefix + "y", y)
                                     if (!icon) {
@@ -535,8 +544,14 @@ internal fun ReferenceOverlay(
                                 },
                             ) { change, delta ->
                                 change.consume()
-                                x = (x + delta.x / dx).coerceIn(0f, 1f)
-                                y = (y + delta.y / dy).coerceIn(0f, 1f)
+                                val step = if (turned && !icon) Offset(-delta.y, delta.x) else delta
+                                preview =
+                                    preview?.let {
+                                        Offset(
+                                            (it.x + step.x).coerceIn(0f, dx.toFloat()),
+                                            (it.y + step.y).coerceIn(0f, dy.toFloat()),
+                                        )
+                                    }
                             }
                         }
                     }
@@ -622,7 +637,18 @@ internal fun ReferenceOverlay(
                                 dock = !dock
                                 store.edit().putBoolean("dock", dock).apply()
                             },
-                            onCycleSize = ::resize,
+                            onSize = ::resize,
+                            setupModifier =
+                                Modifier.align(
+                                    when {
+                                        !split -> Alignment.Center
+                                        left -> Alignment.CenterStart
+                                        else -> Alignment.CenterEnd
+                                    },
+                                ).testTag("cartlink-setup").pointerInput(Unit) {
+                                    // Keep taps on setup labels and gaps out of the game underneath.
+                                    awaitPointerEventScope { while (true) awaitPointerEvent() }
+                                },
                             onOpacityChange = { opacity = it.coerceIn(0.55f, 1f) },
                             onOpacityCommit = { store.edit().putFloat("opacity", opacity).apply() },
                             onToggleLock = {
@@ -655,7 +681,8 @@ internal fun CartlinkNativeReferenceCard(
     maxHeight: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
     onToggleDock: () -> Unit,
-    onCycleSize: () -> Unit,
+    onSize: (Int) -> Unit,
+    setupModifier: Modifier,
     onOpacityChange: (Float) -> Unit,
     onOpacityCommit: () -> Unit,
     onToggleLock: () -> Unit,
@@ -677,7 +704,8 @@ internal fun CartlinkNativeReferenceCard(
     val rotate = info.turned && !tools && !library
     val width =
         when {
-            tools || library -> 244.dp
+            tools -> if (split) 324.dp else 360.dp
+            library -> 244.dp
             mini -> (166 + sizeTier * 18).dp
             else -> (188 + sizeTier * 22).dp
         }.coerceAtMost(if (rotate) maxHeight else maxWidth)
@@ -707,18 +735,36 @@ internal fun CartlinkNativeReferenceCard(
     val inlineTitle = !split && !mini && !tools && !library && !pokemon && card.title.length <= 24
     val tight = !split && !tools && !library
     Column(
-        modifier.turnInformation(rotate).heightIn(max = if (rotate) maxWidth else maxHeight)
-            .width(width).clip(shape).background(background.copy(alpha = opacity))
+        (if (tools) setupModifier else modifier).turnInformation(
+            rotate,
+        ).heightIn(max = if (rotate) maxWidth else maxHeight)
+            .width(width).clip(shape).background(if (tools) colors.surface else background.copy(alpha = opacity))
             .border(1.dp, colors.primary.copy(alpha = if (docked) 0.88f else 0.44f), shape)
-            .padding(horizontal = 6.dp, vertical = if (tight) 1.dp else 5.dp),
+            .padding(horizontal = if (tools) 14.dp else 6.dp, vertical = if (tight) 1.dp else 5.dp),
         verticalArrangement = Arrangement.spacedBy(if (tight) 0.dp else 3.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().then(drag),
+            Modifier.fillMaxWidth().then(
+                if (tools || locked || split || library) {
+                    Modifier
+                } else {
+                    Modifier.testTag("cartlink-handle").then(drag).drawBehind {
+                        val half = 14.dp.toPx()
+                        val y = 2.dp.toPx()
+                        drawLine(colors.primary, Offset(center.x - half, y), Offset(center.x + half, y), 3.dp.toPx())
+                    }
+                },
+            ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (tools) {
+                Text(
+                    "Card setup",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
                 androidx.compose.material3.IconButton(onClick = ::search) {
                     Icon(painterResource(R.drawable.cartlink_search), if (pokemon) "Search PokéDeck" else "Find moves")
                 }
@@ -769,7 +815,7 @@ internal fun CartlinkNativeReferenceCard(
             }
         }
         Column(
-            Modifier.weight(1f, fill = split).verticalScroll(scroll, enabled = scroll.maxValue > 0),
+            Modifier.weight(1f, fill = split && !tools).verticalScroll(scroll, enabled = scroll.maxValue > 0),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (library) {
@@ -796,8 +842,7 @@ internal fun CartlinkNativeReferenceCard(
                 fun section(label: String) {
                     Text(
                         label,
-                        Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurface,
                         fontWeight = FontWeight.Bold,
@@ -809,40 +854,83 @@ internal fun CartlinkNativeReferenceCard(
                     label: String,
                     action: () -> Unit,
                 ) {
-                    TextButton(onClick = action, contentPadding = PaddingValues(horizontal = 5.dp)) { Text(label) }
+                    TextButton(
+                        onClick = action,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(8.dp)),
+                    ) {
+                        Text(label)
+                    }
+                }
+
+                @Composable
+                fun choices(
+                    labels: List<String>,
+                    selected: Int,
+                    choose: (Int) -> Unit,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().selectableGroup().background(
+                            colors.surfaceVariant,
+                            RoundedCornerShape(10.dp),
+                        ).padding(3.dp),
+                    ) {
+                        labels.forEachIndexed { index, label ->
+                            val active = selected == index
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) colors.primary else Color.Transparent)
+                                    .selectable(active, role = Role.RadioButton, onClick = { choose(index) })
+                                    .heightIn(min = 48.dp).padding(horizontal = 3.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (active) colors.surface else colors.onSurface,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
                 }
                 section("Position")
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    if (side == null || docked) option(if (docked) "Float" else "Dock", onToggleDock)
-                    if (side != null) {
-                        if (!docked || !side) {
-                            option("Left dock") {
-                                tools = false
-                                selectSide(true)
-                            }
-                        }
-                        if (!docked || side) {
-                            option("Right dock") {
-                                tools = false
-                                selectSide(false)
-                            }
-                        }
+                choices(
+                    if (side == null) listOf("Float", "Auto place") else listOf("Float", "Left dock", "Right dock"),
+                    if (!docked) {
+                        0
+                    } else if (side == false) {
+                        2
+                    } else {
+                        1
+                    },
+                ) { index ->
+                    tools = false
+                    if (index != 0 && side != null) {
+                        selectSide(index == 1)
+                    } else if (docked != (index != 0)) {
+                        onToggleDock()
                     }
-                    option("Lock position", onToggleLock)
                 }
-                section("Card layout")
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    option(if (mini) "Show details" else "Mini") {
-                        tools = false
-                        info.toggleCompact()
-                    }
-                    option("Size · " + listOf("Small", "Medium", "Large")[sizeTier], onCycleSize)
-                    option(if (info.turned) "Reset angle" else "Turn 90°") {
-                        info.turn()
-                        tools = false
-                    }
-                    if (mini) option(if (info.cycling) "Stop auto-cycle" else "Auto-cycle pages", info.toggleCycle)
+                Text(
+                    if (docked && !split) {
+                        "Auto place avoids the game and controls. Drag the top bar to float."
+                    } else if (split) {
+                        "Choose Float to move the card over the game."
+                    } else {
+                        "Drag the top bar to move the card. Release clear of the controls."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                option("Lock position", onToggleLock)
+                section("Card view")
+                choices(listOf("Mini", "Detailed"), if (mini) 0 else 1) {
+                    tools = false
+                    if ((it == 0) != mini) info.toggleCompact()
                 }
+                Text("Card size", style = MaterialTheme.typography.labelMedium)
+                choices(listOf("Small", "Medium", "Large"), sizeTier, onSize)
                 Text("Background opacity · ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
                 Slider(
                     modifier = Modifier.testTag("cartlink-opacity"),
@@ -851,15 +939,23 @@ internal fun CartlinkNativeReferenceCard(
                     onValueChangeFinished = onOpacityCommit,
                     valueRange = 0.55f..1f,
                 )
+                option(if (info.turned) "Reset angle" else "Turn 90°") {
+                    info.turn()
+                    tools = false
+                }
+                if (mini) option(if (info.cycling) "Stop auto-cycle" else "Auto-cycle pages", info.toggleCycle)
                 section("Visibility")
                 option("Minimise to icon", onHide)
-                option(if (state.quick) "Disable launcher" else "Enable launcher") {
+                option(if (state.quick) "Hide shortcut when unpinned" else "Show shortcut when unpinned") {
                     val prefs = CartlinkPreferencesStore.load(context, game)
                     CartlinkPreferencesStore.save(context, game, prefs.copy(shortcutVisible = !state.quick))
                     state.quick = !prefs.effectiveShortcutVisible
                 }
                 option("Hide all", info.hideAll)
-                Text("Restore from the game menu", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "Hide all keeps your pins. Restore from the game menu.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
                 option("Unpin", onUnpin)
             }
             if (!mini && !tools) {

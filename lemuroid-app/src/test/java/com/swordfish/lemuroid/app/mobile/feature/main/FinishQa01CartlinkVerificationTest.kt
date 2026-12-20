@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -378,7 +379,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithText("Pikachu · Gen 3").assertIsDisplayed()
 
         compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Size · Medium").reveal().performClick()
+        compose.onNodeWithText("Large").reveal().performClick()
         compose.onNodeWithTag("cartlink-opacity").reveal().performTouchInput { click(center) }
         compose.onNodeWithText("Hide all").reveal().performClick()
         compose.onNodeWithText("Show").assertDoesNotExist()
@@ -562,9 +563,9 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithText("Athenian Slash", substring = true).performClick()
         compose.onNodeWithText("Entry 1/6 · Reps 1/3").assertIsDisplayed()
         compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Size · Medium").reveal().performClick()
-        compose.onNodeWithText("Size · Large").reveal().performClick()
-        compose.onNodeWithText("Size · Small").reveal().assertIsDisplayed()
+        compose.onNodeWithText("Large").reveal().performClick()
+        compose.onNodeWithText("Small").reveal().performClick()
+        compose.onNodeWithText("Small").reveal().assertIsDisplayed().assertIsSelected()
         val upright = width
         compose.onNodeWithText("Turn 90°").reveal().performClick()
         compose.onNodeWithText("More").assertIsDisplayed()
@@ -598,7 +599,7 @@ class FinishQa01CartlinkVerificationTest {
         compose.onNodeWithText("Matched 0 · Manual 1", substring = true).assertIsDisplayed()
         savePng("xbox-mini-repetitions")
         compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Show details").reveal().performClick()
+        compose.onNodeWithText("Detailed").reveal().performClick()
         compose.onNodeWithText("Entry 1 · Reps 1/3").reveal().assertIsDisplayed()
         compose.onNodeWithText("Skip").reveal().performClick()
         compose.onNodeWithText("Angel Step Launch", substring = true).reveal().assertIsDisplayed()
@@ -786,6 +787,27 @@ class FinishQa01CartlinkVerificationTest {
             assertTrue(floating.top >= guest.bottom)
         }
         savePng("$prefix-compact")
+        if (orientation == "portrait") {
+            val handle = compose.onNodeWithTag("cartlink-handle")
+            handle.performTouchInput { swipe(center, center + Offset(-72f, -112f), durationMillis = 400) }
+            val moved = compose.onNodeWithTag("cartlink-floating").fetchSemanticsNode().boundsInRoot
+            assertTrue("Move $floating to $moved", moved.left < floating.left - 40 && moved.top < floating.top - 75)
+            compose.onNodeWithText("More").performClick()
+            compose.onNodeWithText("Float").assertIsSelected()
+            compose.onNodeWithText("Medium").assertIsSelected()
+            savePng("$prefix-setup")
+            compose.onNodeWithText("Done").performClick()
+            assertEquals(moved, compose.onNodeWithTag("cartlink-floating").fetchSemanticsNode().boundsInRoot)
+            handle.performTouchInput { swipe(center, center + Offset(50f, -60f), durationMillis = 400) }
+            val movedAgain = compose.onNodeWithTag("cartlink-floating").fetchSemanticsNode().boundsInRoot
+            assertTrue(movedAgain.left > moved.left + 24 && movedAgain.top < moved.top - 30)
+            savePng("$prefix-moved")
+            compose.onNodeWithText("More").performClick()
+            compose.onNodeWithText("Lock position").performClick()
+            compose.onNodeWithTag("cartlink-handle").assertDoesNotExist()
+            compose.onNodeWithText("Unlock").performClick()
+            assertEquals(movedAgain, compose.onNodeWithTag("cartlink-floating").fetchSemanticsNode().boundsInRoot)
+        }
         if (fight) {
             val move = compose.onNodeWithText("Standing guard").fetchSemanticsNode().boundsInRoot
             val nav = compose.onNodeWithText("Next").fetchSemanticsNode().boundsInRoot
@@ -833,6 +855,9 @@ class FinishQa01CartlinkVerificationTest {
                 if (side == "Right") {
                     compose.onNodeWithText("More").performClick()
                     compose.onNodeWithText("Position").assertIsDisplayed()
+                    compose.onNodeWithText("Right dock").assertIsSelected()
+                    val setup = compose.onNodeWithTag("cartlink-setup").fetchSemanticsNode().boundsInRoot
+                    assertTrue(setup.right >= panel.right)
                     savePng("$prefix-layout")
                     compose.onNodeWithText("Done").performClick()
                 }
@@ -863,9 +888,9 @@ class FinishQa01CartlinkVerificationTest {
         }
         compose.onNodeWithText("Resume").performClick()
         compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Show details").reveal().performClick()
+        compose.onNodeWithText("Detailed").reveal().performClick()
         compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Size · Medium").reveal().performClick()
+        compose.onNodeWithText("Large").reveal().performClick()
         compose.onNodeWithTag("cartlink-opacity").reveal().performTouchInput { click(center) }
         compose.onNodeWithText("Hide all").reveal().performClick()
         compose.onNodeWithContentDescription("Expand CARTLINK").assertDoesNotExist()
