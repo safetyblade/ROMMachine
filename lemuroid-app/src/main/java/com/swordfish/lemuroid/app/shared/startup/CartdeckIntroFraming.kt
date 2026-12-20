@@ -28,20 +28,16 @@ internal data class CartdeckIntroFraming(
             }
 
         /**
-         * On portrait phones the approved landscape clip should end with a large centred mark,
-         * not a tiny letterbox. A measured 1.6x Fit zoom keeps the whole CARTDECK wordmark
-         * within the phone viewport; avoid full-screen Fill, which cuts off its outer letters.
-         * Tablets, TV and landscape retain their previous framing.
+         * The intro ships as native per orientation clips (raw-port and raw-land variants of
+         * cartdeck_signature_startup), so each orientation plays its own full frame artwork and
+         * no compensating zoom is needed. Fit in portrait keeps the whole frame visible;
+         * landscape fills its own viewport at natural scale.
          */
-        fun defaultFor(context: Context): CartdeckIntroFraming {
-            val portraitPhone =
-                orientation(context) == "portrait" &&
-                    context.resources.configuration.smallestScreenWidthDp < 600
-            return CartdeckIntroFraming(
+        fun defaultFor(context: Context): CartdeckIntroFraming =
+            CartdeckIntroFraming(
                 fit = orientation(context) == "portrait",
-                zoom = if (portraitPhone) 1.6f else 1f,
+                zoom = 1f,
             )
-        }
 
         fun load(context: Context): CartdeckIntroFraming {
             val mode = orientation(context)
@@ -61,7 +57,8 @@ internal data class CartdeckIntroFraming(
         ) {
             val mode = orientation(context)
             val safe = framing.constrained()
-            context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE)
+            context
+                .getSharedPreferences(SETTINGS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean("fit_$mode", safe.fit)
                 .putFloat("zoom_$mode", safe.zoom)
