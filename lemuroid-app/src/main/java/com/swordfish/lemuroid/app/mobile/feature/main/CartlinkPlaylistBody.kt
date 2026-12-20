@@ -155,22 +155,23 @@ internal fun CartlinkPlaylistBody(
     if (fighter != null) {
         Text("$fighter · ${viewed + 1}/${card.entries.size}", style = MaterialTheme.typography.labelMedium)
     }
-    FlowRow {
-        TextButton(enabled = viewed > 0, onClick = {
-            manual()
-            browse(viewed - 1)
-        }) { Text("Previous") }
-        if (viewed != progress.index || mini) {
-            TextButton(enabled = viewed < maxOf(progress.index, card.entries.lastIndex), onClick = {
+    if (!mini) {
+        FlowRow {
+            TextButton(enabled = viewed > 0, onClick = {
                 manual()
-                browse(viewed + 1)
-            }) { Text("Next") }
-        }
-        if (viewed != progress.index) {
-            TextButton(onClick = { browse(progress.index) }) { Text("Return") }
+                browse(viewed - 1)
+            }) { Text("Previous") }
+            if (viewed != progress.index) {
+                TextButton(enabled = viewed < maxOf(progress.index, card.entries.lastIndex), onClick = {
+                    manual()
+                    browse(viewed + 1)
+                }) { Text("Next") }
+            }
+            if (viewed != progress.index) {
+                TextButton(onClick = { browse(progress.index) }) { Text("Return") }
+            }
         }
     }
-
     val mapping = LocalFightButtons.current
 
     fun symbols(input: String) = fightNotation(input, sc2, mapping)

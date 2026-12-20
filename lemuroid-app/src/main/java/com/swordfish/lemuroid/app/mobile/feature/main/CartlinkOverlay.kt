@@ -697,6 +697,7 @@ internal fun CartlinkNativeReferenceCard(
     val info = LocalCartlinkInfo.current ?: return
     val mini = info.compact
     var tools by remember(locked, docked) { mutableStateOf(false) }
+    var advanced by remember(tools) { mutableStateOf(false) }
     val context = LocalContext.current
     val pokemon = card.companionId == CartlinkRegistry.POKEDECK_ID
     var library by remember(card) { mutableStateOf(false) }
@@ -730,7 +731,7 @@ internal fun CartlinkNativeReferenceCard(
     }
     val shape = RoundedCornerShape(if (split) 11.dp else 14.dp)
     val scroll = rememberScrollState()
-    LaunchedEffect(tools, library, card.title) { scroll.scrollTo(0) }
+    LaunchedEffect(tools, advanced, library, mini, card.title) { scroll.scrollTo(0) }
     val background = if (split) androidx.compose.ui.graphics.lerp(colors.surface, chassis, 0.4f) else colors.surface
     val inlineTitle = !split && !mini && !tools && !library && !pokemon && card.title.length <= 24
     val tight = !split && !tools && !library
@@ -760,7 +761,7 @@ internal fun CartlinkNativeReferenceCard(
         ) {
             if (tools) {
                 Text(
-                    "Card setup",
+                    if (advanced) "Advanced" else "Card setup",
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -775,7 +776,9 @@ internal fun CartlinkNativeReferenceCard(
                     )
                 }
             } else {
-                CartlinkCollapseIcon(onHide, info.hideAll, colors.primary)
+                if (!library) {
+                    CartlinkSetupIcon({ tools = true }, onHide, colors.primary)
+                }
                 if (inlineTitle) {
                     TextButton(
                         onClick = onReopen,
@@ -799,17 +802,17 @@ internal fun CartlinkNativeReferenceCard(
             TextButton(onClick = {
                 when {
                     library -> library = false
-                    locked -> onToggleLock()
-                    else -> tools = !tools
+                    advanced -> advanced = false
+                    tools -> tools = false
+                    else -> info.toggleCompact()
                 }
             }, contentPadding = PaddingValues(3.dp)) {
                 Text(
-                    if (locked && !library) {
-                        "Unlock"
-                    } else if (tools || library) {
-                        "Done"
-                    } else {
-                        "More"
+                    when {
+                        advanced -> "Back"
+                        tools || library -> "Done"
+                        mini -> "More"
+                        else -> "Mini"
                     },
                 )
             }
@@ -894,69 +897,71 @@ internal fun CartlinkNativeReferenceCard(
                         }
                     }
                 }
-                section("Position")
-                choices(
-                    if (side == null) listOf("Float", "Auto place") else listOf("Float", "Left dock", "Right dock"),
-                    if (!docked) {
-                        0
-                    } else if (side == false) {
-                        2
-                    } else {
-                        1
-                    },
-                ) { index ->
-                    tools = false
-                    if (index != 0 && side != null) {
-                        selectSide(index == 1)
-                    } else if (docked != (index != 0)) {
-                        onToggleDock()
+                if (!advanced) {
+                    section("Position")
+                    choices(
+                        if (side == null) listOf("Float", "Auto place") else listOf("Float", "Left dock", "Right dock"),
+                        if (!docked) {
+                            0
+                        } else if (side == false) {
+                            2
+                        } else {
+                            1
+                        },
+                    ) { index ->
+                        tools = false
+                        if (index != 0 && side != null) {
+                            selectSide(index == 1)
+                        } else if (docked != (index != 0)) {
+                            onToggleDock()
+                        }
                     }
+                    Text(
+                        if (docked && !split) {
+                            "Auto place avoids the game and controls. Drag the top bar to float."
+                        } else if (split) {
+                            "Choose Float to move the card over the game."
+                        } else {
+                            "Drag the top bar to move the card. Release clear of the controls."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    option(if (locked) "Unlock" else "Lock position", onToggleLock)
+                    option("Minimise to icon", onHide)
+                    option("Advanced") { advanced = true }
+                } else {
+                    Text("Card size", style = MaterialTheme.typography.labelMedium)
+                    choices(listOf("Small", "Medium", "Large"), sizeTier, onSize)
+                    Text(
+                        "Background opacity · ${(opacity * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Slider(
+                        modifier = Modifier.testTag("cartlink-opacity"),
+                        value = opacity,
+                        onValueChange = onOpacityChange,
+                        onValueChangeFinished = onOpacityCommit,
+                        valueRange = 0.55f..1f,
+                    )
+                    option(if (info.turned) "Reset angle" else "Turn 90°") {
+                        info.turn()
+                        tools = false
+                    }
+                    if (mini) option(if (info.cycling) "Stop auto-cycle" else "Auto-cycle pages", info.toggleCycle)
+                    section("Visibility")
+                    option(if (state.quick) "Hide shortcut when unpinned" else "Show shortcut when unpinned") {
+                        val prefs = CartlinkPreferencesStore.load(context, game)
+                        CartlinkPreferencesStore.save(context, game, prefs.copy(shortcutVisible = !state.quick))
+                        state.quick = !prefs.effectiveShortcutVisible
+                    }
+                    option("Hide all", info.hideAll)
+                    Text(
+                        "Hide all keeps your pins. Restore from the game menu.",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    option("Unpin", onUnpin)
                 }
-                Text(
-                    if (docked && !split) {
-                        "Auto place avoids the game and controls. Drag the top bar to float."
-                    } else if (split) {
-                        "Choose Float to move the card over the game."
-                    } else {
-                        "Drag the top bar to move the card. Release clear of the controls."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-                option("Lock position", onToggleLock)
-                section("Card view")
-                choices(listOf("Mini", "Detailed"), if (mini) 0 else 1) {
-                    tools = false
-                    if ((it == 0) != mini) info.toggleCompact()
-                }
-                Text("Card size", style = MaterialTheme.typography.labelMedium)
-                choices(listOf("Small", "Medium", "Large"), sizeTier, onSize)
-                Text("Background opacity · ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
-                Slider(
-                    modifier = Modifier.testTag("cartlink-opacity"),
-                    value = opacity,
-                    onValueChange = onOpacityChange,
-                    onValueChangeFinished = onOpacityCommit,
-                    valueRange = 0.55f..1f,
-                )
-                option(if (info.turned) "Reset angle" else "Turn 90°") {
-                    info.turn()
-                    tools = false
-                }
-                if (mini) option(if (info.cycling) "Stop auto-cycle" else "Auto-cycle pages", info.toggleCycle)
-                section("Visibility")
-                option("Minimise to icon", onHide)
-                option(if (state.quick) "Hide shortcut when unpinned" else "Show shortcut when unpinned") {
-                    val prefs = CartlinkPreferencesStore.load(context, game)
-                    CartlinkPreferencesStore.save(context, game, prefs.copy(shortcutVisible = !state.quick))
-                    state.quick = !prefs.effectiveShortcutVisible
-                }
-                option("Hide all", info.hideAll)
-                Text(
-                    "Hide all keeps your pins. Restore from the game menu.",
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                option("Unpin", onUnpin)
             }
             if (!mini && !tools) {
                 if (!inlineTitle) {
@@ -991,7 +996,7 @@ internal fun CartlinkNativeReferenceCard(
                 CartlinkReferenceBody(card, sizeTier, false, 1f, split)
             }
         }
-        if (split && !tools && !library && !info.turned) {
+        if (split && !mini && !tools && !library && !info.turned) {
             androidx.compose.material3.HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextButton(onClick = ::search, contentPadding = PaddingValues(3.dp)) { Text("Search") }
@@ -1003,22 +1008,22 @@ internal fun CartlinkNativeReferenceCard(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun CartlinkCollapseIcon(
+private fun CartlinkSetupIcon(
+    openSetup: () -> Unit,
     collapse: () -> Unit,
-    hideAll: (() -> Unit)?,
     tint: Color,
 ) {
     Box(
         modifier =
             Modifier.size(48.dp).combinedClickable(
-                onClick = collapse,
-                onLongClick = hideAll,
-                onLongClickLabel = "Hide CARTLINK completely",
-            ).semantics { contentDescription = "Collapse to floating CARTLINK icon" },
+                onClick = openSetup,
+                onLongClick = collapse,
+                onLongClickLabel = "Minimise to icon",
+            ).semantics { contentDescription = "Card settings" },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = painterResource(R.drawable.cartdeck_brand_cartlink),
+            painter = painterResource(R.drawable.cartdeck_brand_settings),
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(22.dp),

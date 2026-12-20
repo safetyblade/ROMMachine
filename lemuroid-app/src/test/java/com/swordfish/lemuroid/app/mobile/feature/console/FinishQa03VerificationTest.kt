@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -655,7 +656,7 @@ class FinishQa03VerificationTest {
         saveScreenshot("cartlink-floating-compact")
 
         // Expand Tools drawer -> opacity, size, dock, lock, hide, unpin appear
-        compose.onNodeWithText("More").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Card settings").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Auto place").assertIsDisplayed()
         compose.onNodeWithText("Lock position").assertIsDisplayed()
@@ -703,7 +704,7 @@ class FinishQa03VerificationTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("More").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Card settings").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Right dock").assertIsDisplayed().performClick()
         compose.waitForIdle()
