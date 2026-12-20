@@ -71,7 +71,7 @@ jobs:
         with:
           msystem: ${{ matrix.target.shell }}
           update: true
-          install: make ${{ matrix.target.toolchain }} 
+          install: make ${{ matrix.target.toolchain }}
       - name: Build pinned candidate libretro core
         if: matrix.engine != 'mgba'
         shell: msys2 {0}
