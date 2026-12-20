@@ -545,7 +545,8 @@ class LemuroidLibrary(
         val games =
             retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
                 .filterNot {
-                    it.systemId == SystemID.PLAYSTATION_VITA.dbname &&
+                    com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(it) ||
+                        it.systemId == SystemID.PLAYSTATION_VITA.dbname &&
                         it.fileUri.startsWith("cartdeck-vita://title/")
                 }
         if (games.isEmpty()) return

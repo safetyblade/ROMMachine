@@ -126,6 +126,7 @@ fun CartridgeDetailHost(
                 onUseOnlineCover = onUseOnlineCover,
                 onOpenIntelligence = onOpenIntelligence,
                 playFocus = playFocus,
+                database = database,
             )
         }
     }
@@ -143,6 +144,7 @@ fun CartridgeDetail(
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
     onOpenIntelligence: ((Game) -> Unit)? = null,
     playFocus: FocusRequester? = null,
+    database: RetrogradeDatabase? = null,
 ) {
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -242,6 +244,7 @@ fun CartridgeDetail(
     }
     if (setup) {
         CartridgeSetupSheet(
+            database = database,
             game = game,
             onDismiss = { setup = false },
             onChangeCover = { picker.launch("image/*") },

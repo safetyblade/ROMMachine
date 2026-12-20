@@ -1,0 +1,162 @@
+package com.swordfish.lemuroid.app.wii
+
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.game.rii.WiiDisc
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class RiivolutionTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val base = Game(1, "kart.iso", "file:///kart.iso", "Kart", "wii", null, null, 0)
+    private val disc = WiiDisc("RMCE01", 0, 2)
+    private val config =
+        """
+        <wiidisc version="1" root="/tracks">
+          <id game="RMC" version="2" developer="01" disc="0"><region type="E"/></id>
+          <options><section name="Race"><option id="track" name="Course" default="1">
+            <choice name="Custom"><patch id="replace"/></choice>
+            <choice name="Other"><patch id="missing"/></choice>
+          </option></section></options>
+          <patch id="replace"><file disc="/race.szs" external="{${'$'}__region}.szs"/></patch>
+          <patch id="missing"><folder disc="/Other" external="/absent"/></patch>
+        </wiidisc>
+        """.trimIndent()
+
+    private fun zip(vararg files: Pair<String, String>) =
+        ByteArrayOutputStream().also { output ->
+            ZipOutputStream(output).use { zip ->
+                files.forEach { (path, data) ->
+                    zip.putNextEntry(ZipEntry(path))
+                    zip.write(data.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray().inputStream()
+
+    private fun install(xml: String = config): File {
+        val directory = File(temp.root, "installation")
+        Riivolution.extract(zip("SD/riivolution/test.xml" to xml, "SD/tracks/E.szs" to "course"), directory)
+        return directory
+    }
+
+    private fun image() =
+        temp.newFile("kart.iso").apply {
+            writeBytes(
+                ByteBuffer.allocate(256).put("RMCE01".toByteArray()).put(0).put(2).putInt(24, 0x5d1c9ea3).array(),
+            )
+        }
+
+    @Test fun validSelectionSurvivesRelaunchAndUsesAbsolutePaths() {
+        val dir = install()
+        val option = Riivolution.scan(dir, disc).single().options.single()
+        assertEquals(1, option.default)
+        Riivolution.configure(dir, base, disc, listOf(listOf(1)))
+        assertEquals(base.cartridgeId, Riivolution.baseId(dir))
+        val iso = image()
+        val file = Riivolution.prepare(dir, iso)
+        assertTrue(file.isAbsolute && file.extension == "json")
+        val descriptor = Json.parseToJsonElement(file.readText()).jsonObject
+        assertEquals("dolphin-game-mod-descriptor", descriptor.getValue("type").jsonPrimitive.content)
+        assertEquals("1", descriptor.getValue("version").toString())
+        assertEquals(iso.path, descriptor.getValue("base-file").jsonPrimitive.content)
+        val patch = descriptor.getValue("riivolution").jsonObject.getValue("patches").jsonArray.single().jsonObject
+        assertEquals(File(dir, "package/SD").path, patch.getValue("root").jsonPrimitive.content)
+        assertEquals(File(dir, "package/SD/riivolution/test.xml").path, patch.getValue("xml").jsonPrimitive.content)
+        val selection = patch.getValue("options").jsonArray.single().jsonObject
+        assertEquals("Race", selection.getValue("section-name").jsonPrimitive.content)
+        assertEquals("track", selection.getValue("option-id").jsonPrimitive.content)
+        assertEquals("1", selection.getValue("choice").toString())
+        file.writeText("{}")
+        assertEquals(descriptor, Json.parseToJsonElement(Riivolution.prepare(dir, iso).readText()))
+        File(dir, "package/SD/tracks/E.szs").delete()
+        assertTrue(runCatching { Riivolution.prepare(dir, iso) }.isFailure)
+    }
+
+    @Test fun incompatibleDiscAndInvalidSelectionsFailClosed() {
+        val dir = install()
+        listOf(
+            disc.copy(id = "RMCP01"),
+            disc.copy(revision = 1),
+            disc.copy(number = 1),
+            disc.copy(id = "RMCE99"),
+        ).forEach {
+            assertTrue(runCatching { Riivolution.scan(dir, it) }.isFailure)
+        }
+        listOf(-1, 0, 2, 3).forEach {
+            assertTrue(runCatching { Riivolution.configure(dir, base, disc, listOf(listOf(it))) }.isFailure)
+        }
+        assertFalse(File(dir, "installation").exists())
+    }
+
+    @Test fun rejectsTraversalAndDuplicateNamesWithoutPartialImports() {
+        val dest = File(temp.root, "package")
+        for (name in listOf("../outside", "/root", "folder/../bad", "a\\b", "c:/bad", "A")) {
+            assertTrue(runCatching { Riivolution.extract(zip("a" to "ok", name to "bad"), dest) }.isFailure)
+            assertFalse(dest.exists())
+        }
+    }
+
+    @Test fun rejectsDoctypeAndUnsafeReferences() {
+        val dir = install("<!DOCTYPE wiidisc SYSTEM 'file:///invalid'>$config")
+        assertTrue(runCatching { Riivolution.scan(dir, disc) }.isFailure)
+        File(
+            dir,
+            "package/SD/riivolution/test.xml",
+        ).writeText(config.replace("{${'$'}__region}", "../E"))
+        assertTrue(runCatching { Riivolution.configure(dir, base, disc, listOf(listOf(1))) }.isFailure)
+    }
+
+    @Test fun missingFolderMembersAndChangedXmlStopRelaunch() {
+        val dir = install(config.replace("<file ", "<folder "))
+        val xml = File(dir, "package/SD/riivolution/test.xml")
+        xml.writeText(xml.readText().replace(Regex("external=.*?/>"), "external=\"/tracks\"/>"))
+        val member = File(dir, "package/SD/tracks/another.szs").apply { writeText("race") }
+        Riivolution.configure(dir, base, disc, listOf(listOf(1)))
+        val iso = image()
+        Riivolution.prepare(dir, iso)
+        member.delete()
+        assertTrue(runCatching { Riivolution.prepare(dir, iso) }.isFailure)
+        member.writeText("race")
+        xml.writeText(xml.readText().replace("Custom", "Edited"))
+        assertTrue(runCatching { Riivolution.prepare(dir, iso) }.isFailure)
+    }
+
+    @Test fun nandStaysIndependentAcrossProfilesAndInstalls() {
+        val first = Riivolution.cartridge(base, "Custom")
+        val second = Riivolution.cartridge(base, "Custom")
+        val root = temp.newFolder("wii")
+        val original = File(root, "User").apply { mkdir() }
+        File(original, "save").writeText("original")
+        val path = Riivolution.saveDirectory(root, first)
+        assertEquals(root, Riivolution.saveDirectory(root, base))
+        assertEquals(root, Riivolution.saveDirectory(root, base.copy(systemId = "gc")))
+        assertNotEquals(path, Riivolution.saveDirectory(root, second))
+        assertNotEquals(path, Riivolution.saveDirectory(temp.newFolder("player"), first))
+        assertEquals(path, Riivolution.saveDirectory(root, first))
+        assertEquals("original", File(original, "save").readText())
+    }
+
+    @Test fun installsNeverShareCartridgeOrLegacyStateKeys() {
+        val first = Riivolution.cartridge(base, "Race")
+        val second = Riivolution.cartridge(base, "Race")
+        assertEquals(3, setOf(first, second, base).map { it.cartridgeId }.distinct().size)
+        assertEquals(3, listOf(first, second, base).map { it.saveFileName() }.distinct().size)
+        assertNotEquals(Riivolution.directory(temp.root, first), Riivolution.directory(temp.root, second))
+        assertFalse(Riivolution.installed(base.copy(fileUri = "file:///any.json")))
+    }
+}

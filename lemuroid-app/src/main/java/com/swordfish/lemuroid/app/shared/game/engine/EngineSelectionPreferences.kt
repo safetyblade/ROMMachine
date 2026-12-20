@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import com.swordfish.lemuroid.app.shared.game.EmulatorCompatibilityPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.lib.BuildConfig
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -206,7 +207,7 @@ class EngineSelectionPreferences(
                 ?: throw SelectionException("Engine unavailable. Choose an installed engine in cartridge settings.")
         // ZIP membership is validated by the existing archive loader after extraction.
         val extension =
-            if (engine.manifest != null) {
+            if (engine.manifest != null && !Riivolution.installed(game)) {
                 game.fileName.substringAfterLast('.', "").lowercase().takeUnless {
                     it == "zip" && engine.host != NativeEngineRegistry.Host.XENIA_ANDROID
                 }

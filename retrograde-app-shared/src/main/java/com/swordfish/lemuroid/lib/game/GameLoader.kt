@@ -28,6 +28,7 @@ import com.swordfish.lemuroid.lib.core.CoreVariablesManager
 import com.swordfish.lemuroid.lib.core.NativeCoreProvisioner
 import com.swordfish.lemuroid.lib.core.NativeGraphicsRequirements
 import com.swordfish.lemuroid.lib.core.assetsmanager.DolphinAssetsProvisioner
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.LemuroidLibrary
@@ -149,25 +150,64 @@ class GameLoader(
                     throw GameLoaderException(GameLoaderError.MissingBiosFiles(missingBiosFiles))
                 }
 
+                val modified = Riivolution.installed(game)
                 val gameFiles =
-                    runCatching {
-                        val useVFS = systemCoreConfig.supportsLibretroVFS && directLoad
-                        val dataFiles = retrogradeDatabase.dataFileDao().selectDataFilesForGame(game.id)
-                        lemuroidLibrary.getGameFiles(game, dataFiles, useVFS)
-                    }.getOrElse {
-                        if (system.id == SystemID.DREAMCAST &&
-                            game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in
-                            setOf("gdi", "cue", "m3u")
-                        ) {
-                            throw GameLoaderException(
-                                GameLoaderError.DiscFamily(
-                                    "Disc family is incomplete. Restore the original descriptor and all " +
-                                        "tracks in one folder, restore folder access, and refresh the shelf.",
-                                ),
-                                it,
+                    if (modified) {
+                        try {
+                            check(systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) { "Select Dolphin Modern" }
+                            val receipt =
+                                java.util.Properties().apply {
+                                    appContext.assets.open("cartdeck/dolphin-modern.properties").use { load(it) }
+                                }
+                            val revision = DolphinAssetsProvisioner.SOURCE_REVISION
+                            val sha = receipt.getProperty("core.sha256")
+                            check(
+                                receipt.getProperty("upstream.revision") == revision &&
+                                    File(coreLibrary).parentFile?.name == "${revision.take(12)}-${sha.take(12)}",
+                            ) {
+                                "Select the current pinned Dolphin Modern build"
+                            }
+                            val directory = Riivolution.directory(appContext.noBackupFilesDir, game)
+                            val base = retrogradeDatabase.gameDao().selectByCartridgeId(Riivolution.baseId(directory))
+                            require(
+                                base != null && base.systemId == "wii" && !Riivolution.installed(base),
+                            ) { "Restore the original Wii cartridge" }
+                            val data = retrogradeDatabase.dataFileDao().selectDataFilesForGame(base.id)
+                            val files = lemuroidLibrary.getGameFiles(base, data, false) as RomFiles.Standard
+                            val descriptor = Riivolution.prepare(directory, files.files.first())
+                            Riivolution.report(
+                                appContext.noBackupFilesDir,
+                                game,
+                                "Descriptor v1 validated • Dolphin $revision • isolated NAND requested",
                             )
+                            RomFiles.Standard(listOf(descriptor))
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val reason = "Riivolution: " + (e.message ?: "Restore disc access and reimport the ZIP")
+                            Riivolution.report(appContext.noBackupFilesDir, game, reason)
+                            throw GameLoaderException(GameLoaderError.DiscFamily(reason), e)
                         }
-                        throw it
+                    } else {
+                        runCatching {
+                            val useVFS = systemCoreConfig.supportsLibretroVFS && directLoad
+                            val dataFiles = retrogradeDatabase.dataFileDao().selectDataFilesForGame(game.id)
+                            lemuroidLibrary.getGameFiles(game, dataFiles, useVFS)
+                        }.getOrElse {
+                            if (system.id == SystemID.DREAMCAST &&
+                                game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in
+                                setOf("gdi", "cue", "m3u")
+                            ) {
+                                throw GameLoaderException(
+                                    GameLoaderError.DiscFamily(
+                                        "Disc family is incomplete. Restore the original descriptor and all " +
+                                            "tracks in one folder, restore folder access, and refresh the shelf.",
+                                    ),
+                                    it,
+                                )
+                            }
+                            throw it
+                        }
                     }
 
                 val saveRAM =
@@ -247,7 +287,7 @@ class GameLoader(
                 if (systemCoreConfig.coreID == CoreID.FLYCAST_MODERN) {
                     check(File(systemDirectory, "dc").run { isDirectory || mkdirs() })
                 }
-                val savesDirectory =
+                val savesRoot =
                     if (profileRuntime != null) {
                         profileRuntime.storage.nativeDirectory("save")
                     } else if (isIsolatedCandidate(systemCoreConfig.coreID)) {
@@ -258,6 +298,8 @@ class GameLoader(
                     } else {
                         directoriesManager.getSavesDirectory()
                     }
+
+                val savesDirectory = Riivolution.saveDirectory(savesRoot, game)
 
                 if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
                     // The baseline has already been backed up above. Seed standard PSP
