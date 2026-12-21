@@ -121,6 +121,33 @@ internal data class StorageManagementSnapshot(
  * without ever throwing.
  */
 internal object StorageManagementInventory {
+    const val SHADERS = "Xbox 360 · shader and runtime cache"
+
+    suspend fun clearShaderCache(context: Context): String {
+        val result =
+            runCatching {
+                GameProcessLock.withMaintenanceLease(
+                    context,
+                    com.swordfish.lemuroid.app.shared.game.StorageOperationKind.MAINTENANCE,
+                ) {
+                    val root = File(context.filesDir.canonicalFile, "native/xbox360/cache")
+                    check(root.canonicalFile == root)
+                    if (root.exists()) {
+                        check(root.isDirectory)
+                        root.walkTopDown().onFail { _, error -> throw error }.forEach {
+                            check(it.canonicalFile == it)
+                        }
+                        root.listFiles()!!.forEach { check(it.deleteRecursively()) }
+                    }
+                }
+            }.getOrNull()
+        return when (result) {
+            com.swordfish.lemuroid.app.shared.game.MaintenanceLeaseOutcome.ACQUIRED -> "Xbox 360 cache cleared."
+            null -> "Could not clear the cache completely."
+            else -> "Finish gameplay, installations and backups before clearing cache."
+        }
+    }
+
     fun inspect(
         context: Context,
         externalLocations: List<StorageLocation>,
@@ -154,7 +181,7 @@ internal object StorageManagementInventory {
             depth: Int = 0,
         ): Long {
             checkCancelled()
-            if (depth > 24) {
+            if (depth > 48) {
                 inaccessible++
                 return 0L
             }
@@ -219,6 +246,37 @@ internal object StorageManagementInventory {
                 pathHint = canonicalDir.name,
             )
         }
+
+        // Attribute the actual private install trees before measuring their shared parents.
+        val native = StorageCategoryId.NATIVE_CONSOLE_CONTENT
+        val temporary = StorageCategoryId.TEMP_AND_INTERRUPTED
+        val saves = StorageCategoryId.IN_GAME_SAVES
+        val firmware = StorageCategoryId.FIRMWARE_AND_BIOS
+        noBackupRoot?.let { record(native, "Wii · Riivolution installations", File(it, "riivolution")) }
+        filesRoot?.let { files ->
+            val vita = File(files, "cartdeck/vita-owner/vita")
+            record(native, "Vita · installed games", File(vita, "ux0/app"))
+            for (kind in listOf("data", "patch", "addcont", "appmeta")) {
+                record(native, "Vita · supplementary data ($kind)", File(vita, "ux0/$kind"))
+            }
+            record(saves, "Vita · profiles and saves", File(vita, "ux0/user"))
+            for (partition in listOf("vs0", "sa0", "os0", "pd0")) {
+                record(firmware, "Vita · firmware ($partition)", File(vita, partition))
+            }
+            record(native, "Vita · retained system content", vita)
+            record(temporary, "Vita · pending data installation", File(files, "cartdeck/vita-data-install"))
+            for (engine in listOf("armsx3", "rpcs3-libretro")) {
+                val storage = com.swordfish.lemuroid.lib.storage.ps3.Ps3Storage(files, engine)
+                record(native, "PS3 · installed packages ($engine)", File(storage.guest, "dev_hdd0/game"))
+                record(saves, "PS3 · profiles and saves ($engine)", File(storage.guest, "dev_hdd0/home"))
+                record(firmware, "PS3 · firmware ($engine)", File(storage.guest, "dev_flash"))
+                record(native, "PS3 · engine cache ($engine)", storage.cache)
+            }
+            record(native, SHADERS, File(files, "native/xbox360/cache"))
+        }
+        cacheRoot?.listFiles().orEmpty().filter { file ->
+            listOf("rii-", "vita-import-", "ps3-package-").any { file.name.startsWith(it) }
+        }.forEach { record(temporary, "Temporary installation files", it) }
 
         // 2. Saves, states, backups, firmware, artwork, engines, native console storage
         if (filesRoot != null && filesRoot.isDirectory) {
@@ -324,10 +382,11 @@ internal object StorageManagementInventory {
                 val item = imgCacheEntries[idx]
                 imgCacheEntries[idx] = item.copy(reclaimableBytes = item.bytes)
             }
-            record(StorageCategoryId.APP_CACHE, "App temporary cache", cacheRoot)
+            record(StorageCategoryId.APP_CACHE, "Disposable ROM cache", File(cacheRoot, "roms"))
+            record(StorageCategoryId.APP_CACHE, "Other temporary cache", cacheRoot, reclaimable = 0L)
         }
         if (externalCacheRoot != null && externalCacheRoot.isDirectory && externalCacheRoot != cacheRoot) {
-            record(StorageCategoryId.APP_CACHE, "External app cache", externalCacheRoot)
+            record(StorageCategoryId.APP_CACHE, "External app cache", externalCacheRoot, reclaimable = 0L)
         }
 
         // 6. External SAF folders (never added to app-managed byte totals — externally referenced storage)

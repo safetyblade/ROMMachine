@@ -266,7 +266,7 @@ class MainActivity :
             LaunchedEffect(adjustingLaunchFrame.value) {
                 if (showingLaunchBrand.value && !adjustingLaunchFrame.value) {
                     // Pause the startup safety timer during video framing adjustment.
-                    delay(12_500)
+                    delay(CartdeckStartupVideo.MAX_DURATION_MS)
                     showingLaunchBrand.value = false
                 }
             }

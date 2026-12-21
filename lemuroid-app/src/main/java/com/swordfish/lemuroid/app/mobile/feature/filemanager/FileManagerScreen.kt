@@ -537,7 +537,9 @@ fun FileManagerDestination(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "Up to $formattedReclaim of temporary cache and staged ROM copies can be cleared.",
+                        "Up to $formattedReclaim of temporary cache and staged ROM copies can be cleared. " +
+                            "Wait for installations to finish. Use CARTVAULT Storage Management for installed " +
+                            "games. Never use Android Clear Storage or Clear Data.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(

@@ -246,7 +246,8 @@ internal fun VitaManagement(
                                 parsedOutcome.copy(
                                     completionNote =
                                         if (siblings.isEmpty()) {
-                                            "Check Games to verify the installation or add missing data."
+                                            "Check Games and verify play before removing the original installer. " +
+                                                "Keep a backup and any required game data."
                                         } else {
                                             "VPK installed. Review the additional game data before playing."
                                         },

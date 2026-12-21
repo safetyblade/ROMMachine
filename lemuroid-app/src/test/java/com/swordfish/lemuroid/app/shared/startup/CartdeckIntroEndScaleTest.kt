@@ -19,11 +19,28 @@ class CartdeckIntroEndScaleTest {
         val video = 1280f / 720f
         for (viewport in listOf(9f / 20, 3f / 4, 4f / 3, video, 21f / 9, 32f / 9)) {
             val (x, y) = cartdeckIntroEndScale(video, viewport)
+            assertTrue(x <= 1f && y <= 1f && maxOf(x, y) == 1f)
             assertEquals(video, viewport * x / y, 0.0001f)
             assertTrue(x * 0.50f <= 0.9001f)
             assertTrue(y * 0.66f <= 0.9001f)
         }
         assertEquals(1f to 1f, cartdeckIntroEndScale(video, video))
+    }
+
+    @Test fun legacyMagnificationIsIgnoredAndNewAdjustmentsPersist() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        for (orientation in listOf(1, 2)) {
+            val config = android.content.res.Configuration(app.resources.configuration)
+            config.orientation = orientation
+            val context = app.createConfigurationContext(config)
+            val mode = if (orientation == 1) "portrait" else "landscape"
+            context.getSharedPreferences("cartdeck_signature_framing_v1", 0).edit()
+                .putFloat("zoom_$mode", 2f).putBoolean("fit_$mode", false).putFloat("x_$mode", 0.3f).commit()
+            assertEquals(CartdeckIntroFraming(), CartdeckIntroFraming.load(context))
+            val manual = CartdeckIntroFraming(zoom = 1.2f)
+            CartdeckIntroFraming.save(context, manual)
+            assertEquals(manual, CartdeckIntroFraming.load(context))
+        }
     }
 
     @Test fun losingTheSurfaceFinishesOnceAndExplicitDisposalDoesNotCallback() {

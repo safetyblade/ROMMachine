@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.PixelCopy
 import android.view.SurfaceView
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.Toast
@@ -43,16 +44,60 @@ internal class GameplayCapture(
                 isFocusable = false
                 setOnClickListener { capture() }
             }
-        val params = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        button.translationX = 58 * density
-        button.setOnApplyWindowInsetsListener { view, insets ->
-            val cutout = if (Build.VERSION.SDK_INT >= 28) insets.displayCutout?.safeInsetTop ?: 0 else 0
-            view.translationY = maxOf(insets.systemWindowInsetTop, cutout).toFloat()
+        val root = host.findViewById<ViewGroup>(android.R.id.content) ?: return
+        val content = root.getChildAt(0) ?: return
+        val initial = (content.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
+        val params = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.LEFT)
+        val origin = IntArray(2)
+        val location = IntArray(2)
+        var top = 0
+        var bottom = 0
+        var left = 0
+        var right = 0
+        var reserved = 0
+        var dimensions = 0L
+        button.setOnApplyWindowInsetsListener { _, insets ->
+            val cutout = if (Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
+            top = maxOf(insets.systemWindowInsetTop, cutout?.safeInsetTop ?: 0)
+            bottom = maxOf(insets.systemWindowInsetBottom, cutout?.safeInsetBottom ?: 0)
+            left = maxOf(insets.systemWindowInsetLeft, cutout?.safeInsetLeft ?: 0)
+            right = maxOf(insets.systemWindowInsetRight, cutout?.safeInsetRight ?: 0)
             insets
         }
         host.addContentView(button, params)
+        button.alpha = 0f
         button.viewTreeObserver.addOnPreDrawListener {
-            val visible = ready()
+            val view = surface()
+            var visible = false
+            if (ready() && view != null && view.isShown && view.height > 0) {
+                root.getLocationInWindow(origin)
+                view.getLocationInWindow(location)
+                val y = location[1] - origin[1]
+                val edge = location[0] - origin[0] + view.width
+                val signature = root.width.toLong() * 100000L + root.height
+                val target =
+                    captureSeat(
+                        root.width, root.height, y, y + view.height, edge, size,
+                        left, top, right, bottom,
+                    )
+                // A full-height surface needs its own strip. Reserve it on the entire host so
+                // the guest, its controls and the touch coordinate system resize together.
+                val margin = content.layoutParams as? ViewGroup.MarginLayoutParams
+                if (dimensions != signature && reserved != 0 && margin != null) {
+                    reserved = 0
+                    margin.topMargin = initial
+                    content.layoutParams = margin
+                } else if (target == null && margin != null && reserved == 0) {
+                    reserved = size + top
+                    margin.topMargin = initial + reserved
+                    content.layoutParams = margin
+                } else if (target != null) {
+                    button.x = target.first.toFloat()
+                    button.y = target.second.toFloat()
+                    visible = true
+                }
+                dimensions = signature
+            }
             button.alpha = if (visible) 0.82f else 0f
             button.isClickable = visible
             button.importantForAccessibility =
@@ -138,4 +183,33 @@ internal fun hasPicture(bitmap: Bitmap): Boolean {
         if (row.any { it != first }) return true
     }
     return false
+}
+
+// Window-local pixels. The surface includes both screens for dual-screen hosts.
+internal fun captureSeat(
+    width: Int,
+    height: Int,
+    start: Int,
+    end: Int,
+    edge: Int,
+    size: Int,
+    left: Int = 0,
+    top: Int = 0,
+    right: Int = 0,
+    bottom: Int = 0,
+): Pair<Int, Int>? {
+    val last = width - right - size
+    if (last < left) return null
+    val x = (edge - size).coerceIn(left, last)
+    val side = if (x < width / 2 + size) last else x
+    // The footer C-slot is centred. The upper wordmark occupies up to 212dp.
+    if (end + size <= height - bottom && side >= width / 2 + size / 2) return side to end
+    if (start - size < top) return null
+    val upper = if (side >= width / 2 + size * 9 / 4) side else last
+    if (start >= size * 3 / 2 && upper < width / 2 + size * 9 / 4 &&
+        start - size < size * 3 / 2
+    ) {
+        return null
+    }
+    return upper to (start - size)
 }

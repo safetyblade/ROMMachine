@@ -11,6 +11,15 @@ import org.junit.rules.TemporaryFolder
 import java.io.IOException
 
 class ScreenshotLibraryTest {
+    @Test fun captureTracksViewportAndKeepsTheBrandCentreClear() {
+        assertEquals(312 to 520, captureSeat(360, 800, 100, 520, 360, 48))
+        assertEquals(632 to 12, captureSeat(800, 360, 60, 350, 680, 48))
+        assertEquals(352 to 742, captureSeat(400, 820, 0, 742, 400, 48))
+        assertEquals(null, captureSeat(800, 360, 0, 360, 800, 48))
+        assertEquals(752 to 0, captureSeat(800, 360, 48, 360, 800, 48))
+        assertEquals(720 to 288, captureSeat(800, 360, 48, 288, 800, 48, right = 32, bottom = 24))
+    }
+
     @get:Rule val directory = TemporaryFolder()
 
     @Test

@@ -84,7 +84,7 @@ internal fun CartdeckLaunchSignature(
             ) {
                 Text("Startup video framing", color = Color.White)
                 Row(horizontalArrangement = Arrangement.Center) {
-                    TextButton(onClick = { update(framing.value.copy(fit = true)) }) {
+                    TextButton(onClick = { update(CartdeckIntroFraming.defaultFor(context)) }) {
                         Text(if (framing.value.fit) "✓ Fit whole video" else "Fit whole video")
                     }
                     TextButton(onClick = { update(framing.value.copy(fit = false)) }) {

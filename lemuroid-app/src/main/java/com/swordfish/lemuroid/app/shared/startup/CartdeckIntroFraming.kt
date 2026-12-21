@@ -18,7 +18,7 @@ internal data class CartdeckIntroFraming(
         )
 
     companion object {
-        private const val SETTINGS = "cartdeck_signature_framing_v1"
+        private const val SETTINGS = "cartdeck_signature_framing_v2"
 
         private fun orientation(context: Context): String =
             if (context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -27,15 +27,10 @@ internal data class CartdeckIntroFraming(
                 "portrait"
             }
 
-        /**
-         * The intro ships as native per orientation clips (raw-port and raw-land variants of
-         * cartdeck_signature_startup), so each orientation plays its own full frame artwork and
-         * no compensating zoom is needed. Fit in portrait keeps the whole frame visible;
-         * landscape fills its own viewport at natural scale.
-         */
+        // Version 2 starts both clips centred. Pre-upgrade fill, zoom and pan stay in the old namespace.
         fun defaultFor(context: Context): CartdeckIntroFraming =
             CartdeckIntroFraming(
-                fit = orientation(context) == "portrait",
+                fit = true,
                 zoom = 1f,
             )
 

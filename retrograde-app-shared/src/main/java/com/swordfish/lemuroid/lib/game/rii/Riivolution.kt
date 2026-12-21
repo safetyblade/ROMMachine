@@ -28,6 +28,30 @@ object Riivolution {
         return File(files, "riivolution/${game.cartridgeId}")
     }
 
+    // Called under the idle lease with the committed Room row for this exact ID.
+    fun recoverRegistration(
+        files: File,
+        id: String,
+        row: Game?,
+    ): Boolean {
+        if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) return false
+        val dir = File(files.canonicalFile, "riivolution/$id")
+        val marker = File(dir, ".registering")
+        if (dir.canonicalFile != dir || marker.canonicalFile != marker || !marker.isFile ||
+            marker.length() != 36L || marker.readText() != id
+        ) {
+            return false
+        }
+        if (row != null) {
+            check(installed(row) && row.cartridgeId == id && row.fileUri == PREFIX + id)
+            check(marker.delete())
+            return false
+        }
+        dir.walkTopDown().onFail { _, cause -> throw cause }.forEach { check(it.canonicalFile == it) }
+        check(dir.deleteRecursively())
+        return true
+    }
+
     fun saveDirectory(
         root: File,
         game: Game,
@@ -63,16 +87,19 @@ object Riivolution {
     fun extract(
         input: InputStream,
         directory: File,
+        progress: (Int, Long) -> Unit = { _, _ -> },
     ) {
         require(directory.mkdirs()) { "Package already exists" }
         try {
             val root = File(directory, "package").canonicalFile.apply { check(mkdir()) }
             val seen = mutableSetOf<String>()
+            var files = 0
             var remaining = 16L shl 30
             val buffer = ByteArray(65536)
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
+                    progress(files, (16L shl 30) - remaining)
                     val name = entry.name.removeSuffix("/")
                     val parts = name.split('/')
                     require(
@@ -95,8 +122,10 @@ object Riivolution {
                                 remaining -= n
                                 require(remaining >= 0) { "Package exceeds 16 GiB" }
                                 out.write(buffer, 0, n)
+                                progress(files, (16L shl 30) - remaining)
                             }
                         }
+                        progress(++files, (16L shl 30) - remaining)
                     }
                 }
             }

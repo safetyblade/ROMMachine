@@ -1,13 +1,23 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,7 +27,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleManagementHeader
+import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationProgressCard
+import com.swordfish.lemuroid.app.mobile.feature.console.StatusPill
+import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
+import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.game.rii.RiivolutionXml
@@ -25,11 +44,27 @@ import com.swordfish.lemuroid.lib.game.rii.WiiDisc
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+@Composable
+private fun WiiCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            content()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WiiManagement(
     games: List<Game>,
@@ -38,7 +73,6 @@ internal fun WiiManagement(
     authorise: suspend () -> Boolean,
     play: (Game) -> Unit,
 ) {
-    Text("Wii — Riivolution", style = MaterialTheme.typography.titleLarge)
     if (database == null || !enabled) {
         Text("Wii management is unavailable. Wait for the library to finish updating.")
         return
@@ -48,14 +82,85 @@ internal fun WiiManagement(
     val originals = games.filter { it.systemId == "wii" && !Riivolution.installed(it) }
     val installed = games.filter(Riivolution::installed)
     val context = LocalContext.current
-    Text("Installed modifications", style = MaterialTheme.typography.titleMedium)
-    if (installed.isEmpty()) Text("No modified cartridges installed yet.")
-    installed.forEach { mod ->
-        key(mod.cartridgeId) {
-            TextButton(onClick = { selected = if (selected == mod.cartridgeId) null else mod.cartridgeId }) {
-                Text(mod.displayName())
+    var page by remember { mutableStateOf("Overview") }
+    var recovery by remember { mutableStateOf("") }
+    LaunchedEffect(database) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                GameProcessLock.withIdleAccess(context) {
+                    val root = File(context.noBackupFilesDir, "riivolution")
+                    if (root.canonicalFile == File(context.noBackupFilesDir.canonicalFile, "riivolution")) {
+                        root.listFiles().orEmpty().forEach { dir ->
+                            val marker = File(dir, ".registering")
+                            if (dir.canonicalFile == dir && marker.isFile &&
+                                runCatching { UUID.fromString(dir.name).toString() }.getOrNull() == dir.name
+                            ) {
+                                val row = database.gameDao().selectByCartridgeId(dir.name)
+                                if (Riivolution.recoverRegistration(context.noBackupFilesDir, dir.name, row)) {
+                                    recovery = "Interrupted installation cleared. Select the original and retry."
+                                }
+                            }
+                        }
+                    }
+                    context.cacheDir.listFiles().orEmpty().filter {
+                        it.name.matches(Regex("rii-[0-9a-f-]{36}")) && it.canonicalFile == it
+                    }.forEach { it.deleteRecursively() }
+                }
+            }.onFailure { recovery = "Could not finish recovery. Check available space and reopen Wii management." }
+        }
+    }
+    ConsoleManagementHeader(
+        consoleName = "Wii — Riivolution",
+        subtitle = "Manage separate Wii cartridges and patch options",
+        iconRes = com.swordfish.lemuroid.lib.R.drawable.game_system_wii,
+        statusPills =
+            listOf(
+                StatusPill("${installed.size} installed", StatusTone.INFO),
+                StatusPill(
+                    "${originals.size} originals",
+                    if (originals.isEmpty()) StatusTone.WARNING else StatusTone.POSITIVE,
+                ),
+            ),
+    )
+    if (recovery.isNotBlank()) Text(recovery)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Overview", "Installed modifications", "Installation", "Storage Management").forEach { label ->
+            FilterChip(selected = page == label, onClick = {
+                selected = null
+                page = label
+            }, label = { Text(label) })
+        }
+    }
+    if (page == "Storage Management") {
+        WiiCard("Permanent installations") {
+            Text("Patch files stay installed after cache cleanup. Originals and isolated saves are kept on removal.")
+        }
+    }
+    if (page != "Installation" && selected == null) {
+        WiiCard("Installed cartridges") {
+            if (installed.isEmpty()) Text("No modified cartridges installed yet.")
+            installed.forEach { mod ->
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { selected = mod.cartridgeId }) {
+                    Text(mod.displayName())
+                }
             }
-            if (selected == mod.cartridgeId) {
+        }
+    }
+    if (selected != null) OutlinedButton(onClick = { selected = null }) { Text("Back to Wii management") }
+    installed.firstOrNull { it.cartridgeId == selected }?.let { mod ->
+        key(mod.cartridgeId) {
+            WiiCard(mod.displayName()) {
+                var size by remember { mutableStateOf("Measuring installation…") }
+                LaunchedEffect(mod) {
+                    size =
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                val dir = Riivolution.directory(context.noBackupFilesDir, mod)
+                                ByteFormat.format(dir.walkTopDown().filter { it.isFile }.sumOf { it.length() })
+                            }.getOrDefault("Size unavailable")
+                        }
+                }
+                Text(size, style = MaterialTheme.typography.bodySmall)
                 var baseId by remember { mutableStateOf<String?>(null) }
                 var status by remember { mutableStateOf("Checking installation…") }
                 var confirm by remember { mutableStateOf(false) }
@@ -71,7 +176,8 @@ internal fun WiiManagement(
                 val original = originals.find { it.cartridgeId == baseId }
                 if (original != null) {
                     Text("Original · ${original.displayName()}")
-                    TextButton(enabled = !removing, onClick = { play(mod) }) { Text("Play modified cartridge") }
+                    OutlinedButton(enabled = !removing, onClick = { play(mod) }) { Text("Play modified cartridge") }
+                    Text("Configuration", style = MaterialTheme.typography.titleMedium)
                     RiivolutionImport(original, database, authorise, mod)
                 } else if (baseId != null) {
                     Text("Restore the original Wii cartridge to play or change patches.")
@@ -81,9 +187,9 @@ internal fun WiiManagement(
                     Text(
                         "Remove ${mod.displayName()} and patches? Originals and saves stay.",
                     )
-                    TextButton(enabled = !removing, onClick = { confirm = false }) { Text("Keep cartridge") }
+                    OutlinedButton(enabled = !removing, onClick = { confirm = false }) { Text("Keep cartridge") }
                 }
-                TextButton(enabled = !removing, onClick = {
+                OutlinedButton(enabled = !removing, onClick = {
                     if (!confirm) {
                         confirm = true
                     } else {
@@ -118,15 +224,25 @@ internal fun WiiManagement(
             }
         }
     }
-    Text("Install from an original", style = MaterialTheme.typography.titleMedium)
-    Text("Choose a Wii disc. Only patches matching its region and revision will be offered.")
-    if (originals.isEmpty()) Text("Add an original Wii disc to your shelf first.")
-    originals.forEach { original ->
-        key(original.cartridgeId) {
-            TextButton(onClick = { selected = if (selected == original.cartridgeId) null else original.cartridgeId }) {
-                Text(original.displayName())
+    if (page in listOf("Overview", "Installation") && selected == null) {
+        WiiCard("Install a modification") {
+            Text(
+                "Choose an original Wii disc. Only matching patches will be offered.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("${ByteFormat.format(context.cacheDir.usableSpace)} free", style = MaterialTheme.typography.bodySmall)
+            if (originals.isEmpty()) Text("Add an original Wii disc to your shelf first.")
+            originals.forEach { original ->
+                Button(modifier = Modifier.fillMaxWidth(), onClick = { selected = original.cartridgeId }) {
+                    Text(original.displayName())
+                }
             }
-            if (selected == original.cartridgeId) RiivolutionImport(original, database, authorise)
+        }
+    }
+    originals.firstOrNull { it.cartridgeId == selected }?.let { original ->
+        key(original.cartridgeId) {
+            WiiCard(original.displayName()) { RiivolutionImport(original, database, authorise) }
         }
     }
 }
@@ -141,6 +257,33 @@ private fun RiivolutionImport(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var phase by remember { mutableStateOf("") }
+    var bytes by remember { mutableStateOf(0L) }
+    var files by remember { mutableStateOf(0) }
+    var fraction by remember { mutableStateOf<Float?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var committed by remember { mutableStateOf(false) }
+    if (busy) {
+        var elapsed by remember { mutableStateOf(0L) }
+        LaunchedEffect(Unit) {
+            val start = SystemClock.elapsedRealtime()
+            while (true) {
+                elapsed = (SystemClock.elapsedRealtime() - start) / 1000
+                kotlinx.coroutines.delay(500)
+            }
+        }
+        Dialog(onDismissRequest = {}) {
+            val percent = fraction?.let { " · ${(it * 100).toInt()}% of ZIP read" }.orEmpty()
+            ConsoleOperationProgressCard(
+                operationName = "Wii",
+                stageLabel = phase,
+                detail = "$files files · $bytes bytes · ${elapsed}s$percent",
+                progress = fraction,
+                canCancel = !committed,
+                onCancel = { if (!committed) job?.cancel() },
+            )
+        }
+    }
     var message by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var configs by remember { mutableStateOf(emptyList<RiivolutionXml>()) }
@@ -186,35 +329,90 @@ private fun RiivolutionImport(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 busy = true
-                message = "Checking disc and unpacking ZIP…"
-                scope.launch {
-                    runCatching {
-                        withContext(Dispatchers.IO) {
-                            synchronized(stage) {
-                                val header = readDisc()
-                                stage.deleteRecursively()
-                                requireNotNull(context.contentResolver.openInputStream(uri)) { "Cannot open ZIP" }.use {
-                                    Riivolution.extract(it, stage)
+                phase = "Checking original game"
+                files = 0
+                bytes = 0
+                fraction = null
+                committed = false
+                job =
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                val task = currentCoroutineContext()
+                                synchronized(stage) {
+                                    val header = readDisc()
+                                    task.ensureActive()
+                                    phase = "Reading installation package"
+                                    stage.deleteRecursively()
+                                    val total =
+                                        runCatching {
+                                            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                                        }.getOrNull()?.takeIf { it > 0 }
+                                    val source =
+                                        requireNotNull(context.contentResolver.openInputStream(uri)) {
+                                            "Cannot open ZIP. Check storage access."
+                                        }
+                                    val stream =
+                                        object : java.io.FilterInputStream(source) {
+                                            var consumed = 0L
+
+                                            override fun read(
+                                                buffer: ByteArray,
+                                                offset: Int,
+                                                length: Int,
+                                            ): Int {
+                                                task.ensureActive()
+                                                val count = super.read(buffer, offset, length)
+                                                if (count > 0) consumed += count
+                                                return count
+                                            }
+                                        }
+                                    phase = "Extracting files"
+                                    var last = 0L
+                                    stream.use {
+                                        Riivolution.extract(it, stage) { count, written ->
+                                            task.ensureActive()
+                                            val now = SystemClock.elapsedRealtime()
+                                            if (now - last >= 100 || count != files) {
+                                                files = count
+                                                bytes = written
+                                                fraction =
+                                                    total?.takeIf { stream.consumed <= it }?.let {
+                                                        stream.consumed.toFloat() / it
+                                                    }
+                                                last = now
+                                            }
+                                        }
+                                    }
+                                    fraction = null
+                                    phase = "Validating compatibility"
+                                    task.ensureActive()
+                                    val matches = Riivolution.scan(stage, header)
+                                    require(matches.sumOf { it.options.size } <= 256) { "Too many options" }
+                                    header to matches
                                 }
-                                val matches = Riivolution.scan(stage, header)
-                                require(matches.sumOf { it.options.size } <= 256) { "Too many options" }
-                                header to matches
                             }
+                        }.onSuccess { (header, matches) ->
+                            disc = header
+                            configs = matches
+                            selections = matches.map { xml -> xml.options.map { it.default } }
+                            name = matches.first().file.nameWithoutExtension
+                            message = "${header.id} • revision ${header.revision}. Tap an option to cycle choices."
+                        }.onFailure {
+                            message =
+                                if (it is kotlinx.coroutines.CancellationException) {
+                                    "Import cancelled."
+                                } else {
+                                    "Import failed · $phase · ${it.message ?: "Check the disc, ZIP and free space."}"
+                                }
                         }
-                    }.onSuccess { (header, matches) ->
-                        disc = header
-                        configs = matches
-                        selections = matches.map { xml -> xml.options.map { it.default } }
-                        name = matches.first().file.nameWithoutExtension
-                        message = "${header.id} • revision ${header.revision}. Tap an option to cycle choices."
-                    }.onFailure { message = it.message ?: "Could not import this ZIP. Check the disc and free space." }
-                    busy = false
-                }
+                        busy = false
+                    }
             }
         }
     if (configs.isEmpty() && installed == null) {
         Text("Use a trusted ZIP containing the riivolution folder and its game files.")
-        TextButton(
+        OutlinedButton(
             enabled = !busy,
             onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
         ) {
@@ -232,7 +430,7 @@ private fun RiivolutionImport(
             Text(xml.file.name)
             xml.options.forEachIndexed { j, option ->
                 val index = selections[i][j]
-                TextButton(enabled = !busy, onClick = {
+                OutlinedButton(enabled = !busy, onClick = {
                     selections =
                         selections.mapIndexed { row, values ->
                             if (row != i) {
@@ -251,55 +449,79 @@ private fun RiivolutionImport(
             }
         }
         Button(enabled = !busy && (installed != null || name.isNotBlank()), onClick = {
+            phase = "Validating compatibility"
+            fraction = null
+            committed = false
             busy = true
             val game = installed ?: Riivolution.cartridge(base, name.trim())
             val selected = selections
             val header = requireNotNull(disc)
-            scope.launch {
-                if (!authorise()) {
-                    busy = false
-                    return@launch
-                }
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        check(
-                            GameProcessLock.withIdleAccess(context) {
-                                if (installed != null) {
-                                    val directory = Riivolution.directory(context.noBackupFilesDir, installed)
-                                    Riivolution.inspect(directory, readDisc())
-                                    Riivolution.configure(directory, base, header, selected)
-                                    return@withIdleAccess
-                                }
-                                synchronized(stage) {
-                                    Riivolution.configure(stage, base, header, selected)
-                                    val destination = Riivolution.directory(context.noBackupFilesDir, game)
-                                    destination.parentFile!!.mkdirs()
-                                    check(
-                                        !destination.exists() && stage.renameTo(destination),
-                                    ) { "Could not install. Check free space." }
-                                    try {
-                                        database.gameDao().insert(listOf(game))
-                                    } catch (error: Exception) {
-                                        destination.renameTo(stage)
-                                        throw error
+            job =
+                scope.launch {
+                    if (!authorise()) {
+                        busy = false
+                        return@launch
+                    }
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            check(
+                                GameProcessLock.withIdleAccess(context) {
+                                    if (installed != null) {
+                                        val directory = Riivolution.directory(context.noBackupFilesDir, installed)
+                                        Riivolution.inspect(directory, readDisc())
+                                        currentCoroutineContext().ensureActive()
+                                        committed = true
+                                        Riivolution.configure(directory, base, header, selected)
+                                        return@withIdleAccess
                                     }
-                                }
-                            },
-                        ) { "Close gameplay before changing Wii patches." }
+                                    val task = currentCoroutineContext()
+                                    require(readDisc() == header) { "Original disc changed. Select the package again." }
+                                    synchronized(stage) {
+                                        Riivolution.configure(stage, base, header, selected)
+                                        val destination = Riivolution.directory(context.noBackupFilesDir, game)
+                                        destination.parentFile!!.mkdirs()
+                                        File(stage, ".registering").writeText(game.cartridgeId)
+                                        task.ensureActive()
+                                        committed = true
+                                        phase = "Installing modification"
+                                        check(
+                                            !destination.exists() && stage.renameTo(destination),
+                                        ) { "Could not install. Check free space." }
+                                        try {
+                                            phase = "Registering cartridge"
+                                            check(database.gameDao().insert(listOf(game)).single() > 0) {
+                                                "Cartridge registration failed."
+                                            }
+                                        } catch (error: Exception) {
+                                            destination.renameTo(stage)
+                                            throw error
+                                        }
+                                        File(destination, ".registering").delete()
+                                    }
+                                },
+                            ) { "Close gameplay before changing Wii patches." }
+                        }
+                    }.onSuccess {
+                        if (installed != null) {
+                            message = "Patch options saved."
+                            return@onSuccess
+                        }
+                        message = "Installation complete · ${game.title}. Keep the original Wii game. " +
+                            "After verifying play you can move the ZIP to a backup. Manage removal in CARTVAULT."
+                        configs = emptyList()
+                    }.onFailure {
+                        message =
+                            if (it is kotlinx.coroutines.CancellationException) {
+                                "Installation cancelled."
+                            } else {
+                                "Installation failed · $phase · ${it.message ?: "Check resources."}"
+                            }
                     }
-                }.onSuccess {
-                    if (installed != null) {
-                        message = "Patch options saved."
-                        return@onSuccess
-                    }
-                    message = "Installed ${game.title}. Open the new Wii cartridge on your shelf."
-                    configs = emptyList()
-                }.onFailure { message = it.message ?: "Installation failed. Check selected resources." }
-                busy = false
-            }
+                    busy = false
+                }
         }) { Text(if (installed == null) "Install separate cartridge" else "Save patch options") }
         if (installed == null) {
-            TextButton(enabled = !busy, onClick = {
+            OutlinedButton(enabled = !busy, onClick = {
                 configs = emptyList()
                 message = ""
             }) { Text("Cancel import") }

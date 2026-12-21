@@ -61,6 +61,62 @@ class RiivolutionTest {
             )
         }
 
+    @Test fun recoveryKeepsCommittedAndLegacyInstallationsAndClearsOnlyMarkedOrphans() {
+        val files = temp.newFolder("permanent")
+        val game = Riivolution.cartridge(base, "Custom")
+        val dir = Riivolution.directory(files, game)
+        assertTrue(dir.mkdirs())
+        val settings = File(dir, "installation").apply { writeText("keep") }
+        val marker = File(dir, ".registering")
+        assertFalse(Riivolution.recoverRegistration(files, game.cartridgeId, null))
+        marker.writeText(game.cartridgeId)
+        assertFalse(Riivolution.recoverRegistration(files, game.cartridgeId, game))
+        assertFalse(marker.exists())
+        assertEquals("keep", settings.readText())
+        marker.writeText(game.cartridgeId)
+        assertTrue(Riivolution.recoverRegistration(files, game.cartridgeId, null))
+        assertFalse(dir.exists())
+    }
+
+    @Test fun extractionCountsRealBytesAndCancellationDiscardsOnlyStaging() {
+        val stage = File(temp.root, "partial")
+        var count = 0
+        var bytes = 0L
+        Riivolution.extract(zip("a" to "abc", "b" to "defg"), stage) { n, size ->
+            count = n
+            bytes = size
+        }
+        assertEquals(2, count)
+        assertEquals(7L, bytes)
+        val cancelled = File(temp.root, "cancelled")
+        val failure =
+            runCatching {
+                Riivolution.extract(zip("c" to "data"), cancelled) { _, size ->
+                    if (size > 0) throw java.util.concurrent.CancellationException()
+                }
+            }
+        assertTrue(failure.exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertFalse(cancelled.exists())
+        assertEquals("abc", File(stage, "package/a").readText())
+    }
+
+    @Test fun permanentInstallSurvivesSourceRemovalAndCachePruning() {
+        val cache = temp.newFolder("cache")
+        val source = File(cache, "owner.zip")
+        source.writeBytes(zip("SD/riivolution/test.xml" to config, "SD/tracks/E.szs" to "course").readBytes())
+        val stage = File(cache, "rii-stage")
+        Riivolution.extract(source.inputStream(), stage)
+        Riivolution.configure(stage, base, disc, listOf(listOf(1)))
+        val game = Riivolution.cartridge(base, "Race")
+        val permanent = Riivolution.directory(temp.newFolder("noBackup"), game)
+        permanent.parentFile!!.mkdirs()
+        assertTrue(stage.renameTo(permanent))
+        assertTrue(source.delete())
+        com.swordfish.lemuroid.lib.storage.cache.RomCachePruner.prune(cache, temp.newFolder("files"), 0L) {}
+        assertTrue(Riivolution.prepare(permanent, image()).isFile)
+        assertEquals(base.cartridgeId, Riivolution.baseId(permanent))
+    }
+
     @Test fun validSelectionSurvivesRelaunchAndUsesAbsolutePaths() {
         val dir = install()
         val option = Riivolution.scan(dir, disc).single().options.single()

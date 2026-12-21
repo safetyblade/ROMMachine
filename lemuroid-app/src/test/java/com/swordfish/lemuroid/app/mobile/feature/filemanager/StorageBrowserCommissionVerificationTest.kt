@@ -180,6 +180,29 @@ class StorageBrowserCommissionVerificationTest {
     }
 
     @Test
+    fun installationRootsAreAccountedForAndSurviveCleanup() {
+        val context = compose.activity.applicationContext
+        val installedFiles =
+            listOf(
+                File(context.noBackupFilesDir, "riivolution/test/package/main"),
+                File(context.filesDir, "cartdeck/vita-owner/vita/ux0/app/TEST/game"),
+                File(context.filesDir, "cartdeck/vita-owner/vita/ux0/data/TEST/extra"),
+                File(context.filesDir, "native/ps3/rpcs3-libretro/system/rpcs3/dev_hdd0/game/TEST/pkg"),
+            )
+        installedFiles.forEach {
+            it.parentFile!!.mkdirs()
+            it.writeText("keep")
+        }
+        val snapshot = StorageManagementInventory.inspect(context, emptyList(), 0)
+        val entries = snapshot.categories.single { it.category == StorageCategoryId.NATIVE_CONSOLE_CONTENT }.entries
+        for (part in listOf("Riivolution", "Vita · installed", "supplementary data", "PS3 · installed")) {
+            assertTrue(entries.any { part in it.label && it.bytes >= 4 && it.reclaimableBytes == 0L })
+        }
+        runBlocking { StorageManagementInventory.cleanDisposableStorage(context).getOrThrow() }
+        installedFiles.forEach { assertEquals("keep", it.readText()) }
+    }
+
+    @Test
     fun storageInventoryCountsWithoutDoubleCountingAndSafeCleanupProtectsUserData() {
         val context = compose.activity.applicationContext
         val seeded = seedPopulatedStorage(context)
