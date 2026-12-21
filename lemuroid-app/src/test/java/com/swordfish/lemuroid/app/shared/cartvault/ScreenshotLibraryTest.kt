@@ -20,6 +20,16 @@ class ScreenshotLibraryTest {
         assertEquals(720 to 288, captureSeat(800, 360, 48, 288, 800, 48, right = 32, bottom = 24))
     }
 
+    @Test fun captureAvoidsShouldersWithoutResizingTheDeck() {
+        assertEquals(312 to 32, captureSeat(360, 780, 64, 460, 344, 32) { _, y -> y >= 460 })
+        assertEquals(548 to 16, captureSeat(780, 360, 48, 344, 580, 32))
+        assertEquals(null, captureSeat(780, 360, 0, 360, 780, 32))
+        val source = java.io.File("src/main/java/com/swordfish/lemuroid/app/shared/cartvault/GameplayCapture.kt")
+        val code = (if (source.exists()) source else java.io.File("lemuroid-app", source.path)).readText()
+        assertFalse(code.contains("topMargin"))
+        assertTrue(code.contains("frame?.video"))
+    }
+
     @get:Rule val directory = TemporaryFolder()
 
     @Test

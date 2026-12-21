@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.Toast
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkFrame
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,7 @@ internal class GameplayCapture(
         if (mounted) return
         mounted = true
         val density = host.resources.displayMetrics.density
-        val size = (48 * density).toInt()
+        val size = (28 * density).toInt()
         val button =
             ImageButton(host).apply {
                 contentDescription = "Capture screenshot"
@@ -45,8 +46,6 @@ internal class GameplayCapture(
                 setOnClickListener { capture() }
             }
         val root = host.findViewById<ViewGroup>(android.R.id.content) ?: return
-        val content = root.getChildAt(0) ?: return
-        val initial = (content.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
         val params = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.LEFT)
         val origin = IntArray(2)
         val location = IntArray(2)
@@ -54,8 +53,6 @@ internal class GameplayCapture(
         var bottom = 0
         var left = 0
         var right = 0
-        var reserved = 0
-        var dimensions = 0L
         button.setOnApplyWindowInsetsListener { _, insets ->
             val cutout = if (Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
             top = maxOf(insets.systemWindowInsetTop, cutout?.safeInsetTop ?: 0)
@@ -72,31 +69,32 @@ internal class GameplayCapture(
             if (ready() && view != null && view.isShown && view.height > 0) {
                 root.getLocationInWindow(origin)
                 view.getLocationInWindow(location)
-                val y = location[1] - origin[1]
-                val edge = location[0] - origin[0] + view.width
-                val signature = root.width.toLong() * 100000L + root.height
+                val frame = root.rootView.getTag(R.id.capture_frame) as? CartlinkFrame
+                val link = root.rootView.getTag(R.id.capture_cartlink_bounds) as? androidx.compose.ui.geometry.Rect
+                val glass = frame?.video?.takeUnless { it.isEmpty }
+                val y = glass?.top?.toInt() ?: (location[1] - origin[1])
+                val end = glass?.bottom?.let { kotlin.math.ceil(it).toInt() } ?: (y + view.height)
+                val edge = glass?.right?.toInt() ?: (location[0] - origin[0] + view.width)
                 val target =
                     captureSeat(
-                        root.width, root.height, y, y + view.height, edge, size,
+                        root.width, root.height, y, end, edge, size,
                         left, top, right, bottom,
-                    )
-                // A full-height surface needs its own strip. Reserve it on the entire host so
-                // the guest, its controls and the touch coordinate system resize together.
-                val margin = content.layoutParams as? ViewGroup.MarginLayoutParams
-                if (dimensions != signature && reserved != 0 && margin != null) {
-                    reserved = 0
-                    margin.topMargin = initial
-                    content.layoutParams = margin
-                } else if (target == null && margin != null && reserved == 0) {
-                    reserved = size + top
-                    margin.topMargin = initial + reserved
-                    content.layoutParams = margin
-                } else if (target != null) {
+                    ) { x, row ->
+                        fun intersects(rect: androidx.compose.ui.geometry.Rect) =
+                            x < rect.right && x + size > rect.left && row < rect.bottom && row + size > rect.top
+                        val centreDistance = kotlin.math.abs(x + size / 2 - root.width / 2) - size / 2
+                        val brand =
+                            root.height > root.width && y >= density * 73 && row < density * 64 &&
+                                centreDistance < density * (if (root.width >= density * 360) 106 else 25)
+                        val footer = row + size > root.height - density * 52 && centreDistance < density * 40
+                        val blocked = frame?.controls?.any { intersects(it) } == true
+                        brand || footer || blocked || (link != null && intersects(link))
+                    }
+                if (target != null) {
                     button.x = target.first.toFloat()
                     button.y = target.second.toFloat()
                     visible = true
                 }
-                dimensions = signature
             }
             button.alpha = if (visible) 0.82f else 0f
             button.isClickable = visible
@@ -197,13 +195,18 @@ internal fun captureSeat(
     top: Int = 0,
     right: Int = 0,
     bottom: Int = 0,
+    occupied: (Int, Int) -> Boolean = { _, _ -> false },
 ): Pair<Int, Int>? {
     val last = width - right - size
     if (last < left) return null
     val x = (edge - size).coerceIn(left, last)
     val side = if (x < width / 2 + size) last else x
     // The footer C-slot is centred. The upper wordmark occupies up to 212dp.
-    if (end + size <= height - bottom && side >= width / 2 + size / 2) return side to end
+    if (end + size <= height - bottom && side >= width / 2 + size / 2) {
+        if (!occupied(side, end)) return side to end
+        val opposite = width - side - size
+        if (opposite >= left && !occupied(opposite, end)) return opposite to end
+    }
     if (start - size < top) return null
     val upper = if (side >= width / 2 + size * 9 / 4) side else last
     if (start >= size * 3 / 2 && upper < width / 2 + size * 9 / 4 &&
@@ -211,5 +214,8 @@ internal fun captureSeat(
     ) {
         return null
     }
-    return upper to (start - size)
+    val row = start - size
+    if (!occupied(upper, row)) return upper to row
+    val opposite = width - upper - size
+    return if (opposite >= left && !occupied(opposite, row)) opposite to row else null
 }

@@ -54,6 +54,28 @@ class RiivolutionTest {
         return directory
     }
 
+    @Test fun readWiiHeaderFromNonSeekableDocument() {
+        val bytes = "RVZ\u0001".toByteArray() + ByteArray(0x58 - 4) + image().readBytes()
+        val pipe =
+            object : java.io.ByteArrayInputStream(bytes) {
+                override fun skip(n: Long): Long = 0
+            }
+        assertEquals(disc, WiiDisc.read(pipe))
+    }
+
+    @Test fun ignoreMacResourceForksWhileKeepingActualPatchValidation() {
+        val dir = File(temp.root, "fromMac")
+        Riivolution.extract(
+            zip(
+                "__MACOSX/riivolution/._test.xml" to "metadata",
+                "riivolution/test.xml" to config,
+                "tracks/E.szs" to "course",
+            ),
+            dir,
+        )
+        assertEquals(1, Riivolution.scan(dir, disc).single().validate(listOf(1)))
+    }
+
     private fun image() =
         temp.newFile("kart.iso").apply {
             writeBytes(

@@ -145,7 +145,10 @@ object Riivolution {
             root.walkTopDown().onEnter {
                 require(it.canonicalFile == it) { "Unexpected directory link in package" }
                 true
-            }.filter { it.isFile && it.extension.equals("xml", true) }.toList()
+            }.filter {
+                it.isFile && it.extension.equals("xml", true) &&
+                    !it.name.startsWith("._") && "__MACOSX" !in it.relativeTo(root).path.split('/')
+            }.toList()
         require(candidates.all { it.canonicalFile == it }) { "Unexpected XML link in package" }
         val configs =
             candidates.filter { it.parentFile!!.name.equals("riivolution", true) }

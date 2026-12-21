@@ -4,9 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -188,9 +191,17 @@ internal fun CartvaultScreen(
                             badge = if (vitaEnabled) "Supported" else "Unavailable",
                             badgeTone = if (vitaEnabled) StatusTone.POSITIVE else StatusTone.WARNING,
                         ),
-                        if (!NativeGameSystems.ps3Active) {
-                            null
-                        } else {
+                        VaultDestination(
+                            title = "Wii — Riivolution",
+                            description = "Import patches & manage cartridges",
+                            icon = com.swordfish.lemuroid.lib.R.drawable.game_system_wii,
+                            page = "rii",
+                            badge = "Experimental",
+                            badgeTone = StatusTone.WARNING,
+                        ),
+                    ) { page = it }
+                    if (NativeGameSystems.ps3Active) {
+                        VaultDestinationRow(
                             VaultDestination(
                                 title = "PlayStation 3",
                                 description = "ARMSX3, RPCS3 Libretro & saves",
@@ -198,19 +209,10 @@ internal fun CartvaultScreen(
                                 page = "ps3",
                                 badge = if (ps3Enabled) "Experimental · Enabled" else "Experimental · Disabled",
                                 badgeTone = if (ps3Enabled) StatusTone.POSITIVE else StatusTone.WARNING,
-                            )
-                        },
-                    ) { page = it }
-
-                    VaultDestinationTile(
-                        VaultDestination(
-                            "Wii — Riivolution",
-                            "Import patches and manage modified cartridges",
-                            com.swordfish.lemuroid.lib.R.drawable.game_system_wii,
-                            "rii",
-                        ),
-                        Modifier.fillMaxWidth(),
-                    ) { page = it }
+                            ),
+                            null,
+                        ) { page = it }
+                    }
                     Text(
                         "System & storage tools",
                         style = MaterialTheme.typography.titleSmall,
@@ -368,10 +370,10 @@ private fun VaultDestinationRow(
     second: VaultDestination?,
     onOpen: (String) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        VaultDestinationTile(first, Modifier.weight(1f), onOpen)
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VaultDestinationTile(first, Modifier.weight(1f).fillMaxHeight(), onOpen)
         if (second != null) {
-            VaultDestinationTile(second, Modifier.weight(1f), onOpen)
+            VaultDestinationTile(second, Modifier.weight(1f).fillMaxHeight(), onOpen)
         } else {
             Spacer(Modifier.weight(1f))
         }
@@ -396,7 +398,7 @@ private fun VaultDestinationTile(
                 painterResource(destination.icon),
                 contentDescription = null,
                 tint =
-                    if (destination.page == "vita" || destination.page == "ps3") {
+                    if (destination.badge != null) {
                         androidx.compose.ui.graphics.Color.Unspecified
                     } else {
                         MaterialTheme.colorScheme.primary

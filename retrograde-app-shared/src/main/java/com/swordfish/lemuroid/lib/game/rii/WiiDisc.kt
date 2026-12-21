@@ -23,11 +23,13 @@ data class WiiDisc(val id: String, val number: Int, val revision: Int) {
                     else -> 0L
                 }
             if (offset > 0) {
-                var remaining = offset - head.size
+                // Android document providers may return a pipe with no seek/skip support.
+                var remaining = (offset - head.size).toInt()
+                val buffer = ByteArray(minOf(8192, remaining))
                 while (remaining > 0) {
-                    val skipped = stream.skip(remaining)
-                    require(skipped > 0) { "Truncated Wii image" }
-                    remaining -= skipped
+                    val length = minOf(remaining, buffer.size)
+                    stream.readFully(buffer, 0, length)
+                    remaining -= length
                 }
                 stream.readFully(head)
             }

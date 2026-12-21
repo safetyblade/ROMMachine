@@ -448,7 +448,9 @@ private fun RiivolutionImport(
                 }
             }
         }
-        Button(enabled = !busy && (installed != null || name.isNotBlank()), onClick = {
+        val hasChoice = selections.any { row -> row.any { it > 0 } }
+        if (!hasChoice) Text("Choose a patch above. All options are currently disabled.")
+        Button(enabled = !busy && hasChoice && (installed != null || name.isNotBlank()), onClick = {
             phase = "Validating compatibility"
             fraction = null
             committed = false

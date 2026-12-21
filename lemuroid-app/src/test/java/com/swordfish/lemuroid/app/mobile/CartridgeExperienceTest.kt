@@ -187,7 +187,12 @@ class CartridgeExperienceTest {
                     )
                 }
             }
-            compose.onNodeWithText("Wii — Riivolution").performScrollTo().performClick()
+            val wii = compose.onNodeWithText("Wii — Riivolution").performScrollTo()
+            val vitaCard = compose.onNodeWithText("PlayStation Vita").getUnclippedBoundsInRoot()
+            val wiiCard = wii.getUnclippedBoundsInRoot()
+            assertEquals(vitaCard.top, wiiCard.top)
+            assertTrue(wiiCard.left >= vitaCard.right)
+            wii.performClick()
             compose.onNodeWithText("Modified Wii game").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Original Wii game").performScrollTo().performClick()
             compose.onNodeWithText("Import Riivolution ZIP").performScrollTo().assertIsDisplayed()
