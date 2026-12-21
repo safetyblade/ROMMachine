@@ -14,6 +14,9 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test:runner:1.5.0")
+
     implementation(project(":retrograde-util"))
     implementation(project(":lemuroid-touchinput"))
 
@@ -57,6 +60,7 @@ dependencies {
 android {
     buildFeatures { buildConfig = true }
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Suspended by owner. Keep the registry, native payload and existing storage intact.
         val ps3Active = false
         buildConfigField("String", "SUSPENDED_SYSTEM", if (ps3Active) "\"\"" else "\"ps3\"")

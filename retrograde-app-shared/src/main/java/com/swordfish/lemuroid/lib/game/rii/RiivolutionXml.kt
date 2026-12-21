@@ -135,7 +135,7 @@ class RiivolutionXml private constructor(
                             )
 
                     fun expand(value: String) =
-                        Regex("""\{\$([\w.-]+)}""").replace(value) {
+                        Regex("""\{\$([\w.-]+)\}""").replace(value) {
                             requireNotNull(params[it.groupValues[1]]) { "Missing parameter ${it.value}" }
                         }
                     val base = resolve(file.parentFile!!, expand(patch.attr("root").ifEmpty { xml.attr("root") }))
