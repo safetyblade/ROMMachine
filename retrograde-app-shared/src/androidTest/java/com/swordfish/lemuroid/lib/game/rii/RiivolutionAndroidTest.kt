@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -43,7 +44,10 @@ class RiivolutionAndroidTest {
         files.deleteRecursively()
     }
 
-    private fun extract(path: String): Riivolution.Extraction {
+    private fun extract(
+        path: String,
+        extra: String = "",
+    ): Riivolution.Extraction {
         val xml =
             """
             <wiidisc version="1" root="/{${'$'}pack.dir}">
@@ -54,7 +58,11 @@ class RiivolutionAndroidTest {
                   <patch id="swap"><param name="ext" value="szs"/></patch>
                 </choice>
               </option></section></options>
-              <patch id="swap"><file disc="/race.szs" external="$path"/></patch>
+              <patch id="swap">
+                <folder disc="/Ghosts" external="/mkwdx/Ghosts/Experts"/>
+                <file disc="/race.szs" external="$path"/>
+                $extra
+              </patch>
             </wiidisc>
             """.trimIndent()
         val bytes = ByteArrayOutputStream()
@@ -70,6 +78,7 @@ class RiivolutionAndroidTest {
             entry("apps/riivolution/meta.xml", "<app><name>Launcher</name></app>")
             entry("riivolution/race.xml", xml)
             entry("tracks/RMCE01/race.szs", "test resource")
+            entry("MKWDX/ghosts/EXPERTS/", "")
         }
         return Riivolution.extract(bytes.toByteArray().inputStream(), stage)
     }
@@ -95,6 +104,16 @@ class RiivolutionAndroidTest {
         assertFalse(File(stage, "launch.json").exists())
     }
 
+    @Test fun reportsEveryMissingResourceAndKeepsExtractionAvailable() {
+        val snapshot = extract("missing.szs", """<folder disc="/Race" external="/MissingTracks"/>""")
+        val error = runCatching { Riivolution.configure(stage, base, disc, selection) }.exceptionOrNull()
+        val report = error?.message.orEmpty()
+        assertTrue(report, report.contains("Missing file /tracks/missing.szs"))
+        assertTrue(report, report.contains("Missing folder /MissingTracks"))
+        assertFalse(File(stage, "installation").exists())
+        snapshot.verify()
+    }
+
     @Test fun mixedParametersSurviveRetryRegistrationAndDescriptorGeneration() {
         val snapshot = extract("{\$__gameid}{\$__region}{\$__maker}/{\$file-name}.{\$ext}")
         assertTrue(runCatching { Riivolution.scan(stage, disc.copy(id = "RMCP01")) }.isFailure)
@@ -111,7 +130,11 @@ class RiivolutionAndroidTest {
             val dao = db.gameDao()
             assertTrue(dao.insert(listOf(base, mod)).all { it > 0 })
             val row = runBlocking { requireNotNull(dao.selectByCartridgeId(mod.cartridgeId)) }
+            val shelf = runBlocking { dao.visibleGames().first() }
+            assertEquals(setOf(base.cartridgeId, mod.cartridgeId), shelf.map { it.cartridgeId }.toSet())
+            assertEquals(row, shelf.single(Riivolution::installed))
             val directory = Riivolution.directory(files, row)
+            assertEquals(selection, Riivolution.inspect(directory, disc).second)
             assertEquals(base.cartridgeId, Riivolution.baseId(directory))
             val descriptor = JSONObject(Riivolution.prepare(directory, image).readText())
             assertEquals("dolphin-game-mod-descriptor", descriptor.getString("type"))

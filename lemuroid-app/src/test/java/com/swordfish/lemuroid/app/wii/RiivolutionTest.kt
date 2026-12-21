@@ -54,6 +54,105 @@ class RiivolutionTest {
         return directory
     }
 
+    private fun replacement(
+        items: String,
+        root: String = "/tracks",
+    ) = config.replace("root=\"/tracks\"", "root=\"$root\"")
+        .replaceAfter("<patch id=\"replace\">", items + "</patch></wiidisc>")
+
+    @Test fun expertsFolderIsAnOptionalNoOpOnlyWhenPresent() {
+        val xml =
+            replacement(
+                """<folder disc="/Ghosts" external="/mkwdx/Ghosts/Experts"/>
+               <file disc="/course" external="e.SZS"/>""",
+            )
+        val dir = File(temp.root, "staged")
+        val snapshot =
+            Riivolution.extract(
+                zip(
+                    "Deluxe/SD/riivolution/mod.xml" to xml,
+                    "Deluxe/SD/MKWDX/ghosts/EXPERTS/" to "",
+                    "Deluxe/SD/Tracks/E.szs" to "race",
+                ),
+                dir,
+            )
+        snapshot.verify()
+        assertEquals(1, Riivolution.scan(dir, disc).single().validate(listOf(1)))
+        Riivolution.configure(dir, base, disc, listOf(listOf(1)))
+        val iso = image()
+        assertTrue(Riivolution.prepare(dir, iso).isFile)
+        assertTrue(File(dir, "package/Deluxe/SD/MKWDX/ghosts/EXPERTS").delete())
+        assertTrue(runCatching { snapshot.verify() }.isFailure)
+        val failure = runCatching { Riivolution.prepare(dir, iso) }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("Missing folder"))
+    }
+
+    @Test fun folderOverlayRespectsRecursionAndCannotLaunchAnEmptySelection() {
+        val xml = replacement("""<folder disc="/" external="/ghosts" recursive="false"/>""")
+        val dir = install(xml)
+        val target = File(dir, "package/SD/ghosts/Experts")
+        assertTrue(target.mkdirs())
+        File(target, "time.rkg").writeText("data")
+        val fail = runCatching { Riivolution.configure(dir, base, disc, listOf(listOf(1))) }.exceptionOrNull()
+        assertTrue(fail?.message.orEmpty().contains("No direct files"))
+        assertFalse(File(dir, "installation").exists())
+        File(dir, "package/SD/riivolution/test.xml").writeText(xml.replace("false", "true"))
+        assertEquals(1, Riivolution.scan(dir, disc).single().validate(listOf(1)))
+    }
+
+    @Test fun resolvesRelativeRootsFromXmlAndAbsolutePathsFromSd() {
+        val xml =
+            replacement(
+                """<file disc="/a" external="extra/../E.szs"/>
+               <file disc="/b" external="/TRACKS//E.szs"/>""",
+                "unused",
+            ).replace("<patch id=\"replace\">", "<patch id=\"replace\" root=\"./data\">")
+        val dir = install(xml)
+        val relative = File(dir, "package/SD/riivolution/Data")
+        assertTrue(relative.mkdir())
+        File(relative, "E.szs").writeText("data")
+        assertEquals(2, Riivolution.scan(dir, disc).single().validate(listOf(1)))
+    }
+
+    @Test fun allSelectedFailuresAreReportedTogetherWithoutChangingTheStage() {
+        val dir = File(temp.root, "retry-all")
+        val first =
+            replacement(
+                """<folder disc="/a" external="/mkwdx/Ghosts/Experts"/>
+               <folder disc="/b" external="/absent"/>
+               <folder disc="/c" external="E.szs"/>
+               <file disc="/d" external="absent.szs"/>
+               <memory valuefile="/codes.bin"/>
+               <file disc="/e" external="../escape"/>
+               <file disc="/f" external="{${'$'}missing}"/>""",
+            )
+        val second = replacement("""<folder disc="/" external="/empty"/><file disc="/x" external="bad"/>""")
+        val snapshot =
+            Riivolution.extract(
+                zip(
+                    "SD/riivolution/a.xml" to first,
+                    "SD/riivolution/b.xml" to second,
+                    "SD/other/Ghosts/Experts/" to "",
+                    "SD/empty/" to "",
+                    "SD/tracks/E.szs" to "race",
+                ),
+                dir,
+            )
+        val failed =
+            runCatching {
+                Riivolution.configure(dir, base, disc, listOf(listOf(1), listOf(1)))
+            }.exceptionOrNull()
+        val message = failed?.message.orEmpty()
+        for (expected in listOf(
+            "a.xml", "Check XML root", "/mkwdx/Ghosts/Experts", "/other/Ghosts/Experts",
+            "Missing folder /absent", "Expected folder at /tracks/E.szs", "Missing file /tracks/absent.szs",
+            "Missing file /codes.bin", "Unsafe patch path", "Missing parameter", "b.xml",
+            "Empty folder /empty", "Missing file /tracks/bad",
+        )) assertTrue("$expected absent from $message", message.contains(expected))
+        assertFalse(File(dir, "installation").exists())
+        snapshot.verify()
+    }
+
     @Test fun readWiiHeaderFromNonSeekableDocument() {
         val bytes = "RVZ\u0001".toByteArray() + ByteArray(0x58 - 4) + image().readBytes()
         val pipe =

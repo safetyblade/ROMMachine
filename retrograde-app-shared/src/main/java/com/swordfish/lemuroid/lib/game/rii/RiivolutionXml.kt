@@ -117,81 +117,94 @@ class RiivolutionXml private constructor(
     }
 
     fun validate(selected: List<Int>): Int {
-        require(compatible && selected.size == options.size) { "Incompatible disc or changed XML options" }
-        var applied = 0
-        options.zip(selected).forEach { (option, index) ->
-            require(index in option.choices.indices) { "Invalid choice for ${option.name}" }
-            if (index != 0) {
-                val choice = option.node.children("choice")[index - 1]
-                for (ref in choice.children("patch")) {
-                    val patch = requireNotNull(patches[ref.attr("id")]) { "Unknown patch ${ref.attr("id")}" }
-                    val params =
-                        listOf(option.node, choice, ref).flatMap { it.children("param") }
-                            .associate { it.attr("name") to it.attr("value") } +
-                            mapOf(
-                                "__gameid" to disc.id.take(3),
-                                "__region" to disc.id[3].toString(),
-                                "__maker" to disc.id.takeLast(2),
-                            )
+        val result = RiivolutionValidation()
+        validate(selected, result)
+        return result.finish()
+    }
 
-                    fun expand(value: String) =
-                        Regex("""\{\$([\w.-]+)\}""").replace(value) {
-                            requireNotNull(params[it.groupValues[1]]) { "Missing parameter ${it.value}" }
-                        }
-                    val base = resolve(file.parentFile!!, expand(patch.attr("root").ifEmpty { xml.attr("root") }))
-                    for (item in patch.children()) {
-                        require(applied < 20000) { "Too many patch operations" }
+    internal fun validate(
+        selected: List<Int>,
+        result: RiivolutionValidation,
+    ) {
+        val label = file.relativeTo(root).path
+        if (!compatible || selected.size != options.size) {
+            result.failure("$label · Incompatible disc or changed XML options")
+            return
+        }
+        val resources = RiivolutionResources(root)
+        options.zip(selected).forEach { (option, index) ->
+            val context = "$label · ${option.name.ifEmpty { option.id }}"
+            if (index !in option.choices.indices) {
+                result.failure("$context · Invalid choice $index")
+                return@forEach
+            }
+            if (index == 0) return@forEach
+            val choice = option.node.children("choice")[index - 1]
+            for (ref in choice.children("patch")) {
+                val id = ref.attr("id")
+                val patch = patches[id]
+                if (patch == null) {
+                    result.failure("$context · Unknown patch $id")
+                    continue
+                }
+                val params =
+                    listOf(option.node, choice, ref).flatMap { it.children("param") }
+                        .associate { it.attr("name") to it.attr("value") } +
+                        mapOf(
+                            "__gameid" to disc.id.take(3),
+                            "__region" to disc.id[3].toString(),
+                            "__maker" to disc.id.takeLast(2),
+                        )
+
+                fun expand(value: String) =
+                    Regex("""\{\$([\w.-]+)\}""").replace(value) {
+                        requireNotNull(params[it.groupValues[1]]) { "Missing parameter ${it.value}" }
+                    }
+                val base by lazy {
+                    resources.resolve(file.parentFile!!, expand(patch.attr("root").ifEmpty { xml.attr("root") }))
+                }
+                for (item in patch.children()) {
+                    result.operation("$context · $id") {
                         val kind = item.tagName
-                        val path = expand(item.attr(if (kind == "memory") "valuefile" else "external"))
+                        val raw = item.attr(if (kind == "memory") "valuefile" else "external")
+                        val path = if (kind.startsWith("dolphin_sys_")) raw else expand(raw)
+                        val origin = if (path.startsWith('/') || path.isEmpty()) root else base
                         when (kind) {
-                            "memory" ->
+                            "memory" -> {
                                 if (path.isEmpty()) {
-                                    require(
-                                        item.attr("value").matches(Regex("(0[xX])?([a-fA-F0-9]{2})+")),
-                                    ) { "Invalid memory patch" }
+                                    require(item.attr("value").matches(Regex("(0[xX])?([a-fA-F0-9]{2})+"))) {
+                                        "Invalid memory patch"
+                                    }
                                 } else {
-                                    val source = resolve(base, path)
-                                    checkFile(source)
-                                    require(source.length() <= 32L shl 20) { "Memory patch exceeds 32 MiB" }
+                                    require(resources.file(origin, path).length() <= 32L shl 20) {
+                                        "Memory patch exceeds 32 MiB"
+                                    }
                                 }
+                                null
+                            }
                             "file", "folder", "dolphin_sys_file", "dolphin_sys_folder" -> {
-                                require(
-                                    path.isNotBlank() && item.attr("disc").isNotBlank(),
-                                ) { "Missing disc or external path" }
-                                val source = resolve(base, path)
+                                require(path.isNotBlank() && expand(item.attr("disc")).isNotBlank()) {
+                                    "Missing disc or external path"
+                                }
                                 if (kind.endsWith("folder")) {
-                                    require(
-                                        source.isDirectory && source.walkTopDown().any { it.isFile },
-                                    ) { "Missing or empty folder $path" }
+                                    val recursive =
+                                        !item.hasAttribute("recursive") ||
+                                            item.attr("recursive").firstOrNull()?.let { it in "1tTyY" } == true
+                                    resources.folder(origin, path, recursive)
                                 } else {
-                                    checkFile(source)
+                                    resources.file(origin, path)
+                                    null
                                 }
                             }
-                            "savegame" -> error("Save redirection is unsupported. Use isolated Wii NAND.")
-                            else -> error("Unsupported patch element $kind")
+                            "savegame" -> throw IllegalArgumentException(
+                                "Save redirection is unsupported. Use isolated Wii NAND.",
+                            )
+                            else -> throw IllegalArgumentException("Unsupported patch element $kind")
                         }
-                        applied++
                     }
                 }
             }
         }
-        return applied
-    }
-
-    private fun checkFile(source: File) {
-        require(source.isFile && source.length() > 0) { "Missing or empty file ${source.name}" }
-    }
-
-    private fun resolve(
-        base: File,
-        path: String,
-    ): File {
-        require(path.none { it in "\\:{}" || it.isISOControl() } && ".." !in path.split('/')) { "Unsafe patch path" }
-        val source = File(if (path.startsWith('/')) root else base, path.trim('/')).normalize()
-        val target = source.canonicalFile
-        require(source == target) { "Unexpected link in package" }
-        require(target == root || target.path.startsWith(root.path + "/")) { "Resource outside package" }
-        return target
     }
 
     fun descriptor(selected: List<Int>) =

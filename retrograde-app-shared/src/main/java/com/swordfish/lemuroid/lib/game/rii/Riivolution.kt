@@ -87,6 +87,7 @@ object Riivolution {
     class Extraction internal constructor(
         private val root: File,
         private val hashes: Map<String, ByteArray>,
+        private val directories: Set<File>,
         val bytes: Long,
     ) {
         fun verify(progress: (Int, Long) -> Unit = { _, _ -> }) {
@@ -96,8 +97,9 @@ object Riivolution {
             var count = 0
             var processed = 0L
             require(root.isDirectory && root.canonicalFile == root) { invalid }
+            val remainingDirectories = directories.toMutableSet()
             root.walkTopDown().onEnter {
-                require(it.canonicalFile == it) { invalid }
+                require(it.canonicalFile == it && remainingDirectories.remove(it)) { invalid }
                 true
             }.filter { it.isFile }.forEach { file ->
                 require(file.canonicalFile == file) { invalid }
@@ -115,7 +117,7 @@ object Riivolution {
                 require(digest.digest().contentEquals(expected)) { invalid }
                 progress(++count, processed)
             }
-            require(count == hashes.size && processed == bytes) { invalid }
+            require(remainingDirectories.isEmpty() && count == hashes.size && processed == bytes) { invalid }
         }
     }
 
@@ -170,7 +172,9 @@ object Riivolution {
                 }
             }
             require(files > 0) { "Choose a Riivolution ZIP" }
-            return Extraction(root, hashes, (16L shl 30) - remaining)
+            // Empty directories now affect compatibility. Verify them as well as file hashes on retries.
+            val directories = root.walkTopDown().filter { it.isDirectory }.toSet()
+            return Extraction(root, hashes, directories, (16L shl 30) - remaining)
         } catch (e: Exception) {
             directory.deleteRecursively()
             throw e
@@ -298,18 +302,10 @@ object Riivolution {
         configs: List<RiivolutionXml>,
         selected: List<List<Int>>,
     ) {
-        require(
-            configs.size == selected.size && configs.zip(selected).sumOf {
-                    (xml, indices) ->
-                try {
-                    xml.validate(indices)
-                } catch (error: IllegalArgumentException) {
-                    throw IllegalArgumentException("${xml.file.name}: ${error.message}", error)
-                }
-            } > 0,
-        ) {
-            "Enable at least one choice that applies a patch"
-        }
+        require(configs.size == selected.size) { "Changed XML selection. Review patch options." }
+        val result = RiivolutionValidation()
+        configs.zip(selected).forEach { (xml, indices) -> xml.validate(indices, result) }
+        result.finish()
     }
 
     private fun settings(directory: File) =
