@@ -46,6 +46,7 @@ import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
 import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot
 import com.swordfish.lemuroid.app.shared.game.ExperimentalConsoles
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -196,8 +197,8 @@ internal fun CartvaultScreen(
                             description = "Import patches & manage cartridges",
                             icon = com.swordfish.lemuroid.lib.R.drawable.game_system_wii,
                             page = "rii",
-                            badge = "Experimental",
-                            badgeTone = StatusTone.WARNING,
+                            badge = "${games.count(Riivolution::installed)} installed",
+                            badgeTone = StatusTone.INFO,
                         ),
                     ) { page = it }
                     if (NativeGameSystems.ps3Active) {
