@@ -83,16 +83,54 @@ object Riivolution {
         )
     }
 
+    // Kept in memory only for this manager session. Never trust a URI, ZIP size or stale cache marker.
+    class Extraction internal constructor(
+        private val root: File,
+        private val hashes: Map<String, ByteArray>,
+        val bytes: Long,
+    ) {
+        fun verify(progress: (Int, Long) -> Unit = { _, _ -> }) {
+            val invalid = "Staged files changed or are missing. Import the ZIP again."
+            val buffer = ByteArray(65536)
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            var count = 0
+            var processed = 0L
+            require(root.isDirectory && root.canonicalFile == root) { invalid }
+            root.walkTopDown().onEnter {
+                require(it.canonicalFile == it) { invalid }
+                true
+            }.filter { it.isFile }.forEach { file ->
+                require(file.canonicalFile == file) { invalid }
+                val expected = requireNotNull(hashes[file.relativeTo(root).path]) { invalid }
+                file.inputStream().use { input ->
+                    while (true) {
+                        val length = input.read(buffer)
+                        if (length < 0) break
+                        processed += length
+                        require(processed <= bytes) { invalid }
+                        digest.update(buffer, 0, length)
+                        progress(count, processed)
+                    }
+                }
+                require(digest.digest().contentEquals(expected)) { invalid }
+                progress(++count, processed)
+            }
+            require(count == hashes.size && processed == bytes) { invalid }
+        }
+    }
+
     // Only create ordinary files inside a new private directory. Never restore ZIP permissions or links.
     fun extract(
         input: InputStream,
         directory: File,
         progress: (Int, Long) -> Unit = { _, _ -> },
-    ) {
+    ): Extraction {
         require(directory.mkdirs()) { "Package already exists" }
         try {
             val root = File(directory, "package").canonicalFile.apply { check(mkdir()) }
             val seen = mutableSetOf<String>()
+            val hashes = mutableMapOf<String, ByteArray>()
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
             var files = 0
             var remaining = 16L shl 30
             val buffer = ByteArray(65536)
@@ -122,43 +160,97 @@ object Riivolution {
                                 remaining -= n
                                 require(remaining >= 0) { "Package exceeds 16 GiB" }
                                 out.write(buffer, 0, n)
+                                digest.update(buffer, 0, n)
                                 progress(files, (16L shl 30) - remaining)
                             }
                         }
+                        hashes[name] = digest.digest()
                         progress(++files, (16L shl 30) - remaining)
                     }
                 }
             }
-            require(seen.isNotEmpty()) { "Choose a Riivolution ZIP" }
+            require(files > 0) { "Choose a Riivolution ZIP" }
+            return Extraction(root, hashes, (16L shl 30) - remaining)
         } catch (e: Exception) {
             directory.deleteRecursively()
             throw e
         }
     }
 
+    data class Discovery(
+        val detected: List<String>,
+        val ignored: List<String>,
+        val compatible: Int,
+    ) {
+        fun summary(): String {
+            val names = ignored.take(3).joinToString()
+            val patches = detected.take(3).joinToString()
+            return "Patch configurations: ${detected.size} detected, $compatible compatible. " +
+                (if (patches.isEmpty()) "" else "$patches. ") +
+                "Metadata ignored: ${ignored.size}" + if (names.isEmpty()) "" else " ($names)"
+        }
+    }
+
     fun scan(
         directory: File,
         disc: WiiDisc,
+        report: (Discovery) -> Unit = {},
     ): List<RiivolutionXml> {
         val root = File(directory, "package").canonicalFile
+        require(root == File(directory.canonicalFile, "package") && root.isDirectory) { "Missing or unsafe package" }
+        // Existing installations must launch with precisely the configurations selected at install time.
+        val installedPaths =
+            if (File(directory, "installation").isFile) {
+                val saved = settings(directory)
+                val count = saved.getProperty("count").toInt()
+                require(count in 1..64) { "Invalid installation" }
+                List(count) { saved.getProperty("xml$it") }.toSet()
+            } else {
+                null
+            }
         val candidates =
             root.walkTopDown().onEnter {
                 require(it.canonicalFile == it) { "Unexpected directory link in package" }
                 true
             }.filter {
                 it.isFile && it.extension.equals("xml", true) &&
-                    !it.name.startsWith("._") && "__MACOSX" !in it.relativeTo(root).path.split('/')
-            }.toList()
+                    !it.name.startsWith("._") && "__MACOSX" !in it.relativeTo(root).path.split('/') &&
+                    (installedPaths == null || it.relativeTo(directory.canonicalFile).path in installedPaths)
+            }.sortedBy { it.path }.toList()
         require(candidates.all { it.canonicalFile == it }) { "Unexpected XML link in package" }
-        val configs =
-            candidates.filter { it.parentFile!!.name.equals("riivolution", true) }
-                .ifEmpty { candidates.filter { it.parentFile == root } }.sortedBy { it.path }
-        require(
-            configs.size in 1..64 && configs.sumOf { it.length() } <= 8L shl 20,
-        ) { "Expected XML files in riivolution/" }
-        val matches = configs.map { RiivolutionXml(it, disc) }.filter { it.compatible }
+        require(candidates.size <= 64 && candidates.sumOf { it.length() } <= 8L shl 20) {
+            "Package exceeds 64 XML documents or 8 MiB of XML"
+        }
+        val detected = mutableListOf<String>()
+        val ignored = mutableListOf<String>()
+        val matches = mutableListOf<RiivolutionXml>()
+        val mismatches = mutableListOf<String>()
+        try {
+            for (file in candidates) {
+                try {
+                    val config = RiivolutionXml.read(file, disc, root)
+                    if (config == null) {
+                        ignored += file.name
+                    } else {
+                        detected += file.name
+                        if (config.compatible) {
+                            config.options
+                            matches += config
+                        } else {
+                            mismatches += "${file.name} ${config.incompatibility}"
+                        }
+                    }
+                } catch (error: Exception) {
+                    throw IllegalArgumentException("${file.relativeTo(root)}: ${error.message ?: "Invalid XML"}", error)
+                }
+            }
+        } finally {
+            report(Discovery(detected, ignored, matches.size))
+        }
+        require(detected.isNotEmpty()) { "No wiidisc patch configuration found. Check the ZIP contents." }
         require(matches.isNotEmpty()) {
-            "No compatible XML for ${disc.id} revision ${disc.revision}. Check region and disc version."
+            "No compatible patch for ${disc.id}, disc ${disc.number}, revision ${disc.revision}. " +
+                mismatches.take(3).joinToString(". ")
         }
         return matches
     }
@@ -209,7 +301,11 @@ object Riivolution {
         require(
             configs.size == selected.size && configs.zip(selected).sumOf {
                     (xml, indices) ->
-                xml.validate(indices)
+                try {
+                    xml.validate(indices)
+                } catch (error: IllegalArgumentException) {
+                    throw IllegalArgumentException("${xml.file.name}: ${error.message}", error)
+                }
             } > 0,
         ) {
             "Enable at least one choice that applies a patch"

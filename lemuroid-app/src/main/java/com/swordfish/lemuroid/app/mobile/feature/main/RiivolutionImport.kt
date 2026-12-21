@@ -64,6 +64,10 @@ private fun WiiCard(
     }
 }
 
+private class WiiStage(val directory: File) {
+    var extraction by mutableStateOf<Riivolution.Extraction?>(null)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WiiManagement(
@@ -83,6 +87,14 @@ internal fun WiiManagement(
     val installed = games.filter(Riivolution::installed)
     val context = LocalContext.current
     var page by remember { mutableStateOf("Overview") }
+    val staged = remember { WiiStage(File(context.cacheDir, "rii-${UUID.randomUUID()}")) }
+    DisposableEffect(staged) {
+        onDispose {
+            java.util.concurrent.ForkJoinPool.commonPool().execute {
+                synchronized(staged.directory) { staged.directory.deleteRecursively() }
+            }
+        }
+    }
     var recovery by remember { mutableStateOf("") }
     LaunchedEffect(database) {
         withContext(Dispatchers.IO) {
@@ -103,7 +115,7 @@ internal fun WiiManagement(
                         }
                     }
                     context.cacheDir.listFiles().orEmpty().filter {
-                        it.name.matches(Regex("rii-[0-9a-f-]{36}")) && it.canonicalFile == it
+                        it != staged.directory && it.name.matches(Regex("rii-[0-9a-f-]{36}")) && it.canonicalFile == it
                     }.forEach { it.deleteRecursively() }
                 }
             }.onFailure { recovery = "Could not finish recovery. Check available space and reopen Wii management." }
@@ -178,7 +190,7 @@ internal fun WiiManagement(
                     Text("Original · ${original.displayName()}")
                     OutlinedButton(enabled = !removing, onClick = { play(mod) }) { Text("Play modified cartridge") }
                     Text("Configuration", style = MaterialTheme.typography.titleMedium)
-                    RiivolutionImport(original, database, authorise, mod)
+                    RiivolutionImport(original, database, staged, authorise, mod)
                 } else if (baseId != null) {
                     Text("Restore the original Wii cartridge to play or change patches.")
                 }
@@ -242,7 +254,7 @@ internal fun WiiManagement(
     }
     originals.firstOrNull { it.cartridgeId == selected }?.let { original ->
         key(original.cartridgeId) {
-            WiiCard(original.displayName()) { RiivolutionImport(original, database, authorise) }
+            WiiCard(original.displayName()) { RiivolutionImport(original, database, staged, authorise) }
         }
     }
 }
@@ -251,6 +263,7 @@ internal fun WiiManagement(
 private fun RiivolutionImport(
     base: Game,
     database: RetrogradeDatabase,
+    staged: WiiStage,
     authorise: suspend () -> Boolean,
     installed: Game? = null,
 ) {
@@ -289,12 +302,8 @@ private fun RiivolutionImport(
     var configs by remember { mutableStateOf(emptyList<RiivolutionXml>()) }
     var selections by remember { mutableStateOf(emptyList<List<Int>>()) }
     var disc by remember { mutableStateOf<WiiDisc?>(null) }
-    val stage = remember(base.id) { File(context.cacheDir, "rii-${UUID.randomUUID()}") }
-    DisposableEffect(stage) {
-        onDispose {
-            java.util.concurrent.ForkJoinPool.commonPool().execute { synchronized(stage) { stage.deleteRecursively() } }
-        }
-    }
+    val stage = staged.directory
+    var report by remember { mutableStateOf("") }
 
     fun readDisc(): WiiDisc {
         val original = Uri.parse(base.fileUri)
@@ -325,50 +334,75 @@ private fun RiivolutionImport(
             }.onFailure { message = it.message ?: "Check the original disc and patch files." }
         }
     }
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) {
-                busy = true
-                phase = "Checking original game"
-                files = 0
-                bytes = 0
-                fraction = null
-                committed = false
-                job =
-                    scope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) {
-                                val task = currentCoroutineContext()
-                                synchronized(stage) {
-                                    val header = readDisc()
-                                    task.ensureActive()
-                                    phase = "Reading installation package"
-                                    stage.deleteRecursively()
-                                    val total =
-                                        runCatching {
-                                            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-                                        }.getOrNull()?.takeIf { it > 0 }
-                                    val source =
-                                        requireNotNull(context.contentResolver.openInputStream(uri)) {
-                                            "Cannot open ZIP. Check storage access."
-                                        }
-                                    val stream =
-                                        object : java.io.FilterInputStream(source) {
-                                            var consumed = 0L
 
-                                            override fun read(
-                                                buffer: ByteArray,
-                                                offset: Int,
-                                                length: Int,
-                                            ): Int {
-                                                task.ensureActive()
-                                                val count = super.read(buffer, offset, length)
-                                                if (count > 0) consumed += count
-                                                return count
-                                            }
+    fun importPackage(uri: Uri?) {
+        report = ""
+        busy = true
+        phase = "Checking original game"
+        files = 0
+        bytes = 0
+        fraction = null
+        committed = false
+        job =
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val task = currentCoroutineContext()
+                        synchronized(stage) {
+                            val header = readDisc()
+                            task.ensureActive()
+                            if (uri == null) {
+                                phase = "Checking staged files"
+                                val prior = requireNotNull(staged.extraction) { "Import the ZIP again." }
+                                var last = 0L
+                                try {
+                                    prior.verify { count, written ->
+                                        task.ensureActive()
+                                        val now = SystemClock.elapsedRealtime()
+                                        if (now - last >= 100 || count != files) {
+                                            files = count
+                                            bytes = written
+                                            fraction = if (prior.bytes > 0) written.toFloat() / prior.bytes else null
+                                            last = now
                                         }
-                                    phase = "Extracting files"
-                                    var last = 0L
+                                    }
+                                    // A prior publication attempt may have written provisional choices.
+                                    File(stage, "installation").delete()
+                                    File(stage, ".registering").delete()
+                                } catch (error: Exception) {
+                                    if (error !is kotlinx.coroutines.CancellationException) staged.extraction = null
+                                    throw error
+                                }
+                            } else {
+                                phase = "Reading installation package"
+                                staged.extraction = null
+                                stage.deleteRecursively()
+                                val total =
+                                    runCatching {
+                                        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                                    }.getOrNull()?.takeIf { it > 0 }
+                                val source =
+                                    requireNotNull(context.contentResolver.openInputStream(uri)) {
+                                        "Cannot open ZIP. Check storage access."
+                                    }
+                                val stream =
+                                    object : java.io.FilterInputStream(source) {
+                                        var consumed = 0L
+
+                                        override fun read(
+                                            buffer: ByteArray,
+                                            offset: Int,
+                                            length: Int,
+                                        ): Int {
+                                            task.ensureActive()
+                                            val count = super.read(buffer, offset, length)
+                                            if (count > 0) consumed += count
+                                            return count
+                                        }
+                                    }
+                                phase = "Extracting files"
+                                var last = 0L
+                                staged.extraction =
                                     stream.use {
                                         Riivolution.extract(it, stage) { count, written ->
                                             task.ensureActive()
@@ -384,33 +418,44 @@ private fun RiivolutionImport(
                                             }
                                         }
                                     }
-                                    fraction = null
-                                    phase = "Validating compatibility"
-                                    task.ensureActive()
-                                    val matches = Riivolution.scan(stage, header)
-                                    require(matches.sumOf { it.options.size } <= 256) { "Too many options" }
-                                    header to matches
-                                }
                             }
-                        }.onSuccess { (header, matches) ->
-                            disc = header
-                            configs = matches
-                            selections = matches.map { xml -> xml.options.map { it.default } }
-                            name = matches.first().file.nameWithoutExtension
-                            message = "${header.id} • revision ${header.revision}. Tap an option to cycle choices."
-                        }.onFailure {
-                            message =
-                                if (it is kotlinx.coroutines.CancellationException) {
-                                    "Import cancelled."
-                                } else {
-                                    "Import failed · $phase · ${it.message ?: "Check the disc, ZIP and free space."}"
-                                }
+                            fraction = null
+                            phase = "Validating compatibility"
+                            task.ensureActive()
+                            val matches = Riivolution.scan(stage, header) { report = it.summary() }
+                            require(matches.sumOf { it.options.size } <= 256) { "Too many options" }
+                            header to matches
                         }
-                        busy = false
                     }
+                }.onSuccess { (header, matches) ->
+                    disc = header
+                    configs = matches
+                    selections = matches.map { xml -> xml.options.map { it.default } }
+                    name = matches.first().file.nameWithoutExtension
+                    message = "${header.id} • revision ${header.revision}. Tap an option to cycle choices."
+                }.onFailure {
+                    message =
+                        if (it is kotlinx.coroutines.CancellationException) {
+                            "Import cancelled."
+                        } else {
+                            "Import failed · $phase · ${it.message ?: "Check the disc, ZIP and free space."}"
+                        }
+                }
+                busy = false
             }
+    }
+
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importPackage(uri)
         }
     if (configs.isEmpty() && installed == null) {
+        if (staged.extraction != null) {
+            OutlinedButton(enabled = !busy, onClick = { importPackage(null) }) {
+                Text("Retry with extracted files")
+            }
+            Text("Rechecks the last extraction for this disc. Import the ZIP again if the source changed.")
+        }
         Text("Use a trusted ZIP containing the riivolution folder and its game files.")
         OutlinedButton(
             enabled = !busy,
@@ -419,6 +464,7 @@ private fun RiivolutionImport(
             Text("Import Riivolution ZIP")
         }
     }
+    if (report.isNotBlank()) Text(report)
     if (message.isNotBlank()) Text(message)
     if (configs.isNotEmpty()) {
         if (installed == null) {
@@ -498,6 +544,7 @@ private fun RiivolutionImport(
                                             destination.renameTo(stage)
                                             throw error
                                         }
+                                        staged.extraction = null
                                         File(destination, ".registering").delete()
                                     }
                                 },
@@ -525,7 +572,12 @@ private fun RiivolutionImport(
         if (installed == null) {
             OutlinedButton(enabled = !busy, onClick = {
                 configs = emptyList()
+                staged.extraction = null
+                report = ""
                 message = ""
+                scope.launch(Dispatchers.IO) {
+                    synchronized(stage) { if (staged.extraction == null) stage.deleteRecursively() }
+                }
             }) { Text("Cancel import") }
         }
     }

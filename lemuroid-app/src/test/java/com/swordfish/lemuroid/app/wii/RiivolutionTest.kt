@@ -76,6 +76,89 @@ class RiivolutionTest {
         assertEquals(1, Riivolution.scan(dir, disc).single().validate(listOf(1)))
     }
 
+    @Test fun deluxeLayoutIgnoresHomebrewMetadataBesidePatch() {
+        val dir = install()
+        File(dir, "package/SD/riivolution/meta.xml").writeText("<app version='1'><name>Launcher</name></app>")
+        assertEquals("test.xml", Riivolution.scan(dir, disc).single().file.name)
+    }
+
+    @Test fun nestedPackageUsesSdRootAndReportsMetadataByRootNotFilename() {
+        val dir = File(temp.root, "nested")
+        val prefix = "Deluxe/SD/"
+        val xml = "${prefix}Riivolution/pack/meta.XML"
+        Riivolution.extract(
+            zip(
+                "apps/riivolution/meta.xml" to "<app version='1'><name>Launcher</name></app>",
+                "${prefix}Riivolution/info.xml" to "<settings><wiidisc version='1'/></settings>",
+                xml to "\uFEFF<!--config-->$config",
+                "${prefix}tracks/E.szs" to "course",
+            ),
+            dir,
+        )
+        var result: Riivolution.Discovery? = null
+        val patch = Riivolution.scan(dir, disc) { result = it }.single()
+        assertEquals(listOf("meta.XML"), result!!.detected)
+        assertEquals(setOf("meta.xml", "info.xml"), result!!.ignored.toSet())
+        assertEquals(1, result!!.compatible)
+        assertEquals(File(dir, "package/$prefix"), patch.root)
+        Riivolution.configure(dir, base, disc, listOf(listOf(1)))
+        assertTrue(Riivolution.prepare(dir, image()).readText().contains("meta.XML"))
+    }
+
+    @Test fun metadataDoesNotMaskRootOrWrappedConfigurations() {
+        for (wrapper in listOf("", "Deluxe/")) {
+            val dir = File(temp.root, "check-${wrapper.length}")
+            Riivolution.extract(
+                zip(
+                    "apps/riivolution/meta.xml" to "<app/>",
+                    "${wrapper}patch.xml" to config,
+                    "${wrapper}tracks/E.szs" to "course",
+                ),
+                dir,
+            )
+            assertEquals(1, Riivolution.scan(dir, disc).single().validate(listOf(1)))
+        }
+    }
+
+    @Test fun metadataAloneIsNotAConfigurationAndUnsafeOrInvalidXmlStillFails() {
+        val dir = File(temp.root, "strict")
+        Riivolution.extract(zip("riivolution/meta.xml" to "<app/>"), dir)
+        val missing = runCatching { Riivolution.scan(dir, disc) }.exceptionOrNull()
+        assertTrue(missing?.message.orEmpty().contains("No wiidisc"))
+        File(dir, "package/riivolution/good.xml").writeText(config)
+        val xml = File(dir, "package/riivolution/meta.xml")
+        for (bad in listOf("<wiidisc version='2'/>", "<wiidisc version='1'/>", "<wiidisc>", "<!DOCTYPE app><app/>")) {
+            xml.writeText(bad)
+            val failure = runCatching { Riivolution.scan(dir, disc) }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("meta.xml"))
+        }
+    }
+
+    @Test fun retryDifferentDiscWithoutReExtractionRejectsTamperingAndCacheLoss() {
+        val dir = File(temp.root, "retry")
+        val staged =
+            Riivolution.extract(
+                zip("riivolution/meta.xml" to "<app/>", "riivolution/race.xml" to config, "tracks/E.szs" to "course"),
+                dir,
+            )
+        val wrong = runCatching { Riivolution.scan(dir, disc.copy(id = "RMCP01")) }.exceptionOrNull()
+        assertTrue(wrong?.message.orEmpty().contains("region"))
+        val revision = runCatching { Riivolution.scan(dir, disc.copy(revision = 0)) }.exceptionOrNull()
+        assertTrue(revision?.message.orEmpty().contains("requires revision 2"))
+        var progress = 0L
+        staged.verify { _, bytes -> progress = bytes }
+        assertEquals(staged.bytes, progress)
+        assertEquals(1, Riivolution.scan(dir, disc).single().validate(listOf(1)))
+        val track = File(dir, "package/tracks/E.szs")
+        track.writeText("edited")
+        assertTrue(runCatching { staged.verify() }.isFailure)
+        assertTrue(track.delete())
+        assertTrue(runCatching { staged.verify() }.isFailure)
+        val missing = runCatching { Riivolution.configure(dir, base, disc, listOf(listOf(1))) }.exceptionOrNull()
+        assertTrue(missing?.message.orEmpty().contains("race.xml"))
+        assertTrue(missing?.message.orEmpty().contains("E.szs"))
+    }
+
     private fun image() =
         temp.newFile("kart.iso").apply {
             writeBytes(

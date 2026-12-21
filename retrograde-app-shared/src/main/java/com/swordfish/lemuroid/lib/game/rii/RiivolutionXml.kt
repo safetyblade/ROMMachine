@@ -24,44 +24,59 @@ private fun Element.singleChild(tag: String): Element? {
     return matches.firstOrNull()
 }
 
-class RiivolutionXml(val file: File, private val disc: WiiDisc) {
-    val root =
-        if (file.parentFile!!.name.equals(
-                "riivolution",
-                true,
-            )
-        ) {
-            file.parentFile!!.parentFile!!
-        } else {
-            file.parentFile!!
+class RiivolutionXml private constructor(
+    val file: File,
+    private val disc: WiiDisc,
+    val root: File,
+    private val xml: Element,
+    val hash: String,
+) {
+    companion object {
+        // Only a successfully parsed non-wiidisc document is metadata. Never swallow a parser error.
+        internal fun read(
+            file: File,
+            disc: WiiDisc,
+            packageRoot: File,
+        ): RiivolutionXml? {
+            require(file.isFile && file.length() in 1..2_097_152) { "Missing or oversized XML" }
+            val bytes = file.readBytes()
+            val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+            // Force UTF-8 character input so an encoding declaration cannot bypass the DTD check.
+            require("<!DOCTYPE" !in text && '\u0000' !in text && text.count { it == '<' } <= 40000) { "Unsafe XML" }
+            val parser = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            parser.setEntityResolver { _, _ -> error("External XML entities are disabled") }
+            val xml = parser.parse(InputSource(text.reader())).documentElement
+            if (xml.tagName != "wiidisc") return null
+            require(xml.attr("version") == "1") {
+                "Expected wiidisc version 1, found ${xml.attr("version").ifEmpty { "no version" }}"
+            }
+            val hash =
+                java.security.MessageDigest.getInstance(
+                    "SHA-256",
+                ).digest(bytes).joinToString("") { "%02x".format(it) }
+            val folder =
+                generateSequence(file.parentFile) { it.parentFile }
+                    .takeWhile { it != packageRoot }.firstOrNull { it.name.equals("riivolution", true) }
+            return RiivolutionXml(file, disc, folder?.parentFile ?: file.parentFile!!, xml, hash)
         }
-    private val xml: Element
-    val compatible: Boolean
-    val hash: String
-
-    init {
-        require(file.isFile && file.length() in 1..2_097_152) { "Missing or oversized XML: ${file.name}" }
-        val bytes = file.readBytes()
-        hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
-        // Force UTF-8 character input so an encoding declaration cannot bypass the DTD check.
-        require("<!DOCTYPE" !in text && '\u0000' !in text && text.count { it == '<' } <= 40000) { "Unsafe XML" }
-        val parser = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-        parser.setEntityResolver { _, _ -> error("External XML entities are disabled") }
-        xml = parser.parse(InputSource(text.reader())).documentElement
-        require(xml.tagName == "wiidisc" && xml.attr("version") == "1") { "Expected wiidisc version 1 in ${file.name}" }
-        val id = xml.singleChild("id")
-        compatible = id == null || (
-            disc.id.startsWith(id.attr("game")) &&
-                (!id.hasAttribute("developer") || id.attr("developer") == disc.id.takeLast(2)) &&
-                (!id.hasAttribute("disc") || id.attr("disc").toIntOrNull() == disc.number) &&
-                (!id.hasAttribute("version") || id.attr("version").toIntOrNull() == disc.revision) &&
-                id.children("region").let {
-                        regions ->
-                    regions.isEmpty() || regions.any { it.attr("type") == disc.id[3].toString() }
-                }
-        )
     }
+
+    val incompatibility: String? =
+        xml.singleChild("id")?.let { id ->
+            val regions = id.children("region").map { it.attr("type") }
+            when {
+                !disc.id.startsWith(id.attr("game")) -> "requires game ${id.attr("game")}"
+                id.hasAttribute("developer") && id.attr("developer") != disc.id.takeLast(2) ->
+                    "requires developer ${id.attr("developer")}"
+                id.hasAttribute("disc") && id.attr("disc").toIntOrNull() != disc.number ->
+                    "requires disc ${id.attr("disc")}"
+                id.hasAttribute("version") && id.attr("version").toIntOrNull() != disc.revision ->
+                    "requires revision ${id.attr("version")}"
+                regions.isNotEmpty() && disc.id[3].toString() !in regions -> "requires region ${regions.joinToString()}"
+                else -> null
+            }
+        }
+    val compatible: Boolean get() = incompatibility == null
 
     class Option(val section: String, internal val node: Element) {
         val name = node.attr("name")
@@ -90,6 +105,7 @@ class RiivolutionXml(val file: File, private val disc: WiiDisc) {
         ) {
             "Ambiguous option names or IDs"
         }
+        require(result.all { it.default in it.choices.indices }) { "Invalid default patch choice" }
         result
     }
 
