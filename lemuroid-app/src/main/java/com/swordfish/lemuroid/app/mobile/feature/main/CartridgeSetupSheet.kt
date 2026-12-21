@@ -42,7 +42,6 @@ import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
-import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +52,6 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CartridgeSetupSheet(
-    database: RetrogradeDatabase? = null,
     game: Game,
     onDismiss: () -> Unit,
     onChangeCover: () -> Unit,
@@ -78,9 +76,6 @@ internal fun CartridgeSetupSheet(
                 Text(if (section == null) "Close Setup" else "Back to Setup")
             }
             if (section == null) {
-                if (database != null && game.systemId == "wii" && !Riivolution.installed(game)) {
-                    RiivolutionImport(game, database)
-                }
                 (
                     listOf("Emulator", "Controls", "Display", "Cartridge artwork", "Advanced / Troubleshooting") +
                         if (system.id == SystemID.PLAYSTATION_3) listOf("Manage Saves / PS3 users") else emptyList()

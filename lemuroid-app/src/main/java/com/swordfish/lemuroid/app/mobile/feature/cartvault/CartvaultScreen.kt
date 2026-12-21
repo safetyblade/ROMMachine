@@ -195,6 +195,15 @@ internal fun CartvaultScreen(
                         },
                     ) { page = it }
 
+                    VaultDestinationTile(
+                        VaultDestination(
+                            "Wii — Riivolution",
+                            "Import patches and manage modified cartridges",
+                            com.swordfish.lemuroid.lib.R.drawable.game_system_wii,
+                            "rii",
+                        ),
+                        Modifier.fillMaxWidth(),
+                    ) { page = it }
                     Text(
                         "System & storage tools",
                         style = MaterialTheme.typography.titleSmall,
@@ -253,6 +262,14 @@ internal fun CartvaultScreen(
                         Text("‹ Back to CARTVAULT")
                     }
                     when (page) {
+                        "rii" ->
+                            com.swordfish.lemuroid.app.mobile.feature.main.WiiManagement(
+                                games,
+                                titleDatabase,
+                                enabled,
+                                authoriseVita,
+                                onOpenGuest,
+                            )
                         "vita" -> {
                             VitaManagement(
                                 titleDatabase = titleDatabase,

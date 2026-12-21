@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.swordfish.lemuroid.app.shared.cartvault.ScreenshotLibrary
+import com.swordfish.lemuroid.app.shared.cartvault.hasPicture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,6 +26,18 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenshotGalleryTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun blankFramesAreRejectedInBothOrientations() {
+        for ((w, h) in listOf(360 to 640, 640 to 360)) {
+            val frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            frame.eraseColor(Color.BLACK)
+            assertTrue(!hasPicture(frame))
+            frame.setPixel(w - 1, h - 1, Color.BLUE)
+            assertTrue(hasPicture(frame))
+            frame.recycle()
+        }
+    }
 
     @Test
     fun openPictureFromVaultAndReturnWithoutDeletingIt() {

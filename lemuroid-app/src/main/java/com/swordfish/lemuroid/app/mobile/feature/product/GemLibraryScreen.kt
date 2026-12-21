@@ -102,7 +102,7 @@ internal fun GemLibraryScreen(
 
     LaunchedEffect(initialAchievements) {
         if (initialAchievements) {
-            page = "Stats"
+            page = "Achievements"
             onAchievementsConsumed()
         }
     }
@@ -327,7 +327,15 @@ internal fun GemLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(
-                        listOf("For You", "Browse", "Game Intelligence", "My Ratings", "My Gems", "Manage"),
+                        listOf(
+                            "For You",
+                            "Browse",
+                            "Game Intelligence",
+                            "My Ratings",
+                            "My Gems",
+                            "Achievements",
+                            "Manage",
+                        ),
                     ) { destination ->
                         val title =
                             when (destination) {
@@ -381,7 +389,7 @@ internal fun GemLibraryScreen(
                 CartdeckMenuRow(title = { Text("Stats & Achievements") }, onClick = { page = "Stats" })
             }
             "My Ratings" -> GemMyRatingsScreen(games = games, modifier = Modifier.weight(1f))
-            "Stats" -> GemStatsScreen(games = achievementGames, modifier = Modifier.weight(1f))
+            "Achievements", "Stats" -> GemStatsScreen(games = achievementGames, modifier = Modifier.weight(1f))
             "Search" -> GemWebsiteSearchScreen(modifier = Modifier.weight(1f))
             "Disc editions" -> GemDiscCatalogueScreen(modifier = Modifier.weight(1f))
             "For You" -> {

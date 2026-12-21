@@ -87,6 +87,18 @@ class RiivolutionTest {
         assertTrue(runCatching { Riivolution.prepare(dir, iso) }.isFailure)
     }
 
+    @Test fun managerReadsInstalledSelectionsAndFailedEditPreservesLaunch() {
+        val dir = install()
+        val selected = listOf(listOf(1))
+        Riivolution.configure(dir, base, disc, selected)
+        val original = File(dir, "installation").readBytes()
+        assertEquals(selected, Riivolution.inspect(dir, disc).second)
+        assertTrue(runCatching { Riivolution.inspect(dir, disc.copy(revision = 99)) }.isFailure)
+        assertTrue(runCatching { Riivolution.configure(dir, base, disc, listOf(listOf(99))) }.isFailure)
+        assertTrue(original.contentEquals(File(dir, "installation").readBytes()))
+        assertTrue(Riivolution.prepare(dir, image()).isFile)
+    }
+
     @Test fun incompatibleDiscAndInvalidSelectionsFailClosed() {
         val dir = install()
         listOf(

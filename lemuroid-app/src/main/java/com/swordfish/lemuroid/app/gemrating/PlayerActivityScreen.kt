@@ -1,130 +1,158 @@
 package com.swordfish.lemuroid.app.gemrating
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.shelfPresentationTitle
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-// B3-02 Player Activity screen: a read-only panel over the B2-07 summary.
-// All formatting, section building and empty-state decisions live in the pure
-// PlayerActivityPresentation core; this file only renders its model. The
-// screen never writes anything — PlayerActivityService.load is read-only and
-// no ledger or milestone write path is reachable from here.
-//
-// NAV HOOK — WIRED on integration/wave3-consolidated (Phase B): MainRoute
-// .PLAYER_ACTIVITY ("gem/activity", parent GEM) renders PlayerActivityRoute
-// with the host's shelf roster; the GEM Menu grid carries the "Player
-// Activity" entry (GemLibraryScreen's onOpenPlayerActivity).
-
-/**
- * Host route: loads the summary for the caller's [games] through the read-only
- * B2-07 service and renders it. The library query itself belongs to the host;
- * this route only receives its result.
- */
 @Composable
 fun PlayerActivityRoute(
     games: List<Game>,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val summary = remember(games) { PlayerActivityService(context).load(games) }
-    PlayerActivityScreen(summary = summary, onBack = onBack)
-}
-
-/** Scrollable Player Activity panel for an already-loaded [summary]. */
-@Composable
-fun PlayerActivityScreen(
-    summary: PlayerActivitySummary,
-    onBack: () -> Unit,
-) {
-    val model = remember(summary) { PlayerActivityPresentation.build(summary, System.currentTimeMillis()) }
-    val screenHeight = LocalConfiguration.current.screenHeightDp
-    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Player Activity",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Column(
-                    Modifier.heightIn(max = (screenHeight * 0.62f).dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (model.isEmpty) {
-                        Text(
-                            model.emptyMessage ?: PlayerActivityPresentation.EMPTY_MESSAGE,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    } else {
-                        Text(
-                            "${model.sessionsLabel} · ${model.totalPlayTimeLabel} total",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        model.sections.forEach { section -> PlayerActivitySectionView(section) }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                    TextButton(onClick = onBack) { Text("Back") }
-                }
+    val result by produceState<Result<PlayerActivitySummary>?>(null, games) {
+        value = null
+        value = withContext(Dispatchers.IO) { runCatching { PlayerActivityService(context).load(games) } }
+    }
+    val summary = result?.getOrNull()
+    val covers = remember(games) { games.associate { it.cartridgeId to it.displayCoverUrl() } }
+    val now = remember(summary) { System.currentTimeMillis() }
+    val format = PlayerActivityPresentation
+    val days = remember(summary) { format.dailyTotals(summary?.history.orEmpty()) }
+    val groups =
+        remember(summary) {
+            if (summary == null) {
+                emptyList()
+            } else {
+                listOf(
+                    "Recently played" to summary.recentlyPlayed,
+                    "Most played" to format.mostPlayed(summary),
+                    "Favourites" to summary.favourites,
+                    "All games" to summary.perCartridge,
+                ).filter { it.second.isNotEmpty() }
             }
         }
-    }
-}
-
-@Composable
-private fun PlayerActivitySectionView(section: PlayerActivitySection) {
-    Text(section.heading, style = MaterialTheme.typography.titleMedium)
-    section.summaryLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-    section.rows.forEach { row ->
-        Column {
-            Text(row.title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "${row.sessionsLabel} · ${row.playTimeLabel} · Last played: ${row.lastPlayedLabel}",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-    section.achievementRows.forEach { achievement ->
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(achievement.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(
-                achievement.statusLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color =
-                    if (achievement.unlocked) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
+    LazyColumn(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { TextButton(onClick = onBack) { Text("‹ GEM") } }
+        if (summary == null) {
+            item { Text(if (result == null) "Loading play history…" else "Play history unavailable for this profile.") }
+        } else if (summary.perCartridge.isEmpty()) {
+            item { Text(format.EMPTY_MESSAGE) }
+        } else {
+            item {
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Total play time", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            if (summary.totalPlayMillis > 0) {
+                                format.formatPlayTime(summary.totalPlayMillis)
+                            } else {
+                                "Time unavailable"
+                            },
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        val count = summary.cartridgesPlayed
+                        val gamesLabel = if (count == 1) "1 game" else "$count games"
+                        Text("$gamesLabel played · ${format.formatSessions(summary.totalSessions)}")
+                    }
+                }
+            }
+            if (days.isNotEmpty()) {
+                item {
+                    Card(Modifier.fillMaxWidth().focusable()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Recent active days", style = MaterialTheme.typography.titleMedium)
+                            val peak = days.maxOf { it.value }
+                            days.forEach { (day, millis) ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(format.formatLastPlayed(day, now))
+                                    Text(format.formatPlayTime(millis))
+                                }
+                                Box(
+                                    Modifier.fillMaxWidth(millis.toFloat() / peak).height(5.dp)
+                                        .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            groups.forEach { (title, rows) ->
+                item { Text(title, style = MaterialTheme.typography.titleLarge) }
+                items(rows, key = { "$title-${it.cartridgeId}" }) { row ->
+                    Card(Modifier.fillMaxWidth().focusable()) {
+                        Row(
+                            Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val console = cartridgeSystemLabel(row.systemId).ifBlank { "Game" }
+                            val art = covers[row.cartridgeId]
+                            Surface(Modifier.size(56.dp, 72.dp), shape = MaterialTheme.shapes.small) {
+                                if (art != null) {
+                                    AsyncImage(model = art, contentDescription = null)
+                                } else {
+                                    Box(contentAlignment = Alignment.Center) { Text(console) }
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    shelfPresentationTitle(format.displayTitle(row)),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    "$console · ${format.formatLastPlayed(row.lastPlayedAt, now)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                val time =
+                                    if (row.playMillis > 0) {
+                                        format.formatPlayTime(row.playMillis)
+                                    } else {
+                                        "Time unavailable"
+                                    }
+                                Text(
+                                    "$time · ${format.formatSessions(row.sessions)}",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

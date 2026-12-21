@@ -41,7 +41,7 @@ internal fun GemStatsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current.applicationContext
-    var result by remember { mutableStateOf<GemAchievementReview.Result?>(null) }
+    var result by remember(games) { mutableStateOf<GemAchievementReview.Result?>(null) }
     var failed by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
     var category by remember { mutableStateOf("Library") }
@@ -83,13 +83,23 @@ internal fun GemStatsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text("My Gems", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-            Text("GEM Stats & Achievements", style = MaterialTheme.typography.titleMedium)
+            Text("Achievements", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text("GEM library milestones and console mastery", style = MaterialTheme.typography.titleMedium)
             if (failed) {
-                Text("Statistics unavailable. Existing data retained.")
+                if (com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.MULTI_PLAYER_ENABLED) {
+                    Text("Connect your player profile to see achievements.")
+                } else {
+                    Text("Achievements unavailable. Existing progress is safe.")
+                    TextButton(onClick = { refresh++ }) { Text("Try again") }
+                }
             } else if (reviewed == null) {
                 Text("Loading gameplay records…")
             } else {
+                if (games.isEmpty()) {
+                    Text("Add games to your shelf to start tracking play.")
+                } else if (rows.isEmpty()) {
+                    Text("No recorded play yet. Play a game with session tracking to begin.")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("Recorded time", durationText(duration), Modifier.weight(1f))
                     StatTile(
@@ -183,6 +193,18 @@ internal fun GemStatsScreen(
                     }
                 }
             }
+            if (filtered.isEmpty()) {
+                item {
+                    Text(
+                        when {
+                            category == "Console" && mastery.isEmpty() -> "No console milestones available yet."
+                            category == "Console" && console == null -> "Choose a console to see its milestones."
+                            filter == "Earned" -> "No achievements earned in this selection yet."
+                            else -> "No matching milestones."
+                        },
+                    )
+                }
+            }
             items(filtered, key = { "badge:${it.id}" }) { milestone ->
                 AchievementRow(
                     milestone,
@@ -204,7 +226,7 @@ internal fun GemStatsScreen(
                     Text(durationText(row.value.sumOf { it.millis }))
                 }
             }
-            item { Text("Most played cartridges", style = MaterialTheme.typography.titleMedium) }
+            item { Text("Games with recorded activity", style = MaterialTheme.typography.titleMedium) }
             items(
                 games.filter { it.cartridgeId in grouped }.sortedByDescending { game ->
                     grouped[game.cartridgeId].orEmpty().sumOf { it.millis }

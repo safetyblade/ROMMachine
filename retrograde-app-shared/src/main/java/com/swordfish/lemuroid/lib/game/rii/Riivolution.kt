@@ -165,7 +165,9 @@ object Riivolution {
             settings.setProperty("hash$i", xml.hash)
             settings.setProperty("choices$i", selected[i].joinToString(","))
         }
-        File(directory, "installation").outputStream().use { settings.store(it, null) }
+        val pending = File(directory, "installation.tmp")
+        pending.outputStream().use { settings.store(it, null) }
+        check(pending.renameTo(File(directory, "installation"))) { "Could not save patch choices" }
     }
 
     private fun validate(
@@ -191,24 +193,11 @@ object Riivolution {
 
     fun baseId(directory: File): String = settings(directory).getProperty("base")
 
-    fun prepare(
+    fun inspect(
         directory: File,
-        baseFile: File,
-    ): File {
+        disc: WiiDisc,
+    ): Pair<List<RiivolutionXml>, List<List<Int>>> {
         val settings = settings(directory)
-        require(baseFile.isFile && baseFile.extension.lowercase() in setOf("iso", "wbfs", "ciso", "rvz")) {
-            "Restore the original Wii disc"
-        }
-        if (!baseFile.extension.equals("ciso", true)) {
-            val identity =
-                baseFile.inputStream().use {
-                    WiiDiscIdentity.probe(baseFile.name, it.channel)
-                }
-            require(identity.platform == NextGenDiscIdentity.Platform.WII) {
-                "Invalid or damaged Wii image. Restore the original disc."
-            }
-        }
-        val disc = baseFile.inputStream().use(WiiDisc::read)
         require(settings.getProperty("disc") == disc.key) { "Restore the original disc region and revision" }
         val configs = scan(directory, disc)
         require(configs.size.toString() == settings.getProperty("count")) { "Missing XML. Reimport the package." }
@@ -224,6 +213,27 @@ object Riivolution {
         require(settings.getProperty("inventory") == inventory(directory)) {
             "Incomplete package. Reimport the original ZIP."
         }
+        return configs to selected
+    }
+
+    fun prepare(
+        directory: File,
+        baseFile: File,
+    ): File {
+        require(baseFile.isFile && baseFile.extension.lowercase() in setOf("iso", "wbfs", "ciso", "rvz")) {
+            "Restore the original Wii disc"
+        }
+        if (!baseFile.extension.equals("ciso", true)) {
+            val identity =
+                baseFile.inputStream().use {
+                    WiiDiscIdentity.probe(baseFile.name, it.channel)
+                }
+            require(identity.platform == NextGenDiscIdentity.Platform.WII) {
+                "Invalid or damaged Wii image. Restore the original disc."
+            }
+        }
+        val disc = baseFile.inputStream().use(WiiDisc::read)
+        val (configs, selected) = inspect(directory, disc)
         val descriptor =
             buildJsonObject {
                 put("type", "dolphin-game-mod-descriptor")

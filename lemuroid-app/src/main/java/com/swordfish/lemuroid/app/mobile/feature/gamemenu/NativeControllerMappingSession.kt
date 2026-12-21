@@ -76,6 +76,7 @@ internal class NativeControllerMappingSession(
     private val pressAssignment = ControllerPressAssignment()
     private val backEdge = ControllerMenuEdge()
     private val hats = ControllerHatEdges()
+    private val captureChord = ControllerChordGate()
     private val chord = ControllerChordGate()
     private var shortcuts = emptyMap<InputDevice, List<GameShortcut>>()
     private var replaying = false
@@ -84,6 +85,7 @@ internal class NativeControllerMappingSession(
         event: KeyEvent,
         invoke: () -> Unit,
         replay: (KeyEvent) -> Boolean,
+        capture: () -> Unit = {},
     ): Boolean {
         val gameplayPad = event.device?.let(ControllerHardwareProfile::isGameplayPad) == true
         if (pending != null || guidedSwap || pressAssignment.active || replaying || !gameplayPad) return false
@@ -91,15 +93,23 @@ internal class NativeControllerMappingSession(
             shortcuts[event.device]?.firstOrNull {
                 it.type == GameShortcutType.MENU
             }?.keys ?: setOf(KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR)
+        val captureKeys =
+            shortcuts[event.device]?.firstOrNull { it.type == GameShortcutType.SCREENSHOT }?.keys.orEmpty()
+        val screenshot =
+            event.keyCode in captureKeys && captureKeys.none { it in keys } &&
+                acceptsDevice(event.device, event.deviceId)
+        val gate = if (screenshot) captureChord else chord
         val decision =
-            chord.route(
+            gate.route(
                 event.deviceId,
                 event.keyCode,
                 event.action == KeyEvent.ACTION_DOWN,
-                keys,
+                if (screenshot) captureKeys else keys,
                 event.isCanceled,
             )
-        if (decision.invoke) invoke()
+        if (decision.invoke) {
+            if (screenshot) capture() else invoke()
+        }
         replaying = true
         try {
             decision.replay.forEach {
@@ -141,6 +151,7 @@ internal class NativeControllerMappingSession(
     fun stop() {
         bindingJob?.cancel()
         bindingJob = null
+        captureChord.clear()
         chord.clear()
         navigationHats.clear()
         liveBindings = { emptyMap() }
@@ -155,6 +166,7 @@ internal class NativeControllerMappingSession(
     fun retainDevices(ids: Set<Int>) {
         navigationHats.keys.retainAll(ids)
         chord.retainDevices(ids)
+        captureChord.retainDevices(ids)
         heldOutputs.retainDevices(ids)
         captureEdge.retainDevices(ids)
         backEdge.retainDevices(ids)

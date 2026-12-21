@@ -1,9 +1,9 @@
 package com.swordfish.lemuroid.app.vita
 
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,8 +13,6 @@ import android.provider.OpenableColumns
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.PixelCopy
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -64,7 +62,6 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
-import com.swordfish.lemuroid.app.shared.cartvault.ScreenshotLibrary
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -728,6 +725,16 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 
 /** Inherit the pinned SDL renderer and JNI callbacks, not a mock frontend. */
 class VitaGameplayActivity : Emulator() {
+    private val gameplayCapture by lazy {
+        GameplayCapture(
+            this,
+            lifecycleScope,
+            { intent.getSerializableExtra("cartdeck.game") as? Game },
+            { cartdeckGuestSurface() },
+            { firstFrame && !quitRequested },
+        )
+    }
+
     private var palette: IntArray? = null
     private val handler = Handler(Looper.getMainLooper())
     private val pressedControllerKeys = mutableMapOf<Pair<Int, Int>, android.view.KeyEvent>()
@@ -1120,7 +1127,7 @@ class VitaGameplayActivity : Emulator() {
             requestNativeQuit()
         } else {
             if (resultCode == Activity.RESULT_OK && data?.getBooleanExtra("cartdeck.screenshot", false) == true) {
-                captureScreenshot()
+                gameplayCapture.capture()
             }
             val game = intent.getSerializableExtra("cartdeck.game") as? Game
             if (game != null) {
@@ -1133,85 +1140,13 @@ class VitaGameplayActivity : Emulator() {
         }
     }
 
-    private var capturing = false
-
-    private fun captureScreenshot() {
-        fun notify(message: String) {
-            if (!isFinishing && !isDestroyed) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        }
-
-        if (capturing) return notify("Saving the previous screenshot…")
-        val surface = cartdeckGuestSurface()
-        val game = intent.getSerializableExtra("cartdeck.game") as? Game
-        val unavailable = "No game frame available. Resume play and try again."
-        if (android.os.Build.VERSION.SDK_INT < 28 || !firstFrame || quitRequested || game == null ||
-            surface == null || !surface.isAttachedToWindow ||
-            !surface.holder.surface.isValid || surface.width <= 0 || surface.height <= 0
-        ) {
-            return notify(unavailable)
-        }
-
-        // Copy the last presented SDL buffer while the menu pause is still held.
-        // A window capture would include the menu and miss the Vulkan surface.
-        val takenAt = System.currentTimeMillis()
-        val width = surface.width
-        val height = surface.height
-        val scale = minOf(1f, 2560f / maxOf(width, height))
-        val frame =
-            try {
-                Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)
-            } catch (_: OutOfMemoryError) {
-                return notify("Not enough memory to capture a screenshot.")
-            }
-        capturing = true
-        try {
-            PixelCopy.request(surface, frame, { status ->
-                if (status != PixelCopy.SUCCESS || quitRequested || isDestroyed ||
-                    !surface.isAttachedToWindow || width != surface.width || height != surface.height
-                ) {
-                    capturing = false
-                    frame.recycle()
-                    notify(unavailable)
-                } else {
-                    lifecycleScope.launch {
-                        try {
-                            val saved =
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val library = ScreenshotLibrary.active(this@VitaGameplayActivity)
-                                        library.save(game.displayName(), takenAt) {
-                                            frame.compress(Bitmap.CompressFormat.PNG, 100, it)
-                                        }
-                                    }.isSuccess
-                                }
-                            notify(
-                                if (saved) {
-                                    "Saved to CARTVAULT › Screenshots"
-                                } else {
-                                    "Could not save screenshot. Check available storage."
-                                },
-                            )
-                        } finally {
-                            capturing = false
-                            frame.recycle()
-                        }
-                    }
-                }
-            }, handler)
-        } catch (_: IllegalArgumentException) {
-            capturing = false
-            frame.recycle()
-            notify(unavailable)
-        }
-    }
-
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val controller =
             event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
                 event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)
         if (controller && !cartdeckMenuOpen && gameplayControlsVisible() &&
             VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId) &&
-            shortcuts.shortcut(event, ::openPauseMenuFromController, ::dispatchKeyEvent)
+            shortcuts.shortcut(event, ::openPauseMenuFromController, ::dispatchKeyEvent, gameplayCapture::capture)
         ) {
             return true
         }
@@ -1451,6 +1386,7 @@ class VitaGameplayActivity : Emulator() {
         }
         if (next == VitaStartup.Stage.PRESENTED) {
             firstFrame = true
+            gameplayCapture.mount()
             GameSessionCheckpoint(this).observe(
                 "VITA_FIRST_FRAME",
                 mapOf(

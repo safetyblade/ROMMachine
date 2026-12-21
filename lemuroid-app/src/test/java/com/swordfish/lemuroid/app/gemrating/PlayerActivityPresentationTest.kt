@@ -55,14 +55,31 @@ class PlayerActivityPresentationTest {
     }
 
     @Test
-    fun lastPlayedBucketsByEpochDay() {
+    fun lastPlayedUsesLocalCalendarAndFriendlyDates() {
         assertEquals("Today", PlayerActivityPresentation.formatLastPlayed(nowMs - 1_000L, nowMs))
         assertEquals("Yesterday", PlayerActivityPresentation.formatLastPlayed(nowMs - dayMs, nowMs))
         assertEquals(
-            "Day ${19_990L}",
+            java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(19_990L * dayMs)),
             PlayerActivityPresentation.formatLastPlayed(19_990L * dayMs, nowMs),
         )
         assertEquals("Not played yet", PlayerActivityPresentation.formatLastPlayed(0L, nowMs))
+    }
+
+    @Test
+    fun totalsUseSessionsAndKeepRemovedGamesWithoutFilenames() {
+        val history =
+            listOf(
+                PlaySession("1", "gone", "wii", 4000, nowMs),
+                PlaySession("2", "gone", "wii", 6000, nowMs - dayMs),
+                PlaySession("3", "owned", "wii", 5000, nowMs),
+            )
+        val games = listOf(LibraryGameView("owned", "/games/Go_Kart.WBFS", "wii", null, false))
+        val summary = PlayerActivity.build(history, games, emptyList())
+        val ranked = PlayerActivityPresentation.mostPlayed(summary)
+        assertEquals(listOf("Removed game", "Go Kart"), ranked.map(PlayerActivityPresentation::displayTitle))
+        assertEquals(listOf(9000L, 6000L), PlayerActivityPresentation.dailyTotals(summary.history).map { it.value })
+        assertEquals(2, summary.cartridgesPlayed)
+        assertEquals(3, summary.totalSessions)
     }
 
     @Test

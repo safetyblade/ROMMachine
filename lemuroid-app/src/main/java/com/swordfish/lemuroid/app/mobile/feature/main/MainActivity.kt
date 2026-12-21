@@ -1269,6 +1269,7 @@ class MainActivity :
                     // register); the baseline destinations above are unchanged.
                     composable(MainRoute.PLAYER_ACTIVITY) {
                         PlayerActivityRoute(
+                            modifier = Modifier.padding(padding),
                             games = gemRoster,
                             onBack = { navController.popBackStack() },
                         )

@@ -49,6 +49,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
@@ -91,6 +92,16 @@ import java.io.File
 
 /** SDL owns the Vulkan surface and audio. A dedicated same-package process contains native crashes. */
 class NativeCoreActivity : SDLActivity() {
+    private val gameplayCapture by lazy {
+        GameplayCapture(
+            this,
+            lifecycleScope,
+            { registryGame() },
+            { mSurface },
+            { ready && !leaving && !paused && !menuShowing && !awaitingFirstFrame },
+        )
+    }
+
     private var disc = ""
     private lateinit var engine: XboxEngineStore.Selection
     private var startupFailure: Throwable? = null
@@ -649,6 +660,7 @@ class NativeCoreActivity : SDLActivity() {
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         main.postDelayed(poll, 400)
+        gameplayCapture.mount()
     }
 
     override fun onResume() {
@@ -992,7 +1004,7 @@ class NativeCoreActivity : SDLActivity() {
         if (!ready) return super.dispatchKeyEvent(event)
         if (physicalMapping.shortcut(event, {
                 if (menuOpen) closeMenu() else showMenu()
-            }, ::dispatchKeyEvent)
+            }, ::dispatchKeyEvent, gameplayCapture::capture)
         ) {
             return true
         }

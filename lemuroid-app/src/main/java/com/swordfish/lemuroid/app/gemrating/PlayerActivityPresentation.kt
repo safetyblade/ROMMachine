@@ -65,7 +65,7 @@ object PlayerActivityPresentation {
     const val NOT_PLAYED_YET = "Not played yet"
 
     private const val MILLIS_PER_MINUTE = 60_000L
-    private const val MILLIS_PER_DAY = 86_400_000L
+
     private const val MINUTES_PER_HOUR = 60L
 
     /**
@@ -93,28 +93,46 @@ object PlayerActivityPresentation {
         }
 
     /** A cartridge removed from the library keeps its history under a plain label. */
-    fun displayTitle(activity: CartridgeActivity): String = activity.title ?: REMOVED_GAME_TITLE
+    fun displayTitle(activity: CartridgeActivity): String {
+        val name = activity.title?.substringAfterLast('/')?.substringAfterLast('\\') ?: return REMOVED_GAME_TITLE
+        return name.replace(
+            Regex(
+                """(?i)\.(iso|cso|chd|bin|cue|zip|7z|rom|nes|sfc|smc|gba?|gbc|n64|z64|nds|3ds|rvz|wbfs|""" +
+                    """ciso|gcm|pbp|xci|nsp|vpk|md|gen|gdi|cdi|m3u|wua|wux|wud|xex|pkg)$""",
+            ),
+            "",
+        ).replace('_', ' ').trim().ifEmpty { "Untitled game" }
+    }
 
-    /**
-     * Buckets a last-played timestamp relative to [nowMs] using pure epoch-day
-     * arithmetic (no java.time, so this stays harnessable): the same epoch day
-     * is "Today", the previous one is "Yesterday", anything older is named by
-     * its epoch day number. A timestamp at or before zero means the cartridge
-     * has no recorded play time. Timestamps in the future clamp to "Today".
-     */
+    private fun localDay(ms: Long) =
+        java.util.Calendar.getInstance().apply {
+            timeInMillis = ms
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+
     fun formatLastPlayed(
         lastPlayedAt: Long,
         nowMs: Long,
     ): String {
         if (lastPlayedAt <= 0L) return NOT_PLAYED_YET
-        val playedDay = epochDay(lastPlayedAt)
-        val dayDelta = epochDay(nowMs) - playedDay
-        return when {
-            dayDelta <= 0L -> "Today"
-            dayDelta == 1L -> "Yesterday"
-            else -> "Day $playedDay"
-        }
+        val today = localDay(nowMs)
+        if (lastPlayedAt >= today.timeInMillis) return "Today"
+        today.add(java.util.Calendar.DAY_OF_MONTH, -1)
+        if (lastPlayedAt >= today.timeInMillis) return "Yesterday"
+        return java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(lastPlayedAt))
     }
+
+    fun dailyTotals(history: List<PlaySession>) =
+        history.filter { it.lastPlayedAt > 0 && it.playMillis > 0 }
+            .groupBy { localDay(it.lastPlayedAt).timeInMillis }
+            .mapValues { entry -> entry.value.sumOf { it.playMillis } }
+            .toSortedMap(reverseOrder()).entries.take(7)
+
+    fun mostPlayed(summary: PlayerActivitySummary) =
+        summary.perCartridge.filter { it.playMillis > 0 }.sortedByDescending { it.playMillis }.take(5)
 
     /** The achievements count line, e.g. "3 of 8 unlocked". */
     fun achievementsSummaryLine(summary: PlayerActivitySummary): String =
@@ -204,6 +222,4 @@ object PlayerActivityPresentation {
             lastPlayedLabel = formatLastPlayed(activity.lastPlayedAt, nowMs),
             isFavorite = activity.isFavorite,
         )
-
-    private fun epochDay(epochMs: Long): Long = Math.floorDiv(epochMs, MILLIS_PER_DAY)
 }

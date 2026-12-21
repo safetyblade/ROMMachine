@@ -45,6 +45,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.cartvault.XeniaAddonInstall
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
@@ -87,6 +88,16 @@ import xendroid.compose.Emulator as XeniaEmulator
 
 /** One guest per isolated process. Compose owns only CARTDECK controls and the shared pause menu. */
 class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
+    private val gameplayCapture by lazy {
+        GameplayCapture(
+            this,
+            lifecycleScope,
+            { intent.getSerializableExtra("cartdeck.game") as? Game },
+            { surface },
+            { foreground && booted && !menuOpen && !leaving },
+        )
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val pauseGate = GameMenuPauseGate()
     private val menuHost by lazy {
@@ -568,6 +579,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             }
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
         setContentView(root)
+        gameplayCapture.mount()
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -1020,7 +1032,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         }
         if (physicalMapping.shortcut(event, {
                 if (menuOpen) closeMenu() else openMenu()
-            }, ::dispatchKeyEvent)
+            }, ::dispatchKeyEvent, gameplayCapture::capture)
         ) {
             return true
         }

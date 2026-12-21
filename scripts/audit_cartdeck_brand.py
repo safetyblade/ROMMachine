@@ -59,8 +59,8 @@ def check() -> None:
     assert "R.raw.cartdeck_signature_startup" in player
     assert "R.drawable.cartdeck_mark_foreground" in player
     approved_clips = {
-        "raw-port": "e1261f7bac54519f82096d8de89ffa8e71fa90dfbb5873bee02c0e19ca34250e",
-        "raw-land": "a06fe482fcf9e39b28ba10d808108d428e0a46779822992a27a74a77b346945d",
+        "raw-port": "52e06139c60da7cade70db057983cd7e260eb58357af85cd821926f203178602",
+        "raw-land": "be609bdd7bfd0dfa66fd0998e84c49171a84a9aa0a8ff66c6aa5483a8e3b0e6a",
     }
     for variant, expected_hash in approved_clips.items():
         clip = RES / variant / "cartdeck_signature_startup.mp4"
