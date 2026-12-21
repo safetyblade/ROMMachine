@@ -1,6 +1,5 @@
 package com.swordfish.lemuroid.app.vita
 
-import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -62,6 +61,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline

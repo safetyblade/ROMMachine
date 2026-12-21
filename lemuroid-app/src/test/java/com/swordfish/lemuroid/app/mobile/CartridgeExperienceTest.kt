@@ -163,8 +163,39 @@ class CartridgeExperienceTest {
         compose.onNodeWithText("GemFinder").assertExists()
         compose.onNodeWithText("Game Intelligence").assertExists()
         compose.onNodeWithText("My Ratings").assertExists()
+        compose.onNodeWithText("Achievements").assertExists()
         compose.onNodeWithText("Back to shelf").performClick()
         assertEquals(1, returned)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h360dp-land")
+    fun vaultReachesWiiImportFromOriginalAndKeepsModifiedEntriesSeparate() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.inMemoryDatabaseBuilder(context, RetrogradeDatabase::class.java).build()
+        val original = cartridge(1, "Original Wii game", "wii")
+        val mod = com.swordfish.lemuroid.lib.game.rii.Riivolution.cartridge(original, "Modified Wii game")
+        try {
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true,
+                        games = listOf(original, mod),
+                        titleDatabase = db,
+                        onOpenGuest = { error("Managing patches must not launch gameplay") },
+                        onOpenShelf = {},
+                    )
+                }
+            }
+            compose.onNodeWithText("Wii — Riivolution").performScrollTo().performClick()
+            compose.onNodeWithText("Modified Wii game").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Original Wii game").performScrollTo().performClick()
+            compose.onNodeWithText("Import Riivolution ZIP").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("‹ Back to CARTVAULT").performScrollTo().performClick()
+            compose.onNodeWithText("CARTVAULT").performScrollTo().assertIsDisplayed()
+        } finally {
+            db.close()
+        }
     }
 
     @Test

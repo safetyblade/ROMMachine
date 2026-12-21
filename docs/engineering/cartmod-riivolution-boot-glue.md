@@ -17,7 +17,13 @@ matches the manifest. Recheck the final APK against its own receipt.
 
 ## Installation and launch
 
-Open Setup on the original Wii cartridge and choose Import Riivolution ZIP.
+Open CARTVAULT → Wii — Riivolution, select an original Wii disc and choose
+Import Riivolution ZIP. The manager checks the embedded disc header before
+offering compatible XML choices. Select an installed modification in the same
+screen to inspect or save choices, launch it, or confirm removal. Saving
+changes replaces only its installation settings after validation. Removal
+targets the selected shelf row and its private package. Original discs and
+save directories stay in place. Reimporting creates a new identity.
 Use a trusted package with riivolution/*.xml and its sibling data directories
 under the same SD root. A wrapper directory is allowed. Choose the options
 and install a separate cartridge. A choice of zero disables that option.
