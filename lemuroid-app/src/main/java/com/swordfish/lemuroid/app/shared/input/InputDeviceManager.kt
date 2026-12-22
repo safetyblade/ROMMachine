@@ -71,19 +71,20 @@ class InputDeviceManager(
     private val canonicalBindings = java.util.concurrent.ConcurrentHashMap<Pair<String, String?>, Boolean>()
     private val calibrationCache = java.util.concurrent.ConcurrentHashMap<String, ControllerProfileStore.Profile>()
 
-    private val playerSlots = ControllerPortRegistry(16)
-
-    fun beginGameplaySession() = playerSlots.clear()
-
-    fun getGamePadsPortMapperObservable(): Flow<(InputDevice?) -> Int?> =
+    fun getGamePadsPortMapperObservable(
+        playerSlots: ControllerPortRegistry = ControllerPortRegistry(16),
+        useSaved: Boolean = true,
+    ): Flow<(InputDevice?) -> Int?> =
         combine(getEnabledInputsObservable(), profiles.changes()) { gamePads, _ ->
-            playerSlots.update(gamePads.map { ControllerPortRegistry.Device(it.id, it.descriptor) })
-            gamePads.filter { device -> gamePads.count { it.descriptor == device.descriptor } == 1 }.forEach { device ->
-                runCatching { profiles.read(device.descriptor).playerPort }.getOrNull()?.let {
-                    playerSlots.assign(device.id, it)
-                }
-            }
-            val mappings = playerSlots.update(gamePads.map { ControllerPortRegistry.Device(it.id, it.descriptor) })
+            val mappings =
+                playerSlots.resolve(
+                    gamePads.map { ControllerPortRegistry.Device(it.id, it.descriptor) },
+                    if (!useSaved) {
+                        emptyMap()
+                    } else {
+                        profiles.preferredPorts(gamePads.map { it.descriptor })
+                    },
+                )
             val descriptors = gamePads.associate { it.id to it.descriptor }
             return@combine { inputDevice: InputDevice? ->
                 inputDevice?.takeIf { descriptors[it.id] == it.descriptor }?.let { mappings[it.id] }

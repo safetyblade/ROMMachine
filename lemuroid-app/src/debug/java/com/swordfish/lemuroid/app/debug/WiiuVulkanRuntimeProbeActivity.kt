@@ -842,6 +842,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         sendInput()
     }
 
+    private var padOwners = emptyMap<Int, Pair<Int, String>>()
+
     private fun physicalPad(deviceId: Int): XboxPadState? =
         when (presence.port(deviceId)) {
             0 -> hardware
@@ -1068,8 +1070,22 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
-            releaseInput()
-            physicalConnected = devices.isNotEmpty()
+            val next =
+                devices.mapNotNull { device ->
+                    presence.port(device.id)?.let { it to (device.id to device.descriptor) }
+                }.toMap()
+            if (padOwners[0] != next[0]) {
+                hardware.clear()
+                touch.clear()
+                pivotGate.clear()
+                grip.clear()
+                gripSlots.clear()
+                clearGamePadPointer()
+            }
+            if (padOwners[1] != next[1]) secondPad.clear()
+            padOwners = next
+            physicalConnected = 0 in next
+            sendInput()
         }
         syncPause()
         startIfReady()

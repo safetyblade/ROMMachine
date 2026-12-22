@@ -60,10 +60,34 @@ class ControllerPortRegistryTest {
         assertFalse(ports.assign(9, 7))
     }
 
+    @Test fun replacementFillsP1WhileSecondPlayerKeepsPlaying() {
+        val ports = ControllerPortRegistry(4)
+        val second = device(2, "same")
+        ports.update(listOf(device(1, "same"), second))
+        assertEquals(mapOf(2 to 1), ports.update(listOf(second)))
+        assertEquals(
+            mapOf(2 to 1, 8 to 0),
+            ports.resolve(listOf(second, device(8, "replacement")), mapOf("replacement" to 15)),
+        )
+        assertEquals(
+            mapOf(2 to 1, 8 to 0),
+            ports.resolve(listOf(second, device(8, "replacement")), mapOf("same" to 0, "replacement" to 0)),
+        )
+    }
+
+    @Test fun duplicatePreferenceCannotStealTheSurvivingPlayersSeat() {
+        val slots = ControllerPortRegistry(4)
+        val twins = listOf(device(1, "same"), device(2, "same"))
+        val saved = mapOf("same" to 0)
+        assertEquals(mapOf(1 to 0, 2 to 1), slots.resolve(twins, saved))
+        assertEquals(mapOf(2 to 1), slots.resolve(twins.drop(1), saved))
+        assertEquals(mapOf(2 to 1, 3 to 0), slots.resolve(twins.drop(1) + device(3, "same"), saved))
+    }
+
     @Test fun reusedIdAndSessionTeardownDoNotRetainForeignIdentity() {
         val ports = ControllerPortRegistry(7)
         ports.update(listOf(device(1, "a"), device(2, "b")))
-        assertEquals(2, ports.update(listOf(device(1, "c"), device(2, "b")))[1])
+        assertEquals(0, ports.update(listOf(device(1, "c"), device(2, "b")))[1])
         ports.clear()
         assertEquals(mapOf(2 to 0), ports.update(listOf(device(2, "b"))))
     }

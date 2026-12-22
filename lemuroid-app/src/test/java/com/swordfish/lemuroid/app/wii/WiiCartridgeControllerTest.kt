@@ -72,7 +72,7 @@ class WiiCartridgeControllerTest {
             val second = game(2)
             assertEquals(513, manager().getControllerConfigs(SystemID.WII, wii, first).getValue(0).libretroId)
             assertTrue(manager().selectController(SystemID.WII, wii, 0, "wii_gamecube", first))
-            assertEquals(1, manager().getControllerConfigs(SystemID.WII, wii, first).getValue(0).libretroId)
+            assertEquals(1537, manager().getControllerConfigs(SystemID.WII, wii, first).getValue(0).libretroId)
             assertEquals(513, manager().getControllerConfigs(SystemID.WII, wii, second).getValue(0).libretroId)
             assertTrue(manager().selectController(SystemID.WII, wii, 0, "wii_nunchuk", second))
             assertEquals("wii_gamecube", manager().getControllerConfigs(SystemID.WII, wii, first).getValue(0).name)
@@ -81,7 +81,7 @@ class WiiCartridgeControllerTest {
                 "wii_sideways" to 513,
                 "wii_classic" to 1025,
                 "wii_nunchuk" to 769,
-                "wii_gamecube" to 1,
+                "wii_gamecube" to 1537,
             )) {
                 assertTrue(manager().selectController(SystemID.WII, wii, 0, name, first))
                 assertEquals(device, manager().getControllerConfigs(SystemID.WII, wii, first).getValue(0).libretroId)

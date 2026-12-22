@@ -176,7 +176,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private var message by mutableStateOf("Preparing Xbox 360 content. Open the menu to cancel.")
     private var failed = false
     private var physicalConnected by mutableStateOf(false)
-    private val presence by lazy { GameplayControllerPresence(this) }
+    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 1) }
     private lateinit var profile: Xbox360Profiles.Selection
     private var arcadeProfiles by mutableStateOf<List<String>>(emptyList())
     private var arcadeProfileStatus by mutableStateOf<String?>(null)

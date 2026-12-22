@@ -14,6 +14,8 @@ import com.swordfish.lemuroid.app.shared.input.ControllerChordGate
 import com.swordfish.lemuroid.app.shared.input.ControllerDigitalAxisState
 import com.swordfish.lemuroid.app.shared.input.ControllerFrameGate
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
+import com.swordfish.lemuroid.app.shared.input.ControllerPortRegistry
+import com.swordfish.lemuroid.app.shared.input.ControllerProfileStore
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.InputKey
 import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
@@ -26,15 +28,11 @@ import com.swordfish.lemuroid.common.coroutines.launchOnState
 import com.swordfish.lemuroid.common.coroutines.safeCollect
 import com.swordfish.lemuroid.common.kotlin.NTuple2
 import com.swordfish.lemuroid.common.kotlin.NTuple4
-import com.swordfish.lemuroid.common.kotlin.filterNotNullValues
-import com.swordfish.lemuroid.common.kotlin.toIndexedMap
-import com.swordfish.lemuroid.common.kotlin.zipOnKeys
 import com.swordfish.lemuroid.lib.controller.ControllerConfig
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.SystemID
-import com.swordfish.libretrodroid.Controller
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_LEFT
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_RIGHT
@@ -85,6 +83,8 @@ class GameViewModelInput(
 
     override fun onResume(owner: LifecycleOwner) {
         motionSelection = motionStore.read(game?.cartridgeId)
+        resumeEpoch++
+        bindingGeneration.value++
     }
 
     private data class KeyFrame(
@@ -111,7 +111,37 @@ class GameViewModelInput(
 
     private data class Binding(val descriptor: String, val port: Int)
 
-    private var activePhysicalPorts = emptyMap<Int, Binding>()
+    private val slots = ControllerPortRegistry(ControllerPlan.capacity(systemCoreConfig.coreID, system.id))
+    private var sessionDefaults = false
+    private val neutralCalibration = ControllerProfileStore.Profile()
+
+    // The menu returns while gameplay is paused. Rebuild only the live session.
+    fun resetConnections() {
+        releasePhysicalInputs()
+        slots.clear()
+        sessionDefaults = true
+        owners.value = emptyMap()
+        bindingGeneration.value++
+    }
+
+    private val owners = MutableStateFlow(emptyMap<Int, Binding>())
+    private val activePhysicalPorts get() = owners.value
+    val touchFallback =
+        owners.map {
+                ports ->
+            ControllerPlan.touchFallback(ports.values.map { it.port })
+        }.distinctUntilChanged()
+    private val digital = ControllerDigitalAxisState()
+    private val cutoff = LongArray(4)
+    private val mappedPorts =
+        owners.map { snapshot ->
+            { device: InputDevice? ->
+                device?.let { pad -> snapshot[pad.id]?.takeIf { it.descriptor == pad.descriptor }?.port }
+            }
+        }
+    private var resumeEpoch = 0
+    private var appliedEpoch = -1
+    private var lastTypes = emptyMap<Int, ControllerConfig>()
 
     private val hasNativeTriggers =
         systemCoreConfig.coreID in
@@ -120,7 +150,9 @@ class GameViewModelInput(
             )
 
     private fun digitalWiiTriggers(port: Int): Boolean =
-        WiiMotionInputPolicy.usesDigitalTriggers(system.id, controllerConfigsState.value[port]?.touchControllerID)
+        WiiMotionInputPolicy.usesDigitalTriggers(system.id, guestProfile(port)?.touchControllerID)
+
+    private fun guestProfile(port: Int) = controllerConfigsState.value[port] ?: controllerConfigsState.value[0]
 
     private fun sendNativeTriggers(
         event: MotionFrame,
@@ -181,7 +213,7 @@ class GameViewModelInput(
         if (port < 0) return
         sendNativeTriggers(event, port)
         if (event.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK) {
-            if (controllerConfigsState.value[port]?.mergeDPADAndLeftStickEvents == true) {
+            if (guestProfile(port)?.mergeDPADAndLeftStickEvents == true) {
                 sendMergedMotionEvents(event, port)
             } else {
                 sendSeparateMotionEvents(event, port)
@@ -295,7 +327,7 @@ class GameViewModelInput(
             event::axis,
             event.ranges,
             code,
-            inputDeviceManager.calibration(event.device),
+            if (sessionDefaults) neutralCalibration else inputDeviceManager.calibration(event.device),
         )
 
     fun sendKeyEvent(
@@ -338,42 +370,45 @@ class GameViewModelInput(
         return true
     }
 
-    fun getEnabledInputDevices(): Flow<List<InputDevice>> {
-        return inputDeviceManager.getEnabledInputsObservable()
-    }
-
     private fun updateControllers(controllers: Map<Int, ControllerConfig>) {
-        retroGameView.retroGameView
-            ?.getControllers()?.toIndexedMap()
-            ?.zipOnKeys(controllers, this::findControllerId)
-            ?.filterNotNullValues()
-            ?.forEach { (port, controllerId) ->
-                Timber.i("Controls setting $port to $controllerId")
-                retroGameView.retroGameView?.setControllerType(port, controllerId)
-            }
-    }
-
-    private fun findControllerId(
-        supported: Array<Controller>,
-        controllerConfig: ControllerConfig,
-    ): Int? {
-        return supported
-            .firstOrNull { controller ->
-                sequenceOf(
-                    controller.id == controllerConfig.libretroId,
-                    controller.description == controllerConfig.libretroDescriptor,
-                ).any { it }
-            }?.id
-    }
-
-    fun releasePhysicalInputs() {
-        inputGeneration++
-        retroGameView.cartlinkInput.reset()
-        captureChord.clear()
-        menuChord.clear()
-        pivotArcHoldGate.clear()
         val view = retroGameView.retroGameView ?: return
-        (controllerConfigsState.value.keys + activePhysicalPorts.values.map { it.port }).forEach { port ->
+        if (controllers.isEmpty()) return
+        val connected = activePhysicalPorts.values.map { it.port }.toSet()
+        val planned = ControllerPlan.types(systemCoreConfig.coreID, controllers, connected, system.id)
+        val epoch = resumeEpoch
+        // GLRetroView queues key/axis events but setControllerType itself calls JNI directly.
+        // Serialize device negotiation with those events and retro_run on the GL thread.
+        view.queueEvent {
+            if (retroGameView.retroGameView !== view) return@queueEvent
+            val previous = lastTypes
+            val supported = view.getControllers()
+            val applied = mutableMapOf<Int, ControllerConfig>()
+            planned.forEach { (port, config) ->
+                if (previous[port] == config && appliedEpoch == epoch) {
+                    applied[port] = config
+                    return@forEach
+                }
+                val options = supported.getOrNull(port) ?: return@forEach
+                val selected =
+                    options.firstOrNull { it.id == config.libretroId }
+                        ?: config.libretroDescriptor?.let { name ->
+                            options.firstOrNull { it.description == name }
+                        }
+                if (selected != null) {
+                    view.setControllerType(port, selected.id)
+                    applied[port] = config
+                }
+            }
+            (previous.keys - planned.keys).forEach { port -> view.setControllerType(port, 0) }
+            lastTypes = applied
+            appliedEpoch = epoch
+        }
+    }
+
+    private fun neutralize(ports: Set<Int>) {
+        val view = retroGameView.retroGameView ?: return
+        ports.forEach { port ->
+            digital.release(port)
             InputDeviceManager.OUTPUT_KEYS.forEach { key ->
                 view.sendKeyEvent(KeyEvent.ACTION_UP, key.keyCode, port)
             }
@@ -384,6 +419,16 @@ class GameViewModelInput(
         }
     }
 
+    fun releasePhysicalInputs() {
+        inputGeneration++
+        retroGameView.cartlinkInput.reset()
+        captureChord.clear()
+        menuChord.clear()
+        pivotArcHoldGate.clear()
+        digital.clear()
+        neutralize(controllerConfigsState.value.keys + activePhysicalPorts.values.map { it.port })
+    }
+
     override fun onPause(owner: LifecycleOwner) {
         releasePhysicalInputs()
         super.onPause(owner)
@@ -391,11 +436,10 @@ class GameViewModelInput(
 
     override fun onCreate(owner: LifecycleOwner) {
         super.onCreate(owner)
-        inputDeviceManager.beginGameplaySession()
 
         owner.launchOnState(Lifecycle.State.RESUMED) {
             var initialized = false
-            inputDeviceManager.getGamePadsPortMapperObservable()
+            inputDeviceManager.getGamePadsPortMapperObservable(slots, useSaved = !sessionDefaults)
                 .map { mapper ->
                     InputDevice.getDeviceIds().asSequence().mapNotNull { id ->
                         val pad = InputDevice.getDevice(id) ?: return@mapNotNull null
@@ -405,11 +449,23 @@ class GameViewModelInput(
                 .distinctUntilChanged()
                 .safeCollect { ports ->
                     if (activePhysicalPorts != ports) {
-                        if (initialized) releasePhysicalInputs()
+                        val changed =
+                            ControllerPlan.changed(
+                                activePhysicalPorts.mapValues { it.value.port to it.value.descriptor },
+                                ports.mapValues { it.value.port to it.value.descriptor },
+                            )
+                        if (initialized) {
+                            changed.forEach { cutoff[it] = frameSequence }
+                            neutralize(changed)
+                            if (0 in changed) {
+                                pivotArcHoldGate.clear()
+                                retroGameView.cartlinkInput.reset()
+                            }
+                        }
+                        owners.value = ports
                         bindingGeneration.value++
                         retroGameView.recordPortChange(ports.size, initialized)
                     }
-                    activePhysicalPorts = ports
                     initialized = true
                 }
         }
@@ -466,11 +522,6 @@ class GameViewModelInput(
             }
     }
 
-    private fun currentPorts(mapper: (InputDevice?) -> Int?): Map<Int, Int> =
-        InputDevice.getDeviceIds().asSequence()
-            .mapNotNull { id -> mapper(InputDevice.getDevice(id))?.let { id to it } }
-            .toMap()
-
     private fun MotionFrame.isCurrent(): Boolean =
         generation == inputGeneration && InputDevice.getDevice(device.id)?.descriptor == device.descriptor
 
@@ -479,7 +530,7 @@ class GameViewModelInput(
         val activeChords = mutableMapOf<Int, Set<Set<Int>>>()
         val menuEdge = ControllerMenuEdge()
         val forwarded = mutableMapOf<Pair<Int, Int>, Pair<Int, Int>>()
-        var lastPorts = emptyMap<Int, Int>()
+        var lastPorts = emptyMap<Int, Binding>()
         val frameGate = ControllerFrameGate()
         var generation = inputGeneration
 
@@ -487,7 +538,7 @@ class GameViewModelInput(
             forwarded.values.forEach { (port, code) ->
                 retroGameView.retroGameView?.sendKeyEvent(KeyEvent.ACTION_UP, code, port)
             }
-            (lastPorts.values.toSet() + forwarded.values.map { it.first }).forEach { port ->
+            (lastPorts.values.map { it.port }.toSet() + forwarded.values.map { it.first }).forEach { port ->
                 listOf(MOTION_SOURCE_DPAD, MOTION_SOURCE_ANALOG_LEFT, MOTION_SOURCE_ANALOG_RIGHT).forEach { source ->
                     retroGameView.forwardObservedMotion(source, 0f, 0f, port)
                 }
@@ -506,7 +557,7 @@ class GameViewModelInput(
         val combinedObservable =
             combine(
                 inputDeviceManager.getGameShortcutsObservable(),
-                inputDeviceManager.getGamePadsPortMapperObservable(),
+                mappedPorts,
                 inputDeviceManager.getInputBindingsObservable(game?.cartridgeId),
                 filteredKeyEvents,
                 ::NTuple4,
@@ -519,7 +570,7 @@ class GameViewModelInput(
                 menuEdge.clear()
             }
             .safeCollect { (shortcuts, ports, bindings, frame) ->
-                val currentPorts = currentPorts(ports)
+                val currentPorts = activePhysicalPorts
                 if (generation != inputGeneration) {
                     forwarded.clear()
                     pressedByDevice.clear()
@@ -529,7 +580,14 @@ class GameViewModelInput(
                     generation = inputGeneration
                 }
                 if (lastPorts != currentPorts) {
-                    if (lastPorts.isNotEmpty()) releaseHeld()
+                    val moved = lastPorts.keys.filter { lastPorts[it] != currentPorts[it] }.toSet()
+                    forwarded.keys.removeAll { it.first in moved }
+                    pressedByDevice.keys.removeAll(moved)
+                    activeChords.keys.removeAll(moved)
+                    val stable = currentPorts.keys - moved
+                    menuEdge.retainDevices(stable)
+                    captureChord.retainDevices(stable)
+                    menuChord.retainDevices(stable)
                     lastPorts = currentPorts
                 }
                 if (!frameGate.accepts(frame.sequence, frame.generation, inputGeneration)) return@safeCollect
@@ -539,7 +597,7 @@ class GameViewModelInput(
                 menuEdge.retainDevices(activeIds)
                 menuChord.retainDevices(activeIds)
                 captureChord.retainDevices(activeIds)
-                if (pressedByDevice.keys.any { it !in activeIds }) releaseHeld()
+                pressedByDevice.keys.retainAll(activeIds)
                 val device = event.device ?: return@safeCollect
                 val action = event.action
                 val keyCode = event.keyCode
@@ -551,7 +609,9 @@ class GameViewModelInput(
                 }
                 val pressedKeys = pressedByDevice.getOrPut(device.id) { mutableSetOf() }
                 val port = ports(device)
-                val configuredKey = bindings(device)[InputKey(keyCode)]?.keyCode
+                if (port != currentPorts[device.id]?.port) return@safeCollect
+                if (port != null && frame.sequence <= cutoff[port]) return@safeCollect
+                val configuredKey = if (sessionDefaults) null else bindings(device)[InputKey(keyCode)]?.keyCode
                 val standardKey = physicalKeyForCore(systemCoreConfig.coreID, keyCode, configuredKey)
                 val bindKeyCode = motionTarget(port, keyCode, standardKey)
 
@@ -682,9 +742,8 @@ class GameViewModelInput(
     private suspend fun initializeVirtualGamePadMotionsFlow() {
         val frameGate = ControllerFrameGate()
         var generation = inputGeneration
-        val digital = ControllerDigitalAxisState()
         combine(
-            inputDeviceManager.getGamePadsPortMapperObservable(),
+            mappedPorts,
             motionEventsFlow,
             inputDeviceManager.getInputBindingsObservable(game?.cartridgeId),
         ) { ports, event, bindings -> Triple(ports, event, bindings) }
@@ -697,7 +756,9 @@ class GameViewModelInput(
                     return@safeCollect
                 }
                 val port = ports(event.device) ?: return@safeCollect
-                val bindings = bindingLookup(event.device)
+                if (activePhysicalPorts[event.device.id]?.port != port) return@safeCollect
+                if (event.sequence <= cutoff[port]) return@safeCollect
+                val bindings = if (sessionDefaults) emptyMap() else bindingLookup(event.device)
                 val digitalWii = digitalWiiTriggers(port)
                 val axisMap = event.device.getInputClass().getAxesMap()
                 val axes =
@@ -752,14 +813,17 @@ class GameViewModelInput(
     private suspend fun initializeGamePadMotionsFlow() {
         val frameGate = ControllerFrameGate()
         combine(
-            inputDeviceManager.getGamePadsPortMapperObservable(),
+            mappedPorts,
             motionEventsFlow,
             ::NTuple2,
         ).safeCollect { (ports, event) ->
             if (!event.isCurrent() || !frameGate.accepts(event.sequence, event.generation, inputGeneration)) {
                 return@safeCollect
             }
-            ports(event.device)?.let { sendStickMotions(event, it) }
+            val port = ports(event.device) ?: return@safeCollect
+            if (activePhysicalPorts[event.device.id]?.port == port && event.sequence > cutoff[port]) {
+                sendStickMotions(event, port)
+            }
         }
     }
 

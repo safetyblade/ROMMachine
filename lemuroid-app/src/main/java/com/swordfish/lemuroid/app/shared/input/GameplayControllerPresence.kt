@@ -80,16 +80,11 @@ class GameplayControllerPresence(
 
     private fun notifyCurrent() {
         val devices = connected()
-        val capacity = maxPorts.coerceAtLeast(1)
-        slots.update(devices.map { ControllerPortRegistry.Device(it.id, it.descriptor) })
-        devices.filter { device -> devices.count { it.descriptor == device.descriptor } == 1 }.forEach { device ->
-            runCatching { profileStore.read(device.descriptor).playerPort }.getOrNull()?.let { savedPort ->
-                if (savedPort in 0 until capacity) {
-                    slots.assign(device.id, savedPort)
-                }
-            }
-        }
-        ports = slots.update(devices.map { ControllerPortRegistry.Device(it.id, it.descriptor) })
+        ports =
+            slots.resolve(
+                devices.map { ControllerPortRegistry.Device(it.id, it.descriptor) },
+                profileStore.preferredPorts(devices.map { it.descriptor }),
+            )
         listener?.invoke(devices)
     }
 

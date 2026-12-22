@@ -32,6 +32,7 @@ import com.swordfish.lemuroid.app.mobile.feature.input.GamePadShortcutBindingAct
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
+import com.swordfish.lemuroid.app.shared.input.ControllerPortRegistry
 import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.MappingScope
@@ -85,8 +86,8 @@ internal fun PhysicalControllerMappingPanel(
     val enabled by remember(inputDeviceManager) {
         inputDeviceManager.getEnabledInputsObservable()
     }.collectAsState(emptyList())
-    val ports by remember(inputDeviceManager) {
-        inputDeviceManager.getGamePadsPortMapperObservable()
+    val ports by remember(inputDeviceManager, portCapacity) {
+        inputDeviceManager.getGamePadsPortMapperObservable(ControllerPortRegistry(portCapacity))
     }.collectAsState({ _: InputDevice? -> null })
     val devices = enabled.filter(ControllerHardwareProfile::isGameplayPad)
     var selectedId by remember { mutableIntStateOf(-1) }

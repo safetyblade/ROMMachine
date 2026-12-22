@@ -9,7 +9,7 @@ def words(*values):
     return struct.pack(f">{len(values)}I", *values)
 
 
-def apploader():
+def apploader(ports=False):
     # PowerPC entry fills init/main/close pointers. The three main requests load
     # header[0x420], FST, then the first file using its Wii word offset.
     blr = 0x4E800020
@@ -23,16 +23,23 @@ def apploader():
         0x91030000, 0x39000020, 0x91040000, 0x90C50000, 0x38600001, blr,
     ]
     close = 36 + len(main) * 4
+    # Read SI high and low registers for each port. Write to guest RAM, then loop.
+    loop = [0x48000000]
+    if ports:
+        loop = [0x3CA0CD00]  # lis r5,0xcd00
+        for i in range(8):
+            loop += [0x80C56404 + 12*(i//2) + 4*(i%2), 0x90C43500 + 4*i]
+        loop += [0x4BFFFFC0]
     code = words(
         0x3CC08120, 0x60C60020, 0x90C30000, 0x38C60004, 0x90C40000,
         0x38C60000 + len(main) * 4, 0x90C50000, blr, blr, *main,
         0x3C608120, 0x60630000 + close + 12, blr,
-        0x3C808012, 0x3860002A, 0x90643454, 0x48000000,  # store 42 and loop
+        0x3C808012, 0x3860002A, 0x90643454, *loop,  # store 42 and loop
     )
     return b"2026/01/01" + bytes(6) + words(0x81200000, len(code), 0, 0) + code
 
 
-def disc(filename="race.bin"):
+def disc(filename="race.bin", ports=False):
     image = bytearray(0x80000)
 
     def put(offset, data):
@@ -50,7 +57,7 @@ def disc(filename="race.bin"):
     put(0x502C0 + 0x1DE, bytes([0, 1]))
     put(0x70000, image[:0x440])
     put(0x70420, words(0x3000 // 4, 0x4000 // 4, 9, 9))
-    put(0x72440, apploader())
+    put(0x72440, apploader(ports))
     put(0x74000, words(0x1000000, 0, 2, 0, 0x8000 // 4, 32) + filename.encode("shift_jis").ljust(9, b"\0"))
     put(0x78000, b"BASE")
     return image

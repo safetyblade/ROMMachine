@@ -779,6 +779,9 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             if (data?.getBooleanExtra(GameMenuContract.RESULT_QUIT, false) == true) {
                 baseGameScreenViewModel.requestFinish()
             }
+            if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET_CONNECTIONS, false) == true) {
+                baseGameScreenViewModel.resetControllerConnections()
+            }
             if (data?.hasExtra(GameMenuContract.RESULT_CHANGE_WII_CONTROLLER) == true) {
                 data.getStringExtra(GameMenuContract.RESULT_CHANGE_WII_CONTROLLER)
                     ?.let(baseGameScreenViewModel::selectWiiController)

@@ -177,7 +177,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private val grip = XboxPadState()
     private val slots = mutableMapOf<Int, Set<Int>>()
-    private val presence by lazy { GameplayControllerPresence(this) }
+    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 1) }
     private val settings by lazy {
         TouchControllerSettingsManager(getSharedPreferences("armsx2-controller-layout", MODE_PRIVATE))
     }

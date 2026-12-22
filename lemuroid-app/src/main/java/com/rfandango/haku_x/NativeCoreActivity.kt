@@ -153,7 +153,7 @@ class NativeCoreActivity : SDLActivity() {
             },
         ) { device -> gameplayControllers.port(device.id)?.takeIf { it == 0 } }
     }
-    private val gameplayControllers by lazy { GameplayControllerPresence(this) }
+    private val gameplayControllers by lazy { GameplayControllerPresence(this, maxPorts = 1) }
     private val xboxBindings by lazy { XboxButtonBindingStore(this) }
     private val hardwareOwners = XboxHardwareKeyRouter()
     private var physicalPadConnected by mutableStateOf(false)

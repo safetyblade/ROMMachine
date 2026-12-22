@@ -22,7 +22,7 @@ class WiiGameCubeControllerTest {
     @Test fun gameCubeWiiChoiceUsesDolphinRetroPadWithNativeGameCubeTouchArt() {
         val gcOnWii = ControllerConfigs.WII_GAMECUBE
         assertEquals("wii_gamecube", gcOnWii.name)
-        assertEquals(1, gcOnWii.libretroId)
+        assertEquals(1537, gcOnWii.libretroId)
         assertEquals(TouchControllerID.GAMECUBE, gcOnWii.touchControllerID)
         assertEquals(ControllerConfigs.GAMECUBE.touchControllerID, gcOnWii.touchControllerID)
         assertTrue(gcOnWii.getTouchControllerConfig().nativeInventory != null)

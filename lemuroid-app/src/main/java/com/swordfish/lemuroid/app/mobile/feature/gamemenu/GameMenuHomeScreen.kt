@@ -346,7 +346,13 @@ fun GameMenuControlsScreen(
             onLiveController = { name ->
                 onResult { putExtra(GameMenuContract.RESULT_CHANGE_WII_CONTROLLER, name) }
             },
-            physical = physicalControllerOptions,
+            physical = {
+                physicalControllerOptions()
+                Text("Use default button and player assignments until you exit this game. Saved profiles are kept.")
+                GameMenuLink("Reset Controller Connections") {
+                    onResult { putExtra(GameMenuContract.RESULT_RESET_CONNECTIONS, true) }
+                }
+            },
             advanced = {
                 controllerOptions()
                 TiltControls(gameMenuRequest, onResult)

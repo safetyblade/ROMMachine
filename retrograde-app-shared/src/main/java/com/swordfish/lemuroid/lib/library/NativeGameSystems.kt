@@ -218,7 +218,7 @@ object NativeGameSystems {
                                         ControllerConfigs.WII_SIDEWAYS,
                                         ControllerConfigs.WII_CLASSIC,
                                         ControllerConfigs.WII_NUNCHUK,
-                                        // RetroPad device 1: only usable in Wii software that
+                                        // Dolphin GC-on-Wii device 1537: only usable in Wii software that
                                         // explicitly supports GameCube controller input.
                                         ControllerConfigs.WII_GAMECUBE,
                                     ),
