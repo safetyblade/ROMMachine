@@ -87,6 +87,17 @@ class GameViewModelInput(
         bindingGeneration.value++
     }
 
+    // Auto restore and the first controller negotiation both wait on the first frame.
+    // State loading can replace SI devices after negotiation. Order the final binding
+    // after successful unserialization, including manual and quick loads.
+    fun afterStateRestore() {
+        scope.launch {
+            releasePhysicalInputs()
+            resumeEpoch++
+            bindingGeneration.value++
+        }
+    }
+
     private data class KeyFrame(
         val event: KeyEvent,
         val sequence: Long,
@@ -120,6 +131,8 @@ class GameViewModelInput(
         releasePhysicalInputs()
         slots.clear()
         sessionDefaults = true
+        resetEpoch++
+        resumeEpoch++
         owners.value = emptyMap()
         bindingGeneration.value++
     }
@@ -139,6 +152,8 @@ class GameViewModelInput(
                 device?.let { pad -> snapshot[pad.id]?.takeIf { it.descriptor == pad.descriptor }?.port }
             }
         }
+    private var resetEpoch = 0
+    private var appliedReset = 0
     private var resumeEpoch = 0
     private var appliedEpoch = -1
     private var lastTypes = emptyMap<Int, ControllerConfig>()
@@ -376,6 +391,7 @@ class GameViewModelInput(
         val connected = activePhysicalPorts.values.map { it.port }.toSet()
         val planned = ControllerPlan.types(systemCoreConfig.coreID, controllers, connected, system.id)
         val epoch = resumeEpoch
+        val reset = resetEpoch
         // GLRetroView queues key/axis events but setControllerType itself calls JNI directly.
         // Serialize device negotiation with those events and retro_run on the GL thread.
         view.queueEvent {
@@ -395,12 +411,15 @@ class GameViewModelInput(
                             options.firstOrNull { it.description == name }
                         }
                 if (selected != null) {
-                    view.setControllerType(port, selected.id)
+                    ControllerPlan.deviceSequence(system.id, selected.id, reset != appliedReset).forEach { type ->
+                        view.setControllerType(port, type)
+                    }
                     applied[port] = config
                 }
             }
             (previous.keys - planned.keys).forEach { port -> view.setControllerType(port, 0) }
             lastTypes = applied
+            if (0 in applied) appliedReset = reset
             appliedEpoch = epoch
         }
     }

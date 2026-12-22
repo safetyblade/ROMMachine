@@ -5,6 +5,7 @@ import com.swordfish.lemuroid.lib.library.ControllerConfigs
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
+import com.swordfish.lemuroid.lib.library.SystemID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,6 +42,30 @@ class ControllerPlanTest {
         assertTrue(held.update(1, setOf(98)).isEmpty())
         assertEquals(setOf(0), ControllerPlan.changed(before, before + (2 to (0 to "new"))))
         assertEquals(setOf(0, 1), ControllerPlan.changed(before, mapOf(2 to (1 to "one"), 3 to (0 to "two"))))
+    }
+
+    @Test fun playDualShockAndSegaDirectPortsRespectNativeLimits() {
+        val play =
+            NativeGameSystems.configurations().flatMap {
+                it.systemCoreConfigs
+            }.single { it.coreID == CoreID.PLAY_MODERN }
+        val ports =
+            ControllerPlan.types(
+                play.coreID,
+                mapOf(0 to play.controllerConfigs.getValue(0).first()),
+                setOf(0, 1, 2),
+            )
+        assertEquals(mapOf(0 to 257, 1 to 257), ports.mapValues { it.value.libretroId })
+        assertEquals(2, ControllerPlan.capacity(CoreID.GENESIS_PLUS_GX, SystemID.GENESIS))
+        assertEquals(1, ControllerPlan.capacity(CoreID.GENESIS_PLUS_GX, SystemID.GG))
+    }
+
+    @Test fun explicitResetReconnectsWiiWithoutUnpluggingOnEveryResume() {
+        listOf(513, 769, 1025, 1537).forEach { id ->
+            assertEquals(listOf(id), ControllerPlan.deviceSequence(SystemID.WII, id, false))
+            assertEquals(listOf(0, id), ControllerPlan.deviceSequence(SystemID.WII, id, true))
+        }
+        assertEquals(listOf(1), ControllerPlan.deviceSequence(SystemID.GAMECUBE, 1, true))
     }
 
     @Test fun registeredHostsStayWithinNativeInputArrayBounds() {

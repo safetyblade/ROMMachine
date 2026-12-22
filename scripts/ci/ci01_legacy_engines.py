@@ -37,6 +37,8 @@ SPECS = {
             ["scripts/ci/patches/play-android-private-storage-gles.patch",
              "scripts/ci/patches/play-java-vm-host-bridge.patch",
              "scripts/ci/patches/play-libretro-audio-queue.patch",
+             "scripts/ci/patches/play-two-pads.patch",
+             "scripts/ci/test_play_two_pads.sh",
              "scripts/ci/test_play_libretro_audio.sh"],
             "Play!;android-28;16KB"),
 }

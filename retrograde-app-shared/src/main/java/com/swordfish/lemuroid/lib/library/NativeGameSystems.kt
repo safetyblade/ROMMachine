@@ -287,7 +287,10 @@ object NativeGameSystems {
                 listOf(
                     SystemCoreConfig(
                         CoreID.PLAY_MODERN,
-                        controllerConfigs = hashMapOf(0 to arrayListOf(ControllerConfigs.NATIVE_ANALOG)),
+                        controllerConfigs =
+                            hashMapOf(
+                                0 to arrayListOf(ControllerConfigs.NATIVE_ANALOG.copy(libretroId = 257)),
+                            ),
                         supportedOnlyArchitectures = setOf("arm64-v8a"),
                         statesSupported = false,
                         skipDuplicateFrames = false,

@@ -34,6 +34,7 @@ class GameViewModelSaves(
     private val statesManager: StatesManager,
     private val statesPreviewManager: StatesPreviewManager,
     private val sideEffects: GameViewModelSideEffects,
+    private val onStateRestored: () -> Unit,
 ) {
     private var currentQuickSave: SaveState? = null
 
@@ -205,7 +206,9 @@ class GameViewModelSaves(
             retroGameView.changeDisk(saveState.metadata.diskIndex)
         }
 
-        return retroGameView.unserializeState(saveState.state)
+        val restored = retroGameView.unserializeState(saveState.state)
+        if (restored && systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) onStateRestored()
+        return restored
     }
 
     fun saveQuickSave() {

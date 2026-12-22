@@ -249,6 +249,7 @@ class BaseGameScreenViewModel(
             statesManager,
             statesPreviewManager,
             sideEffects,
+            inputs::afterStateRestore,
         )
 
     val loadingState = MutableStateFlow(false)

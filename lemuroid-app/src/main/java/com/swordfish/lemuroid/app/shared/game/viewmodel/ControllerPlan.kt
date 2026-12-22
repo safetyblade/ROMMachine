@@ -11,7 +11,7 @@ internal object ControllerPlan {
     ): Int =
         when (system) {
             SystemID.GG -> 1
-            SystemID.SMS -> 2
+            SystemID.SMS, SystemID.GENESIS, SystemID.SEGACD -> 2
             else ->
                 when (core) {
                     CoreID.DOLPHIN_MODERN, CoreID.FLYCAST_MODERN, CoreID.MUPEN64_PLUS_NEXT,
@@ -23,6 +23,14 @@ internal object ControllerPlan {
                     else -> 1
                 }
         }
+
+    // Dolphin ignores a repeated Emulated source. Only an explicit reset requests
+    // a disconnect/reconnect. A normal resume must not unplug a working remote.
+    fun deviceSequence(
+        system: SystemID,
+        selected: Int,
+        reset: Boolean,
+    ): List<Int> = if (reset && system == SystemID.WII) listOf(0, selected) else listOf(selected)
 
     fun touchFallback(connected: Collection<Int>) = 0 !in connected
 
