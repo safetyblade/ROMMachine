@@ -504,6 +504,7 @@ private fun RiivolutionImport(
             val game = installed ?: Riivolution.cartridge(base, name.trim())
             val selected = selections
             val header = requireNotNull(disc)
+            var warnings = emptyList<String>()
             job =
                 scope.launch {
                     if (!authorise()) {
@@ -519,13 +520,13 @@ private fun RiivolutionImport(
                                         Riivolution.inspect(directory, readDisc())
                                         currentCoroutineContext().ensureActive()
                                         committed = true
-                                        Riivolution.configure(directory, base, header, selected)
+                                        warnings = Riivolution.configure(directory, base, header, selected)
                                         return@withIdleAccess
                                     }
                                     val task = currentCoroutineContext()
                                     require(readDisc() == header) { "Original disc changed. Select the package again." }
                                     synchronized(stage) {
-                                        Riivolution.configure(stage, base, header, selected)
+                                        warnings = Riivolution.configure(stage, base, header, selected)
                                         val destination = Riivolution.directory(context.noBackupFilesDir, game)
                                         destination.parentFile!!.mkdirs()
                                         File(stage, ".registering").writeText(game.cartridgeId)
@@ -552,11 +553,12 @@ private fun RiivolutionImport(
                         }
                     }.onSuccess {
                         if (installed != null) {
-                            message = "Patch options saved."
+                            message = (listOf("Patch options saved.") + warnings).joinToString("\n")
                             return@onSuccess
                         }
                         message = "Installation complete · ${game.title}. Keep the original Wii game. " +
                             "After verifying play you can move the ZIP to a backup. Manage removal in CARTVAULT."
+                        if (warnings.isNotEmpty()) message += "\n" + warnings.joinToString("\n")
                         configs = emptyList()
                     }.onFailure {
                         message =

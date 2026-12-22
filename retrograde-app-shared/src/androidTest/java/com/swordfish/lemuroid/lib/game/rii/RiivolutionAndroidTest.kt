@@ -83,6 +83,15 @@ class RiivolutionAndroidTest {
         return Riivolution.extract(bytes.toByteArray().inputStream(), stage)
     }
 
+    @Test fun absentOverlayWithSelectedFileSurvivesRegistrationPreflight() {
+        val snapshot = extract("RMCE01/race.szs", """<folder disc="/" external="/optional" create="true"/>""")
+        val warnings = Riivolution.configure(stage, base, disc, selection)
+        assertTrue(warnings.any { it.contains("Missing folder /optional") })
+        assertTrue(warnings.any { it.contains("Empty folder") })
+        snapshot.verify()
+        assertEquals(selection, Riivolution.inspect(stage, disc).second)
+    }
+
     @Test fun namedParametersFromOptionChoiceAndPatch() {
         extract("RMCE01/{\$file-name}.{\$ext}")
         Riivolution.configure(stage, base, disc, selection)

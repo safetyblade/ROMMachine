@@ -260,17 +260,21 @@ object Riivolution {
     }
 
     // Freeze the XML and the package inventory without hashing gigabytes of track data on each boot.
-    private fun inventory(directory: File): String {
+    private fun inventory(
+        directory: File,
+        includeDirectories: Boolean,
+    ): String {
         val root = File(directory, "package").canonicalFile
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         val files =
             root.walkTopDown().onEnter {
                 require(it.canonicalFile == it) { "Unexpected directory link in package" }
                 true
-            }.filter { it.isFile }.sortedBy { it.path }
+            }.filter { it.isFile || includeDirectories }.sortedBy { it.path }
         for (file in files) {
             require(file.canonicalFile == file) { "Unexpected file link in package" }
-            digest.update("${file.relativeTo(root).path}:${file.length()}\n".toByteArray())
+            val size = if (file.isDirectory) -1L else file.length()
+            digest.update("${file.relativeTo(root).path}:$size\n".toByteArray())
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
@@ -280,13 +284,14 @@ object Riivolution {
         base: Game,
         disc: WiiDisc,
         selected: List<List<Int>>,
-    ) {
+    ): List<String> {
         val configs = scan(directory, disc)
-        validate(configs, selected)
+        val warnings = validate(configs, selected)
         val settings = Properties()
         settings.setProperty("base", base.cartridgeId)
         settings.setProperty("disc", disc.key)
-        settings.setProperty("inventory", inventory(directory))
+        settings.setProperty("inventory", inventory(directory, includeDirectories = true))
+        settings.setProperty("inventoryVersion", "2")
         settings.setProperty("count", configs.size.toString())
         configs.forEachIndexed { i, xml ->
             settings.setProperty("xml$i", xml.file.relativeTo(directory.canonicalFile).path)
@@ -296,16 +301,18 @@ object Riivolution {
         val pending = File(directory, "installation.tmp")
         pending.outputStream().use { settings.store(it, null) }
         check(pending.renameTo(File(directory, "installation"))) { "Could not save patch choices" }
+        return warnings
     }
 
     private fun validate(
         configs: List<RiivolutionXml>,
         selected: List<List<Int>>,
-    ) {
+    ): List<String> {
         require(configs.size == selected.size) { "Changed XML selection. Review patch options." }
         val result = RiivolutionValidation()
         configs.zip(selected).forEach { (xml, indices) -> xml.validate(indices, result) }
         result.finish()
+        return result.warnings
     }
 
     private fun settings(directory: File) =
@@ -333,9 +340,10 @@ object Riivolution {
                 ) { "Changed XML. Reimport the package." }
                 settings.getProperty("choices$i").split(',').map { it.toInt() }
             }
-        validate(configs, selected)
-        require(settings.getProperty("inventory") == inventory(directory)) {
-            "Incomplete package. Reimport the original ZIP."
+        val warnings = validate(configs, selected)
+        val includeDirectories = settings.getProperty("inventoryVersion") == "2"
+        require(settings.getProperty("inventory") == inventory(directory, includeDirectories)) {
+            (listOf("Incomplete package. Reimport the original ZIP.") + warnings).joinToString("\n")
         }
         return configs to selected
     }

@@ -60,7 +60,7 @@ class RiivolutionTest {
     ) = config.replace("root=\"/tracks\"", "root=\"$root\"")
         .replaceAfter("<patch id=\"replace\">", items + "</patch></wiidisc>")
 
-    @Test fun expertsFolderIsAnOptionalNoOpOnlyWhenPresent() {
+    @Test fun previouslyPresentEmptyFolderIsPartOfInstalledInventory() {
         val xml =
             replacement(
                 """<folder disc="/Ghosts" external="/mkwdx/Ghosts/Experts"/>
@@ -256,6 +256,55 @@ class RiivolutionTest {
         val missing = runCatching { Riivolution.configure(dir, base, disc, listOf(listOf(1))) }.exceptionOrNull()
         assertTrue(missing?.message.orEmpty().contains("race.xml"))
         assertTrue(missing?.message.orEmpty().contains("E.szs"))
+    }
+
+    @Test fun absentOverlaysWarnWithoutCreatingFoldersOrChangingSelectedPatches() {
+        val xml =
+            replacement(
+                """<folder disc="/Ghosts" external="/mkwdx/Ghosts/Experts" create="true"/>
+               <folder disc="/" external="/ctgp/My Stuff"/>
+               <folder disc="/" external="/other/tracks"/>
+               <file disc="/race.szs" external="E.szs"/>""",
+            )
+        val dir = install(xml)
+        val warnings = Riivolution.configure(dir, base, disc, listOf(listOf(1)))
+        assertEquals(3, warnings.size)
+        assertTrue(warnings[0].contains("Missing folder /mkwdx/Ghosts/Experts"))
+        assertTrue(warnings[1].contains("Missing folder /ctgp/My Stuff"))
+        assertTrue(warnings[2].contains("Check XML root"))
+        assertFalse(File(dir, "package/SD/mkwdx").exists())
+        val iso = image()
+        repeat(2) { assertTrue(Riivolution.prepare(dir, iso).isFile) }
+        assertEquals(xml, File(dir, "package/SD/riivolution/test.xml").readText())
+    }
+
+    @Test fun firstDefinitionAndNativeOverlayDefaultsSurviveIgnoredExtensions() {
+        val xml =
+            replacement(
+                """<folder/><extra external="{&#36;unbound}"/>
+               </patch><patch id="replace"><file disc="/ignored" external="missing"/>""",
+            ).replace("</options>", """<macros id="track" name="Clone"/></options>""")
+        val dir = install(xml)
+        val parsed = Riivolution.scan(dir, disc).single()
+        assertEquals(1, parsed.options.size)
+        assertEquals(1, parsed.validate(listOf(1)))
+        assertTrue(Riivolution.configure(dir, base, disc, listOf(listOf(1))).single().contains("extra"))
+    }
+
+    @Test fun memoryAndFileResourcesHaveDifferentEmptyFileSemantics() {
+        val dir = install(replacement("""<file disc="/target" external="zero"/>"""))
+        File(dir, "package/SD/tracks/zero").createNewFile()
+        assertEquals(1, Riivolution.scan(dir, disc).single().validate(listOf(1)))
+        for (noop in listOf(
+            """<memory offset="0x80004000" valuefile="zero"/>""",
+            """<memory value="0102"/>""",
+            """<memory search="true" value="0102"/>""",
+            """<folder external="/absent"/>""",
+            """<savegame external="/shared"/>""",
+        )) {
+            File(dir, "package/SD/riivolution/test.xml").writeText(replacement(noop))
+            assertTrue(noop, runCatching { Riivolution.configure(dir, base, disc, listOf(listOf(1))) }.isFailure)
+        }
     }
 
     private fun image() =

@@ -6,8 +6,9 @@ import java.io.File
 internal class RiivolutionValidation {
     private val failures = linkedSetOf<String>()
     private val skipped = linkedSetOf<String>()
+    val warnings: List<String> get() = skipped.toList()
     private var operations = 0
-    private var applied = 0
+    private var candidates = 0
 
     fun failure(message: String) {
         failures += message
@@ -20,7 +21,7 @@ internal class RiivolutionValidation {
         require(++operations <= 20000) { "Too many patch operations" }
         try {
             val reason = validate()
-            if (reason == null) applied++ else skipped += "Skipped · $context · $reason"
+            if (reason == null) candidates++ else skipped += "Skipped · $context · $reason"
         } catch (error: IllegalArgumentException) {
             failure("$context · ${error.message}")
         } catch (error: java.io.IOException) {
@@ -29,13 +30,13 @@ internal class RiivolutionValidation {
     }
 
     fun finish(): Int {
-        if (failures.isEmpty() && applied == 0) {
+        if (failures.isEmpty() && candidates == 0) {
             failure("Enable at least one choice that applies a patch")
         }
         require(failures.isEmpty()) {
             (failures + skipped).joinToString("\n")
         }
-        return applied
+        return candidates
     }
 }
 
@@ -98,7 +99,7 @@ internal class RiivolutionResources(private val root: File) {
         val source = resolve(base, path)
         require(source.exists()) { "Missing file ${display(source)}" }
         require(source.isFile) { "Expected file at ${display(source)}, found a folder" }
-        require(source.length() > 0 && source.canRead()) { "Empty or unreadable file ${display(source)}" }
+        require(source.canRead()) { "Unreadable file ${display(source)}" }
         return source
     }
 
@@ -112,12 +113,11 @@ internal class RiivolutionResources(private val root: File) {
         val location = display(source)
         if (!source.exists()) {
             val candidate = folders[source.name.lowercase()]?.singleOrNull()
-            if (candidate != null) {
-                throw IllegalArgumentException(
-                    "Check XML root for $path · resolved to $location, found ${display(candidate)} elsewhere",
-                )
+            return if (candidate != null) {
+                "Check XML root for $path · resolved to $location, found ${display(candidate)} elsewhere"
+            } else {
+                "Missing folder $location (external $path) adds no replacements"
             }
-            throw IllegalArgumentException("Missing folder $location (external $path)")
         }
         require(source.isDirectory) { "Expected folder at $location, found a file" }
         val walk =

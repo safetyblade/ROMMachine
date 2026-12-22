@@ -18,6 +18,11 @@ private fun Element.children(tag: String? = null) =
 
 private fun Element.attr(key: String) = getAttribute(key).orEmpty()
 
+private fun Element.flag(
+    key: String,
+    default: Boolean = false,
+): Boolean = if (!hasAttribute(key)) default else attr(key).firstOrNull()?.let { it in "1tTyY" } == true
+
 private fun Element.singleChild(tag: String): Element? {
     val matches = children(tag)
     require(matches.size <= 1) { "Duplicate $tag element" }
@@ -86,8 +91,7 @@ class RiivolutionXml private constructor(
     }
 
     val options by lazy {
-        val group = requireNotNull(xml.singleChild("options")) { "Missing options in ${file.name}" }
-        require(group.children("macros").isEmpty()) { "Macro options are unsupported" }
+        val group = requireNotNull(xml.children("options").firstOrNull()) { "Missing options in ${file.name}" }
         val result =
             group.children("section").flatMap { section ->
                 section.children("option").map { Option(section.attr("name"), it) }
@@ -110,10 +114,8 @@ class RiivolutionXml private constructor(
     }
 
     private val patches by lazy {
-        val nodes = xml.children("patch")
-        nodes.associateBy { it.attr("id") }.also {
-            require(it.size == nodes.size && "" !in it) { "Missing or duplicate patch ID" }
-        }
+        // Disc::GeneratePatches uses the first definition of each referenced ID.
+        xml.children("patch").distinctBy { it.attr("id") }.associateBy { it.attr("id") }
     }
 
     fun validate(selected: List<Int>): Int {
@@ -144,7 +146,7 @@ class RiivolutionXml private constructor(
                 val id = ref.attr("id")
                 val patch = patches[id]
                 if (patch == null) {
-                    result.failure("$context · Unknown patch $id")
+                    result.operation(context) { "Unknown patch $id" }
                     continue
                 }
                 val params =
@@ -157,7 +159,7 @@ class RiivolutionXml private constructor(
                         )
 
                 fun expand(value: String) =
-                    Regex("""\{\$([\w.-]+)\}""").replace(value) {
+                    Regex("""\{\$([^{}]+)\}""").replace(value) {
                         requireNotNull(params[it.groupValues[1]]) { "Missing parameter ${it.value}" }
                     }
                 val base by lazy {
@@ -166,9 +168,11 @@ class RiivolutionXml private constructor(
                 for (item in patch.children()) {
                     result.operation("$context · $id") {
                         val kind = item.tagName
-                        val raw = item.attr(if (kind == "memory") "valuefile" else "external")
-                        val path = if (kind.startsWith("dolphin_sys_")) raw else expand(raw)
-                        val origin = if (path.startsWith('/') || path.isEmpty()) root else base
+                        val path by lazy {
+                            val raw = item.attr(if (kind == "memory") "valuefile" else "external")
+                            if (kind.startsWith("dolphin_sys_")) raw else expand(raw)
+                        }
+                        val origin by lazy { if (path.startsWith('/')) root else base }
                         when (kind) {
                             "memory" -> {
                                 if (path.isEmpty()) {
@@ -176,30 +180,41 @@ class RiivolutionXml private constructor(
                                         "Invalid memory patch"
                                     }
                                 } else {
-                                    require(resources.file(origin, path).length() <= 32L shl 20) {
+                                    val size = resources.file(origin, path).length()
+                                    require(size > 0) { "Empty memory patch $path" }
+                                    require(size <= 32L shl 20) {
                                         "Memory patch exceeds 32 MiB"
                                     }
                                 }
-                                null
+                                // Only screen out definite no-ops. Dolphin owns address and pattern matching.
+                                if (item.flag("search") && !item.flag("ocarina")) {
+                                    if (item.attr("original").isEmpty()) "Memory search has no pattern" else null
+                                } else {
+                                    val offset = item.attr("offset").trim()
+                                    if (offset.isEmpty() || offset.matches(Regex("(0[xX])?0+"))) {
+                                        "Memory patch has no target"
+                                    } else {
+                                        null
+                                    }
+                                }
                             }
                             "file", "folder", "dolphin_sys_file", "dolphin_sys_folder" -> {
-                                require(path.isNotBlank() && expand(item.attr("disc")).isNotBlank()) {
-                                    "Missing disc or external path"
-                                }
                                 if (kind.endsWith("folder")) {
-                                    val recursive =
-                                        !item.hasAttribute("recursive") ||
-                                            item.attr("recursive").firstOrNull()?.let { it in "1tTyY" } == true
-                                    resources.folder(origin, path, recursive)
+                                    resources.folder(origin, path, item.flag("recursive", default = true))
                                 } else {
+                                    require(path.isNotEmpty()) { "Missing external file path" }
                                     resources.file(origin, path)
+                                    val target = item.attr("disc")
+                                    require(
+                                        (if (kind == "file") expand(target) else target).isNotEmpty(),
+                                    ) { "Missing disc file path" }
                                     null
                                 }
                             }
                             "savegame" -> throw IllegalArgumentException(
                                 "Save redirection is unsupported. Use isolated Wii NAND.",
                             )
-                            else -> throw IllegalArgumentException("Unsupported patch element $kind")
+                            else -> "Dolphin ignores element $kind"
                         }
                     }
                 }
