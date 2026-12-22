@@ -589,6 +589,14 @@ class MainActivity :
                                     outcome.outputData.getInt("removed", 0),
                                     outcome.outputData.getInt("skipped", 0),
                                 ) +
+                                    buildString {
+                                        if (outcome.outputData.getInt("unrecognizedSevenZip", 0) > 0) {
+                                            append(" 7z skipped. Extract into the console folder and refresh.")
+                                        }
+                                        if (outcome.outputData.getInt("excludedByPolicy", 0) > 0) {
+                                            append(" Some games were excluded by automatic import settings.")
+                                        }
+                                    } +
                                     if (outcome.outputData.getInt("discProblems", 0) > 0) {
                                         " Some discs were skipped. Restore the descriptor and tracks " +
                                             "in one folder; ambiguous discs need a console folder."

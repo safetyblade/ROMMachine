@@ -58,6 +58,8 @@ class LemuroidLibrary(
         val skipped: Int,
         val discProblems: Int = 0,
         val relocations: List<CartridgeSourceMatch.Relocation> = emptyList(),
+        val unrecognizedSevenZip: Int = 0,
+        val excludedByPolicy: Int = 0,
     )
 
     /**
@@ -110,6 +112,10 @@ class LemuroidLibrary(
         }
         val entries = staged.map { it.second }
         val skipped = entries.count { it is ScanEntry.File }
+        val unrecognizedSevenZip =
+            entries.count {
+                it is ScanEntry.File && it.file.primaryFile.extension.equals("7z", ignoreCase = true)
+            }
         val discProblems =
             entries.count { it is ScanEntry.File && it.file.primaryFile.extension in setOf("gdi", "cue", "m3u") }
         currentCoroutineContext().ensureActive()
@@ -189,6 +195,8 @@ class LemuroidLibrary(
             removed = (before - after).size,
             skipped = skipped + excludedDiscoveries,
             discProblems = discProblems,
+            unrecognizedSevenZip = unrecognizedSevenZip,
+            excludedByPolicy = excludedDiscoveries,
             relocations = relocations,
         )
     }

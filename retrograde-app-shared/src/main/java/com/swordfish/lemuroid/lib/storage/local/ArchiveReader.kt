@@ -180,7 +180,7 @@ object ArchiveReader {
         uri: Uri,
         entryName: String,
     ): InputStream {
-        require(ArchiveEntryUri.isSafeMemberName(entryName)) { "Unsafe archive member name" }
+        require(ArchiveEntryUri.isSafeLookup(entryName)) { "Unsafe archive member name" }
         val source = ArchiveEntryUri.source(uri)
         val extension = sourceName(context, source).substringAfterLast('.', "").lowercase()
         if (extension !in setOf(ZIP, SEVEN_ZIP)) throw IOException("Unsupported archive format")
@@ -326,6 +326,7 @@ object ArchiveReader {
         val session = openSession(archiveFile, extension)
         try {
             val members = mutableListOf<Member>()
+            val wrapped = mutableListOf<Member>()
             var entryCount = 0
             var totalBytes = 0L
             while (true) {
@@ -369,17 +370,21 @@ object ArchiveReader {
                     Archive.readDataSkip(session.archive)
                     continue
                 }
-                if (topLevel && extensionForEntry in supportedExtensions) {
+                // Keep previously indexed top-level files authoritative. For a
+                // wrapped 7z use only a single sibling group, never a flattened tree.
+                if ((topLevel || extension == SEVEN_ZIP) && extensionForEntry in supportedExtensions) {
+                    if (!ArchiveEntryUri.isSafeLookup(name)) throw IOException("Unsafe archive member name")
                     val memberBase =
                         BaseStorageFile(
-                            name = name,
+                            name = name.substringAfterLast('/'),
                             size = size,
                             uri = baseStorageFile.uri,
                             path = baseStorageFile.path,
                         )
                     val input = ArchiveEntryInputStream(session, closeSessionOnClose = false)
                     val parsed = parseMember(memberBase, input)
-                    members += Member(name, size, parsed)
+                    val group = if (topLevel) members else wrapped
+                    group += Member(name, size, parsed)
                 }
 
                 Archive.readDataSkip(session.archive)
@@ -388,7 +393,13 @@ object ArchiveReader {
             if (Archive.readHasEncryptedEntries(session.archive) > 0) {
                 throw IOException("Encrypted archive entries are not supported")
             }
-            return members
+            if (members.isNotEmpty() || wrapped.isEmpty()) return members
+            val parent = wrapped.first().name.substringBeforeLast('/')
+            if (wrapped.any { it.name.substringBeforeLast('/') != parent }) return emptyList()
+            if (wrapped.distinctBy { it.name.lowercase() }.size != wrapped.size) {
+                throw IOException("Duplicate archive member names")
+            }
+            return wrapped
         } catch (error: ArithmeticException) {
             throw IOException("Archive expands beyond the supported size limit", error)
         } finally {

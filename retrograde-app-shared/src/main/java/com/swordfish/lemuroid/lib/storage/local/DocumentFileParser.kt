@@ -71,10 +71,10 @@ object DocumentFileParser {
             }
 
         return scanned.map { member ->
-            val keepSourceIdentity = scanned.size == 1 || member == legacyPrimary
+            val keepSourceIdentity = '/' !in member.name && (scanned.size == 1 || member == legacyPrimary)
             val memberUri = ArchiveReader.memberUri(baseStorageFile.uri, member.name, keepSourceIdentity)
             val parsed = member.parsedStorageFile?.copy(uri = memberUri, path = baseStorageFile.path)
-            BaseStorageFile(member.name, member.size, memberUri, baseStorageFile.path, parsed)
+            BaseStorageFile(member.name.substringAfterLast('/'), member.size, memberUri, baseStorageFile.path, parsed)
         }
     }
 

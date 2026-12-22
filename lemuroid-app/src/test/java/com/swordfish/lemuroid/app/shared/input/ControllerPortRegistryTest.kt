@@ -10,6 +10,18 @@ class ControllerPortRegistryTest {
         descriptor: String,
     ) = ControllerPortRegistry.Device(id, descriptor)
 
+    @Test fun replacingTheOnlyPadRestoresPlayerOneWithoutStealingAnotherPlayersPort() {
+        val ports = ControllerPortRegistry(16)
+        ports.update(listOf(device(1, "wireless")))
+        ports.update(emptyList())
+        assertEquals(mapOf(8 to 0), ports.update(listOf(device(8, "new wireless"))))
+        assertEquals(mapOf(8 to 0), ports.update(listOf(device(8, "replacement"))))
+        ports.update(listOf(device(8, "replacement"), device(2, "second")))
+        ports.update(emptyList())
+        assertEquals(mapOf(9 to 1), ports.update(listOf(device(9, "second"))))
+        assertEquals(mapOf(9 to 1, 10 to 0), ports.update(listOf(device(9, "second"), device(10, "replacement"))))
+    }
+
     @Test fun returningPlayerHasPriorityOverNewHardwareAtCapacity() {
         val ports = ControllerPortRegistry(2)
         ports.update(listOf(device(1, "one"), device(2, "two")))

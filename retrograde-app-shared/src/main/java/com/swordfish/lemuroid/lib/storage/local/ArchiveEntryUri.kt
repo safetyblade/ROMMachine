@@ -15,7 +15,7 @@ internal object ArchiveEntryUri {
         uri: Uri,
         entryName: String,
     ): Uri {
-        require(isSafeMemberName(entryName)) { "Unsafe archive member name" }
+        require(isSafeLookup(entryName)) { "Unsafe archive member name" }
         return source(uri).buildUpon()
             .fragment(FRAGMENT_PREFIX + Uri.encode(entryName))
             .build()
@@ -25,7 +25,7 @@ internal object ArchiveEntryUri {
         val fragment = uri.fragment ?: return null
         if (!fragment.startsWith(FRAGMENT_PREFIX)) return null
         val name = Uri.decode(fragment.removePrefix(FRAGMENT_PREFIX))
-        require(isSafeMemberName(name)) { "Unsafe archive member reference" }
+        require(isSafeLookup(name)) { "Unsafe archive member reference" }
         return name
     }
 
@@ -35,6 +35,9 @@ internal object ArchiveEntryUri {
         } else {
             uri
         }
+
+    // A lookup key inside an archive only. Never use this as the cache filename.
+    fun isSafeLookup(name: String): Boolean = name.length <= 1024 && name.split('/').all(::isSafeMemberName)
 
     fun isSafeMemberName(name: String): Boolean {
         if (name.isBlank() || name.length > 255) return false

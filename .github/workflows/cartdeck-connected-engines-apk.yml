@@ -814,9 +814,16 @@ jobs:
           python3 scripts/ci/measure_apk_build.py \
             --report "$CARTDECK_OUTPUT/evidence/apk-build-timings.json" \
             --repeat '${{ inputs.measure_apk_reuse }}' -- \
-            bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" \
-              "-Dorg.gradle.jvmargs=-Xmx4096m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
-              ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
+            bash -euc '
+              # Keep unit-test workers and compiler caches out of the packager heap.
+              gradle_bin=$1
+              shift
+              bash scripts/ci/retry_gradle_transport.sh "$gradle_bin" \
+                ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest "$@"
+              bash scripts/ci/retry_gradle_transport.sh "$gradle_bin" \
+                "-Dorg.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
+                :lemuroid-app:assembleFreeBundleDebug "$@"
+            ' connected-build "$GRADLE_BIN" \
             -Pcartdeck.dev.standaloneId=true -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode="$version_code" -Pcartdeck.p1emu.enabled=true \
             -Pcartdeck.appSourceRevision="${{ github.event.pull_request.head.sha || github.sha }}" \

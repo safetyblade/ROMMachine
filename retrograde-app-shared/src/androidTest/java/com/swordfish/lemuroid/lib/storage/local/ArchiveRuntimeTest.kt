@@ -35,6 +35,23 @@ class ArchiveRuntimeTest {
         }
     }
 
+    @Test fun wrappedSevenZipSurvivesRepeatedRefreshAndStaging() {
+        val bytes = ByteArray(8123) { (it % 211).toByte() }
+        val path = "Outer/Cart #1/Adventure.gba"
+        val file = createSevenZip("wrapped.7Z", path to bytes)
+        val base = BaseStorageFile(file.name, file.length(), Uri.fromFile(file), file.parent)
+        val member = DocumentFileParser.expandArchiveEntries(context, base).single()
+        assertEquals("Adventure.gba", member.name)
+        assertEquals(member.uri, DocumentFileParser.expandArchiveEntries(context, base).single().uri)
+        val entry = requireNotNull(ArchiveReader.entryName(context, member.uri, member.name))
+        assertEquals(path, entry)
+        val target = File(context.cacheDir, "wrapped-stage/Adventure.gba")
+        assertArrayEquals(bytes, ArchiveReader.stageEntry(context, member.uri, entry, target).readBytes())
+        val ambiguous = createSevenZip("groups.7z", "A/game.gba" to bytes, "B/game.gba" to bytes)
+        val raw = BaseStorageFile(ambiguous.name, ambiguous.length(), Uri.fromFile(ambiguous), ambiguous.parent)
+        assertEquals(listOf(raw), DocumentFileParser.expandArchiveEntries(context, raw))
+    }
+
     private fun createSevenZip(
         name: String,
         vararg entries: Pair<String, ByteArray>,

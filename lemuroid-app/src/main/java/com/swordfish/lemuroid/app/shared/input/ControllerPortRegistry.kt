@@ -23,6 +23,9 @@ class ControllerPortRegistry(private val capacity: Int) {
             if (slots.values.any { it.deviceId == device.id }) return@forEach
             val port =
                 slots.entries.firstOrNull { it.value.deviceId == null && it.value.descriptor == device.descriptor }?.key
+                    // With no remaining player, a replacement pad must be able to
+                    // operate P1. Keep returning and multiplayer assignments first.
+                    ?: 0.takeIf { capacity > 0 && devices.size == 1 && slots[0]?.deviceId == null }
                     ?: (0 until capacity).firstOrNull { it !in slots }
                     ?: slots.entries.firstOrNull { it.value.deviceId == null }?.key
                     ?: return@forEach

@@ -49,6 +49,8 @@ jobs:
             --no-configuration-cache --max-workers=2
       - name: Require registration and archive evidence
         run: |
+          grep -R -F 'wrappedSevenZipSurvivesRepeatedRefreshAndStaging' \
+            retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
           grep -R -F 'nativeSevenZipStagesSingleAndMultipleMembers' \
             retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
           grep -R -F 'mixedParametersSurviveRetryRegistrationAndDescriptorGeneration' \

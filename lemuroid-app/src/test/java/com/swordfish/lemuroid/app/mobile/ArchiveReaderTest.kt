@@ -81,6 +81,17 @@ class ArchiveReaderTest {
     }
 
     @Test
+    fun wrapperLookupIsDistinctFromCacheNameAndRejectsUnsafeSegments() {
+        val source = Uri.parse("content://provider/document/123")
+        val path = "Folder #1/100% ready/Journey.gba"
+        val selected = ArchiveReader.memberUri(source, path, false)
+        assertEquals(path, ArchiveReader.entryName(selected, "Journey.gba"))
+        for (bad in listOf("/abs.gba", "a/../bad.gba", "a//bad.gba", "a/C:/bad.gba", "a/b\\c.gba")) {
+            assertThrows(IllegalArgumentException::class.java) { ArchiveReader.memberUri(source, bad, false) }
+        }
+    }
+
+    @Test
     fun rawSafArchiveIsNotMistakenForItsOwnMember() {
         val uri =
             Uri.parse(
