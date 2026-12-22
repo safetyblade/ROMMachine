@@ -40,21 +40,42 @@ class CartlinkCatalogueTest {
 
     @Test
     fun onlyPackagedAssetsFromTheAssignedOriginArePermitted() {
-        assertEquals(3, CartlinkCatalogue.companions.size)
+        assertEquals(4, CartlinkCatalogue.companions.size)
         CartlinkCatalogue.companions.forEach { spec ->
             assertEquals(spec, CartlinkRegistry.byId(spec.id))
             val entry = Uri.parse(spec.entryUrl + "?cartlink=1&embed=1#qa")
             assertTrue(CartlinkRegistry.isPermittedResource(spec, entry, "GET", true))
             assertFalse(CartlinkRegistry.isPermittedResource(spec, entry, "GET", false))
-            for (path in listOf("data.json", "view.js", "view.css")) {
-                val uri = Uri.parse(spec.trustedOrigin + "cartlink/" + path)
+            val paths =
+                if (spec.id == "splitrecord") {
+                    assertEquals("https://splitrecord.vercel.app/cartlink-reference.html", spec.entryUrl)
+                    val blocked = Uri.parse(spec.trustedOrigin + "cartlink/view.js")
+                    assertFalse(CartlinkRegistry.isPermittedResource(spec, blocked, "GET", false))
+                    val document = CartlinkCatalogue.resource(compose.activity, spec, entry, true)
+                    assertTrue(document.data.bufferedReader().use { it.readText() }.contains("/provider.js"))
+                    listOf(
+                        "provider.js",
+                        "reference.js",
+                        "reference.css",
+                        "navigation.js",
+                        "summit.svg",
+                        "icon.svg",
+                        "sans.woff2",
+                        "mono.woff2",
+                    )
+                } else {
+                    listOf("cartlink/data.json", "cartlink/view.js", "cartlink/view.css")
+                }
+            for (path in paths) {
+                val uri = Uri.parse(spec.trustedOrigin + path)
                 assertTrue(CartlinkRegistry.isPermittedResource(spec, uri, "GET", false))
                 assertFalse(CartlinkRegistry.isPermittedResource(spec, uri, "POST", false))
                 assertFalse(CartlinkRegistry.isPermittedResource(spec, uri, "GET", true))
                 val response = CartlinkCatalogue.resource(compose.activity, spec, uri, false)
                 assertEquals(200, response.statusCode)
-                val text = response.data.bufferedReader().use { it.readText() }
-                if (path == "data.json")assertEquals(spec.id, JSONObject(text).getString("site"))
+                val bytes = response.data.use { it.readBytes() }
+                assertTrue(bytes.isNotEmpty())
+                if (path == "cartlink/data.json") assertEquals(spec.id, JSONObject(String(bytes)).getString("site"))
             }
             val foreign = Uri.parse("https://example.com/cartlink/view.js")
             assertFalse(CartlinkRegistry.isPermittedResource(spec, foreign, "GET", false))
@@ -84,6 +105,15 @@ class CartlinkCatalogueTest {
         assertTrue(context("deckbench", "Unknown").isNull("editionId"))
         assertNull(CartlinkCatalogue.match("deckbench", "snes", title))
         assertEquals("lost-kingdoms", CartlinkCatalogue.match("deckbench", "gc", "Lost Kingdoms"))
+        assertEquals("kirby", CartlinkCatalogue.match("splitrecord", "gb", "Kirby's Dream Land (USA)"))
+        assertEquals("sm64", CartlinkCatalogue.match("splitrecord", "n64", "Super Mario 64"))
+        assertEquals("nes-golf", CartlinkCatalogue.match("splitrecord", "nes", "NES Open Tournament Golf"))
+        assertEquals(
+            "alttp",
+            CartlinkCatalogue.match("splitrecord", "snes", "Legend of Zelda, The - A Link to the Past"),
+        )
+        assertNull(CartlinkCatalogue.match("splitrecord", "nds", "Super Mario 64"))
+        assertTrue(context("splitrecord", "Unknown").isNull("editionId"))
     }
 
     @Test
@@ -91,6 +121,13 @@ class CartlinkCatalogueTest {
         val context = compose.activity
         val input = requireNotNull(javaClass.getResourceAsStream("/cartlink/catalogues.json"))
         val messages = JSONArray(input.bufferedReader().use { it.readText() })
+        val split = requireNotNull(javaClass.getResourceAsStream("/cartlink/splitrecord.json"))
+        val routes = JSONArray(split.bufferedReader().use { it.readText() })
+        for (i in 0 until routes.length()) {
+            val payload = routes.getJSONObject(i)
+            assertEquals("11111111-1111-4111-8111-111111111111", payload.getString("nonce"))
+            messages.put(payload.put("nonce", "qa"))
+        }
         val pinned = mutableSetOf<String>()
         for (i in 0 until messages.length()) {
             val msg = messages.getJSONObject(i)
