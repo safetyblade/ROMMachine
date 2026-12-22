@@ -165,7 +165,7 @@ internal object CartlinkRegistry {
             },
         )
 
-    val companions: List<CartlinkCompanionSpec> = listOf(pokedeck, fightdex)
+    val companions: List<CartlinkCompanionSpec> = listOf(pokedeck, fightdex) + CartlinkCatalogue.companions
 
     fun byId(id: String?): CartlinkCompanionSpec? = companions.firstOrNull { it.id == id }
 
@@ -208,6 +208,15 @@ internal object CartlinkRegistry {
         isMainFrame: Boolean,
     ): Boolean {
         if (uri.scheme != "https" || method != "GET") return false
+        if (CartlinkCatalogue.contains(spec.id)) {
+            if (!isTrustedOrigin(spec, uri)) return false
+            return if (isMainFrame) {
+                uri.encodedPath == "/cartlink/index.html"
+            } else {
+                uri.encodedPath in
+                    setOf("/cartlink/view.js", "/cartlink/view.css", "/cartlink/data.json")
+            }
+        }
         if (spec.externalWeb &&
             (uri.encodedAuthority != spec.originUri.host || uri.userInfo != null || uri.port != -1)
         ) {

@@ -185,6 +185,7 @@ object Riivolution {
         val detected: List<String>,
         val ignored: List<String>,
         val compatible: Int,
+        val classifications: List<String> = emptyList(),
     ) {
         fun summary(): String {
             val names = ignored.take(3).joinToString()
@@ -227,12 +228,20 @@ object Riivolution {
         }
         val detected = mutableListOf<String>()
         val ignored = mutableListOf<String>()
+        val classifications = mutableListOf<String>()
         val matches = mutableListOf<RiivolutionXml>()
         val mismatches = mutableListOf<String>()
         try {
             for (file in candidates) {
                 try {
                     val config = RiivolutionXml.read(file, disc, root)
+                    val classification =
+                        when {
+                            config == null -> "Metadata ignored"
+                            config.compatible -> "Compatible patch"
+                            else -> "Incompatible patch · ${config.incompatibility}"
+                        }
+                    classifications += "${file.relativeTo(root)} · $classification"
                     if (config == null) {
                         ignored += file.name
                     } else {
@@ -249,7 +258,7 @@ object Riivolution {
                 }
             }
         } finally {
-            report(Discovery(detected, ignored, matches.size))
+            report(Discovery(detected, ignored, matches.size, classifications))
         }
         require(detected.isNotEmpty()) { "No wiidisc patch configuration found. Check the ZIP contents." }
         require(matches.isNotEmpty()) {

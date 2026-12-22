@@ -1,0 +1,330 @@
+[
+  {
+    "kind": "all",
+    "query": "",
+    "kinds": [
+      {
+        "id": "all",
+        "label": "All"
+      },
+      {
+        "id": "games",
+        "label": "Guides"
+      },
+      {
+        "id": "points",
+        "label": "Scoring"
+      },
+      {
+        "id": "play",
+        "label": "Strategy"
+      },
+      {
+        "id": "traps",
+        "label": "Traps"
+      }
+    ],
+    "v": 2,
+    "type": "search-state",
+    "nonce": "qa"
+  },
+  {
+    "topic": "game",
+    "requestId": 1,
+    "v": 2,
+    "type": "context-request",
+    "nonce": "qa"
+  },
+  {
+    "kind": "all",
+    "query": "",
+    "offset": 0,
+    "requestId": 2,
+    "total": 4,
+    "results": [
+      {
+        "id": "r0",
+        "title": "Pac-Man · Namco, 1980"
+      },
+      {
+        "id": "r1",
+        "title": "Pac-Man · Scoring"
+      },
+      {
+        "id": "r2",
+        "title": "Pac-Man · Strategy"
+      },
+      {
+        "id": "r3",
+        "title": "Pac-Man · Traps"
+      }
+    ],
+    "v": 2,
+    "type": "search-results",
+    "nonce": "qa"
+  },
+  {
+    "companionId": "arcade-scores",
+    "title": "Pac-Man",
+    "subtitle": "Namco, 1980",
+    "body": "Every maze pays the same steady wage: 240 dots at 10 points and four energizers at 50, so 2,600 points a board before anything interesting happens. The real money is the ghost combo — chain all four ghosts on one energizer for 200 + 400 + 800 + 1,600 — and the fruit that appears under the ghost house after 70 and 170 dots. The catch is time: the ghosts speed up every board, the energizers protect…",
+    "attributes": [
+      {
+        "k": "Dot",
+        "v": "10"
+      },
+      {
+        "k": "Energizer",
+        "v": "50"
+      },
+      {
+        "k": "Ghosts on one energizer",
+        "v": "200 · 400 · 800 · 1,600"
+      },
+      {
+        "k": "Cherry (board 1)",
+        "v": "100"
+      },
+      {
+        "k": "Strawberry (board 2)",
+        "v": "300"
+      },
+      {
+        "k": "Orange (boards 3–4)",
+        "v": "500"
+      },
+      {
+        "k": "Apple (boards 5–6)",
+        "v": "700"
+      },
+      {
+        "k": "Melon (boards 7–8)",
+        "v": "1,000"
+      }
+    ],
+    "interactive": {
+      "kind": "calculator",
+      "operation": "add",
+      "left": "Current score",
+      "right": "Points gained",
+      "unit": "points",
+      "initialLeft": 0,
+      "initialRight": 0,
+      "id": "r0"
+    },
+    "v": 2,
+    "type": "reference",
+    "nonce": "qa"
+  },
+  {
+    "kind": "all",
+    "query": "",
+    "kinds": [
+      {
+        "id": "all",
+        "label": "All"
+      },
+      {
+        "id": "games",
+        "label": "Games"
+      },
+      {
+        "id": "tracks",
+        "label": "Tracks"
+      },
+      {
+        "id": "cars",
+        "label": "Cars"
+      },
+      {
+        "id": "bests",
+        "label": "Reference times"
+      }
+    ],
+    "v": 2,
+    "type": "search-state",
+    "nonce": "qa"
+  },
+  {
+    "topic": "game",
+    "requestId": 1,
+    "v": 2,
+    "type": "context-request",
+    "nonce": "qa"
+  },
+  {
+    "kind": "all",
+    "query": "",
+    "offset": 0,
+    "requestId": 2,
+    "total": 25,
+    "results": [
+      {
+        "id": "r48",
+        "title": "Gran Turismo 7 · PlayStation 4 · PlayStation 5"
+      },
+      {
+        "id": "r49",
+        "title": "WeatherTech Raceway Laguna Seca · Gran Turismo 7"
+      },
+      {
+        "id": "r50",
+        "title": "WeatherTech Raceway Laguna Seca · Gran Turismo 7"
+      },
+      {
+        "id": "r51",
+        "title": "Nürburgring Nordschleife · Gran Turismo 7"
+      },
+      {
+        "id": "r52",
+        "title": "Circuit de Spa-Francorchamps · Gran Turismo 7"
+      },
+      {
+        "id": "r53",
+        "title": "Circuit de Spa-Francorchamps · Gran Turismo 7"
+      },
+      {
+        "id": "r54",
+        "title": "Autodromo Nazionale Monza · Gran Turismo 7"
+      },
+      {
+        "id": "r55",
+        "title": "Autodromo Nazionale Monza · Gran Turismo 7"
+      },
+      {
+        "id": "r56",
+        "title": "Suzuka Circuit · Gran Turismo 7"
+      },
+      {
+        "id": "r57",
+        "title": "Circuit de la Sarthe · Gran Turismo 7"
+      },
+      {
+        "id": "r58",
+        "title": "Brands Hatch · Gran Turismo 7"
+      },
+      {
+        "id": "r59",
+        "title": "Fuji International Speedway · Gran Turismo 7"
+      }
+    ],
+    "v": 2,
+    "type": "search-results",
+    "nonce": "qa"
+  },
+  {
+    "companionId": "trackrecords",
+    "title": "Autodromo Nazionale Monza",
+    "subtitle": "Gran Turismo 7",
+    "body": "Super Licence S-2 gold · 2:00.000",
+    "attributes": [
+      {
+        "k": "Reference",
+        "v": "2:00.000"
+      },
+      {
+        "k": "Type",
+        "v": "lap"
+      },
+      {
+        "k": "Car",
+        "v": "Ferrari F50 '95"
+      }
+    ],
+    "interactive": {
+      "kind": "calculator",
+      "operation": "subtract",
+      "left": "Your time (s)",
+      "right": "Reference (s)",
+      "unit": "s",
+      "initialLeft": 0,
+      "initialRight": 120,
+      "id": "r55"
+    },
+    "v": 2,
+    "type": "reference",
+    "nonce": "qa"
+  },
+  {
+    "kind": "all",
+    "query": "",
+    "kinds": [
+      {
+        "id": "all",
+        "label": "All"
+      },
+      {
+        "id": "card",
+        "label": "Card games"
+      },
+      {
+        "id": "rpg",
+        "label": "RPGs"
+      }
+    ],
+    "v": 2,
+    "type": "search-state",
+    "nonce": "qa"
+  },
+  {
+    "topic": "game",
+    "requestId": 1,
+    "v": 2,
+    "type": "context-request",
+    "nonce": "qa"
+  },
+  {
+    "kind": "all",
+    "query": "",
+    "offset": 0,
+    "requestId": 2,
+    "total": 1,
+    "results": [
+      {
+        "id": "r0",
+        "title": "Pokémon Trading Card Game · Game Boy Color · 2000 · Card games"
+      }
+    ],
+    "v": 2,
+    "type": "search-results",
+    "nonce": "qa"
+  },
+  {
+    "companionId": "deckbench",
+    "title": "Pokémon Trading Card Game",
+    "subtitle": "Game Boy Color · 2000 · Card games",
+    "body": "A deck is exactly 60 cards, built from the cards you have won and collected. There is no separate copy limit in the video game beyond what your collection holds.",
+    "attributes": [
+      {
+        "k": "Platform",
+        "v": "Game Boy Color"
+      },
+      {
+        "k": "Players",
+        "v": "1–2"
+      },
+      {
+        "k": "Year",
+        "v": "2000"
+      },
+      {
+        "k": "Minimum cards",
+        "v": "60"
+      },
+      {
+        "k": "Maximum cards",
+        "v": "60"
+      }
+    ],
+    "interactive": {
+      "kind": "progress",
+      "target": 60,
+      "initial": 0,
+      "label": "Cards in deck",
+      "id": "r0"
+    },
+    "v": 2,
+    "type": "reference",
+    "nonce": "qa"
+  }
+]

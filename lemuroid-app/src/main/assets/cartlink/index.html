@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>CARTLINK reference</title>
+<link rel="stylesheet" href="view.css">
+<script defer src="view.js"></script>
+</head>
+<body>
+<header>
+  <label id="brand" for="game">Choose a game</label>
+  <select id="game" aria-label="Choose game"></select>
+</header>
+<main>
+<section id="browse" hidden>
+  <input type="search" id="query" maxlength="100" placeholder="Search" aria-label="Search reference">
+  <nav id="kinds" aria-label="Filter results"></nav>
+  <p id="count" aria-live="polite"></p>
+  <div id="results"></div>
+</section>
+<article id="detail" hidden></article>
+<p role="status" id="status">Opening offline reference…</p>
+</main>
+</body>
+</html>

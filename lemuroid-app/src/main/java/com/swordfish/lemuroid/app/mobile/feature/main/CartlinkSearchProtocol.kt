@@ -35,7 +35,7 @@ internal object CartlinkSearchProtocol {
         pageSearch: Boolean,
     ): Mode =
         when {
-            companion == CartlinkRegistry.FIGHTDEX_ID -> Mode.BUILDER
+            companion == CartlinkRegistry.FIGHTDEX_ID || CartlinkCatalogue.contains(companion) -> Mode.BUILDER
             companion == CartlinkRegistry.POKEDECK_ID && pageSearch -> Mode.PAGE
             else -> Mode.ANDROID
         }

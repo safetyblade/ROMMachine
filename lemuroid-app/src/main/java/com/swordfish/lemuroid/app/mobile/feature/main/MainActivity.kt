@@ -866,6 +866,7 @@ class MainActivity :
                     composable(MainRoute.CARTLINK) {
                         com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
                             CartlinkManagement(
+                                games = visibleGemRoster.filterNot { it.cartridgeId in hiddenCartridges },
                                 authorise = { authoriseDevicePolicyChange(profileHost) },
                                 modifier = Modifier.padding(padding),
                             )

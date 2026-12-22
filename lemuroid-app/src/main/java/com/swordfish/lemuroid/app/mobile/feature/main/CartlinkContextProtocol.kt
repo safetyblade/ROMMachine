@@ -51,7 +51,12 @@ internal object CartlinkContextProtocol {
         fileName: String = "",
     ): String? {
         if (raw.toByteArray().size > 2048 || nonce.isBlank()) return null
-        if (companionId != CartlinkRegistry.POKEDECK_ID && companionId != CartlinkRegistry.FIGHTDEX_ID) return null
+        val catalogue = CartlinkCatalogue.contains(companionId)
+        if (!catalogue &&
+            companionId != CartlinkRegistry.POKEDECK_ID && companionId != CartlinkRegistry.FIGHTDEX_ID
+        ) {
+            return null
+        }
         return runCatching {
             val req = JSONObject(raw)
             require(
@@ -86,7 +91,15 @@ internal object CartlinkContextProtocol {
                 "game" -> {
                     val pokemon = companionId == CartlinkRegistry.POKEDECK_ID
                     val editionId =
-                        if (pokemon) {
+                        if (catalogue) {
+                            CartlinkCatalogue.match(
+                                companionId,
+                                systemId,
+                                canonicalTitle,
+                                displayTitle,
+                                fileName.substringBeforeLast('.'),
+                            )
+                        } else if (pokemon) {
                             pokemonEdition
                         } else {
                             fightingEdition(canonicalTitle, displayTitle) ?: fightingEdition(fileName)
@@ -94,7 +107,7 @@ internal object CartlinkContextProtocol {
                     data.put("systemId", systemId.take(32))
                         .put("editionId", editionId ?: JSONObject.NULL)
                         .put("editionSource", if (editionId == null) "unknown" else "title-match")
-                    if (!pokemon) {
+                    if (!pokemon && !catalogue) {
                         data.put("nativeTrainer", editionId == "sf3-3s")
                         data.put("nativePlaylist", true)
                     }

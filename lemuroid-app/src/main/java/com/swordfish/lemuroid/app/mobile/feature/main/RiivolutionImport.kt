@@ -64,6 +64,55 @@ private fun WiiCard(
     }
 }
 
+internal data class WiiInstallation(
+    val game: Game,
+    val original: String,
+    val report: String,
+    val warnings: List<String>,
+)
+
+@Composable
+private fun InstallationReport(details: String) {
+    var expanded by remember(details) { mutableStateOf(false) }
+    OutlinedButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide installation report" else "View installation report")
+    }
+    if (expanded) androidx.compose.foundation.text.selection.SelectionContainer { Text(details) }
+}
+
+@Composable
+internal fun WiiCompletion(
+    result: WiiInstallation,
+    launch: (() -> Unit)?,
+    modifications: () -> Unit,
+    storage: () -> Unit,
+) {
+    WiiCard("Installation successful") {
+        Text(result.game.displayName(), style = MaterialTheme.typography.titleLarge)
+        Text("Keep ${result.original} in your Wii library. This cartridge needs it to play.")
+        Text("The patch files are installed. After testing, you can move the ZIP to a backup.")
+        val (folders, other) =
+            result.warnings.partition {
+                it.endsWith("adds no replacements") || it.contains("No direct files in ")
+            }
+        if (folders.isNotEmpty()) Text("Some optional folders added no files. No action needed.")
+        if (other.isNotEmpty()) {
+            Text(
+                "Some patch operations were skipped. Review the installation report before playing.",
+            )
+        }
+        if (launch != null) {
+            Button(
+                onClick = launch,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Play modified cartridge") }
+        }
+        OutlinedButton(onClick = modifications) { Text("Installed modifications") }
+        OutlinedButton(onClick = storage) { Text("Storage Management") }
+        InstallationReport((listOf(result.report) + result.warnings).joinToString("\n"))
+    }
+}
+
 private class WiiStage(val directory: File) {
     var extraction by mutableStateOf<Riivolution.Extraction?>(null)
 }
@@ -134,6 +183,23 @@ internal fun WiiManagement(
                 ),
             ),
     )
+    var completion by remember { mutableStateOf<WiiInstallation?>(null) }
+    completion?.let { result ->
+        val registered = installed.firstOrNull { it.cartridgeId == result.game.cartridgeId }
+        WiiCompletion(
+            result,
+            launch = registered?.let { game -> { play(game) } },
+            modifications = {
+                completion = null
+                page = "Installed modifications"
+            },
+            storage = {
+                completion = null
+                page = "Storage Management"
+            },
+        )
+        return
+    }
     if (recovery.isNotBlank()) Text(recovery)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("Overview", "Installed modifications", "Installation", "Storage Management").forEach { label ->
@@ -254,7 +320,12 @@ internal fun WiiManagement(
     }
     originals.firstOrNull { it.cartridgeId == selected }?.let { original ->
         key(original.cartridgeId) {
-            WiiCard(original.displayName()) { RiivolutionImport(original, database, staged, authorise) }
+            WiiCard(original.displayName()) {
+                RiivolutionImport(original, database, staged, authorise, onComplete = {
+                    selected = null
+                    completion = it
+                })
+            }
         }
     }
 }
@@ -266,6 +337,7 @@ private fun RiivolutionImport(
     staged: WiiStage,
     authorise: suspend () -> Boolean,
     installed: Game? = null,
+    onComplete: (WiiInstallation) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -422,7 +494,10 @@ private fun RiivolutionImport(
                             fraction = null
                             phase = "Validating compatibility"
                             task.ensureActive()
-                            val matches = Riivolution.scan(stage, header) { report = it.summary() }
+                            val matches =
+                                Riivolution.scan(stage, header) {
+                                    report = (listOf(it.summary()) + it.classifications).joinToString("\n")
+                                }
                             require(matches.sumOf { it.options.size } <= 256) { "Too many options" }
                             header to matches
                         }
@@ -464,7 +539,7 @@ private fun RiivolutionImport(
             Text("Import Riivolution ZIP")
         }
     }
-    if (report.isNotBlank()) Text(report)
+    if (report.isNotBlank()) InstallationReport(report)
     if (message.isNotBlank()) Text(message)
     if (configs.isNotEmpty()) {
         if (installed == null) {
@@ -556,9 +631,19 @@ private fun RiivolutionImport(
                             message = (listOf("Patch options saved.") + warnings).joinToString("\n")
                             return@onSuccess
                         }
-                        message = "Installation complete · ${game.title}. Keep the original Wii game. " +
-                            "After verifying play you can move the ZIP to a backup. Manage removal in CARTVAULT."
-                        if (warnings.isNotEmpty()) message += "\n" + warnings.joinToString("\n")
+                        val details =
+                            buildString {
+                                appendLine("${header.id} • revision ${header.revision}")
+                                appendLine(report)
+                                configs.forEachIndexed { i, xml ->
+                                    xml.options.forEachIndexed { j, option ->
+                                        val label = option.name.ifBlank { option.id }
+                                        val value = option.choices[selected[i][j]]
+                                        appendLine("${xml.file.name} · ${option.section} / $label · $value")
+                                    }
+                                }
+                            }
+                        onComplete(WiiInstallation(game, base.displayName(), details, warnings))
                         configs = emptyList()
                     }.onFailure {
                         message =
