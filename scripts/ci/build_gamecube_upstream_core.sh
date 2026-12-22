@@ -70,8 +70,9 @@ Java_com_swordfish_lemuroid_app_shared_cartvault_DolphinWadNative_apply(
 }
 #endif
 CARTDECK_WAD
+# DolphinLibraryTools uppercases Iconv. Android libc lacks Shift-JIS for Wii disc filenames.
 cmake -S "$source_dir" -B "$workspace/build" -G Ninja \
-    -DLIBRETRO=ON -DCMAKE_BUILD_TYPE=Release \
+    -DLIBRETRO=ON -DUSE_SYSTEM_ICONV=OFF -DCMAKE_BUILD_TYPE=Release \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
     -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
@@ -95,6 +96,7 @@ cp "$source_dir/COPYING" "$out/DOLPHIN_COPYING"
     echo "commit=$source_sha"
     echo 'abi=arm64-v8a'
     echo 'android_api=28'
+    echo 'USE_SYSTEM_ICONV=OFF'
     echo 'system_resource_path=dolphin-emu/Sys'
     echo 'save_directory_contract=<system-specific persistent saves>/User'
     echo 'cartdeck.wad_maintenance=1'

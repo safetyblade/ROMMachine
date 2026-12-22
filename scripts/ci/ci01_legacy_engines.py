@@ -29,7 +29,7 @@ SPECS = {
     "gc": ("32c61f9d0e933331bb7087ba57e96883241b4960", 28,
            "build_gamecube_upstream_core.sh", "dolphin-modern.properties",
            "libdolphin_modern_libretro_android.so", "DOLPHIN_COPYING",
-           "dolphin-modern", [], "LIBRETRO=ON;android-28;16KB"),
+           "dolphin-modern", [], "LIBRETRO=ON;USE_SYSTEM_ICONV=OFF;android-28;16KB"),
     "ps2": ("1f27232772e484bfb79364b751b84f41f4c87481", 28,
             "build_ps2_upstream_core.sh", "play-modern.properties",
             "libplay_modern_libretro_android.so", "PLAY_LICENSE.txt",

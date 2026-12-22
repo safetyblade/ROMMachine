@@ -25,6 +25,11 @@ class VerifyGameCubeCore(unittest.TestCase):
     def test_android_aligned_core(self):
         verify(elf(), 'NEEDED libc.so', SYMBOLS)
 
+    def test_reject_android_system_iconv(self):
+        for symbol in ('iconv_open@LIBC_P (7)', 'iconv_open'):
+            with self.assertRaisesRegex(ValueError, 'bundled iconv'):
+                verify(elf(), '', SYMBOLS + '\n9: 0000 0 FUNC GLOBAL DEFAULT UND ' + symbol)
+
     def test_reject_executable(self):
         data = elf()
         struct.pack_into('<H', data, 16, 2)
