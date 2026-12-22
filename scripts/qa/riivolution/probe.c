@@ -53,7 +53,7 @@ static void *watch(void *arg) {
   for (int i = 0; i < 200; i++) {
     usleep(100000);
     unsigned char *p = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-    if (p && retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) > 0x123464) {
+    if (p && retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) >= 0x124020) {
       if (i % 20 && !p[0x123457])
         continue;
       dprintf(2, "id %.6s\n", p);
@@ -61,6 +61,10 @@ static void *watch(void *arg) {
       dprintf(2, "mem %02x%02x%02x%02x exec %02x\n", p[0], p[1], p[2], p[3],
               p[7]);
       if (p[7] == 42) {
+        // The apploader copied 32 FST bytes. Two entries precede the name.
+        const unsigned char *name = p + (0x124018 - 0x123450);
+        dprintf(2, "fst: %02x%02x%02x%02x%02x%02x%02x%02x\n", name[0], name[1],
+                name[2], name[3], name[4], name[5], name[6], name[7]);
         dprintf(2, "race: %.4s\n", p + 16);
         _exit(0);
       }

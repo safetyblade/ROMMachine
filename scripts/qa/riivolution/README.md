@@ -18,7 +18,10 @@ directory and only run the native probe on the synthetic fixture.
    qa="$PWD/scripts/qa/riivolution"
    python3 "$qa/fixture.py" "$work/proof"
    CARTDECK_RII_PREFLIGHT="$work/proof" ./gradlew :lemuroid-app:testFreeBundleDebugUnitTest \
-     --tests '*RiivolutionPreflightTest' --rerun-tasks
+     --tests '*RiivolutionPreflightTest' --rerun
+   python3 "$qa/fixture.py" --sjis "$work/sjis"
+   CARTDECK_RII_PREFLIGHT="$work/sjis" ./gradlew :lemuroid-app:testFreeBundleDebugUnitTest \
+     --tests '*RiivolutionPreflightTest' --rerun
    ```
 
 2. In the scratch directory supply these files.
@@ -39,9 +42,11 @@ directory and only run the native probe on the synthetic fixture.
    the ASCII-only names. That control cannot handle general Wii filenames and
    cannot satisfy the native check. The script exits nonzero if the actual
    selected run reads the wrong bytes. See original.log, selected.log and
-   ascii.log in the scratch directory.
+   ascii.log in the scratch directory. With the sjis fixture present the
+   probe also checks the eight filename bytes in the rebuilt FST and the
+   replacement content for 車.bin, without the ASCII control. See japanese.log.
 
-## Observed on the library from build 50918419383
+## Before and after the pinned Android build correction
 
 Synthetic disc RIIE01, revision 0, SHA-256
 `9e4a1d56091bb3bd79f45e6c550688320d4cd9c2012471d11c6fe302e450d60b`.
@@ -53,10 +58,18 @@ retro_get_memory_data. The three values below are independent.
 | Run | Execution marker | Memory patch | File read | Result |
 | --- | --- | --- | --- | --- |
 | Base ISO | 2a | 00000000 | BASE | Pass |
-| CARTDECK launch.json | 2a | 52494921 | BASE | **Fail** |
+| Original build 50918419383, launch.json | 2a | 52494921 | BASE | **Fail** |
 | Same launch.json with diagnostic encoding control | 2a | 52494921 | MOD! | Control only |
+| Rebuilt core 50960524155, launch.json | 2a | 52494921 | MOD! | Pass |
+| Rebuilt core, Japanese filename | 2a | 52494921 | MOD! | Pass |
 
-The core logged `Iconv initialization failure [SJIS]` and
+The rebuilt core has SHA-256
+`25876f25ebe294f622c630153f9ef5dc5294035d4213bc51c08e72eea6fedd91`.
+The selected and Japanese runs used no encoding substitution. The file
+table retained `726163652e62696e` for race.bin and `8ed42e62696e0000` for
+車.bin. On the old core the selected file table contained eight zero bytes.
+
+The old core logged `Iconv initialization failure [SJIS]` and
 `Iconv initialization failure [UTF-8]`. Repeating with just an exact-case
 folder or an explicit file in place of all folder operations gave BASE in
 both cases and MOD! under the encoding control. Missing overlays and case

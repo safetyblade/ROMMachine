@@ -24,7 +24,7 @@ run_probe() {
     timeout 50 qemu-aarch64 -L "$PWD/android" -E "LD_PRELOAD=$PWD/mem.so${3:-}" \
         -E "LD_LIBRARY_PATH=$PWD:/system/lib64" ./probe >"$name.log" 2>&1
     echo "$name"
-    grep -E 'SCM Git revision|Starting core|Iconv initialization|ASCII-only|exec 2a|race:' "$name.log"
+    grep -E 'SCM Git revision|Starting core|Iconv initialization|ASCII-only|fst:|exec 2a|race:' "$name.log"
 }
 
 run_probe original proof/proof.iso
@@ -33,9 +33,17 @@ run_probe selected proof/stage/launch.json
 run_probe ascii proof/stage/launch.json ":$PWD/control.so"
 grep -qx 'mem 00000000 exec 2a' original.log
 grep -qx 'race: BASE' original.log
+grep -qx 'fst: 726163652e62696e' original.log
 grep -qx 'mem 52494921 exec 2a' selected.log
 grep -qx 'race: MOD!' ascii.log
-if ! grep -qx 'race: MOD!' selected.log; then
+if ! grep -qx 'race: MOD!' selected.log || ! grep -qx 'fst: 726163652e62696e' selected.log; then
     echo 'FAIL: native folder replacement did not reach Wii RAM.' >&2
     exit 1
+fi
+if [[ -d sjis ]]; then
+    run_probe japanese sjis/stage/launch.json
+    # 車.bin and its zero padding in Shift-JIS.
+    grep -qx 'fst: 8ed42e62696e0000' japanese.log
+    grep -qx 'mem 52494921 exec 2a' japanese.log
+    grep -qx 'race: MOD!' japanese.log
 fi

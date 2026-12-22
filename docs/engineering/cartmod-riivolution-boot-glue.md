@@ -42,7 +42,7 @@ save root. Dolphin appends User. State files use the new cartridge identity.
 Advanced / Troubleshooting records validation or rejection. The engine report
 and session checkpoint identify the descriptor route.
 
-## Pinned interpretation and Android release blocker
+## Pinned interpretation and Android filename conversion
 
 * [RiivolutionParser.cpp](https://github.com/libretro/dolphin/blob/32c61f9d0e933331bb7087ba57e96883241b4960/Source/Core/DiscIO/RiivolutionParser.cpp#L118-L385)
   uses the first options group and first matching patch definition. A macro
@@ -64,15 +64,22 @@ and session checkpoint identify the descriptor route.
   a disc target. Dolphin owns disc lookup, creation, offsets, resizing, search,
   Ocarina and conditional writes. CARTDECK rejects save redirects to preserve
   per-profile NAND isolation.
-* **Native file replacement failed.** The [ARM64 check](../../scripts/qa/riivolution/README.md)
+* **Previous Android build failure.** The [ARM64 check](../../scripts/qa/riivolution/README.md)
   observed the memory patch but read original file bytes. The core imports
   iconv_open from Android libc. [DiscIO reads names](https://github.com/libretro/dolphin/blob/32c61f9d0e933331bb7087ba57e96883241b4960/Source/Core/DiscIO/FileSystemGCWii.cpp#L118-L120)
   through SHIFTJISToUTF8 and [rebuilds them](https://github.com/libretro/dolphin/blob/32c61f9d0e933331bb7087ba57e96883241b4960/Source/Core/DiscIO/DirectoryBlob.cpp#L1102-L1142)
   through UTF8ToSHIFTJIS. [StringUtil.cpp](https://github.com/libretro/dolphin/blob/32c61f9d0e933331bb7087ba57e96883241b4960/Source/Core/Common/StringUtil.cpp#L741-L822)
   returns an empty string on conversion initialization failure.
   [Android 15 Bionic](https://android.googlesource.com/platform/bionic/+/refs/heads/android15-release/libc/bionic/iconv.cpp#91)
-  also lacks SJIS in its encoding list. Verify bidirectional conversion,
-  including non-ASCII names, and repeat the native gate before device acceptance.
+  also lacks SJIS in its encoding list.
+* The [corrected build](https://github.com/safetyblade/ROMMachine/actions/runs/50960524155)
+  sets `USE_SYSTEM_ICONV=OFF`. The pinned CMake helper uppercases the library
+  name. The previous mixed-case setting left selection on AUTO. The build
+  rejects unresolved iconv_open imports. The original core revision, ABI,
+  Android platform, page alignment and save contract are unchanged.
+  Both ASCII and Japanese filename replacement passed on the rebuilt ARM64
+  library under Android Bionic using QEMU user mode. Physical acceptance and
+  owner package verification are separate checks.
 
 ## Device acceptance pending
 

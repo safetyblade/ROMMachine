@@ -1,7 +1,7 @@
 """Original minimal Wii program and a Riivolution package. No game data."""
 from pathlib import Path
 import struct
-import sys
+import argparse
 import zipfile
 
 
@@ -32,7 +32,7 @@ def apploader():
     return b"2026/01/01" + bytes(6) + words(0x81200000, len(code), 0, 0) + code
 
 
-def disc():
+def disc(filename="race.bin"):
     image = bytearray(0x80000)
 
     def put(offset, data):
@@ -51,17 +51,22 @@ def disc():
     put(0x70000, image[:0x440])
     put(0x70420, words(0x3000 // 4, 0x4000 // 4, 9, 9))
     put(0x72440, apploader())
-    put(0x74000, words(0x1000000, 0, 2, 0, 0x8000 // 4, 32) + b"race.bin\0")
+    put(0x74000, words(0x1000000, 0, 2, 0, 0x8000 // 4, 32) + filename.encode("shift_jis").ljust(9, b"\0"))
     put(0x78000, b"BASE")
     return image
 
 
 if __name__ == "__main__":
-    work = Path(sys.argv[1])
+    args = argparse.ArgumentParser()
+    args.add_argument("work", type=Path)
+    args.add_argument("--sjis", action="store_true", help="Exercise a Japanese disc filename")
+    options = args.parse_args()
+    work = options.work
+    filename = "車.bin" if options.sjis else "race.bin"
     work.mkdir()
-    (work / "proof.iso").write_bytes(disc())
+    (work / "proof.iso").write_bytes(disc(filename))
     with zipfile.ZipFile(work / "package.zip", "x") as archive:
-        archive.writestr("SD/Tracks/race.bin", b"MOD!" + bytes(28))
+        archive.writestr(f"SD/Tracks/{filename}", b"MOD!" + bytes(28))
         archive.writestr("SD/Empty/", b"")
         archive.writestr("SD/riivolution/QA.xml", """<wiidisc version="1">
 <id game="RII" version="0"><region type="E"/></id>
