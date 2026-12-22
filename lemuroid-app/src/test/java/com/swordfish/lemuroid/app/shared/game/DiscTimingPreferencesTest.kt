@@ -116,6 +116,22 @@ class DiscTimingPreferencesTest {
         assertFalse(preferences.isReadAheadEnabled(SystemID.PSX, 2))
     }
 
+    @Test
+    fun verifiedOwnershipIsRequiredAndRowReuseCannotTransferAnOverride() {
+        val prefs = DiscTimingPreferences(FakeSharedPreferences())
+        val ps2 = SystemID.PLAYSTATION_2
+        prefs.setGameProfile(ps2, 7, DiscSpeedProfile.FAST_LOADING)
+        prefs.setGameReadAhead(ps2, 7, true)
+        assertFalse(prefs.migrateVerified(ps2, 7, "new", "old"))
+        assertFalse(prefs.migrateVerified(ps2, 7, "new", null))
+        assertTrue(prefs.migrateVerified(ps2, 7, "old", "old"))
+        assertFalse(prefs.migrateVerified(ps2, 7, "old", "old"))
+        assertEquals(DiscSpeedProfile.FAST_LOADING, prefs.requested(ps2, "old").timing)
+        assertTrue(prefs.requested(ps2, "old").readAhead)
+        assertEquals(DiscTimingPreferences.Request(), prefs.requested(ps2, "new"))
+        assertEquals(DiscTimingPreferences.Request(), prefs.requested(SystemID.PSX, "old"))
+    }
+
     /** In memory [SharedPreferences] for JVM tests. Editor writes land on commit or apply. */
     private class FakeSharedPreferences : SharedPreferences {
         private val values = mutableMapOf<String, Any?>()

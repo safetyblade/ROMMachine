@@ -883,6 +883,7 @@ class MainActivity :
                             visibility = vaultVisibility,
                             games = gemRoster,
                             onOpenGuest = { launchIfPermitted(it, false) },
+                            restartModified = { launchIfPermitted(it, true) },
                             onOpenShelf = navController::returnToShelf,
                             onOpenConsoleManager = { navController.navigateToRoute(MainRoute.CARTVAULT_CONSOLES) },
                             onOpenDeviceFit = { navController.navigateToRoute(MainRoute.DEVICE_FIT) },

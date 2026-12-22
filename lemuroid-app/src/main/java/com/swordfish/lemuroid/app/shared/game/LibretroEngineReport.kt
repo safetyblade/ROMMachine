@@ -27,6 +27,7 @@ data class LibretroReportSession(
     val coreVideoTiming: String? = null,
     val sessionId: String? = null,
     val audioPerformance: String? = null,
+    val launchEvidence: String? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -118,19 +119,28 @@ object LibretroEngineReport {
                     context.assets.open(path).use { stream -> Properties().apply { load(stream) } }
                 }
             }.getOrNull()
-        return render(
-            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-            system = game.systemId,
-            title = game.displayName(),
-            core = config.coreID.coreName,
-            hostVersion = com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
-            mediaFormat = game.fileName.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,12}")) },
-            session = session,
-            digest = digest,
-            revision = verifiedRevision(digest, manifest),
-            androidSdk = Build.VERSION.SDK_INT,
-            device = Build.MODEL,
-        )
+        val report =
+            render(
+                appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                system = game.systemId,
+                title = game.displayName(),
+                core = config.coreID.coreName,
+                hostVersion = com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
+                mediaFormat =
+                    game.fileName.substringAfterLast(
+                        '.',
+                        "",
+                    ).takeIf { it.matches(Regex("[A-Za-z0-9]{1,12}")) },
+                session = session,
+                digest = digest,
+                revision = verifiedRevision(digest, manifest),
+                androidSdk = Build.VERSION.SDK_INT,
+                device = Build.MODEL,
+            )
+        if (config.coreID != com.swordfish.lemuroid.lib.library.CoreID.PLAY_MODERN) return report
+        val request = DiscTimingPreferences(context).requested(GameSystem.findById(game.systemId).id, game.cartridgeId)
+        return report + "\ndisc_timing_requested=${request.timing} read_ahead_requested=${request.readAhead}" +
+            "\ndisc_override=none native_read_ahead=unverified native_timing=engine_default\n"
     }
 
     internal fun render(
@@ -161,6 +171,7 @@ object LibretroEngineReport {
             appendLine("android_sdk=$androidSdk")
             appendLine("device=${safeField(device)}")
             appendLine("media_format=${safeField(mediaFormat)}")
+            session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
             appendLine("media_route=${safeField(session?.mediaRoute)}")
             appendLine("graphics=${safeField(session?.graphics)}")
             appendLine("core_video_callback_observed=${session?.coreFrameObserved?.toString() ?: UNAVAILABLE}")

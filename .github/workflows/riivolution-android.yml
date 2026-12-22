@@ -5,6 +5,8 @@ on:
     paths:
       - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/game/rii/**'
       - 'retrograde-app-shared/src/androidTest/java/com/swordfish/lemuroid/lib/game/rii/**'
+      - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/storage/local/**'
+      - 'retrograde-app-shared/src/androidTest/java/com/swordfish/lemuroid/lib/storage/local/**'
       - '.github/workflows/riivolution-android.yml'
 
 permissions:
@@ -43,10 +45,12 @@ jobs:
           disable-animations: true
           script: >-
             "$GRADLE_BIN" :retrograde-app-shared:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=com.swordfish.lemuroid.lib.game.rii.RiivolutionAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.swordfish.lemuroid.lib.game.rii.RiivolutionAndroidTest,com.swordfish.lemuroid.lib.storage.local.ArchiveRuntimeTest
             --no-configuration-cache --max-workers=2
-      - name: Require registration evidence
+      - name: Require registration and archive evidence
         run: |
+          grep -R -F 'nativeSevenZipStagesSingleAndMultipleMembers' \
+            retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
           grep -R -F 'mixedParametersSurviveRetryRegistrationAndDescriptorGeneration' \
             retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
       - uses: actions/upload-artifact@v4

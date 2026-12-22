@@ -107,7 +107,11 @@ class GameViewModelInput(
 
     private var frameSequence = 0L
     private var inputGeneration = 0L
-    private var activePhysicalPorts = emptyMap<Int, Int>()
+    private val bindingGeneration = MutableStateFlow(0)
+
+    private data class Binding(val descriptor: String, val port: Int)
+
+    private var activePhysicalPorts = emptyMap<Int, Binding>()
 
     private val hasNativeTriggers =
         systemCoreConfig.coreID in
@@ -369,7 +373,7 @@ class GameViewModelInput(
         menuChord.clear()
         pivotArcHoldGate.clear()
         val view = retroGameView.retroGameView ?: return
-        (controllerConfigsState.value.keys + activePhysicalPorts.values).forEach { port ->
+        (controllerConfigsState.value.keys + activePhysicalPorts.values.map { it.port }).forEach { port ->
             InputDeviceManager.OUTPUT_KEYS.forEach { key ->
                 view.sendKeyEvent(KeyEvent.ACTION_UP, key.keyCode, port)
             }
@@ -392,10 +396,19 @@ class GameViewModelInput(
         owner.launchOnState(Lifecycle.State.RESUMED) {
             var initialized = false
             inputDeviceManager.getGamePadsPortMapperObservable()
-                .map(::currentPorts)
+                .map { mapper ->
+                    InputDevice.getDeviceIds().asSequence().mapNotNull { id ->
+                        val pad = InputDevice.getDevice(id) ?: return@mapNotNull null
+                        mapper(pad)?.let { id to Binding(pad.descriptor, it) }
+                    }.toMap()
+                }
                 .distinctUntilChanged()
                 .safeCollect { ports ->
-                    if (initialized && activePhysicalPorts != ports) releasePhysicalInputs()
+                    if (activePhysicalPorts != ports) {
+                        if (initialized) releasePhysicalInputs()
+                        bindingGeneration.value++
+                        retroGameView.recordPortChange(ports.size, initialized)
+                    }
                     activePhysicalPorts = ports
                     initialized = true
                 }
@@ -428,9 +441,10 @@ class GameViewModelInput(
 
     private suspend fun initializeControllerConfigsFlow() {
         retroGameView.waitGLEvent<GLRetroView.GLRetroEvents.FrameRendered>()
-        controllerConfigsState.safeCollect {
-            updateControllers(it)
-        }
+        // Native bindings can be lost on reconnect even when the chosen
+        // controller configuration has not changed.
+        combine(controllerConfigsState, bindingGeneration) { configs, _ -> configs }
+            .safeCollect { updateControllers(it) }
     }
 
     private suspend fun initializeGamePadShortcutsFlow() {
@@ -651,6 +665,7 @@ class GameViewModelInput(
                                     forwarded.remove(device.id to keyCode) ?: (targetPort to bindKeyCode)
                                 }
                             gameView.sendKeyEvent(action, output.second, output.first)
+                            if (action == KeyEvent.ACTION_DOWN) retroGameView.recordKeyDispatch(event.eventTime)
                             // Post-forward observation: never intercept or retry input.
                             retroGameView.onAcceptedMappedButton(
                                 source = "physical:${device.id}:${output.first}",

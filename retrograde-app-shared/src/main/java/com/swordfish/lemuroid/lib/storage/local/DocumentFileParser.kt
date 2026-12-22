@@ -156,7 +156,7 @@ object DocumentFileParser {
         context: Context,
         baseStorageFile: BaseStorageFile,
     ): InputStream? {
-        val entryName = ArchiveReader.entryName(baseStorageFile.uri, baseStorageFile.name)
+        val entryName = ArchiveReader.entryName(context, baseStorageFile.uri, baseStorageFile.name)
         return if (entryName != null) {
             ArchiveReader.openEntry(context, baseStorageFile.uri, entryName)
         } else {
@@ -301,7 +301,7 @@ object DocumentFileParser {
             baseStorageFile.uri,
             baseStorageFile.path,
             system,
-            ps3?.name,
+            ps3?.name ?: Xbox360ContentIdentity.displayTitle(baseStorageFile.name, xbox360?.packageIdentity),
         )
     }
 

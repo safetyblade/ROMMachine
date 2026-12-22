@@ -13,15 +13,16 @@ import com.swordfish.lemuroid.app.shared.settings.GameShortcutType
 import dagger.Lazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.PairSerializer
@@ -83,7 +84,10 @@ class InputDeviceManager(
                 }
             }
             val mappings = playerSlots.update(gamePads.map { ControllerPortRegistry.Device(it.id, it.descriptor) })
-            return@combine { inputDevice: InputDevice? -> mappings[inputDevice?.id] }
+            val descriptors = gamePads.associate { it.id to it.descriptor }
+            return@combine { inputDevice: InputDevice? ->
+                inputDevice?.takeIf { descriptors[it.id] == it.descriptor }?.let { mappings[it.id] }
+            }
         }.flowOn(Dispatchers.IO)
 
     suspend fun assignPlayerPort(
@@ -324,33 +328,35 @@ class InputDeviceManager(
             }
         }
 
-    fun getGamePadsObservable(): Flow<List<InputDevice>> {
-        val result = MutableStateFlow(getAllGamePads())
+    // One listener for all binding, menu, port and motion collectors. Subscribe before
+    // enumerating, and discard the snapshot when gameplay stops.
+    private val gamePads by lazy {
+        callbackFlow<List<InputDevice>> {
+            val listener =
+                object : InputManager.InputDeviceListener {
+                    override fun onInputDeviceAdded(deviceId: Int) {
+                        trySend(getAllGamePads())
+                    }
 
-        val listener =
-            object : InputManager.InputDeviceListener {
-                override fun onInputDeviceAdded(deviceId: Int) {
-                    result.value = getAllGamePads()
+                    override fun onInputDeviceRemoved(deviceId: Int) {
+                        trySend(getAllGamePads())
+                    }
+
+                    override fun onInputDeviceChanged(deviceId: Int) {
+                        trySend(getAllGamePads())
+                    }
                 }
-
-                override fun onInputDeviceChanged(deviceId: Int) {
-                    result.value = getAllGamePads()
-                }
-
-                override fun onInputDeviceRemoved(deviceId: Int) {
-                    result.value = getAllGamePads()
-                }
-            }
-
-        return result
-            .onSubscription {
-                inputManager.registerInputDeviceListener(
-                    listener,
-                    android.os.Handler(android.os.Looper.getMainLooper()),
-                )
-            }
-            .onCompletion { inputManager.unregisterInputDeviceListener(listener) }
+            inputManager.registerInputDeviceListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+            trySend(getAllGamePads())
+            awaitClose { inputManager.unregisterInputDeviceListener(listener) }
+        }.shareIn(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default),
+            SharingStarted.WhileSubscribed(replayExpirationMillis = 0),
+            replay = 1,
+        )
     }
+
+    fun getGamePadsObservable(): Flow<List<InputDevice>> = gamePads
 
     fun getDistinctGamePadsObservable(): Flow<List<InputDevice>> {
         return getGamePadsObservable()

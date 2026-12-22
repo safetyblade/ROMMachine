@@ -815,6 +815,7 @@ jobs:
             --report "$CARTDECK_OUTPUT/evidence/apk-build-timings.json" \
             --repeat '${{ inputs.measure_apk_reuse }}' -- \
             bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" \
+              "-Dorg.gradle.jvmargs=-Xmx4096m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
               ktlintCheck :lemuroid-app:testFreeBundleDebugUnitTest :lemuroid-app:assembleFreeBundleDebug \
             -Pcartdeck.dev.standaloneId=true -Pcartdeck.p0.phoneArm64Only=true \
             -Pcartdeck.p0.testVersionCode="$version_code" -Pcartdeck.p1emu.enabled=true \

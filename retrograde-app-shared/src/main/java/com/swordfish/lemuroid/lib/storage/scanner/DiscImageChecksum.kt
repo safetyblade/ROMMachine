@@ -49,12 +49,18 @@ object DiscImageChecksum {
     }
 
     /** Computes all three checksums in a single streaming pass. Does not close [input]. */
-    fun compute(input: InputStream): Checksums {
+    fun compute(input: InputStream): Checksums = compute(input) {}
+
+    fun compute(
+        input: InputStream,
+        checkActive: () -> Unit,
+    ): Checksums {
         val crc = CRC32()
         val md5 = MessageDigest.getInstance("MD5")
         val sha1 = MessageDigest.getInstance("SHA-1")
         val buffer = ByteArray(BUFFER_SIZE)
         while (true) {
+            checkActive()
             val read = input.read(buffer)
             if (read == -1) break
             crc.update(buffer, 0, read)

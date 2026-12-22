@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.shared.game.CompanionObservation
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -847,6 +848,7 @@ internal fun Consult(
                 var ready by remember { mutableStateOf(false) }
                 var pageLoaded by remember { mutableStateOf(false) }
                 var browser by remember { mutableStateOf<WebView?>(null) }
+                var observation by remember { mutableStateOf<CompanionObservation?>(null) }
                 val handshake = remember { CartlinkHandshake<WebMessagePort> { runCatching { it.close() } } }
                 var port by remember { mutableStateOf<WebMessagePort?>(null) }
                 var searchKinds by remember { mutableStateOf<List<CartlinkSearchKind>>(emptyList()) }
@@ -952,6 +954,7 @@ internal fun Consult(
                                     if (acknowledged) {
                                         port = channels[0]
                                         ready = true
+                                        observation?.ready()
                                         if (payload == "ready/2/$nonce") {
                                             runCatching {
                                                 if (searchMode.negotiate) {
@@ -1111,6 +1114,7 @@ internal fun Consult(
                         browser?.apply {
                             stopLoading()
                             destroy()
+                            observation?.disposed()
                         }
                         browser = null
                     }
@@ -1282,6 +1286,7 @@ internal fun Consult(
                     AndroidView(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         factory = { ctx ->
+                            observation = CompanionObservation(currentSpec.id).also { CompanionObservation.latest = it }
                             WebView(ctx).apply {
                                 browser = this
                                 settings.allowFileAccess = false

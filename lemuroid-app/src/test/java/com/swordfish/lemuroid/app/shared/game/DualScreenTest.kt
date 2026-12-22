@@ -12,6 +12,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DualScreenTest {
+    @Test
+    fun directLandscapeRequiresBothMeasuredDimensions() {
+        val glass = DualGlass(true, true, 800f, 360f, true)
+        assertEquals(true, glass.measured)
+        assertEquals(false, glass.copy(width = 0f).measured)
+        assertEquals(false, glass.copy(height = Float.NaN).measured)
+        assertEquals(false, glass.copy(width = Float.POSITIVE_INFINITY).measured)
+    }
+
     @get:Rule val folder = TemporaryFolder()
 
     @Test

@@ -36,6 +36,10 @@ static void render(int16_t* out, int frames) {
     assert(device->data(device, device->user, out, frames) == AAUDIO_CALLBACK_RESULT_CONTINUE);
 }
 int main() {
+    WiiuMetrics::log_calls.store(3);
+    WiiuMetrics::log_callback_us.store(112);
+    const auto receipt = WiiuMetrics::report();
+    assert(receipt.find("\ncore_log_calls=3\ncore_log_callback_us=112\n") != std::string::npos);
     WiiuAudio audio;
     std::string error;
     assert(audio.start(48000, &error));

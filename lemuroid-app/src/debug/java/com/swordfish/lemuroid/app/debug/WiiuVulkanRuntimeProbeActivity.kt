@@ -113,6 +113,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private var leaving = false
     private var failed = false
     private var vmThread: Thread? = null
+    private var beforeMenu: String? = null
     private var menuOpen by mutableStateOf(false)
     private val gemStats by lazy {
         com.swordfish.lemuroid.app.gemrating.GemNativeStatsTracker(this, lifecycleScope)
@@ -726,7 +727,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         val buildId = properties?.getProperty("library.libcemu_libretro_android.so.build_id", "UNKNOWN")
         val source = properties?.getProperty("upstream.revision", "UNKNOWN")
         return "apk_version_code=${com.swordfish.lemuroid.BuildConfig.VERSION_CODE}\nengine=${selection?.id}\n" +
-            "core_sha256=$loadedCoreSha256\ncore_build_id=$buildId\ncore_source=$source\n$native"
+            "core_sha256=$loadedCoreSha256\ncore_build_id=$buildId\ncore_source=$source\n" +
+            "before_menu=$beforeMenu\n$native"
     }
 
     private fun startIfReady() {
@@ -939,6 +941,16 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             return
         }
         if (menuOpen || leaving) return
+        beforeMenu =
+            if (loaded && started) {
+                runCatching {
+                    NativeRuntimeEvidence.beforeCemuMenu(
+                        nativeReport(), hostForeground, renderSurface.holder.surface.isValid,
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
         menuOpen = true
         releaseInput()
         syncPause()
@@ -948,6 +960,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         physicalMapping.discard()
         if (!menuOpen || failed || leaving) return
         menuOpen = false
+        beforeMenu = null
         syncPause()
         startIfReady()
     }

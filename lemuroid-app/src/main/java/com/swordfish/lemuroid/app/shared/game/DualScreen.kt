@@ -11,6 +11,9 @@ internal data class DualGlass(
     val height: Float,
     val controlsFit: Boolean,
 ) {
+    val measured: Boolean
+        get() = width.isFinite() && height.isFinite() && width > 0 && height > 0
+
     fun sideBySide(
         threeDS: Boolean,
         requested: String,

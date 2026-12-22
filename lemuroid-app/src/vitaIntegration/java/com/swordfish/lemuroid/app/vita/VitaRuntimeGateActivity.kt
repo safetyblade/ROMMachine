@@ -70,6 +70,7 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.GameplayAudio
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
+import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.vita.VitaDependencies
@@ -257,6 +258,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         }
                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
                         diagnosticStage = "GUEST_DEPENDENCIES"
+                        GameSessionCheckpoint(this@VitaRuntimeGateActivity).observe("VITA_GUEST_DEPENDENCIES")
                         VitaDependencies.prepare(nativeRoot, titleId)
                         if (titleId == VitaGameData.DOUBLE_DRAGON) {
                             VitaGameData.verify(nativeRoot, titleId)
@@ -311,6 +313,32 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         check(root.toPath().startsWith(filesDir.canonicalFile.toPath()))
         check(root.isDirectory || root.mkdirs()) { "Cannot create Vita storage." }
         diagnosticStage = "NATIVE_LIBRARY"
+        val checkpoint = GameSessionCheckpoint(this)
+        checkpoint.current()?.getProperty("session")?.let { session ->
+            checkpoint.observe("VITA_NATIVE_LIBRARY", expectedSession = session)
+            val binary = File(applicationInfo.nativeLibraryDir, "libVita3K.so")
+            lifecycleScope.launch(Dispatchers.IO) {
+                val digest = LibretroEngineReport.sha256(binary)
+                val manifest =
+                    runCatching {
+                        assets.open("cartdeck/vita3k.properties").use { stream ->
+                            java.util.Properties().apply {
+                                load(stream)
+                                setProperty("core.sha256", getProperty("library.libVita3K.so.sha256", ""))
+                            }
+                        }
+                    }.getOrNull()
+                val revision = LibretroEngineReport.verifiedRevision(digest, manifest)
+                checkpoint.observe(
+                    fields =
+                        mapOf(
+                            "selectedEngineSHA256" to (digest ?: "NOT_CAPTURED"),
+                            "selectedEngineVersion" to (revision?.let { "Vita3K $it" } ?: "NOT_CAPTURED"),
+                        ),
+                    expectedSession = session,
+                )
+            }
+        }
         System.loadLibrary("Vita3K")
         diagnosticStage = "SDL_ENVIRONMENT"
         SDLActivity.nativeSetenv("SDL_ANDROID_ALLOW_RECREATE_ACTIVITY", "0")
@@ -697,7 +725,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                 system = "PlayStation Vita",
                 requestedEngine = "Vita3K",
                 failureReason = message,
-                launchStage = "VITA_RUNTIME_GATE",
+                launchStage = "VITA_RUNTIME_GATE_$diagnosticStage",
                 diagnostic = message,
                 game = game,
             ),
@@ -1390,7 +1418,6 @@ class VitaGameplayActivity : Emulator() {
             GameSessionCheckpoint(this).observe(
                 "VITA_FIRST_FRAME",
                 mapOf(
-                    "selectedEngineVersion" to "Vita3K d9c2be18",
                     "actualEngine" to "vita3k",
                     "nativePresentation" to "Vulkan guest present ${surface.width}x${surface.height}",
                     "renderer" to "Vulkan",
@@ -1413,6 +1440,11 @@ class VitaGameplayActivity : Emulator() {
                 if (isFinishing || isDestroyed || quitRequested) return
                 val active = NativeLib.isAppRunning()
                 val running = active && NativeLib.cartdeckGuestRunning()
+                if (firstFrame && running != arcNativeRunning && arcResumed && !cartdeckMenuOpen) {
+                    GameSessionCheckpoint(this@VitaGameplayActivity).observe(
+                        fields = mapOf("nativeState" to "after present active=$active guestRunning=$running"),
+                    )
+                }
                 if (!running && arcNativeRunning) {
                     arcNativeRunning = false
                     releaseGameplayInputs()

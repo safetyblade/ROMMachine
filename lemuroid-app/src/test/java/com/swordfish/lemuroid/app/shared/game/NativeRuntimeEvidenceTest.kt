@@ -8,6 +8,37 @@ import org.junit.Test
 
 class NativeRuntimeEvidenceTest {
     @Test
+    fun companionRecordsFirstReadyAndStopsAtDisposal() {
+        var now = 10L
+        val observation = CompanionObservation("sample", { now }, { 100L - now })
+        now = 25
+        observation.ready()
+        now = 70
+        observation.ready()
+        observation.disposed()
+        now = 90
+        observation.disposed()
+        assertTrue(observation.describe().contains("bridgeReadyMs=15 disposedMs=60 processJavaHeapDeltaBytes=-60"))
+    }
+
+    @Test
+    fun menuPauseIsSeparateFromPreMenuGuestEvidence() {
+        val before =
+            NativeRuntimeEvidence.beforeCemuMenu(
+                "host_paused=0;presented_image_callbacks=85854;path=/private",
+                true,
+                true,
+            )
+        val fields = NativeRuntimeEvidence.cemu("before_menu=$before\nhost_paused=1;presented_image_callbacks=85855")
+        assertEquals(
+            "host_paused=1 | before menu paused:0 callbacks:85854 foreground:true surface:true",
+            fields["nativeState"],
+        )
+        assertEquals("presented_image_callbacks=85855", fields["frameProgress"])
+        assertFalse(NativeRuntimeEvidence.cemu("before_menu=/private").containsKey("nativeState"))
+    }
+
+    @Test
     fun launchOverrideDoesNotBecomeEffectiveSetting() {
         val launch = NativeRuntimeEvidence.xeniaLaunch("SKIP_OFF", "--vulkan_async_skip_draws=false")
         assertEquals("SKIP_OFF", launch["pipeline_ab_active"])

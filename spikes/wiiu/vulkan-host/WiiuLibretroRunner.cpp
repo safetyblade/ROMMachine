@@ -73,6 +73,9 @@ void stage(const char* value) {
     }
 }
 void coreLog(enum retro_log_level level, const char* fmt, ...) {
+    // Includes logcat, waiting for the trace lock and file I/O across callback threads.
+    WiiuMetrics::CallbackTimer timing{WiiuMetrics::log_callback_us};
+    WiiuMetrics::log_calls.fetch_add(1, std::memory_order_relaxed);
     va_list values;
     va_start(values, fmt);
     int priority = level == RETRO_LOG_ERROR ? ANDROID_LOG_ERROR :

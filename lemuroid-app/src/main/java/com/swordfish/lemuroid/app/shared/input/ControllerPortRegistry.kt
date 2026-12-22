@@ -16,7 +16,10 @@ class ControllerPortRegistry(private val capacity: Int) {
         slots.values.forEach { slot ->
             if (devices.none { it.id == slot.deviceId && it.descriptor == slot.descriptor }) slot.deviceId = null
         }
-        devices.forEach { device ->
+        // A newly attached pad must not take a returning player's only slot when
+        // Android reports both in one enumeration at capacity.
+        val returning = slots.values.filter { it.deviceId == null }.map { it.descriptor }.toSet()
+        devices.sortedByDescending { it.descriptor in returning }.forEach { device ->
             if (slots.values.any { it.deviceId == device.id }) return@forEach
             val port =
                 slots.entries.firstOrNull { it.value.deviceId == null && it.value.descriptor == device.descriptor }?.key

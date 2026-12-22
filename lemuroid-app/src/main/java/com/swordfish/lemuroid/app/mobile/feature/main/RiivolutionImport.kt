@@ -125,6 +125,7 @@ internal fun WiiManagement(
     enabled: Boolean,
     authorise: suspend () -> Boolean,
     play: (Game) -> Unit,
+    restartModified: ((Game) -> Unit)? = null,
 ) {
     if (database == null || !enabled) {
         Text("Wii management is unavailable. Wait for the library to finish updating.")
@@ -255,6 +256,18 @@ internal fun WiiManagement(
                 if (original != null) {
                     Text("Original · ${original.displayName()}")
                     OutlinedButton(enabled = !removing, onClick = { play(mod) }) { Text("Play modified cartridge") }
+                    if (restartModified != null) {
+                        Text(
+                            "Black screen after opening a Wii Channel? Restart without loading automatic progress.",
+                        )
+                        Text(
+                            "Keeps the previous auto state, in-game saves and manual states.",
+                        )
+                        OutlinedButton(enabled = !removing, onClick = { restartModified(mod) }) {
+                            Text("Restart without resume")
+                        }
+                        Text("If it stays black, keep the installation and report the launch from Advanced.")
+                    }
                     Text("Configuration", style = MaterialTheme.typography.titleMedium)
                     RiivolutionImport(original, database, staged, authorise, mod)
                 } else if (baseId != null) {

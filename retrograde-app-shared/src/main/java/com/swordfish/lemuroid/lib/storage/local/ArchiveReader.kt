@@ -63,6 +63,34 @@ object ArchiveReader {
         return isArchiveName(Uri.decode(source.lastPathSegment.orEmpty()))
     }
 
+    // The SAF document ID can be opaque. Discovery already uses DISPLAY_NAME.
+    // Re-resolve it for legacy single-member URIs and after the size cache is evicted.
+    private fun sourceName(
+        context: Context,
+        source: Uri,
+    ): String {
+        val segment = source.lastPathSegment.orEmpty()
+        if (source.scheme != "content" || isArchiveName(segment)) return segment
+        return DocumentFile.fromSingleUri(context, source)?.name ?: segment
+    }
+
+    fun entryName(
+        context: Context,
+        uri: Uri,
+        fallbackName: String,
+    ): String? {
+        entryName(uri, fallbackName)?.let { return it }
+        val source = ArchiveEntryUri.source(uri)
+        if (source.scheme != "content" || isArchiveUri(source) || isArchiveName(fallbackName)) return null
+        if (source.authority == "com.android.externalstorage.documents" &&
+            source.lastPathSegment?.substringAfter(':')?.substringAfterLast('/') == fallbackName
+        ) {
+            return null
+        }
+        val name = sourceName(context, source)
+        return fallbackName.takeIf { isArchiveName(name) && ArchiveEntryUri.isSafeMemberName(it) }
+    }
+
     fun entryName(
         uri: Uri,
         fallbackName: String,
@@ -154,7 +182,7 @@ object ArchiveReader {
     ): InputStream {
         require(ArchiveEntryUri.isSafeMemberName(entryName)) { "Unsafe archive member name" }
         val source = ArchiveEntryUri.source(uri)
-        val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
+        val extension = sourceName(context, source).substringAfterLast('.', "").lowercase()
         if (extension !in setOf(ZIP, SEVEN_ZIP)) throw IOException("Unsupported archive format")
         val archiveFile = sourceFile(context, source, extension)
 
@@ -175,7 +203,8 @@ object ArchiveReader {
         destination: File,
     ): File {
         val source = ArchiveEntryUri.source(uri)
-        val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
+        val extension = sourceName(context, source).substringAfterLast('.', "").lowercase()
+        if (extension !in setOf(ZIP, SEVEN_ZIP)) throw IOException("Unsupported archive format")
         val archiveFile = sourceFile(context, source, extension)
         val metadata = sourceMetadata(context, source)
         val expectedBytes =
@@ -201,7 +230,7 @@ object ArchiveReader {
         val metadata = sourceMetadata(context, source)
         val missing = memberNames.filter { memberSizeCache[memberCacheKey(source, metadata, it)] == null }
         if (missing.isNotEmpty()) {
-            val sourceName = Uri.decode(source.lastPathSegment.orEmpty())
+            val sourceName = sourceName(context, source)
             val base = BaseStorageFile(sourceName, metadata.size, source, source.path)
             val extensions = missing.map { it.substringAfterLast('.', "").lowercase() }.toSet()
             scanArchive(context, base, extensions) { _, _ -> null }

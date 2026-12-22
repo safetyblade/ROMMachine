@@ -658,6 +658,14 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 if (leaving) return@launch
                 val packageIdentity = staged.packageIdentity
+                val sourceGame = intent.getSerializableExtra("cartdeck.game") as? Game
+                if (sourceGame?.customName == null) {
+                    Xbox360ContentIdentity.displayTitle(
+                        intent.getStringExtra("cartdeck.gameTitle"),
+                        packageIdentity,
+                    )
+                        ?.let { intent.putExtra("cartdeck.gameTitle", it) }
+                }
                 val key = arcadeProfileKey()
                 val requestedProfile = key?.let { arcadeProfilePreferences.getString(it, null) }
                 arcadeProfileOverride = requestedProfile != null && requestedProfile != "DEFAULT"
@@ -1208,7 +1216,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     if (record != null) append(checkpoint.describe(record))
                     if (!failureReason.isNullOrBlank()) appendLine("failureReason=$failureReason")
                 },
-            gameTitle = game?.displayName() ?: intent.getStringExtra("cartdeck.gameTitle"),
+            gameTitle = game?.customName ?: intent.getStringExtra("cartdeck.gameTitle") ?: game?.displayName(),
             system = "Xbox 360",
             engine = actualEngine ?: "Xenia",
             session = record?.getProperty("session"),

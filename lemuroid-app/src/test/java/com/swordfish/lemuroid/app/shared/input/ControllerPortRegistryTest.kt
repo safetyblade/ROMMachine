@@ -10,6 +10,12 @@ class ControllerPortRegistryTest {
         descriptor: String,
     ) = ControllerPortRegistry.Device(id, descriptor)
 
+    @Test fun returningPlayerHasPriorityOverNewHardwareAtCapacity() {
+        val ports = ControllerPortRegistry(2)
+        ports.update(listOf(device(1, "one"), device(2, "two")))
+        assertEquals(mapOf(9 to 0, 2 to 1), ports.update(listOf(device(4, "new"), device(9, "one"), device(2, "two"))))
+    }
+
     @Test fun reconnectWithNewIdRetainsPortWithoutMovingOtherPlayers() {
         val ports = ControllerPortRegistry(7)
         assertEquals(mapOf(1 to 0, 2 to 1), ports.update(listOf(device(1, "a"), device(2, "b"))))
