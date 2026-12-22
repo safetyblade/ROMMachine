@@ -47,6 +47,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuCapabilities
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
@@ -95,6 +96,16 @@ import java.io.FileOutputStream
 
 /** CARTDECK's opt-in in-process ARMSX2 host; Play! remains independently selectable. */
 class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+    private val gameplayCapture by lazy {
+        GameplayCapture(
+            this,
+            lifecycleScope,
+            { game },
+            { surface },
+            { ready && started && !menu && hostForeground && !leaving },
+        )
+    }
+
     private lateinit var surface: SurfaceView
     private var game: Game? = null
     private var paths: Armsx2Storage.Paths? = null
@@ -417,6 +428,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             FrameLayout.LayoutParams(-1, -1),
         )
         setContentView(root)
+        gameplayCapture.mount()
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -834,7 +846,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         if (physicalMapping.shortcut(event, {
                 if (menu) closeMenu() else openMenu()
-            }, ::dispatchKeyEvent)
+            }, ::dispatchKeyEvent, gameplayCapture::capture)
         ) {
             return true
         }

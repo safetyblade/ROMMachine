@@ -51,6 +51,7 @@ data class PlayerActivitySummary(
     val achievementsUnlocked: Int,
     val achievementsTotal: Int,
     val achievements: List<AchievementView>,
+    val history: List<PlaySession> = emptyList(),
 )
 
 object PlayerActivity {
@@ -100,6 +101,7 @@ object PlayerActivity {
             achievementsUnlocked = achievements.count { it.unlocked },
             achievementsTotal = achievements.size,
             achievements = achievements,
+            history = sessions,
         )
     }
 }

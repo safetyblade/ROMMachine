@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.lib.core.NativeCoreProvisioner
 import com.swordfish.lemuroid.lib.game.GameLoader
 import com.swordfish.lemuroid.lib.game.GameLoaderError
 import com.swordfish.lemuroid.lib.game.GameLoaderException
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
@@ -536,15 +537,17 @@ class GameViewModelRetroGameView(
         val playJournal =
             if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) PS2LaunchJournal(appContext) else null
         val playSession = playJournal?.read()?.getProperty("session")
+        val mod = currentState.gameData.game.takeIf(Riivolution::installed)
+        val mediaRoute =
+            when (currentState.gameData.gameFiles) {
+                is RomFiles.Standard -> if (mod != null) "Riivolution v1 • isolated NAND" else "standard file path"
+                is RomFiles.Virtual -> "virtual file descriptors"
+            }
         reportSession =
             LibretroReportSession(
                 coreFilePath = currentState.gameData.coreLibrary,
                 sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
-                mediaRoute =
-                    when (currentState.gameData.gameFiles) {
-                        is RomFiles.Standard -> "standard file path"
-                        is RomFiles.Virtual -> "virtual file descriptors"
-                    },
+                mediaRoute = mediaRoute,
                 lowLatencyAudioRequested = currentState.retroViewData.preferLowLatencyAudio,
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )
@@ -555,11 +558,7 @@ class GameViewModelRetroGameView(
         checkpoint.observe(
             "HOST_INIT",
             mapOf(
-                "mediaRoute" to
-                    when (currentState.gameData.gameFiles) {
-                        is RomFiles.Standard -> "standard file path"
-                        is RomFiles.Virtual -> "virtual file descriptors"
-                    },
+                "mediaRoute" to mediaRoute,
                 "selectedEngineVersion" to (selectedVersion ?: "NOT_CAPTURED"),
                 "host" to "LibretroDroid",
                 "hostBuild" to com.swordfish.lemuroid.lib.BuildConfig.NATIVE_HOST_VERSION,
@@ -641,6 +640,14 @@ class GameViewModelRetroGameView(
                 .first()
             reportCoreFrameObserved = true
             withContext(Dispatchers.IO) {
+                if (mod != null) {
+                    Riivolution.report(
+                        appContext.noBackupFilesDir,
+                        mod,
+                        "Dolphin $selectedVersion • descriptor v1 • isolated NAND • first frame received. " +
+                            "Verify modified content in game.",
+                    )
+                }
                 checkpointSession?.let {
                     checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
                 }
@@ -1085,7 +1092,16 @@ class GameViewModelRetroGameView(
                     .onFailure { Timber.e(it, "Unable to record native engine failure") }
             }
         }
-        sideEffects.requestFailureFinish(getErrorMessage(gameLoaderError))
+        val mod = launchedGame?.takeIf(Riivolution::installed)
+        if (mod != null && errorCode == GLRetroView.ERROR_LOAD_GAME) {
+            val reason =
+                "Dolphin rejected the Riivolution launch ($nativeError). " +
+                    "Check the disc, XML and selected resources before reimporting."
+            Riivolution.report(appContext.noBackupFilesDir, mod, reason)
+            sideEffects.requestFailureFinish(reason)
+        } else {
+            sideEffects.requestFailureFinish(getErrorMessage(gameLoaderError))
+        }
     }
 
     private fun getErrorMessage(gameError: GameLoaderError): String {

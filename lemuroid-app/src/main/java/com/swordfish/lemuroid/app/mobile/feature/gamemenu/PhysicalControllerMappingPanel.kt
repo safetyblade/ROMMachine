@@ -414,6 +414,13 @@ internal fun PhysicalControllerMappingPanel(
                     .putExtra(ShortcutBindingUpdater.REQUEST_SHORTCUT_TYPE, GameShortcutType.MENU.name),
             )
         }
+        GameMenuLink("Configure screenshot shortcut", enabled = draft?.dirty != true) {
+            context.startActivity(
+                Intent(context, GamePadShortcutBindingActivity::class.java)
+                    .putExtra(ShortcutBindingUpdater.REQUEST_DEVICE, selected)
+                    .putExtra(ShortcutBindingUpdater.REQUEST_SHORTCUT_TYPE, GameShortcutType.SCREENSHOT.name),
+            )
+        }
         GameMenuLink(if (helpOpen) "Hide mapping help" else "Mapping help") { helpOpen = !helpOpen }
         if (helpOpen) {
             Text(

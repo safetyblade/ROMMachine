@@ -24,6 +24,8 @@ class GameViewModelSideEffects(private val scope: CoroutineScope) {
 
         data object LoadQuickSave : UiEffect
 
+        data object Capture : UiEffect
+
         data object SaveQuickSave : UiEffect
 
         data object ToggleFastForward : UiEffect
@@ -79,6 +81,10 @@ class GameViewModelSideEffects(private val scope: CoroutineScope) {
                 uiEffects.emit(UiEffect.FailureFinish(message))
             }
         }
+    }
+
+    fun capture() {
+        scope.launch { uiEffects.emit(UiEffect.Capture) }
     }
 
     fun saveQuickSave() {

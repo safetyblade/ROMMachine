@@ -1,8 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -14,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,11 +56,86 @@ internal enum class CartlinkExtension(val id: String, val title: String, val url
 internal fun CartlinkManagement(
     authorise: suspend () -> Boolean,
     modifier: Modifier = Modifier,
+    games: List<Game> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var choosing by remember { mutableStateOf<CartlinkCompanionSpec?>(null) }
+    var opened by remember { mutableStateOf<Game?>(null) }
+    opened?.let { game ->
+        Surface(modifier.fillMaxSize()) {
+            Consult(
+                game = game,
+                close = { opened = null },
+                fullScreen = true,
+                closeLabel = "Done",
+                pin = {
+                    message = "Pinned to ${game.displayName()}"
+                    opened = null
+                },
+            )
+        }
+        return
+    }
+    choosing?.let { spec ->
+        var query by remember(spec) { mutableStateOf("") }
+        val sorted =
+            remember(games, spec) {
+                games.partition { spec.compatibilityMatcher(it).kind == CartlinkMatchKind.RECOMMENDED }
+                    .let { it.first + it.second }
+            }
+        BackHandler { choosing = null }
+        Surface(modifier.fillMaxSize()) {
+            Column(Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { choosing = null }) { Text("Cancel") }
+                    Text(
+                        spec.displayName,
+                        Modifier.padding(start = 12.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                Text("Choose a cartridge. This will replace its current companion.")
+                if (games.isEmpty()) {
+                    Text("Add a cartridge to your shelf first.")
+                } else {
+                    OutlinedTextField(
+                        query,
+                        { query = it },
+                        singleLine = true,
+                        label = { Text("Find a cartridge") },
+                    )
+                    val hits = sorted.filter { it.displayName().contains(query.trim(), ignoreCase = true) }
+                    if (hits.isEmpty()) Text("No matching cartridges.")
+                    LazyColumn {
+                        items(hits) { game ->
+                            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                choosing = null
+                                if (activeProfileMayUseCompanion(context) &&
+                                    CartlinkPackStore.allowed(context)
+                                ) {
+                                    val prefs = CartlinkPreferencesStore.load(context, game)
+                                    if (prefs.assignedCompanionId != spec.id) {
+                                        CartlinkPreferencesStore.save(
+                                            context,
+                                            game,
+                                            prefs.withAssignedCompanion(spec.id),
+                                        )
+                                    }
+                                    opened = game
+                                } else {
+                                    message = "Enable CARTLINK access first."
+                                }
+                            }) { Text("${game.displayName()} · ${game.systemId.uppercase()}") }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     var packs by remember { mutableStateOf(CartlinkPackStore.list(context)) }
     var webPlugins by remember { mutableStateOf(CartlinkWebStore.list(context)) }
     var manifestUrl by remember { mutableStateOf("") }
@@ -144,6 +220,7 @@ internal fun CartlinkManagement(
                     )
                 }
             }
+            if (message.isNotEmpty()) Text(message)
             var enabled by remember { mutableStateOf(companionEnabled(context)) }
             var juniorAllowed by remember { mutableStateOf(juniorCompanionAllowed(context)) }
             Button(
@@ -221,7 +298,7 @@ internal fun CartlinkManagement(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Button(
-                            enabled = !pending,
+                            enabled = !pending && enabled,
                             modifier = Modifier.heightIn(min = 48.dp),
                             onClick = {
                                 pending = true
@@ -229,16 +306,10 @@ internal fun CartlinkManagement(
                                 scope.launch {
                                     try {
                                         if (authorise() && CartlinkPackStore.allowed(context)) {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(spec.trustedOrigin)),
-                                            )
+                                            choosing = spec
                                         } else {
                                             message = "Approval required"
                                         }
-                                    } catch (_: ActivityNotFoundException) {
-                                        message = "Open ${spec.trustedOrigin} in a browser."
-                                    } catch (_: SecurityException) {
-                                        message = "Browser access is restricted."
                                     } finally {
                                         pending = false
                                     }
@@ -248,7 +319,6 @@ internal fun CartlinkManagement(
                     }
                 }
             }
-            if (message.isNotEmpty()) Text(message)
             if (CartlinkPackStore.allowed(context)) {
                 key(packs, webPlugins) {
                     CartlinkDirectoryPanel(

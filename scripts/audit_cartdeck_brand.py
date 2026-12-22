@@ -58,10 +58,15 @@ def check() -> None:
     player = content("lemuroid-app/src/main/java/com/swordfish/lemuroid/app/shared/startup/CartdeckStartupVideo.kt")
     assert "R.raw.cartdeck_signature_startup" in player
     assert "R.drawable.cartdeck_mark_foreground" in player
-    approved_clip = RES / "raw/cartdeck_signature_startup.mp4"
-    assert hashlib.sha256(approved_clip.read_bytes()).hexdigest() == (
-        "ff77e4224ee0c741eb97de79487fcb7afd0854ad3e9501cf35541ff9b0edb462"
-    ), "Startup video and soundtrack must match the approved SIGNATURE clip"
+    approved_clips = {
+        "raw-port": "52e06139c60da7cade70db057983cd7e260eb58357af85cd821926f203178602",
+        "raw-land": "be609bdd7bfd0dfa66fd0998e84c49171a84a9aa0a8ff66c6aa5483a8e3b0e6a",
+    }
+    for variant, expected_hash in approved_clips.items():
+        clip = RES / variant / "cartdeck_signature_startup.mp4"
+        assert hashlib.sha256(clip.read_bytes()).hexdigest() == expected_hash, (
+            f"Startup video and soundtrack must match the approved {variant} SIGNATURE clip"
+        )
     for activity in (
         "mobile/feature/main/MainActivity.kt",
         "tv/main/MainTVActivity.kt",

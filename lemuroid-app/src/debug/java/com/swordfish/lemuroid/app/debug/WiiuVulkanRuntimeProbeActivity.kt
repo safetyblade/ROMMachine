@@ -46,6 +46,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.shared.cartvault.CemuBaseEvidence
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.cartvault.NativeAddonStore
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
@@ -90,6 +91,16 @@ import java.io.FileOutputStream
 
 /** Opt-in in-app Cemu host. The ordinary APK cannot select or launch this debug process. */
 class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+    private val gameplayCapture by lazy {
+        GameplayCapture(
+            this,
+            lifecycleScope,
+            { game },
+            { renderSurface },
+            { loaded && started && !menuOpen && hostForeground && !leaving },
+        )
+    }
+
     private lateinit var renderSurface: SurfaceView
     private var game: Game? = null
     private var selection: XboxEngineStore.Selection? = null
@@ -475,6 +486,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             FrameLayout.LayoutParams(-1, -1),
         )
         setContentView(root)
+        gameplayCapture.mount()
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -965,7 +977,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         if (physicalMapping.shortcut(event, {
                 if (menuOpen) closeMenu() else openMenu()
-            }, ::dispatchKeyEvent)
+            }, ::dispatchKeyEvent, gameplayCapture::capture)
         ) {
             return true
         }

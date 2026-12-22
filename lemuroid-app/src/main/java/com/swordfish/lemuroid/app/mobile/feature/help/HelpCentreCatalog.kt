@@ -444,11 +444,26 @@ internal object HelpCentreCatalog {
                     listOf(
                         "PlayStation Vita game installation stages up to 2× the package size plus a 256 MiB " +
                             "safety reserve while validating and unpacking.",
+                        "Can I remove the installer? After verifying play from permanent managed storage, " +
+                            "you can move or delete a package only if the game no longer reads it. " +
+                            "Riivolution still needs the original Wii game. Keep a backup for recovery.",
+                        "Use CARTVAULT → Storage Management for removal. Back up saves first. " +
+                            "Never use Android Clear Storage or Clear Data. Do not clear cache during installation.",
                         "What does 'Clean safe cache' delete? Safe cache cleanup only removes disposable " +
                             "thumbnails and temporary staged copies. ROM folders, in-game saves, save states, " +
                             "SafeSave backups, installed console content and BIOS files are strictly protected.",
                     ),
-                keywords = listOf("storage", "space", "cache", "staging", "clean safe cache"),
+                keywords =
+                    listOf(
+                        "storage",
+                        "space",
+                        "cache",
+                        "staging",
+                        "clean safe cache",
+                        "FAQ",
+                        "Riivolution",
+                        "installer",
+                    ),
                 relatedIds = listOf("insufficient_storage", "console_manager_overview"),
                 actions = listOf(HelpActionTarget.OPEN_STORAGE_BROWSER),
             ),

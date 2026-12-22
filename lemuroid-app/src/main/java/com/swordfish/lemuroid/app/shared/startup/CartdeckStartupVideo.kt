@@ -28,7 +28,7 @@ import com.swordfish.lemuroid.R
  * If decoding cannot start, return to the shelf; never leave a black blocking overlay.
  */
 internal object CartdeckStartupVideo {
-    const val MAX_DURATION_MS = 12_500L
+    const val MAX_DURATION_MS = 22_000L
     private const val FIRST_FRAME_TIMEOUT_MS = 6_000L
 
     private var shownInProcess = false
@@ -84,7 +84,6 @@ internal class CartdeckStartupPlayer(
     private val soundListener =
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateVolume() }
     private var prepared = false
-    private var endFramingProgress = 0f
     private var mediaPlayer: MediaPlayer? = null
     private var videoSurface: Surface? = null
     private var videoWidth = 0
@@ -184,36 +183,12 @@ internal class CartdeckStartupPlayer(
         val videoAspect = videoWidth.toFloat() / videoHeight
         val viewAspect = viewWidth / viewHeight
         val safe = framing.constrained()
-        val horizontalScale =
-            if (safe.fit) {
-                minOf(1f, videoAspect / viewAspect)
-            } else {
-                maxOf(1f, videoAspect / viewAspect)
-            }
-        val verticalScale =
-            if (safe.fit) {
-                minOf(1f, viewAspect / videoAspect)
-            } else {
-                maxOf(1f, viewAspect / videoAspect)
-            }
-        val progress = if (adjustingFraming) 0f else endFramingProgress
-        val (endScaleX, endScaleY) = cartdeckIntroEndScale(videoAspect, viewAspect)
+        val (x, y) = cartdeckIntroEndScale(videoAspect, viewAspect)
+        val factor = if (safe.fit) safe.zoom else safe.zoom / minOf(x, y)
         texture.setTransform(
             Matrix().apply {
-                setScale(
-                    horizontalScale * safe.zoom * (1f - progress) + endScaleX * progress,
-                    verticalScale * safe.zoom * (1f - progress) + endScaleY * progress,
-                    viewWidth / 2f,
-                    viewHeight / 2f,
-                )
-                if (progress == 0f) {
-                    postTranslate(safe.offsetX * viewWidth, safe.offsetY * viewHeight)
-                } else {
-                    postTranslate(
-                        safe.offsetX * viewWidth * (1f - progress),
-                        safe.offsetY * viewHeight * (1f - progress),
-                    )
-                }
+                setScale(x * factor, y * factor, viewWidth / 2f, viewHeight / 2f)
+                postTranslate(safe.offsetX * viewWidth, safe.offsetY * viewHeight)
             },
         )
     }
@@ -253,15 +228,7 @@ internal class CartdeckStartupPlayer(
         updateFraming()
     }
 
-    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {
-        val player = mediaPlayer ?: return
-        if (!prepared || adjustingFraming || stopped) return
-        val progress = ((player.currentPosition - 7_900) / 900f).coerceIn(0f, 1f)
-        if (progress != endFramingProgress) {
-            endFramingProgress = progress
-            updateFraming()
-        }
-    }
+    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
@@ -344,15 +311,12 @@ internal class CartdeckStartupPlayer(
     }
 }
 
-// The decoded end card occupies the central 50% of the source width and 66% of its height.
+// The complete frame stays visible through the end card.
 internal fun cartdeckIntroEndScale(
     videoAspect: Float,
     viewAspect: Float,
 ): Pair<Float, Float> {
     val fitX = minOf(1f, videoAspect / viewAspect)
     val fitY = minOf(1f, viewAspect / videoAspect)
-    val zoomToFill = 1f / minOf(fitX, fitY)
-    val targetZoom = if (viewAspect < 1f) 1.85f else zoomToFill
-    val safeZoom = minOf(targetZoom, 0.90f / (fitX * 0.50f), 0.90f / (fitY * 0.66f))
-    return fitX * safeZoom to fitY * safeZoom
+    return fitX to fitY
 }

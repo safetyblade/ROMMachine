@@ -23,9 +23,16 @@ internal fun ReportCartlinkFrame(
     video: Rect?,
     targets: Collection<Rect>,
 ) {
-    val geometry = LocalCartlinkGeometry.current ?: return
+    val geometry = LocalCartlinkGeometry.current
     val frame = CartlinkFrame(video, targets.filterNot { it.isEmpty })
-    SideEffect { geometry.frame = frame }
+    // The renderer can span the whole window even when the deck has a small glass aperture.
+    val root = androidx.compose.ui.platform.LocalView.current.rootView
+    val key = com.swordfish.lemuroid.R.id.capture_frame
+    androidx.compose.runtime.DisposableEffect(root, frame) {
+        root.setTag(key, frame)
+        onDispose { if (root.getTag(key) === frame) root.setTag(key, null) }
+    }
+    SideEffect { geometry?.frame = frame }
 }
 
 // Host coordinates are in root pixels, including cutouts. Score only actual overlay bounds.

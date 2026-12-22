@@ -1,0 +1,32 @@
+:root {color-scheme:dark;--bg:#0b0e1a;--panel:#171d36;--ink:#ffbc51;--line:#354368;--muted:#b6c6e6}
+body[data-site=trackrecords] {--bg:#0e1a16;--panel:#192f28;--ink:#82e9bc;--line:#37584d;--muted:#bfd4cc}
+body[data-site=deckbench] {--bg:#18150f;--panel:#28241a;--ink:#edc363;--line:#524832;--muted:#dacdb3}
+* {box-sizing:border-box;overflow-wrap:anywhere}
+body {margin:0 auto;max-width:58rem;background:var(--bg);color:#fafafa;font:16px/1.5 system-ui,sans-serif}
+[hidden]{display:none!important}
+header,main {padding:12px clamp(10px,3vw,24px)}
+header,nav,.actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header {border-bottom:1px solid var(--line)}
+header label,small,#count {font-size:.79rem;letter-spacing:.04em;color:var(--ink);font-weight:700}
+button,select,input {background:var(--panel);border:1px solid var(--line);border-radius:12px;color:inherit;min-height:48px;padding:10px 13px;font:inherit;max-width:100%}
+select {flex:1;min-width:min(100%,13rem);text-overflow:ellipsis}
+input {width:100%}
+button {font-size:.94rem;text-align:left;cursor:pointer;font-weight:600}
+button:active,button[aria-pressed=true],.primary {background:var(--ink);color:var(--bg);border-color:transparent}
+:focus-visible {outline:3px solid white;outline-offset:2px}
+nav {margin-top:10px}
+nav button {border-radius:28px;min-height:44px}
+#results {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:9px}
+#results button {display:grid;align-content:center;gap:3px}
+h1,h2,p {margin:10px 0}
+h1 {font-size:clamp(1.35rem,4vw,2.1rem);line-height:1.2}
+h2 {font-size:1.06rem;margin-top:20px;color:var(--ink)}
+p,li {color:var(--muted)}
+li {margin-bottom:10px}
+ul {padding-left:22px}
+section.tool,table {background:var(--panel);border-radius:12px;padding:12px;width:100%;margin-top:14px}
+table {border-collapse:collapse}
+td {padding:10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+td:last-child {text-align:right;color:var(--ink)}
+output {display:block;font-weight:bold;margin-top:8px}
+@media(max-height:400px) {header,main{padding-block:6px} nav{margin-top:6px}}

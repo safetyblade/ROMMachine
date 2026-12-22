@@ -25,6 +25,7 @@ import com.swordfish.lemuroid.app.mobile.feature.main.eligible
 import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.ImmersiveActivity
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.coreoptions.CoreOption
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -63,6 +64,19 @@ import javax.inject.Inject
 
 @OptIn(DelicateCoroutinesApi::class)
 abstract class BaseGameActivity : ImmersiveActivity() {
+    private val gameplayCapture by lazy {
+        GameplayCapture(
+            this,
+            lifecycleScope,
+            { game },
+            { baseGameScreenViewModel.retroGameView.retroGameView },
+            {
+                !baseGameScreenViewModel.retroGameView.isPreparing() &&
+                    baseGameScreenViewModel.retroGameView.retroGameView != null
+            },
+        )
+    }
+
     private val companionState = CompanionState()
     private var cartlinkMenuOpening = false
     private var cartlinkFollowJob: Job? = null
@@ -275,6 +289,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         )
 
         initialiseFlows()
+        gameplayCapture.mount()
     }
 
     /** TV remote dedicated MENU key; never synthesize emulator gameplay input. */
@@ -450,6 +465,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
                     is GameViewModelSideEffects.UiEffect.ShowToast -> displayToast(it.message)
                     is GameViewModelSideEffects.UiEffect.SuccessfulFinish -> performSuccessfulActivityFinish()
                     is GameViewModelSideEffects.UiEffect.FailureFinish -> performErrorFinish(it.message)
+                    is GameViewModelSideEffects.UiEffect.Capture -> gameplayCapture.capture()
                     is GameViewModelSideEffects.UiEffect.SaveQuickSave -> performSaveQuickSave()
                     is GameViewModelSideEffects.UiEffect.LoadQuickSave -> performLoadQuickSave()
                     is GameViewModelSideEffects.UiEffect.ToggleFastForward -> performToggleFastForward()

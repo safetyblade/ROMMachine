@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -208,7 +209,10 @@ private fun CartridgeDiagnostics(
     LaunchedEffect(game.fileUri) {
         report =
             withContext(Dispatchers.IO) {
-                if (system.id == SystemID.PLAYSTATION_2) {
+                if (Riivolution.installed(game)) {
+                    runCatching { File(Riivolution.directory(context.noBackupFilesDir, game), "status").readText() }
+                        .getOrDefault("Riivolution installed. No launch recorded.")
+                } else if (system.id == SystemID.PLAYSTATION_2) {
                     val savedReport = File(context.filesDir, "native/ps2/last-launch-report.txt")
                     val saved =
                         runCatching {

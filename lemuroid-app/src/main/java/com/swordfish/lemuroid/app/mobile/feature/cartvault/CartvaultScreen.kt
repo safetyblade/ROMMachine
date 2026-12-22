@@ -4,9 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,11 +41,18 @@ import com.swordfish.lemuroid.app.mobile.feature.console.ReadinessStatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
+import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
+import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
+import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot
 import com.swordfish.lemuroid.app.shared.game.ExperimentalConsoles
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Primary operational home for games, installation, console management, storage and recovery
@@ -181,9 +192,17 @@ internal fun CartvaultScreen(
                             badge = if (vitaEnabled) "Supported" else "Unavailable",
                             badgeTone = if (vitaEnabled) StatusTone.POSITIVE else StatusTone.WARNING,
                         ),
-                        if (!NativeGameSystems.ps3Active) {
-                            null
-                        } else {
+                        VaultDestination(
+                            title = "Wii — Riivolution",
+                            description = "Import patches & manage cartridges",
+                            icon = com.swordfish.lemuroid.lib.R.drawable.game_system_wii,
+                            page = "rii",
+                            badge = "${games.count(Riivolution::installed)} installed",
+                            badgeTone = StatusTone.INFO,
+                        ),
+                    ) { page = it }
+                    if (NativeGameSystems.ps3Active) {
+                        VaultDestinationRow(
                             VaultDestination(
                                 title = "PlayStation 3",
                                 description = "ARMSX3, RPCS3 Libretro & saves",
@@ -191,10 +210,10 @@ internal fun CartvaultScreen(
                                 page = "ps3",
                                 badge = if (ps3Enabled) "Experimental · Enabled" else "Experimental · Disabled",
                                 badgeTone = if (ps3Enabled) StatusTone.POSITIVE else StatusTone.WARNING,
-                            )
-                        },
-                    ) { page = it }
-
+                            ),
+                            null,
+                        ) { page = it }
+                    }
                     Text(
                         "System & storage tools",
                         style = MaterialTheme.typography.titleSmall,
@@ -237,6 +256,11 @@ internal fun CartvaultScreen(
                                 onClick = open,
                             )
                         }
+                        SystemToolRow(
+                            title = "Storage Management",
+                            subtitle = "Installed games, patch files, saves and disposable cache",
+                            onClick = { page = "managed" },
+                        )
                         onOpenStorageBrowser?.let { open ->
                             SystemToolRow(
                                 title = "Storage Browser",
@@ -253,6 +277,20 @@ internal fun CartvaultScreen(
                         Text("‹ Back to CARTVAULT")
                     }
                     when (page) {
+                        "managed" ->
+                            ManagedStorage(
+                                onOpenStorageBrowser,
+                                onOpenConsoleManager,
+                                authoriseVita,
+                            ) { page = it }
+                        "rii" ->
+                            com.swordfish.lemuroid.app.mobile.feature.main.WiiManagement(
+                                games,
+                                titleDatabase,
+                                enabled,
+                                authoriseVita,
+                                onOpenGuest,
+                            )
                         "vita" -> {
                             VitaManagement(
                                 titleDatabase = titleDatabase,
@@ -333,10 +371,10 @@ private fun VaultDestinationRow(
     second: VaultDestination?,
     onOpen: (String) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        VaultDestinationTile(first, Modifier.weight(1f), onOpen)
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VaultDestinationTile(first, Modifier.weight(1f).fillMaxHeight(), onOpen)
         if (second != null) {
-            VaultDestinationTile(second, Modifier.weight(1f), onOpen)
+            VaultDestinationTile(second, Modifier.weight(1f).fillMaxHeight(), onOpen)
         } else {
             Spacer(Modifier.weight(1f))
         }
@@ -361,7 +399,7 @@ private fun VaultDestinationTile(
                 painterResource(destination.icon),
                 contentDescription = null,
                 tint =
-                    if (destination.page == "vita" || destination.page == "ps3") {
+                    if (destination.badge != null) {
                         androidx.compose.ui.graphics.Color.Unspecified
                     } else {
                         MaterialTheme.colorScheme.primary
@@ -434,6 +472,93 @@ internal fun WorkshopPanel(
                 Text(if (expanded) "Hide details" else "Open")
             }
             if (expanded) content()
+        }
+    }
+}
+
+@Composable
+private fun ManagedStorage(
+    browser: (() -> Unit)?,
+    consoles: (() -> Unit)?,
+    authorise: suspend () -> Boolean,
+    navigate: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var revision by rememberSaveable { mutableStateOf(0) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var notice by rememberSaveable { mutableStateOf("") }
+    val result by produceState<Result<StorageManagementSnapshot>?>(null, revision) {
+        value =
+            withContext(Dispatchers.IO) {
+                runCatching { StorageManagementInventory.inspect(context, emptyList(), 0) }
+            }
+    }
+    Text("Storage Management", style = MaterialTheme.typography.titleLarge)
+    Text(
+        "Installed content stays in managed storage. Use the console actions below to remove a title. " +
+            "Keep the original Wii game for every modification. Back up saves and installation sources.",
+    )
+    Text("Wait for installations to finish before clearing cache. Never use Android Clear Storage or Clear Data.")
+    SystemToolRow("Wii — Riivolution", "Review or remove a modification and retain saves") { navigate("rii") }
+    if (NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)) {
+        SystemToolRow("PlayStation Vita", "Games · Uninstall and keep saves") { navigate("vita") }
+    }
+    if (NativeGameSystems.ps3Active) {
+        SystemToolRow("PlayStation 3", "Review installed packages and manage titles") { navigate("ps3") }
+        consoles?.let { SystemToolRow("PS3 package archive", "Archive or restore titles without deleting saves", it) }
+    }
+    browser?.let {
+        SystemToolRow("Storage Browser", "Review disposable ROM copies and confirm safe cleanup", it)
+    }
+    val snapshot = result?.getOrNull()
+    if (snapshot == null) {
+        Text(if (result == null) "Measuring storage…" else "Storage details unavailable.")
+        return
+    }
+    Text("Free space · ${ByteFormat.format(snapshot.freeDeviceBytes)}", style = MaterialTheme.typography.titleMedium)
+    if (notice.isNotBlank()) Text(notice)
+    if (snapshot.categories.any { group -> group.entries.any { it.label == StorageManagementInventory.SHADERS } }) {
+        OutlinedButton(onClick = { confirm = true }) { Text("Clear Xbox 360 shader and runtime cache") }
+    }
+    if (confirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Clear Xbox 360 cache?") },
+            text = { Text("Shaders may rebuild during play. Games and saves stay installed.") },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    scope.launch {
+                        if (authorise()) {
+                            notice =
+                                withContext(Dispatchers.IO) {
+                                    StorageManagementInventory.clearShaderCache(context)
+                                }
+                            revision++
+                        }
+                    }
+                }) { Text("Clear cache") }
+            },
+        )
+    }
+    if (snapshot.inaccessibleCount > 0) Text("Some locations could not be measured.")
+    snapshot.categories.filter { it.bytes > 0 }.forEach { group ->
+        androidx.compose.material3.Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "${group.category.title} · ${ByteFormat.format(group.bytes)}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                group.entries.groupBy { it.label }.forEach { (label, rows) ->
+                    Text("$label · ${ByteFormat.format(rows.sumOf { it.bytes })}")
+                }
+                Text(
+                    "Safe cleanup · ${ByteFormat.format(group.reclaimableBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
     }
 }

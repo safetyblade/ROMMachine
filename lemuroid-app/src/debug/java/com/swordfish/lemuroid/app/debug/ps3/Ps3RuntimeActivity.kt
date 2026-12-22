@@ -41,6 +41,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.XboxMenuControls
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.menuFeedback
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess
+import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.cartvault.Ps3PackageInstall
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
@@ -79,6 +80,16 @@ import java.io.File
 
 /** One cartridge, one isolated process; native engine owns real Vulkan and Oboe execution. */
 class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
+    private val gameplayCapture by lazy {
+        GameplayCapture(
+            this,
+            lifecycleScope,
+            { game },
+            { surface },
+            { operational && !menu && foreground && !leaving },
+        )
+    }
+
     private lateinit var surface: SurfaceView
     private lateinit var storage: Ps3Storage
     private var game: Game? = null
@@ -646,6 +657,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
             FrameLayout.LayoutParams(-1, -1),
         )
         setContentView(root)
+        gameplayCapture.mount()
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -1627,7 +1639,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         if (physicalMapping.shortcut(event, {
                 if (menu) closeMenu() else openMenu()
-            }, ::dispatchKeyEvent)
+            }, ::dispatchKeyEvent, gameplayCapture::capture)
         ) {
             return true
         }

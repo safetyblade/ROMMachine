@@ -59,7 +59,7 @@ internal object CartlinkWebStore {
     const val MAX_BYTES = 64 * 1024
     private val idPattern = Regex("[a-z0-9][a-z0-9-]{1,31}")
     private val hosts = setOf("vercel.app", "netlify.app", "pages.dev", "github.io")
-    private val reserved = setOf("pokecartdex.vercel.app", "fightdex.vercel.app")
+    private val reserved = setOf("pokecartdex.vercel.app", "fightdex.vercel.app") + CartlinkCatalogue.hosts
     private val capabilityNames = setOf("search", "pin", "reference", "commands")
 
     fun validateUrl(raw: String): URI {

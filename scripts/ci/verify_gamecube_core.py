@@ -28,6 +28,10 @@ def verify_android_elf(data, dynamic):
 
 def verify(data, dynamic, symbols):
     verify_android_elf(data, dynamic)
+    for line in symbols.splitlines():
+        columns = line.split()
+        if len(columns) >= 8 and columns[6] == 'UND' and columns[7].split('@')[0] == 'iconv_open':
+            raise ValueError('Dolphin requires bundled iconv for Shift-JIS disc filenames')
     required = {'retro_init', 'retro_deinit', 'retro_load_game', 'retro_run',
                 'retro_set_environment', 'retro_get_system_av_info',
                 'retro_serialize', 'retro_unserialize'}

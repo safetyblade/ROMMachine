@@ -20,7 +20,12 @@ class ShortcutBindingUpdater(private val inputDeviceManager: InputDeviceManager,
     }
 
     fun getMessage(context: Context): String {
-        return context.getString(R.string.shortcut_binding_update_description, extras.device.name)
+        val message = context.getString(R.string.shortcut_binding_update_description, extras.device.name)
+        return if (extras.shortcutType == GameShortcutType.SCREENSHOT) {
+            "$message Use stick presses, shoulders, Start or Select. Avoid other shortcut buttons."
+        } else {
+            message
+        }
     }
 
     fun handleKeyEvent(event: KeyEvent): Boolean {
@@ -37,7 +42,9 @@ class ShortcutBindingUpdater(private val inputDeviceManager: InputDeviceManager,
 
     private fun onKeyUp(event: KeyEvent): Boolean {
         if (!isTargetedDevice(event.device) || event.isCanceled || event.repeatCount != 0) return false
-        if (extras.shortcutType == GameShortcutType.MENU && event.keyCode !in InputDeviceManager.SAFE_MENU_KEYS) {
+        if (extras.shortcutType in setOf(GameShortcutType.MENU, GameShortcutType.SCREENSHOT) &&
+            event.keyCode !in InputDeviceManager.SAFE_MENU_KEYS
+        ) {
             firstKeyCodeInCombo = null
             return false
         }
@@ -48,6 +55,14 @@ class ShortcutBindingUpdater(private val inputDeviceManager: InputDeviceManager,
         } else {
             if (firstKeyCodeInCombo == event.keyCode) return false // ignore same key press
             val combo = Pair(InputKey(firstKeyCodeInCombo!!), InputKey(event.keyCode))
+            if (extras.shortcutType == GameShortcutType.SCREENSHOT) {
+                val keys = setOf(combo.first.keyCode, combo.second.keyCode)
+                val others = runBlocking { inputDeviceManager.getCurrentShortcuts(event.device) }
+                if (others.any { it.type != GameShortcutType.SCREENSHOT && it.keys.any(keys::contains) }) {
+                    firstKeyCodeInCombo = null
+                    return false
+                }
+            }
             // TODO runBlocking here should go away.
             runBlocking {
                 inputDeviceManager.updateShortcutBinding(event.device, extras.shortcutType, combo)

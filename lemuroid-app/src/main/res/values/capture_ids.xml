@@ -1,0 +1,4 @@
+<resources>
+    <item name="capture_frame" type="id" />
+    <item name="capture_cartlink_bounds" type="id" />
+</resources>

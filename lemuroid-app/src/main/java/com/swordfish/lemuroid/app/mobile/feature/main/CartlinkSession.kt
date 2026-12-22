@@ -227,7 +227,7 @@ internal fun CartridgeCompanion(game: Game) {
     val rulesetLabel = ruleset.replaceFirstChar { it.uppercase() }
     val summary =
         when {
-            assignedSpec != null && gen > 0 ->
+            assignedSpec?.id == CartlinkRegistry.POKEDECK_ID && gen > 0 ->
                 "${assignedSpec.displayName} · Gen $gen · $rulesetLabel"
             assignedSpec != null -> "${assignedSpec.displayName} · Active"
             recommended != null -> "Off · ${recommended.first.displayName} suggested"
@@ -587,6 +587,7 @@ internal fun Consult(
     onPrefsUpdated: ((CartlinkCartridgePrefs) -> Unit)? = null,
     savedPartySnapshot: String? = null,
     liveBattleSnapshot: String? = null,
+    closeLabel: String = "Resume",
 ) {
     val context = LocalContext.current
     val isJunior = remember { ProfileRuntimeResolver.activeIdentity(context).kind == ProfileKind.JUNIOR }
@@ -684,7 +685,7 @@ internal fun Consult(
                 TextButton(
                     onClick = close,
                     modifier = Modifier.heightIn(min = 40.dp),
-                ) { Text("Resume", maxLines = 1, softWrap = false) }
+                ) { Text(closeLabel, maxLines = 1, softWrap = false) }
             }
         }
         HorizontalDivider()
@@ -816,11 +817,17 @@ internal fun Consult(
                             .fragment(nonce)
                             .build()
                     }
-                val offline = remember(attempt) { !isNetworkLikelyAvailable(context) }
+                val catalogue = CartlinkCatalogue.contains(currentSpec.id)
+                val requiresSearch =
+                    catalogue || currentSpec.externalWeb ||
+                        currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                val offline = remember(attempt) { !catalogue && !isNetworkLikelyAvailable(context) }
                 var failed by remember { mutableStateOf(offline) }
                 var errorDetail by remember {
                     mutableStateOf(
-                        if (offline) {
+                        if (catalogue) {
+                            "Offline reference unavailable. Retry or restore the app update."
+                        } else if (offline) {
                             "You appear to be offline. " +
                                 "Your game stays paused until you reconnect or resume."
                         } else {
@@ -905,7 +912,7 @@ internal fun Consult(
                         return
                     }
                     val receipts = CartlinkDelivery(context, workspace, currentSpec.id, nonce)
-                    val builtIn = currentSpec.id in setOf(CartlinkRegistry.FIGHTDEX_ID, CartlinkRegistry.POKEDECK_ID)
+                    val builtIn = CartlinkRegistry.byId(currentSpec.id) != null
                     var remaining = 160
                     var remainingPins = 24
                     channels[0].setWebMessageCallback(
@@ -967,7 +974,7 @@ internal fun Consult(
                                 if (!currentSpec.externalWeb &&
                                     (
                                         currentSpec.id == CartlinkRegistry.POKEDECK_ID ||
-                                            currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                                            currentSpec.id == CartlinkRegistry.FIGHTDEX_ID || catalogue
                                     )
                                 ) {
                                     val contextReply =
@@ -1048,7 +1055,7 @@ internal fun Consult(
                                         spec = currentSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return reject("Card invalid or too large. Reopen the record.")
-                                if ((currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) &&
+                                if (requiresSearch &&
                                     (parsed.protocolVersion != 2 || searchKinds.isEmpty())
                                 ) {
                                     return reject("Search is not connected. Reopen CARTLINK.")
@@ -1112,7 +1119,6 @@ internal fun Consult(
                 LaunchedEffect(nonce, failed) {
                     if (failed) return@LaunchedEffect
                     delay(25_000)
-                    val requiresSearch = currentSpec.externalWeb || currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
                     if (!ready || (requiresSearch && searchKinds.isEmpty())) {
                         errorDetail =
                             "${currentSpec.displayName} did not complete the CARTLINK connection. Retry or resume."
@@ -1142,7 +1148,7 @@ internal fun Consult(
                             if (currentSpec.id == CartlinkRegistry.POKEDECK_ID) {
                                 TextButton(onClick = { advancedPokemon = false }) { Text("Quick search") }
                             }
-                            if (!isJunior && !currentSpec.externalWeb) {
+                            if (!isJunior && !currentSpec.externalWeb && !catalogue) {
                                 OutlinedButton(
                                     onClick = {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, origin)) }
@@ -1282,10 +1288,10 @@ internal fun Consult(
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = !currentSpec.externalWeb
+                                settings.domStorageEnabled = !currentSpec.externalWeb && !catalogue
                                 settings.allowFileAccessFromFileURLs = false
                                 settings.allowUniversalAccessFromFileURLs = false
-                                if (currentSpec.externalWeb) {
+                                if (currentSpec.externalWeb || catalogue) {
                                     settings.javaScriptCanOpenWindowsAutomatically = false
                                     settings.setSupportMultipleWindows(false)
                                     settings.setGeolocationEnabled(false)
@@ -1301,7 +1307,7 @@ internal fun Consult(
                                         ): Boolean {
                                             // Permit same-origin SPA navigation inside the trusted companion only.
                                             val uri = request.url ?: return true
-                                            return currentSpec.externalWeb ||
+                                            return catalogue || currentSpec.externalWeb ||
                                                 !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
                                         }
 
@@ -1311,7 +1317,7 @@ internal fun Consult(
                                             url: String,
                                         ): Boolean {
                                             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return true
-                                            return currentSpec.externalWeb ||
+                                            return catalogue || currentSpec.externalWeb ||
                                                 !CartlinkRegistry.isTrustedOrigin(currentSpec, uri)
                                         }
 
@@ -1333,6 +1339,11 @@ internal fun Consult(
                                                         CartlinkWebStore.isInstalled(context, currentSpec.id)
                                                 )
                                             ) {
+                                                if (catalogue) {
+                                                    return CartlinkCatalogue.resource(
+                                                        ctx, currentSpec, uri, request.isForMainFrame,
+                                                    )
+                                                }
                                                 return resources.fetch(uri)
                                             }
                                             return WebResourceResponse(

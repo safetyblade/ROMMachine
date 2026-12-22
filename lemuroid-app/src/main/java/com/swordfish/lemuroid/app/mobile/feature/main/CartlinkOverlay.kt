@@ -518,7 +518,13 @@ internal fun ReferenceOverlay(
                             frame.place(safe, bounds, Offset(x, y), automatic, snap)
                         }
                 val displayed by rememberUpdatedState(position)
-                val movable = Modifier.offset { position }.onSizeChanged { bounds = it }
+                val window = androidx.compose.ui.platform.LocalView.current.rootView
+                val key = com.swordfish.lemuroid.R.id.capture_cartlink_bounds
+                androidx.compose.runtime.DisposableEffect(window) {
+                    onDispose { window.setTag(key, null) }
+                }
+                val exclusion = Modifier.onGloballyPositioned { window.setTag(key, it.boundsInRoot()) }
+                val movable = Modifier.offset { position }.onSizeChanged { bounds = it }.then(exclusion)
                 val drag =
                     if (locked && !icon) {
                         Modifier
@@ -630,7 +636,7 @@ internal fun ReferenceOverlay(
                             maxWidth = maxWidth,
                             maxHeight = maxHeight,
                             modifier =
-                                (if (split) panel else movable).testTag(
+                                (if (split) panel.then(exclusion) else movable).testTag(
                                     if (dock) "cartlink-docked" else "cartlink-floating",
                                 ).confirmCardDraw(workspaceKey, card),
                             onToggleDock = {

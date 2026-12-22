@@ -67,6 +67,7 @@ class GameViewModelInput(
     private val scope: CoroutineScope,
     private val game: com.swordfish.lemuroid.lib.library.db.entity.Game? = null,
 ) : DefaultLifecycleObserver {
+    private val captureChord = ControllerChordGate()
     private val menuChord = ControllerChordGate()
     private val motionStore = MotionArcSettings(appContext)
     private var motionSelection = motionStore.read(game?.cartridgeId)
@@ -364,6 +365,7 @@ class GameViewModelInput(
     fun releasePhysicalInputs() {
         inputGeneration++
         retroGameView.cartlinkInput.reset()
+        captureChord.clear()
         menuChord.clear()
         pivotArcHoldGate.clear()
         val view = retroGameView.retroGameView ?: return
@@ -522,6 +524,7 @@ class GameViewModelInput(
                 val activeIds = currentPorts.keys
                 menuEdge.retainDevices(activeIds)
                 menuChord.retainDevices(activeIds)
+                captureChord.retainDevices(activeIds)
                 if (pressedByDevice.keys.any { it !in activeIds }) releaseHeld()
                 val device = event.device ?: return@safeCollect
                 val action = event.action
@@ -549,9 +552,25 @@ class GameViewModelInput(
                     return@safeCollect
                 }
                 val menuKeys = shortcuts[device]?.firstOrNull { it.type == GameShortcutType.MENU }?.keys.orEmpty()
-                val route = menuChord.route(device.id, keyCode, action == KeyEvent.ACTION_DOWN, menuKeys)
+                val captureKeys =
+                    shortcuts[device]?.firstOrNull { it.type == GameShortcutType.SCREENSHOT }?.keys.orEmpty()
+                val capture = port == 0 && keyCode in captureKeys && captureKeys.none { it in menuKeys }
+                val route =
+                    if (capture) {
+                        captureChord.route(
+                            device.id,
+                            keyCode,
+                            action == KeyEvent.ACTION_DOWN,
+                            captureKeys,
+                            event.isCanceled,
+                        )
+                    } else {
+                        menuChord.route(device.id, keyCode, action == KeyEvent.ACTION_DOWN, menuKeys)
+                    }
                 if (route.consumed) {
-                    if (route.invoke) {
+                    if (route.invoke && capture) {
+                        sideEffects.capture()
+                    } else if (route.invoke) {
                         releaseHeld()
                         sideEffects.showMenu(tilt, this)
                     } else if (port != null) {
@@ -589,6 +608,7 @@ class GameViewModelInput(
                                 releaseHeld()
                                 sideEffects.showMenu(tilt, this)
                             }
+                            GameShortcutType.SCREENSHOT -> sideEffects.capture()
                             GameShortcutType.QUICK_LOAD -> sideEffects.loadQuickSave()
                             GameShortcutType.QUICK_SAVE -> sideEffects.saveQuickSave()
                             GameShortcutType.TOGGLE_FAST_FORWARD -> sideEffects.toggleFastForward()

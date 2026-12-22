@@ -70,7 +70,7 @@ internal fun ScreenshotGallery(onBack: () -> Unit) {
         when {
             images == null && error == null -> Text("Loading screenshots…")
             images == null -> Unit
-            images.isEmpty() -> Text("Choose Take screenshot in the Vita game menu to save your first picture.")
+            images.isEmpty() -> Text("Tap Capture during play to save your first picture.")
             else -> {
                 val date = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
                 LazyVerticalGrid(
