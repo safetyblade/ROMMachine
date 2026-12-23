@@ -1,0 +1,65 @@
+package com.swordfish.lemuroid.app.shared.game
+
+import android.content.Context
+import android.system.Os
+import com.swordfish.lemuroid.lib.storage.RomFiles
+import com.swordfish.lemuroid.lib.storage.scanner.NextGenDiscIdentity
+import java.io.DataInputStream
+import java.util.zip.ZipInputStream
+
+/** Only select a single bundled, verified Gecko group. Dolphin matches it again at runtime. */
+internal object DolphinWidePatch {
+    fun lookup(
+        context: Context,
+        files: RomFiles,
+    ): String? =
+        runCatching {
+            val header = ByteArray(32)
+            when (files) {
+                is RomFiles.Standard -> DataInputStream(files.files.first().inputStream()).use { it.readFully(header) }
+                is RomFiles.Virtual -> {
+                    val fd = files.files.first().fd.fileDescriptor
+                    require(Os.pread(fd, header, 0, header.size, 0L) == header.size)
+                }
+            }
+            val platform = NextGenDiscIdentity.probe("disc.iso", header).platform
+            require(platform == NextGenDiscIdentity.Platform.GAMECUBE || platform == NextGenDiscIdentity.Platform.WII)
+            val id = String(header, 0, 6, Charsets.US_ASCII)
+            require(id.matches(Regex("[A-Z0-9]{6}")))
+            ZipInputStream(context.assets.open("cartdeck/dolphin-modern-assets.zip").buffered()).use { zip ->
+                val match = generateSequence { zip.nextEntry }.firstOrNull { it.name == "GameSettings/$id.ini" }
+                if (match == null) null else parse(zip.bufferedReader().readText())
+            }
+        }.getOrNull()
+
+    fun parse(ini: String): String? {
+        val groups = mutableMapOf<String, MutableList<String>>()
+        val verified = mutableSetOf<String>()
+        var section = ""
+        var current: MutableList<String>? = null
+        val titles = setOf("16:9 Widescreen", "Widescreen", "Widescreen 16:9")
+        for (line in ini.lineSequence().map { it.trim() }) {
+            when {
+                line.startsWith("[") -> {
+                    section = line
+                    current = null
+                }
+                line.startsWith("$") -> {
+                    current = null
+                    val name = line.drop(1).substringBefore(" [").trim()
+                    if (name !in titles) continue
+                    if (section == "[Gecko_RetroAchievements_Verified]") verified.add(name)
+                    if (section == "[Gecko]") {
+                        if (name in groups) return null
+                        current = mutableListOf()
+                        groups[name] = current
+                    }
+                }
+                line.isNotEmpty() && !line.startsWith("*") -> current?.add(line.uppercase())
+            }
+        }
+        val code = groups.filterKeys { it in verified }.values.singleOrNull() ?: return null
+        val op = Regex("[0-9A-F]{8} [0-9A-F]{8}")
+        return code.takeIf { it.isNotEmpty() && it.all(op::matches) }?.joinToString("+")
+    }
+}

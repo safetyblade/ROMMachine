@@ -22,7 +22,7 @@ class DisplaySettingsStoreTest {
     @Test fun standardTouchChassisRespectsInheritedAndLocalOverrides() {
         val store = DisplaySettingsStore(temporary.newFolder())
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, true))
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.touchBorder(true, false))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, false))
         store.set(null, "landscapeBorder", "MINIMAL")
         store.set("one", "landscapeBorder", "OFF")
         assertEquals(DisplaySettingsStore.Border.MINIMAL, store.read("two").effective.touchBorder(true, true))
@@ -116,7 +116,7 @@ class DisplaySettingsStoreTest {
     @Test fun defaultsOverridesAndResetSurviveReopenWithoutTouchingOtherCartridges() {
         val root = temporary.newFolder()
         val store = DisplaySettingsStore(root) { DisplaySettingsStore.Choices(filter = "auto", hd = true) }
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.border(true))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(false))
         store.set(null, "landscapeBorder", "STANDARD")
         store.set("one", "landscapeBorder", "OFF")
@@ -131,12 +131,12 @@ class DisplaySettingsStoreTest {
         assertTrue(store.read("one").effective.hd == true)
     }
 
-    @Test fun landscapeDefaultsOffAndExistingSelectionsRemainExplicit() {
+    @Test fun landscapeDefaultsStandardAndExistingSelectionsRemainExplicit() {
         val root = temporary.newFolder()
         val store = DisplaySettingsStore(root)
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read(null).effective.border(true))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(null).effective.border(true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(null).effective.border(false))
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.border(true))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(false))
         // A previously selected global or cartridge-specific OFF must not be rewritten.
         store.set(null, "landscapeBorder", "OFF")

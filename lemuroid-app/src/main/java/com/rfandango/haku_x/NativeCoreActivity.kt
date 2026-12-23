@@ -134,6 +134,7 @@ class NativeCoreActivity : SDLActivity() {
             lifecycleScope,
             TouchControllerID.XBOX,
             registryGame()?.cartridgeId,
+            console = "xbox",
             legacyBindings = { device, perCartridge ->
                 val cartridge = if (perCartridge) registryGame()?.fileUri?.toString() else null
                 val romCustom = perCartridge && xboxBindings.hasCustom(device, cartridge)

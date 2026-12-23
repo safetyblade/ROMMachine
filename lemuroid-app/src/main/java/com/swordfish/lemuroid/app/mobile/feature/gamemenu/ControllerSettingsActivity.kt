@@ -32,18 +32,40 @@ open class ControllerSettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val console =
+            intent.getStringExtra("cartdeck.console")?.let {
+                    key ->
+                GameSystem.all().firstOrNull {
+                    it.id.dbname == key && com.swordfish.lemuroid.lib.library.NativeGameSystems.active(key)
+                }
+            }
+        if (intent.hasExtra("cartdeck.console") && (console == null || game != null)) {
+            finish()
+            return
+        }
         val engine = game?.let { runCatching { EngineSelectionPreferences(this).select(it, null).engine }.getOrNull() }
-        val config = engine?.config ?: game?.let { GameSystem.findById(it.systemId).systemCoreConfigs.firstOrNull() }
+        val config =
+            console?.systemCoreConfigs?.firstOrNull() ?: engine?.config ?: game?.let {
+                GameSystem.findById(it.systemId).systemCoreConfigs.firstOrNull()
+            }
         val controller =
             config?.controllerConfigs?.get(0)?.firstOrNull()?.touchControllerID
-                ?: game?.let { nativePreviewController(GameSystem.findById(it.systemId).id) }
-        val system = game?.let { GameSystem.findById(it.systemId).id }
+                ?: console?.let {
+                    nativePreviewController(it.id)
+                } ?: game?.let { nativePreviewController(GameSystem.findById(it.systemId).id) }
+        val system = console?.id ?: game?.let { GameSystem.findById(it.systemId).id }
         val ports = config?.let { (0 until ControllerPlan.capacity(it.coreID, system)).toSet() }.orEmpty()
-        val capacity = controllerPortCapacity(engine?.host, ports, game != null)
+        val capacity =
+            when (console?.id?.dbname) {
+                "ps2" -> 8
+                "wiiu", "xbox", "xbox360" -> 4
+                "vita" -> 1
+                else -> controllerPortCapacity(engine?.host, ports, game != null || console != null)
+            }
         session =
             NativeControllerMappingSession(
                 this, lifecycleScope, controller, game?.cartridgeId,
-                runtime = false, portCapacity = capacity,
+                runtime = false, portCapacity = capacity, console = system?.dbname,
             ) { null }
         if (game != null && config != null) {
             lifecycleScope.launch {
@@ -63,7 +85,7 @@ open class ControllerSettingsActivity : ComponentActivity() {
         setContent {
             GameMenuTheme {
                 GameMenuPanel(
-                    title = game?.displayName() ?: "CARTDECK",
+                    title = game?.displayName() ?: console?.let { getString(it.titleResId) } ?: "CARTDECK",
                     console = "Controller configuration",
                     page = if (mappingOnly) "Controller mapping" else "Controls",
                     canGoBack = true,

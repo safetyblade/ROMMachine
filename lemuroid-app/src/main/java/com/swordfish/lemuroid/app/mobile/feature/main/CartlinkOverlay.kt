@@ -337,6 +337,24 @@ internal fun ReferenceOverlay(
     // The game menu can run in a second Activity. Both hosts share this cartridge/profile key.
     DisposableEffect(workspaceKey, state) {
         val preferences = context.getSharedPreferences("cartlink", 0)
+        // The menu can commit a card from a different Activity while the
+        // gameplay composition remains alive with an already-bound workspace.
+        val pins = context.getSharedPreferences("cartlink-workspace-$workspaceKey", 0)
+        val delivery =
+            SharedPreferences.OnSharedPreferenceChangeListener { _, field ->
+                if (field == "lastPin" && settings(context, game).name == workspaceKey && eligible(context, game) &&
+                    CartlinkPreferencesStore.activeCompanion(context, game)?.id == CartlinkRegistry.FIGHTDEX_ID
+                ) {
+                    state.reload(context, game)
+                    if (state.reference != null) {
+                        state.clearFollow()
+                        state.fullyHidden = false
+                        state.hidden = false
+                        state.locked = false
+                    }
+                }
+            }
+        pins.registerOnSharedPreferenceChangeListener(delivery)
         val listener =
             SharedPreferences.OnSharedPreferenceChangeListener { source, changed ->
                 when (changed) {
@@ -348,7 +366,10 @@ internal fun ReferenceOverlay(
                 }
             }
         preferences.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+        onDispose {
+            pins.unregisterOnSharedPreferenceChangeListener(delivery)
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
     }
     val trainerEdition =
         CartlinkContextProtocol.fightingEdition(game.title, game.displayName())

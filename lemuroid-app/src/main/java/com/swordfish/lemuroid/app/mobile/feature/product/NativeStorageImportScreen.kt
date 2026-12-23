@@ -28,6 +28,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.mods.ModFiles
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
+import com.swordfish.lemuroid.lib.saves.safesave.HollycastVmu
 import com.swordfish.lemuroid.lib.saves.safesave.NativeStorageImports
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
 import kotlinx.coroutines.Dispatchers
@@ -315,6 +316,13 @@ internal fun NativeStorageImportScreen(
                                 }
                             else ->
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (kind == NativeStorageImports.Family.DREAMCAST) {
+                                        item {
+                                            HollycastPanel(
+                                                available,
+                                            )
+                                        }
+                                    }
                                     items(available) { item ->
                                         SafeSaveBrandCard {
                                             val prefix = if (item.systemRoot) "Shared system VMU: " else ""
@@ -422,5 +430,154 @@ private suspend fun exportExistingNative(
         }
     } finally {
         stage.delete()
+    }
+}
+
+@Composable
+private fun HollycastPanel(slots: List<NativeStorageImports.Target>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(listOf<NativeStorageImports.Target>()) }
+    var cards by remember { mutableStateOf(mapOf<String, ByteArray>()) }
+    var entry by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf(false) }
+
+    fun runTransfer(block: () -> String) {
+        if (busy)return
+        busy = true
+        scope.launch {
+            try {
+                status =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            checkOwner(context)
+                            block()
+                        }.getOrElse { it.message ?: "Unable to complete VMU transfer" }
+                    }
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val open =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runTransfer {
+                    val verified =
+                        checkNotNull(
+                            context.contentResolver.openInputStream(uri),
+                        ).use(HollycastVmu::read)
+                    cards = verified
+                    entry = verified.keys.first()
+                    selected = emptyList()
+                    "Choose one verified card and its existing destination."
+                }
+            }
+        }
+    val save =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            val targets = selected
+            if (uri != null && targets.isNotEmpty()) {
+                runTransfer {
+                    val data = linkedMapOf<String, ByteArray>()
+                    checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }.use {
+                        checkOwner(context)
+                        targets.forEach { target ->
+                            val stage = File.createTempFile("vmu-", ".bin", context.cacheDir.canonicalFile)
+                            try {
+                                NativeStorageImports.exportExisting(context, target, stage)
+                                val name = target.relativePath.substringAfterLast('/')
+                                require(
+                                    data.put(name, stage.readBytes()) == null,
+                                ) { "Export identically named cards separately" }
+                            } finally {
+                                stage.delete()
+                            }
+                        }
+                    }
+                    val bytes = java.io.ByteArrayOutputStream().also { HollycastVmu.write(data, it) }.toByteArray()
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                    val result = checkNotNull(context.contentResolver.openInputStream(uri)).use(HollycastVmu::read)
+                    check(
+                        result.keys == data.keys &&
+                            data.all {
+                                    (name, value) ->
+                                value.contentEquals(result[name])
+                            },
+                    ) { "Export readback failed" }
+                    "Verified ${data.size} VMU cards."
+                }
+            }
+        }
+    SafeSaveBrandCard {
+        Text("Hollycast · HCSAVE v1")
+        Text(
+            "Export up to eight VMUs. Replacing a shared VMU affects all its games.",
+        )
+        TextButton(enabled = !busy, onClick = { open.launch(arrayOf("*/*")) }) { Text("Open HCSAVE bundle") }
+        cards.keys.forEach {
+                name ->
+            TextButton(enabled = !busy, onClick = { entry = name }) { Text(if (name == entry)"✓ $name" else name) }
+        }
+        slots.forEach { slot ->
+            TextButton(enabled = !busy, onClick = {
+                selected =
+                    when {
+                        slot in selected -> selected - slot
+                        cards.isNotEmpty() -> listOf(slot)
+                        selected.size < 8 -> selected + slot
+                        else -> selected
+                    }
+            }) { Text((if (slot in selected)"✓ " else "") + slot.relativePath) }
+        }
+        if (cards.isEmpty()) {
+            TextButton(enabled = !busy && selected.isNotEmpty(), onClick = {
+                save.launch("Dreamcast.hcsave")
+            }) { Text("Export selected VMUs") }
+        } else {
+            TextButton(
+                enabled = !busy && selected.size == 1,
+                onClick = { confirm = true },
+            ) { Text("Review replacement") }
+            TextButton(enabled = !busy, onClick = {
+                cards = emptyMap()
+                selected = emptyList()
+                status = ""
+            }) { Text("Cancel import") }
+        }
+        Text(if (busy)"Checking VMU storage…" else status)
+    }
+    if (confirm && selected.size == 1) {
+        val slot = selected.single()
+        AlertDialog(onDismissRequest = {
+            confirm = false
+        }, title = {
+            Text("Replace this VMU?")
+        }, text = {
+            Text("SafeSave will back up ${slot.relativePath} before replacing its entire contents with $entry.")
+        }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }, confirmButton = {
+            TextButton(onClick = {
+                confirm = false
+                val bytes = cards.getValue(entry)
+                runTransfer {
+                    val stage = File.createTempFile("vmu-", ".bin", context.cacheDir.canonicalFile)
+                    try {
+                        stage.writeBytes(bytes)
+                        checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }.use {
+                            checkOwner(context)
+                            require(slot in NativeStorageImports.discover(context, slot.family, slot.cartridgeId))
+                            NativeStorageImports.importExisting(context, slot, stage)
+                        }
+                        cards = emptyMap()
+                        selected = emptyList()
+                        "VMU replaced. SafeSave retained the previous card."
+                    } finally {
+                        stage.delete()
+                    }
+                }
+            }) { Text("Back up and replace") }
+        })
     }
 }

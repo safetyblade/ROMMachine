@@ -66,6 +66,7 @@ import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Content
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Engine
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2PadMapping
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
+import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2WidePatch
 import com.swordfish.lemuroid.app.shared.game.ps2next.Ps2BiosFolder
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
@@ -149,6 +150,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var engine: XboxEngineStore.Selection? = null
     private var image: File? = null
     private var loaded = false
+    private var widescreen = false
+    private var wideMatch by mutableStateOf(false)
+    private var checkedDisc: Pair<String, String>? = null
     private var ready = false
     private var started = false
     private var hostForeground = false
@@ -341,7 +345,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 },
                                 physicalControllerConnected = connected,
                                 presentationAspect =
-                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.ARMSX2),
+                                    NativeViewportPolicy.presentationAspect(
+                                        NativeViewportPolicy.Host.ARMSX2,
+                                        if (wideMatch)16f / 9f else null,
+                                    ),
                                 game = game,
                                 canUseGrip = { ready && started && !menu && hostForeground && !leaving },
                                 onGripMenu = ::openMenu,
@@ -555,6 +562,13 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     )
                     NativeApp.initialize(data.gameRoot.absolutePath, data.bios.absolutePath, Build.VERSION.SDK_INT)
                     job.ensureActive()
+                    widescreen = NativeSmartVisual.saved(
+                        this@Armsx2RuntimeProbeActivity, game?.cartridgeId, NativeSmartVisual.armsx2Widescreen,
+                    ) == "on"
+                    // Patch.cpp resolves the live serial and ELF CRC. Let gsAspectRatio select
+                    // the game aspect only when a matching native patch requests it.
+                    NativeApp.setSetting("EmuCore", "EnableWideScreenPatches", "bool", widescreen.toString())
+                    NativeApp.setFmvAspectRatio(if (widescreen)2 else 0)
                     NativeApp.setCustomVulkanDriver("", "", "", "")
                     val renderer = NativeSmartVisual.armsx2Renderer(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
                     if (renderer == "OpenGL") NativeApp.renderOpenGL() else NativeApp.renderVulkan()
@@ -601,7 +615,19 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val frames = NativeApp.getPresentedFrameCount()
                         gemStats.sample(frames.toLong(), hostForeground && !menu && !failed && !leaving)
                         val driverStatus = NativeApp.getCustomDriverStatus()
+                        val disc = NativeApp.getGameSerial() to NativeApp.getGameCRC()
+                        if (widescreen && checkedDisc != disc) {
+                            checkedDisc = disc
+                            wideMatch =
+                                withContext(Dispatchers.IO) {
+                                    Armsx2WidePatch.matches(
+                                        requireNotNull(paths).resources, disc.first, disc.second,
+                                    )
+                                }
+                        }
                         report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + driverStatus +
+                            "\nps2_serial=${disc.first} crc=${disc.second}" +
+                            "\nwide_patch_requested=$widescreen bundled_match=$wideMatch" +
                             "\npresented_frames=$frames\n" + NativeApp.getPerfSnapshot() +
                             "\ngameplay=UNVERIFIED"
                         val stage = if (frames > 0) "PRESENTED" else "STARTING"
@@ -908,6 +934,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             lifecycleScope,
             TouchControllerID.PSX_DUALSHOCK,
             cartridge = game?.cartridgeId,
+            console = game?.systemId,
             portCapacity = 8,
         ) { device -> presence.port(device.id) }
     }

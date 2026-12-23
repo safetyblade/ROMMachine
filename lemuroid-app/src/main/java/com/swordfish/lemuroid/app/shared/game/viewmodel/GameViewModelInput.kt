@@ -584,7 +584,15 @@ class GameViewModelInput(
             combine(
                 inputDeviceManager.getGameShortcutsObservable(),
                 mappedPorts,
-                inputDeviceManager.getInputBindingsObservable(game?.cartridgeId),
+                inputDeviceManager.getInputBindingsObservable(
+                    game?.let {
+                        com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+                            appContext,
+                            it.systemId,
+                            it.cartridgeId,
+                        )
+                    },
+                ),
                 filteredKeyEvents,
                 ::NTuple4,
             )
@@ -781,7 +789,15 @@ class GameViewModelInput(
         combine(
             mappedPorts,
             motionEventsFlow,
-            inputDeviceManager.getInputBindingsObservable(game?.cartridgeId),
+            inputDeviceManager.getInputBindingsObservable(
+                game?.let {
+                    com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+                        appContext,
+                        it.systemId,
+                        it.cartridgeId,
+                    )
+                },
+            ),
         ) { ports, event, bindings -> Triple(ports, event, bindings) }
             .safeCollect { (ports, event, bindingLookup) ->
                 if (generation != inputGeneration) {

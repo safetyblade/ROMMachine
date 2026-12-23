@@ -39,13 +39,25 @@ internal class NativeControllerMappingSession(
     private val context: Context,
     private val scope: CoroutineScope,
     controller: TouchControllerID?,
-    private val cartridge: String? = null,
+    cartridge: String? = null,
     private val runtime: Boolean = true,
     private val portCapacity: Int = 1,
     private val legacyBindings: ((InputDevice, Boolean) -> Map<Int, Int>?)? = null,
     private val clearLegacyOverride: ((InputDevice) -> Unit)? = null,
+    private val console: String? = null,
     private val playerPort: (InputDevice) -> Int?,
 ) {
+    private val cartridge =
+        if (console != null) {
+            com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+                context,
+                console,
+                cartridge,
+            )
+        } else {
+            cartridge
+        }
+    private var customised by mutableStateOf(false)
     private var controller by mutableStateOf(controller)
 
     fun updateController(value: TouchControllerID?) {
@@ -56,7 +68,7 @@ internal class NativeControllerMappingSession(
     }
 
     private val manager = InputDeviceManager(context, Lazy { SharedPreferencesHelper.getSharedPreferences(context) })
-    private var perCartridge by mutableStateOf(cartridge != null)
+    private var perCartridge by mutableStateOf(this.cartridge != null)
     private var bindingJob: Job? = null
     private var liveBindings: (InputDevice?) -> Map<InputKey, RetroKey> = { emptyMap() }
     private var referenceBindings by mutableStateOf(liveBindings)
@@ -256,6 +268,7 @@ internal class NativeControllerMappingSession(
             scope.launch {
                 val bindings = manager.getCurrentBindings(device, if (perCartridge) cartridge else null)
                 if (selected?.id == device.id) {
+                    customised = manager.hasCanonicalBinding(device, true, cartridge)
                     val inherited =
                         if (!manager.hasCanonicalBinding(
                                 device,
@@ -384,10 +397,7 @@ internal class NativeControllerMappingSession(
                 }
             },
             perCartridge = perCartridge,
-            onScope = {
-                perCartridge = it
-                select(selected)
-            },
+            consoleDefault = console != null && this.cartridge?.endsWith("|") == true, customised = customised,
             onUseDevice = {
                 val device = selected
                 if (device != null && cartridge != null) {
@@ -478,6 +488,7 @@ internal class NativeControllerMappingSession(
             try {
                 if (perCartridge && cartridge != null) {
                     manager.saveCartridgeBindings(live, cartridge, reviewed)
+                    customised = true
                 } else {
                     manager.saveDeviceBindings(
                         live,

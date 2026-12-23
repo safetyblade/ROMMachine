@@ -740,7 +740,15 @@ internal fun Consult(
                         val step = entry.combo.steps.first()
                         Text("${i + 1}   " + step.note.removeSuffix(" (${step.input})") + "  ·  ×${entry.target}")
                     }
-                    OutlinedButton(onClick = { pin(ref) }) { Text("Resume practice") }
+                    OutlinedButton(onClick = {
+                        if (settings(context, game).name == workspaceKey && eligible(context, game) &&
+                            CartlinkPreferencesStore.activeCompanion(context, game)?.id ==
+                            CartlinkRegistry.FIGHTDEX_ID &&
+                            CompanionState().apply { bindWorkspace(context, game, workspaceKey) }.commitPin(ref)
+                        ) {
+                            pin(ref)
+                        }
+                    }) { Text("Resume practice") }
                 }
             }
         } else if (currentSpec.id == CartlinkRegistry.POKEDECK_ID && !advancedPokemon) {

@@ -306,6 +306,8 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     GameMenuRoute.HOME -> "Game menu"
                     GameMenuRoute.CONTROLS -> "Controls"
                     GameMenuRoute.DISPLAY -> "Display"
+                    GameMenuRoute.GRAPHICS -> "Graphics"
+                    GameMenuRoute.APPEARANCE -> "Appearance"
                     GameMenuRoute.AUDIO -> "Audio"
                     GameMenuRoute.STATES -> "Save & Load"
                     GameMenuRoute.OPTIONS -> "Game Settings"
@@ -349,14 +351,19 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                             onCompanionFullScreenChanged = { consultFullScreen.value = it },
                         )
                     }
-                    composable(
-                        GameMenuRoute.DISPLAY,
-                    ) {
-                        DisplaySettingsScreen(
-                            gameMenuRequest.game,
-                            libretroHost = true,
-                            coreConfig = gameMenuRequest.coreConfig,
-                        )
+                    for ((destination, label) in listOf(
+                        GameMenuRoute.DISPLAY to "Display",
+                        GameMenuRoute.GRAPHICS to "Graphics",
+                        GameMenuRoute.APPEARANCE to "Appearance",
+                    )) {
+                        composable(destination) {
+                            DisplaySettingsScreen(
+                                gameMenuRequest.game,
+                                libretroHost = true,
+                                coreConfig = gameMenuRequest.coreConfig,
+                                initialSection = label,
+                            )
+                        }
                     }
                     if (gameMenuRequest.gameplayAudio) {
                         composable(GameMenuRoute.AUDIO) { LibretroGameplayAudioSettings(gameMenuRequest.game) }

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.console.ReadinessStatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.nativePreviewController
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
 import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
@@ -102,6 +104,34 @@ internal fun CartvaultScreen(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
+            if (page == "controllers") {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SystemToolRow("Back to Console Management", "CARTVAULT") { page = "home" }
+                    Text("Controller Management", style = MaterialTheme.typography.titleLarge)
+                    Text("Console List · Choose a default mapping for this player.")
+                    com.swordfish.lemuroid.lib.library.GameSystem.all().filter {
+                        NativeGameSystems.active(it.id.dbname) &&
+                            (it.systemCoreConfigs.isNotEmpty() || nativePreviewController(it.id) != null)
+                    }.sortedBy { context.getString(it.titleResId) }.forEach {
+                            system ->
+                        SystemToolRow(context.getString(system.titleResId), "Edit console mapping") {
+                            context.startActivity(
+                                android.content.Intent(
+                                    context,
+                                    ControllerSettingsActivity::class.java,
+                                ).putExtra(
+                                    "cartdeck.console",
+                                    system.id.dbname,
+                                ).putExtra("cartdeck.mapping_only", true),
+                            )
+                        }
+                    }
+                }
+                return@Surface
+            }
             if (page == "screenshots") {
                 ScreenshotGallery { page = "home" }
                 return@Surface
@@ -182,6 +212,10 @@ internal fun CartvaultScreen(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    SystemToolRow(
+                        "Controller Management",
+                        "Console defaults and controller testing",
+                    ) { page = "controllers" }
                     val vitaEnabled = NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)
                     val ps3Enabled = ExperimentalConsoles.allowed(context, SystemID.PLAYSTATION_3.dbname)
                     VaultDestinationRow(

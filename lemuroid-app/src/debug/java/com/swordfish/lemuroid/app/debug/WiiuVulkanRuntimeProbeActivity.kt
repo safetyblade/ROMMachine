@@ -441,7 +441,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                         },
                                 ) {
                                     GameMenuLink(
-                                        "Screen: ${presentedScreenLabel()} · switch on resume",
+                                        when (presentedScreens) {
+                                            1 -> "TV · Switch to GamePad"
+                                            2 -> "GamePad · Show TV and GamePad"
+                                            3 -> "TV + GamePad · Switch to TV"
+                                            else -> presentedScreenLabel()
+                                        },
                                     ) {
                                         switchScreen()
                                     }
@@ -830,7 +835,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                     if (event.id == KeyEvent.KEYCODE_BUTTON_MODE) {
                         if (!event.pressed) openMenu()
                     } else if (event.id == StandaloneGripArcLayout.WIIU_SCREEN_ACTION) {
-                        if (!event.pressed && !proController) switchScreen()
+                        if (!event.pressed) switchScreen()
                     } else if (!pivotGate.setSource(event.id, "native-touch", event.pressed)) {
                         touch.key(WiiuPad.touchKey(event.id), event.pressed)
                         // A batch may contain both edges of a short tap.
@@ -971,6 +976,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             lifecycleScope,
             TouchControllerID.WII_CLASSIC,
             cartridge = game?.cartridgeId,
+            console = game?.systemId,
             portCapacity = 4,
         ) { device ->
             presence.port(device.id)?.takeIf {

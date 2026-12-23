@@ -204,8 +204,11 @@ class GameLauncher(
                 ) {
                     Toast.makeText(
                         activity,
-                        "DS dual-screen games require portrait handheld/tablet mode. " +
-                            "They are unavailable in TV and landscape modes.",
+                        if (system.id == SystemID.NDS) {
+                            "DS games require a touchscreen phone or tablet."
+                        } else {
+                            "3DS games require portrait handheld or tablet mode."
+                        },
                         Toast.LENGTH_LONG,
                     ).show()
                     return@launch

@@ -16,6 +16,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.DolphinWidePatch
 import com.swordfish.lemuroid.app.shared.game.DualGlass
 import com.swordfish.lemuroid.app.shared.game.DualScreen
 import com.swordfish.lemuroid.app.shared.game.FrameProgressMonitor
@@ -99,6 +100,7 @@ class GameViewModelRetroGameView(
         data class Loaded(
             val gameData: GameLoader.GameData,
             val retroViewData: GLRetroViewData,
+            val wideCode: String? = null,
         ) : GameState
 
         data object Ready : GameState
@@ -480,6 +482,27 @@ class GameViewModelRetroGameView(
                                 system.id.dbname,
                                 systemCoreConfig,
                             )
+                        val requestWide =
+                            systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN &&
+                                !Riivolution.installed(gameData.game) &&
+                                launchDisplay.own.engineOptions["native:dolphin:wide_patch"] == "on"
+                        val wideCode =
+                            if (requestWide) {
+                                withContext(Dispatchers.IO) {
+                                    DolphinWidePatch.lookup(applicationContext, gameData.gameFiles)
+                                }
+                            } else {
+                                null
+                            }
+                        if (requestWide && wideCode == null) {
+                            withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(
+                                    applicationContext,
+                                    "No matching bundled widescreen patch for this disc. Graphics unchanged.",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
                         val smartVisualStartup =
                             withContext(Dispatchers.IO) {
                                 runCatching {
@@ -522,6 +545,8 @@ class GameViewModelRetroGameView(
                                 dual,
                                 controllerMode,
                                 CoreOptionRefresh.recoveryOverride(system.id),
+                                wideCode?.let { CoreVariable("dolphin_cheats_enabled", "enabled") },
+                                wideCode?.let { CoreVariable("dolphin_cheats_import", "enabled") },
                             )
                         val priorityKeys = priorityOverrides.map { it.key }.toSet()
                         val startupOverrides =
@@ -550,6 +575,7 @@ class GameViewModelRetroGameView(
                             )
                         GameState.Loaded(
                             gameData = launchData,
+                            wideCode = wideCode,
                             retroViewData = retroViewData,
                         )
                     } else {
@@ -701,11 +727,13 @@ class GameViewModelRetroGameView(
             result.getGLRetroEvents()
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
+            currentState.wideCode?.let { result.setCheat(0, true, it, false) }
             coreFrameMs = android.os.SystemClock.elapsedRealtime() - launchStarted
             reportCoreFrameObserved = true
             val firstFrameFields =
                 buildMap {
                     put("actualEngine", systemCoreConfig.coreID.coreName)
+                    if (currentState.wideCode != null) put("widescreenPatch", "requested")
                     if (system.id == SystemID.NDS) put("runtimeReceipt", launchEvidence())
                 }
             withContext(Dispatchers.IO) {

@@ -222,6 +222,12 @@ bool environment(unsigned command, void* data) {
                 }
             }
             s->options["cemu_gpu_api"] = "Vulkan";
+            // Cemu owns the composite viewport and maps full-canvas pointer
+            // coordinates into the DRC subrect. Keep controller ports unchanged.
+            s->options["cemu_number_of_screen_layouts"] = "3";
+            s->options["cemu_screen_layout1"] = "Default Screen";
+            s->options["cemu_screen_layout2"] = "GamePad Screen";
+            s->options["cemu_screen_layout3"] = "Side by Side";
             s->options["cemu_next_screen_layout_button"] = "Tab";
             return true;
         }

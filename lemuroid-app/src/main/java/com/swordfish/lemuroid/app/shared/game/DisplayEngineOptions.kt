@@ -28,6 +28,11 @@ class DisplayEngineOptions(private val context: Context) {
     )
 
     enum class GraphicsCategory(val title: String, val detail: String) {
+        PERFORMANCE("Performance", "Threading and frame pacing"),
+        WIDESCREEN(
+            "Widescreen",
+            "Native aspect, game patches and geometry hacks are separate. Patches only affect supported titles.",
+        ),
         RESOLUTION("HD 3D", "Internal rendering resolution"),
         TEXTURES("HD Textures", "Texture scaling and enhancement"),
         EDGES("Edge Quality", "Anti-aliasing"),
@@ -289,7 +294,8 @@ class DisplayEngineOptions(private val context: Context) {
                             key = "reicast_internal_resolution",
                             title = "Internal resolution",
                             values = listOf("640x480", "800x600", "960x720", "1280x960"),
-                            labels = listOf("Native (640×480)", "1.25× (800×600)", "1.5× (960×720)", "2× (1280×960)"),
+                            labels =
+                                listOf("Native (640×480)", "1.25× (800×600)", "1.5× (960×720)", "2× (1280×960)"),
                             restartRequired = false,
                         ),
                         Option(
@@ -314,8 +320,29 @@ class DisplayEngineOptions(private val context: Context) {
                             restartRequired = false,
                         ),
                         Option(
+                            key = "reicast_threaded_rendering",
+                            title = "Threaded rendering",
+                            values = listOf("disabled", "enabled"),
+                            labels = listOf("Off", "On"),
+                            restartRequired = true,
+                        ),
+                        Option(
+                            key = "reicast_vblank_pacing",
+                            title = "VBlank pacing",
+                            values = listOf("enabled", "disabled"),
+                            labels = listOf("On", "Off"),
+                            restartRequired = true,
+                        ),
+                        Option(
+                            key = "reicast_widescreen_cheats",
+                            title = "Game-specific widescreen patches",
+                            values = listOf("disabled", "enabled"),
+                            labels = listOf("Off", "On"),
+                            restartRequired = true,
+                        ),
+                        Option(
                             key = "reicast_widescreen_hack",
-                            title = "Widescreen hack",
+                            title = "Widescreen geometry hack",
                             values = listOf("disabled", "enabled"),
                             labels = listOf("Off", "On"),
                             restartRequired = false,
@@ -345,15 +372,22 @@ class DisplayEngineOptions(private val context: Context) {
                             restartRequired = true,
                         ),
                         Option(
+                            key = "dolphin_widescreen",
+                            title = "Wii system widescreen",
+                            values = listOf("disabled", "enabled"),
+                            labels = listOf("Standard (4:3)", "Wide (16:9)"),
+                            restartRequired = true,
+                        ),
+                        Option(
                             key = "dolphin_aspect_ratio",
                             title = "Aspect ratio",
                             values = listOf("0", "1", "2"),
-                            labels = listOf("Auto", "Widescreen (16:9)", "Standard (4:3)"),
+                            labels = listOf("Auto", "Force wide (16:9)", "Force standard (4:3)"),
                             restartRequired = false,
                         ),
                         Option(
                             key = "dolphin_widescreen_hack",
-                            title = "Widescreen hack",
+                            title = "Widescreen geometry hack",
                             values = listOf("disabled", "enabled"),
                             labels = listOf("Off", "On"),
                             restartRequired = false,
@@ -484,6 +518,10 @@ class DisplayEngineOptions(private val context: Context) {
         }
 
         fun graphicsCategory(key: String): GraphicsCategory? {
+            if (key in setOf("reicast_threaded_rendering", "reicast_vblank_pacing"))return GraphicsCategory.PERFORMANCE
+            if (key in setOf("reicast_widescreen_cheats", "reicast_widescreen_hack", "dolphin_widescreen_hack")) {
+                return GraphicsCategory.WIDESCREEN
+            }
             val normalized = key.lowercase()
             return when {
                 normalized in
@@ -528,6 +566,7 @@ class DisplayEngineOptions(private val context: Context) {
 
         /** Layout options remain core-owned, including touch-screen geometry. */
         fun isPresentationKey(key: String): Boolean {
+            if (graphicsCategory(key) == GraphicsCategory.WIDESCREEN)return false
             val normalized = key.lowercase()
             return normalized in
                 setOf(

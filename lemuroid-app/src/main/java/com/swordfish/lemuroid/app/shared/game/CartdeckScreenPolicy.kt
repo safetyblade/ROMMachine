@@ -54,8 +54,7 @@ internal object CartdeckScreenPolicy {
         }
 
     /**
-     * Dual-screen DS touch layouts are deliberately NOT adapted to TV or
-     * landscape fullscreen. Portrait handheld/tablet DS remains supported.
+     * DS supports touch layouts in either orientation. Keep the 3DS restriction.
      */
     fun eligibility(
         system: SystemID,
@@ -64,7 +63,9 @@ internal object CartdeckScreenPolicy {
     ): CartdeckScreenEligibility {
         val dualScreen =
             system == SystemID.NDS || system == SystemID.NINTENDO_3DS
-        return if (dualScreen && (screenClass == CartdeckScreenClass.TELEVISION || landscape)) {
+        return if (dualScreen &&
+            (screenClass == CartdeckScreenClass.TELEVISION || (landscape && system == SystemID.NINTENDO_3DS))
+        ) {
             CartdeckScreenEligibility.REQUIRES_PORTRAIT_DUAL_SCREEN
         } else {
             CartdeckScreenEligibility.AVAILABLE

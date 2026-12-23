@@ -1021,6 +1021,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         "cartdeck.game",
                     ) as? com.swordfish.lemuroid.lib.library.db.entity.Game
                 )?.cartridgeId,
+            console = "xbox360",
             portCapacity = 4,
         ) { device -> presence.port(device.id) }
     }

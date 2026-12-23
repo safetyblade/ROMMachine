@@ -38,6 +38,13 @@ internal object NativeSmartVisual {
         val values: Map<String, String>,
     )
 
+    val armsx2Widescreen =
+        StartupOption(
+            ARMSX2_NAMESPACE,
+            "widescreen",
+            "Game-specific widescreen patches",
+            linkedMapOf("off" to "Original · Auto", "on" to "Use matching patch · 4:3 videos"),
+        )
     val armsx2Resolution =
         StartupOption(
             ARMSX2_NAMESPACE,

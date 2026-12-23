@@ -777,7 +777,13 @@ class VitaGameplayActivity : Emulator() {
 
     private val companion = CompanionState()
     private val shortcuts by lazy {
-        NativeControllerMappingSession(this, lifecycleScope, TouchControllerID.PSX_DUALSHOCK, cartridgeId) {
+        NativeControllerMappingSession(
+            this,
+            lifecycleScope,
+            TouchControllerID.PSX_DUALSHOCK,
+            cartridgeId,
+            console = "vita",
+        ) {
             arcPresence.port(it.id)
         }
     }
