@@ -62,7 +62,7 @@ class NativeGuardTests(unittest.TestCase):
 
     def test_exact_pinned_revision_is_full_sha(self):
         self.assertRegex(candidate.SOURCE_SHA, r"^[0-9a-f]{40}$")
-        self.assertEqual("7a999782377e61fb96eca65e476b5ec0d182058e", candidate.SOURCE_SHA)
+        self.assertEqual("1a505bd7714a6a675752fd4a3c32a4aaf78a4eee", candidate.SOURCE_SHA)
         self.assertEqual("29.0.14206865", candidate.NDK_REV)
 
     def test_complete_jni_contract(self):

@@ -107,6 +107,43 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private lateinit var surface: SurfaceView
+    private val refreshVote =
+        com.armsx2.runtime.RefreshRateVote { hz ->
+            if (Build.VERSION.SDK_INT < 31 || !surface.holder.surface.isValid) {
+                false
+            } else {
+                runCatching {
+                    surface.holder.surface.setFrameRate(
+                        hz,
+                        android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                        android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+                    )
+                }.isSuccess
+            }
+        }
+    private var reportedHz = 0f
+
+    private fun updateDisplayTiming() {
+        if (!hostForeground || menu || !surface.holder.surface.isValid) return refreshVote.clear()
+        val screen = surface.display ?: return refreshVote.clear()
+        if (reportedHz != screen.refreshRate) {
+            reportedHz = screen.refreshRate
+            NativeApp.setDisplayRefreshRate(reportedHz)
+        }
+        if (Build.VERSION.SDK_INT < 31) return
+        val mode = screen.mode
+
+        fun android.view.Display.Mode.asVote() =
+            com.armsx2.runtime.RefreshRateVote.Mode(physicalWidth, physicalHeight, refreshRate)
+        refreshVote.update(
+            NativeApp.getNominalFrameRate(),
+            screen.displayId,
+            mode.asVote(),
+            mode.alternativeRefreshRates,
+            screen.supportedModes.map { it.asVote() },
+        )
+    }
+
     private var game: Game? = null
     private var paths: Armsx2Storage.Paths? = null
     private var engine: XboxEngineStore.Selection? = null
@@ -519,7 +556,6 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     NativeApp.initialize(data.gameRoot.absolutePath, data.bios.absolutePath, Build.VERSION.SDK_INT)
                     job.ensureActive()
                     NativeApp.setCustomVulkanDriver("", "", "", "")
-                    NativeApp.setAffinityMode(0) // Let the Samsung scheduler place threads; no Adreno assumptions.
                     val renderer = NativeSmartVisual.armsx2Renderer(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
                     if (renderer == "OpenGL") NativeApp.renderOpenGL() else NativeApp.renderVulkan()
                     NativeSmartVisual.saved(
@@ -561,6 +597,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                 startIfReady()
                 while (!leaving) {
                     if (ready && started && !failed) {
+                        runCatching { updateDisplayTiming() }.onFailure { refreshVote.clear() }
                         val frames = NativeApp.getPresentedFrameCount()
                         gemStats.sample(frames.toLong(), hostForeground && !menu && !failed && !leaving)
                         val driverStatus = NativeApp.getCustomDriverStatus()
@@ -673,8 +710,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         val disc = image ?: return
         if (!ready || started || leaving || !hostForeground || menu || !surface.holder.surface.isValid) return
         NativeApp.onNativeSurfaceCreated()
-        NativeApp.onNativeSurfaceChanged(surface.holder.surface, surface.width, surface.height)
         surface.display?.refreshRate?.let { NativeApp.setDisplayRefreshRate(it) }
+        NativeApp.onNativeSurfaceChanged(surface.holder.surface, surface.width, surface.height)
         gameplayAudio.start()
         started = true
         vm =
@@ -947,11 +984,16 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         height: Int,
     ) {
         viewportAudit.observe(width, height)
-        if (ready && started && holder.surface.isValid) NativeApp.onNativeSurfaceChanged(holder.surface, width, height)
+        if (ready && started && holder.surface.isValid) {
+            surface.display?.refreshRate?.let { NativeApp.setDisplayRefreshRate(it) }
+            NativeApp.onNativeSurfaceChanged(holder.surface, width, height)
+        }
         startIfReady()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        refreshVote.surfaceDestroyed()
+        reportedHz = 0f
         viewportAudit.observe(0, 0)
         releaseInput()
         if (ready) NativeApp.onNativeSurfaceDestroyed()
@@ -980,6 +1022,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onPause() {
+        refreshVote.clear()
         physicalMapping.stop()
         menuEdge.clear()
         hostForeground = false

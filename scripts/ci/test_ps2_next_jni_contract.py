@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PS2-NEXT-C debug JNI callback contract from audited ARMSX2 source.
 
-Pins method signatures from ARMSX2 7a999782377e61fb96eca65e476b5ec0d182058e:
+Pins method signatures from ARMSX2 1a505bd7714a6a675752fd4a3c32a4aaf78a4eee:
 platforms/android/app/src/main/cpp/native-lib.cpp and
 common/HTTPDownloaderAndroid.cpp. This guards debug bridge source, not
 a running native library or full production Java/HTTP feature compatibility.
@@ -18,6 +18,7 @@ BIOS = REPO / "lemuroid-app/src/debug/java/com/armsx2/BiosInfo.kt"
 # C++ GetStaticMethodID entries from pinned native-lib.cpp and their JNI
 # descriptors, intentionally exact to catch silent API signature drift.
 CALLBACKS = {
+    "onEyeToyCameraWanted": "()V",
     "vmSetPaused": "(Z)V",
     "onPadRumble": "(III)V",
     "playSound": "(Ljava/lang/String;)V",

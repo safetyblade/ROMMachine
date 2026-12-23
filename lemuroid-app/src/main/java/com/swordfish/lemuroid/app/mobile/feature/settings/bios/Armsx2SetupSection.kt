@@ -106,7 +106,7 @@ internal fun Armsx2SetupSection() {
                     android.app.AlertDialog.Builder(context).setTitle("ARMSX2 / PCSX2 — GNU GPLv3")
                         .setMessage(
                             "Source: github.com/ARMSX2/ARMSX2\n" +
-                                "Pinned revision: 7a999782377e61fb96eca65e476b5ec0d182058e\n\n$licence",
+                                "Pinned revision: 1a505bd7714a6a675752fd4a3c32a4aaf78a4eee\n\n$licence",
                         )
                         .setPositiveButton("Close", null).show()
                 }

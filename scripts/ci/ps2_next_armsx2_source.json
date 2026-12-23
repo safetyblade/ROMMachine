@@ -2,7 +2,7 @@
   "system": "ps2",
   "target": "ARMSX2 JNI Android ARM64",
   "upstream": "https://github.com/ARMSX2/ARMSX2",
-  "pinned_sha": "7a999782377e61fb96eca65e476b5ec0d182058e",
+  "pinned_sha": "1a505bd7714a6a675752fd4a3c32a4aaf78a4eee",
   "ndk": "29.0.14206865",
   "android_host_page_models": [
     4096,

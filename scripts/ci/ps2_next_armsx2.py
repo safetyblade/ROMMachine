@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from verify_gamecube_core import verify_android_elf
 
 UPSTREAM = "https://github.com/ARMSX2/ARMSX2.git"
-SOURCE_SHA = "7a999782377e61fb96eca65e476b5ec0d182058e"
+SOURCE_SHA = "1a505bd7714a6a675752fd4a3c32a4aaf78a4eee"
 NDK_REV = "29.0.14206865"
 # Source-pinned shaderc DEPS from ARMSX2's vendored shaderc tree.  The
 # upstream snapshot contains CMake but omits these source checkouts.
@@ -45,6 +45,11 @@ REQUIRED_JNI = (
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceChanged",
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceDestroyed",
     "Java_kr_co_iefriends_pcsx2_NativeApp_setPadButton",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_setPadButtonForPort",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_enablePad2",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_setMultitap",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_hasActiveVM",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_getNominalFrameRate",
     "Java_kr_co_iefriends_pcsx2_NativeApp_setAudioVolume",
     "Java_kr_co_iefriends_pcsx2_NativeApp_shutdown",
 )
@@ -323,22 +328,26 @@ def locate_build(source, stem):
     return max(found, key=lambda p: p.stat().st_mtime_ns)
 
 
-def build_one(source, output_dir, page, readelf):
-    if page not in (4096, 16384):
-        raise ValueError("Unsupported page model")
-    name = "emucore_4k" if page == 4096 else "emucore_16k"
+def build_core(source):
+    # 3.0.4 detects 4/16 KiB via sysconf at load. Keep the host's two
+    # install names while compiling and checking one runtime-page core.
+    if "DetectHostPageSize()" not in (source / "common/Linux/LnxHostSys.cpp").read_text():
+        raise ValueError("Runtime page detection missing")
     root = source / "platforms/android"
     if not (source / WRAPPER).is_file():
         raise ValueError("Pinned upstream Android Gradle wrapper missing")
-    run_gradle("bash", root / "gradlew", ":app:cleanCxx", cwd=root)
     run_gradle(
         "bash", root / "gradlew", ":app:externalNativeBuildGithubDebug",
         "-Parmsx2.ndkVersion=" + NDK_REV,
-        "-Parmsx2.hostPageSize=0x" + format(page, "x"),
-        "-Parmsx2.nativeLibName=" + name,
         "--no-daemon", "--max-workers=2", cwd=root,
     )
-    built = locate_build(source, name)
+    return locate_build(source, "emucore")
+
+
+def stage_page(source, built, output_dir, page, readelf):
+    if page not in (4096, 16384):
+        raise ValueError("Unsupported page model")
+    name = "emucore_4k" if page == 4096 else "emucore_16k"
     details = validate_native(built, readelf)
     page_dir = output_dir / ("page-" + str(page))
     page_dir.mkdir(parents=True, exist_ok=False)
@@ -398,8 +407,9 @@ def execute(args):
     sizes = (4096, 16384) if args.pages == "both" else (
         (4096,) if args.pages == "4k" else (16384,)
     )
+    built = build_core(source)
     for page in sizes:
-        report["artifacts"].append(build_one(source, binaries, page, readelf))
+        report["artifacts"].append(stage_page(source, built, binaries, page, readelf))
     report["result"] = "NATIVE_SOURCE_BUILD_VERIFIED_ONLY"
     report["verified_at_utc"] = datetime.now(timezone.utc).isoformat()
     (root / "native-evidence.json").write_text(
