@@ -347,6 +347,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   }
                 },
                 "required": [
@@ -389,6 +422,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   },
                   "presets": {
                     "type": "array",
@@ -443,6 +509,39 @@
                   "collapsed": {
                     "type": "boolean"
                   },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
+                  },
                   "points": {
                     "type": "array",
                     "items": {
@@ -495,6 +594,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   }
                 },
                 "required": [
@@ -537,6 +669,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   },
                   "points": {
                     "type": "array",
@@ -590,6 +755,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   },
                   "initial": {
                     "type": "integer",
@@ -672,6 +870,39 @@
                   "collapsed": {
                     "type": "boolean"
                   },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
+                  },
                   "initial": {
                     "type": "integer",
                     "minimum": -1000000,
@@ -753,6 +984,39 @@
                   "collapsed": {
                     "type": "boolean"
                   },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
+                  },
                   "initial": {
                     "type": "integer",
                     "minimum": -1000000,
@@ -833,6 +1097,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   },
                   "initial": {
                     "type": "integer",
@@ -926,6 +1223,39 @@
                   "collapsed": {
                     "type": "boolean"
                   },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
+                  },
                   "players": {
                     "type": "array",
                     "items": {
@@ -978,6 +1308,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   },
                   "turns": {
                     "type": "integer",
@@ -1032,6 +1395,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   }
                 },
                 "required": [
@@ -1074,6 +1470,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   },
                   "sides": {
                     "type": "integer",
@@ -1135,6 +1564,39 @@
                   "collapsed": {
                     "type": "boolean"
                   },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
+                  },
                   "points": {
                     "type": "array",
                     "items": {
@@ -1187,6 +1649,39 @@
                   },
                   "collapsed": {
                     "type": "boolean"
+                  },
+                  "shortLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 18
+                  },
+                  "icon": {
+                    "enum": [
+                      "time",
+                      "health",
+                      "score",
+                      "goal"
+                    ]
+                  },
+                  "group": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "compact": {
+                    "enum": [
+                      "read",
+                      "actions"
+                    ]
+                  },
+                  "presentation": {
+                    "enum": [
+                      "micro",
+                      "mini",
+                      "expanded"
+                    ]
                   },
                   "operation": {
                     "enum": [

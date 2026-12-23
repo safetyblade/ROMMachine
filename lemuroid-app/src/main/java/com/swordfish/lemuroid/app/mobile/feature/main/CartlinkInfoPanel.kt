@@ -29,6 +29,8 @@ internal class CartlinkInfoOptions(
     val otherPins: List<CartlinkReference>,
     val toggleCompact: () -> Unit,
     val toggleCycle: () -> Unit,
+    val micro: Boolean = false,
+    val toggleMicro: () -> Unit = {},
 )
 
 // Measure in reading coordinates. The outer placement, hit region and drag deltas stay

@@ -81,6 +81,8 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
     val raw = reference.interactiveCard ?: return
     val card = remember(raw) { CartlinkCardContract.parse(raw) } ?: return
     val store = LocalCartlinkCardPreferences.current
+    val mini = miniMode
+    val glance = LocalGlance.current
     val stateKey = remember(reference.companionId, raw) { CartlinkCardState.key(reference.companionId, card, raw) }
     var saved by remember(store, stateKey) { mutableStateOf(CartlinkCardState.read(store, stateKey).orEmpty()) }
 
@@ -141,6 +143,20 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                             "Practice steps · $step/${card.steps.size}",
                         ),
                     )
+                    if (!glance) {
+                        Row {
+                            ToolButton("Back step") {
+                                auto = false
+                                capture = null
+                                update((step - 1).coerceAtLeast(0).toString())
+                            }
+                            ToolButton(if (step < card.steps.size)"Advance" else "Retry") {
+                                auto = false
+                                capture = null
+                                update(if (step < card.steps.size)(step + 1).toString() else "0")
+                            }
+                        }
+                    }
                     return@Column
                 }
                 Text("Practice steps · $step/${card.steps.size}", style = MaterialTheme.typography.labelMedium)
@@ -229,6 +245,20 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
             is CartlinkCard.Checklist -> {
                 val done = saved.split(",").filter { id -> card.entries.any { it.id == id } }.toSet()
                 Text("${done.size}/${card.entries.size} complete", style = MaterialTheme.typography.labelMedium)
+                if (mini) {
+                    if (!glance) {
+                        val nav = remember(store, stateKey) { store?.let { ToolStore(it, "layout.$stateKey.") } }
+                        val index = nav?.get("objective")?.toIntOrNull()?.takeIf { it in card.entries.indices } ?: 0
+                        val entry = card.entries[index]
+                        ToolButton((if (entry.id in done)"✓ " else "○ ") + entry.label) {
+                            update(
+                                (if (entry.id in done)done - entry.id else done + entry.id).sorted().joinToString(","),
+                            )
+                        }
+                        MiniNav(index, card.entries.size, "objective") { nav?.set("objective", it.toString()) }
+                    }
+                    return@Column
+                }
                 card.entries.forEach { entry ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = entry.id in done, onCheckedChange = { checked ->
@@ -241,6 +271,16 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
             }
             is CartlinkCard.MapCard -> {
                 val selected = card.markers.firstOrNull { it.id == saved } ?: card.markers.first()
+                if (mini) {
+                    Text(card.region)
+                    Text(selected.label)
+                    if (!glance) {
+                        MiniNav(card.markers.indexOf(selected), card.markers.size, "waypoint") {
+                            update(card.markers[it].id)
+                        }
+                    }
+                    return@Column
+                }
                 val accent = MaterialTheme.colorScheme.primary
                 val ink = MaterialTheme.colorScheme.onSurfaceVariant
                 val surface = MaterialTheme.colorScheme.surfaceVariant
@@ -293,13 +333,14 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     drawRect(surface)
                     drawRect(accent, size = Size(size.width * count.toFloat() / card.target, size.height))
                 }
+                if (glance)return@Column
                 Row {
                     TextButton(onClick = { update((count - 1).toString()) }, enabled = count > 0) { Text("−1") }
                     TextButton(
                         onClick = { update((count + 1).toString()) },
                         enabled = count < card.target,
                     ) { Text("+1") }
-                    TextButton(onClick = { update(card.initial.toString()) }) { Text("Reset") }
+                    if (!mini) TextButton(onClick = { update(card.initial.toString()) }) { Text("Reset") }
                 }
             }
             is CartlinkCard.Calculator -> {
@@ -314,23 +355,27 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                         "divide" -> "÷"
                         else -> "% of (right percent of left)"
                     }
-                Text(operation, style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(
-                    value = left,
-                    onValueChange = { update(it.filter { c -> c in "0123456789.-" }.take(20) + "|" + right) },
-                    label = { Text(card.left) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                OutlinedTextField(
-                    value = right,
-                    onValueChange = { update(left + "|" + it.filter { c -> c in "0123456789.-" }.take(20)) },
-                    label = { Text(card.right) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+                if (mini) {
+                    if (!glance) MiniOperands(left, right, operation) { a, b -> update("$a|$b") }
+                } else {
+                    Text(operation, style = MaterialTheme.typography.labelMedium)
+                    OutlinedTextField(
+                        value = left,
+                        onValueChange = { update(it.filter { c -> c in "0123456789.-" }.take(20) + "|" + right) },
+                        label = { Text(card.left) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    OutlinedTextField(
+                        value = right,
+                        onValueChange = { update(left + "|" + it.filter { c -> c in "0123456789.-" }.take(20)) },
+                        label = { Text(card.right) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
                 val result =
                     left.toDoubleOrNull()?.let { a ->
                         right.toDoubleOrNull()?.let { b -> CartlinkCardContract.calculate(card.operation, a, b) }
@@ -346,13 +391,17 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     resultText,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                TextButton(onClick = { update("") }) { Text("Reset") }
+                if (!mini) TextButton(onClick = { update("") }) { Text("Reset") }
             }
             is CartlinkCard.Comparison -> {
                 val max = card.values.maxOf { kotlin.math.abs(it.value) }.coerceAtLeast(1.0)
                 val accent = MaterialTheme.colorScheme.primary
                 val surface = MaterialTheme.colorScheme.surfaceVariant
                 val sorted = if (saved == "rank") card.values.sortedByDescending { it.value } else card.values
+                if (mini) {
+                    sorted.take(2).forEach { Text("${it.label} · ${it.value} ${card.unit}") }
+                    return@Column
+                }
                 sorted.forEach { row ->
                     Text("${row.label}: ${row.value} ${card.unit}", style = MaterialTheme.typography.bodySmall)
                     Canvas(Modifier.fillMaxWidth().height(6.dp)) {

@@ -57,9 +57,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -408,7 +411,21 @@ internal fun ReferenceOverlay(
     val xbox = game.systemId == SystemID.XBOX.dbname || game.systemId == SystemID.XBOX360.dbname
     var size by remember(store) { mutableStateOf(store.getInt("size", 1).coerceIn(0, 2)) }
     var turned by remember(store) { mutableStateOf(store.getBoolean("turned", false)) }
-    var compact by remember(store) { mutableStateOf(store.getBoolean("compact", false)) }
+    val hint =
+        remember(card) {
+            val panel = card?.interactiveCard?.let { CartlinkCardContract.parse(it) } as? CartlinkCard.Panel
+            panel?.tools?.firstOrNull()?.optString("presentation")
+        }
+    val modes =
+        remember(workspaceKey, companion) {
+            context.getSharedPreferences("reference-$workspaceKey-$companion-level", 0)
+        }
+    var compact by remember(store, hint) {
+        mutableStateOf(modes.getBoolean("compact", store.getBoolean("compact", hint in listOf("mini", "micro"))))
+    }
+    var micro by remember(store, hint) {
+        mutableStateOf(modes.getBoolean("micro", store.getBoolean("micro", hint == "micro")))
+    }
     var cycle by remember(store) { mutableStateOf(store.getBoolean("cycle", false)) }
 
     fun resize(tier: Int) {
@@ -430,7 +447,17 @@ internal fun ReferenceOverlay(
             if (companion == CartlinkRegistry.POKEDECK_ID) emptyList() else state.otherPins(),
             toggleCompact = {
                 compact = !compact
+                micro = false
+                modes.edit().putBoolean("compact", compact).putBoolean("micro", false).apply()
+                store.edit().putBoolean("micro", false).apply()
                 store.edit().putBoolean("compact", compact).apply()
+            },
+            micro = compact && micro,
+            toggleMicro = {
+                compact = true
+                micro = !micro
+                modes.edit().putBoolean("compact", true).putBoolean("micro", micro).apply()
+                store.edit().putBoolean("compact", true).putBoolean("micro", micro).apply()
             },
             toggleCycle = {
                 cycle = !cycle
@@ -445,7 +472,15 @@ internal fun ReferenceOverlay(
         var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
         var left by remember(store) { mutableStateOf(store.getBoolean("left", false)) }
         val canSplit = maxWidth > maxHeight && maxWidth >= 660.dp && maxHeight >= 260.dp
-        val split = dock && canSplit && card != null && !state.hidden && !state.fullyHidden
+        val dual = game.systemId in setOf(SystemID.NDS.dbname, SystemID.NINTENDO_3DS.dbname, SystemID.WII_U.dbname)
+        val visible = card != null && !state.hidden && !state.fullyHidden
+        var edge by remember(store) { mutableStateOf(store.getString("edge", "").orEmpty()) }
+        val horizontal = visible && compact && !turned && (edge.isNotEmpty() || dual && !canSplit)
+        val split = !horizontal && (dock || dual && compact) && canSplit && visible
+        var measured by remember(store, compact, micro) { mutableStateOf(if (micro)144.dp else 202.dp) }
+        val stripAnchor = if (edge == "bottom") Alignment.BottomCenter else Alignment.TopCenter
+        val stripHeight = minOf(maxHeight * 0.45f, measured + 12.dp)
+        val density = LocalDensity.current
         val dockWidth = if (split) minOf((190 + size * 24).dp, maxWidth * 0.32f) else 0.dp
         val geometry = remember(workspaceKey) { CartlinkGeometry() }
         CompositionLocalProvider(LocalCartlinkGeometry provides geometry) {
@@ -453,6 +488,11 @@ internal fun ReferenceOverlay(
             val safePadding = WindowInsets.safeDrawing.asPaddingValues()
             val allocation =
                 when {
+                    horizontal && edge == "bottom" ->
+                        PaddingValues(
+                            bottom = stripHeight + safePadding.calculateBottomPadding(),
+                        )
+                    horizontal -> PaddingValues(top = stripHeight + safePadding.calculateTopPadding())
                     !split -> PaddingValues(0.dp)
                     left -> PaddingValues(start = dockWidth + safePadding.calculateStartPadding(direction))
                     else -> PaddingValues(end = dockWidth + safePadding.calculateEndPadding(direction))
@@ -653,7 +693,12 @@ internal fun ReferenceOverlay(
                             docked = dock,
                             split = split,
                             chassis = appearance.tokens.chassis,
-                            drag = if (split) Modifier else drag,
+                            drag = if (split || horizontal) Modifier else drag,
+                            edge = edge,
+                            setEdge = {
+                                edge = it
+                                store.edit().putString("edge", it).apply()
+                            },
                             state = state,
                             game = game,
                             side = if (canSplit) left else null,
@@ -668,7 +713,19 @@ internal fun ReferenceOverlay(
                             maxWidth = maxWidth,
                             maxHeight = maxHeight,
                             modifier =
-                                (if (split) panel.then(exclusion) else movable).testTag(
+                                (
+                                    when {
+                                        horizontal ->
+                                            Modifier
+                                                .align(stripAnchor)
+                                                .heightIn(max = maxHeight * 0.45f)
+                                                .onSizeChanged { measured = with(density) { it.height.toDp() } }.then(
+                                                    exclusion,
+                                                )
+                                        split -> panel.then(exclusion)
+                                        else -> movable
+                                    }
+                                ).testTag(
                                     if (dock) "cartlink-docked" else "cartlink-floating",
                                 ).confirmCardDraw(workspaceKey, card),
                             onToggleDock = {
@@ -731,9 +788,12 @@ internal fun CartlinkNativeReferenceCard(
     game: Game,
     side: Boolean?,
     selectSide: (Boolean) -> Unit,
+    edge: String,
+    setEdge: (String) -> Unit,
 ) {
     val info = LocalCartlinkInfo.current ?: return
     val mini = info.compact
+    var focused by remember(card) { mutableStateOf(false) }
     var tools by remember(locked, docked) { mutableStateOf(false) }
     var advanced by remember(tools) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -745,6 +805,12 @@ internal fun CartlinkNativeReferenceCard(
         when {
             tools -> if (split) 324.dp else 360.dp
             library -> 244.dp
+            mini && card.interactiveCard != null && card.companionId != CartlinkRegistry.FIGHTDEX_ID ->
+                when {
+                    split -> maxWidth
+                    maxWidth >= 900.dp -> minOf(maxWidth, (548 + sizeTier * 180).dp)
+                    else -> minOf(maxWidth, (352 + sizeTier * 96).dp)
+                }
             mini -> (166 + sizeTier * 18).dp
             else -> (188 + sizeTier * 22).dp
         }.coerceAtMost(if (rotate) maxHeight else maxWidth)
@@ -773,6 +839,46 @@ internal fun CartlinkNativeReferenceCard(
     val background = if (split) androidx.compose.ui.graphics.lerp(colors.surface, chassis, 0.4f) else colors.surface
     val inlineTitle = !split && !mini && !tools && !library && !pokemon && card.title.length <= 24
     val tight = !split && !tools && !library
+    val headerPager = remember(card) { mutableStateOf<MiniPager?>(null) }
+    val inlinePager =
+        tight && !rotate && mini && maxHeight > maxWidth &&
+            MiniLayout.inlinePager(width.value, maxHeight.value, LocalDensity.current.fontScale)
+
+    if (focused) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { focused = false }) {
+            val first = remember { FocusRequester() }
+            LaunchedEffect(first) { first.requestFocus() }
+            Surface(
+                shape = shape,
+                tonalElevation = 4.dp,
+                modifier =
+                    Modifier.onPreviewKeyEvent { key ->
+                        val event = key.nativeKeyEvent
+                        if (event.keyCode == android.view.KeyEvent.KEYCODE_BUTTON_B) {
+                            if (event.action == android.view.KeyEvent.ACTION_UP) focused = false
+                            true
+                        } else {
+                            false
+                        }
+                    },
+            ) {
+                Column(
+                    Modifier.width(
+                        384.dp,
+                    ).heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(12.dp),
+                ) {
+                    Text("CARTLINK · Controller focus", color = colors.primary)
+                    TextButton(modifier = Modifier.focusRequester(first), onClick = { focused = false }) {
+                        Text("Return to gameplay")
+                    }
+                    CompositionLocalProvider(LocalGlance provides false) {
+                        CartlinkReferenceBody(card, sizeTier, false, 1f, split)
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(
         (if (tools) setupModifier else modifier).turnInformation(
             rotate,
@@ -816,6 +922,16 @@ internal fun CartlinkNativeReferenceCard(
             } else {
                 if (!library) {
                     CartlinkSetupIcon({ tools = true }, onHide, colors.primary)
+                }
+                if (mini && !library && width >= 236.dp) {
+                    TextButton(onClick = info.toggleMicro, contentPadding = PaddingValues(2.dp)) {
+                        Text(if (info.micro) "Mini" else "Micro")
+                    }
+                }
+                if (inlinePager) {
+                    headerPager.value?.let { pager ->
+                        Box(Modifier.weight(1f)) { pager.Controls() }
+                    }
                 }
                 if (inlineTitle) {
                     TextButton(
@@ -936,7 +1052,43 @@ internal fun CartlinkNativeReferenceCard(
                     }
                 }
                 if (!advanced) {
+                    option("Controller focus") {
+                        tools = false
+                        if (!mini) info.toggleCompact()
+                        focused = true
+                    }
+                    section("Presentation")
+                    choices(
+                        listOf("Micro", "Mini", "More"),
+                        if (info.micro) {
+                            0
+                        } else if (mini) {
+                            1
+                        } else {
+                            2
+                        },
+                    ) { index ->
+                        if (index == 0 && !info.micro || index == 1 && info.micro) {
+                            info.toggleMicro()
+                        } else if (index == 1 && !mini || index == 2 && mini) {
+                            info.toggleCompact()
+                        }
+                        tools = false
+                    }
                     section("Position")
+                    if (mini && !info.turned) {
+                        choices(
+                            listOf("Free", "Top", "Bottom"),
+                            when (edge) {
+                                "top" -> 1
+                                "bottom" -> 2
+                                else -> 0
+                            },
+                        ) {
+                            setEdge(listOf("", "top", "bottom")[it])
+                            tools = false
+                        }
+                    }
                     choices(
                         if (side == null) listOf("Float", "Auto place") else listOf("Float", "Left dock", "Right dock"),
                         if (!docked) {
@@ -948,6 +1100,7 @@ internal fun CartlinkNativeReferenceCard(
                         },
                     ) { index ->
                         tools = false
+                        setEdge("")
                         if (index != 0 && side != null) {
                             selectSide(index == 1)
                         } else if (docked != (index != 0)) {
@@ -1020,6 +1173,7 @@ internal fun CartlinkNativeReferenceCard(
                     TextButton(onClick = state::returnLive) { Text("Return to Live") }
                 }
             }
+            if (tools && card.companionId != CartlinkRegistry.FIGHTDEX_ID) return@Column
             // Keep the current practice step and page alive behind the settings sheet.
             Column(
                 if (tools) {
@@ -1031,7 +1185,11 @@ internal fun CartlinkNativeReferenceCard(
                     Modifier
                 },
             ) {
-                CartlinkReferenceBody(card, sizeTier, false, 1f, split)
+                CompositionLocalProvider(
+                    LocalMiniPager provides if (inlinePager) headerPager else null,
+                    LocalGlance provides info.micro,
+                    LocalPanelHeight provides (if (rotate)maxWidth else maxHeight).value.toInt(),
+                ) { CartlinkReferenceBody(card, sizeTier, false, 1f, split) }
             }
         }
         if (split && !mini && !tools && !library && !info.turned) {
@@ -1106,7 +1264,7 @@ private fun CartlinkReferenceBody(
     if (training && !mini) {
         TextButton(onClick = { training = false }) { Text("Move reference") }
     }
-    if (mini && interactive !is CartlinkCard.Combo && interactive !is CartlinkCard.Playlist) {
+    if (mini && interactive == null) {
         CartlinkInfoPanel(card)
         return
     }

@@ -21,12 +21,16 @@ export function validateTool(x){
  const fail=()=>{throw Error("Invalid panel instrument "+(x?.id||""))}
  if(!x||!instrumentNames.includes(x.type)||typeof x.id!=="string"||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(x.id))fail()
  const fields=instrumentFields[x.type]
- const allowed=["id","type","label","revision","scope","reset","collapsed",...Object.keys(fields)]
+ const allowed=["id","type","label","revision","scope","reset","collapsed","shortLabel","icon","compact","group","presentation",...Object.keys(fields)]
  if("initial" in fields)allowed.push("target","unit","down")
  if(Object.keys(x).some(k=>!allowed.includes(k)))fail()
  function number(v,min,max){if(!Number.isInteger(v)||v<min||v>max)fail()}
  function text(v,n){if(typeof v!=="string"||!v.trim()||v.length>n||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v))fail()}
  text(x.label,40)
+ if("shortLabel" in x)text(x.shortLabel,18)
+ for(const [key,options] of Object.entries({icon:["time","health","score","goal"],group:["A","B","C"],compact:["read","actions"],presentation:["micro","mini","expanded"]})){
+   if(key in x&&!options.includes(x[key]))fail()
+ }
  if("scope" in x&&x.scope!=="cartridge"||"reset" in x&&!["initial","confirm"].includes(x.reset)||"collapsed" in x&&typeof x.collapsed!=="boolean")fail()
  if("revision"in x)number(x.revision,1,9999)
  if("unit"in x)text(x.unit,16)

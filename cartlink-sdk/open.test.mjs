@@ -16,7 +16,7 @@ import { species, fighting } from './export/compatible.mjs'
 import { validateWebManifest } from './publishing/release.mjs'
 
 test('editable templates and actual offline exports round trip', () => {
-  assert.equal(Object.keys(templates).length, 12)
+  assert.equal(Object.keys(templates).length, 13)
   for (const t of Object.keys(templates)) {
     const p = releasePack({ ...newPack(), records: [templateRecord(t)] })
     assert.deepEqual(parsePack(serializePack(p)), p)
