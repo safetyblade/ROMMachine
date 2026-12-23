@@ -249,6 +249,7 @@ class BaseGameScreenViewModel(
             statesManager,
             statesPreviewManager,
             sideEffects,
+            inputs::afterStateRestore,
         )
 
     val loadingState = MutableStateFlow(false)
@@ -516,6 +517,8 @@ class BaseGameScreenViewModel(
 
     /** Wii controller preference is independent of game progress and engine version. */
     val cartridgeSessionKey: String = "${game.systemId}_${game.id}"
+
+    fun resetControllerConnections() = inputs.resetConnections()
 
     fun selectedWiiControllerName(): String? = inputs.selectedControllerName()
 

@@ -11,6 +11,7 @@ inline uint64_t nowUs() {
 }
 inline std::atomic<uint64_t> run_calls{0}, run_returns{0}, run_started_us{0}, last_run_us{0};
 inline std::atomic<uint64_t> max_run_us{0}, max_fence_us{0};
+inline std::atomic<uint64_t> log_calls{0}, log_callback_us{0};
 inline std::atomic<uint64_t> video_callback_us{0}, audio_callback_us{0};
 inline std::atomic<uint64_t> max_run_video_us{0}, max_run_audio_us{0};
 struct CallbackTimer {
@@ -40,6 +41,8 @@ inline std::string report() {
     const auto start = gpu_started_us.load();
     const auto guestStart = run_started_us.load();
     return "\nrun_calls=" + std::to_string(run_calls.load()) +
+        "\ncore_log_calls=" + std::to_string(log_calls.load()) +
+        "\ncore_log_callback_us=" + std::to_string(log_callback_us.load()) +
         "\nrun_returns=" + std::to_string(run_returns.load()) +
         "\nrun_age_ms=" + std::to_string(guestStart ? (nowUs() - guestStart) / 1000 : 0) +
         "\nlast_run_us=" + std::to_string(last_run_us.load()) +

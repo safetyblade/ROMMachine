@@ -18,6 +18,7 @@ object Xbox360ContentIdentity {
         val titleId: String?,
         val fullArcadeLicensees: Set<ULong>,
         val arcade: Boolean = false,
+        val packageTitle: String? = null,
     ) {
         fun fullLicenseLaunchOption(xuid: String): String? =
             "--license_mask=1".takeIf { xuid.toULongOrNull(16) in fullArcadeLicensees }
@@ -121,6 +122,33 @@ object Xbox360ContentIdentity {
         return Result(false, "No Xbox 360 default.xex found; an original Xbox XBE disc is a different console")
     }
 
+    // XenDroid stfs_xbox.h, XContentHeader + packed XContentMetadata.
+    // The title and nine original language fields are fixed-size UTF-16BE.
+    private fun packageTitle(channel: SeekableByteChannel): String? {
+        fun label(
+            offset: Long,
+            size: Int,
+        ): String? {
+            val raw = read(channel, offset, size) ?: return null
+            val name = String(raw, Charsets.UTF_16BE).substringBefore('\u0000').trim()
+            return name.takeIf {
+                it.isNotBlank() &&
+                    it.none { c ->
+                        c.isISOControl() || c == '\uFFFD' || Character.getType(c) == Character.FORMAT.toInt()
+                    }
+            }
+        }
+        return label(0x1691, 128) ?: (0..8).firstNotNullOfOrNull { label(0x411L + it * 256, 256) }
+    }
+
+    fun displayTitle(
+        current: String?,
+        identity: PackageIdentity?,
+    ): String? {
+        val title = identity?.packageTitle ?: return null
+        return title.takeIf { current.isNullOrBlank() || current.matches(Regex("(?i)[a-f0-9]{16,64}(?:[.]xcp)?")) }
+    }
+
     /** STFS/SVOD package header check, shared by named .xcp packages and extensionless XBLA dumps. */
     private fun probePackage(channel: SeekableByteChannel): Result {
         val header = read(channel, 0, 0x3AD)
@@ -142,7 +170,19 @@ object Xbox360ContentIdentity {
                     } else {
                         emptySet()
                     }
-                PackageIdentity(volume == 1, titleId, licensees, volume == 0 && metadata.getInt(0x344) == 0xD0000)
+                PackageIdentity(
+                    volume == 1,
+                    titleId,
+                    licensees,
+                    volume == 0 && metadata.getInt(0x344) == 0xD0000,
+                    if (volume == 0 && titleId != null && metadata.getInt(0x348) in 1..2) {
+                        packageTitle(
+                            channel,
+                        )
+                    } else {
+                        null
+                    },
+                )
             } else {
                 null
             }

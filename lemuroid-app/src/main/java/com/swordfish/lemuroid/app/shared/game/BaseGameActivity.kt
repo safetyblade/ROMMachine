@@ -30,6 +30,7 @@ import com.swordfish.lemuroid.app.shared.coreoptions.CoreOption
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelSideEffects
+import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.rumble.RumbleManager
@@ -492,6 +493,15 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     private val loadingEscape = com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge()
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (ControllerHardwareProfile.isGamepadBack(event)) {
+            // Keep the original Android source and device identity for port routing.
+            return super.dispatchKeyEvent(
+                KeyEvent(
+                    event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_BUTTON_SELECT,
+                    event.repeatCount, event.metaState, event.deviceId, event.scanCode, event.flags, event.source,
+                ),
+            )
+        }
         if (::baseGameScreenViewModel.isInitialized && baseGameScreenViewModel.isPreparingLaunch() &&
             event.keyCode in
             setOf(
@@ -778,6 +788,9 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             }
             if (data?.getBooleanExtra(GameMenuContract.RESULT_QUIT, false) == true) {
                 baseGameScreenViewModel.requestFinish()
+            }
+            if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET_CONNECTIONS, false) == true) {
+                baseGameScreenViewModel.resetControllerConnections()
             }
             if (data?.hasExtra(GameMenuContract.RESULT_CHANGE_WII_CONTROLLER) == true) {
                 data.getStringExtra(GameMenuContract.RESULT_CHANGE_WII_CONTROLLER)

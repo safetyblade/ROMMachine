@@ -6,6 +6,8 @@ class GameLoaderException(val error: GameLoaderError, cause: Throwable? = null) 
 sealed class GameLoaderError {
     object GLIncompatible : GameLoaderError()
 
+    data class Staging(val reason: String, val recovery: String) : GameLoaderError()
+
     object Generic : GameLoaderError()
 
     data class DiscFamily(val recovery: String) : GameLoaderError()

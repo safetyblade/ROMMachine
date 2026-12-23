@@ -32,7 +32,10 @@
 namespace {
 std::atomic<bool> stop_requested{false};
 SessionControl session_control;
-WiiuInputLatch input_latch, second_latch;
+std::array<WiiuInputLatch, 4> latches;
+// Keep existing WPAD channel numbers stable across disconnects. The core
+// compacts channels on a topology change. Grow only, until the next title.
+std::atomic<unsigned> requested_ports{2};
 std::atomic<unsigned> frame_count{0};
 std::atomic<unsigned> image_width{0}, image_height{0};
 std::atomic<uint64_t> submitted_audio{0};
@@ -51,10 +54,9 @@ std::mutex diagnostics_mutex;
 std::string gpu_diagnostics;
 std::string native_error;
 std::atomic<bool> renderer_ready{false};
-std::array<std::atomic<int16_t>, 8> axes{};
+std::array<std::atomic<int16_t>, 16> axes{};
 void clearPads() {
-    input_latch.clear();
-    second_latch.clear();
+    for (auto& pad : latches) pad.clear();
     for (auto& axis : axes) axis.store(0);
 }
 std::atomic<int16_t> pointer_x{0}, pointer_y{0};
@@ -73,6 +75,9 @@ void stage(const char* value) {
     }
 }
 void coreLog(enum retro_log_level level, const char* fmt, ...) {
+    // Includes logcat, waiting for the trace lock and file I/O across callback threads.
+    WiiuMetrics::CallbackTimer timing{WiiuMetrics::log_callback_us};
+    WiiuMetrics::log_calls.fetch_add(1, std::memory_order_relaxed);
     va_list values;
     va_start(values, fmt);
     int priority = level == RETRO_LOG_ERROR ? ANDROID_LOG_ERROR :
@@ -332,9 +337,9 @@ void audio(int16_t left, int16_t right) {
     const int16_t stereo[] = {left, right};
     audioBatch(stereo, 1);
 }
-void inputPoll() { input_latch.poll(); second_latch.poll(); }
+void inputPoll() { for (auto& pad : latches) pad.poll(); }
 int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
-    if (port > 1) return 0;
+    if (port >= latches.size()) return 0;
     if (!port && device == RETRO_DEVICE_KEYBOARD && !index && id == RETROK_TAB) return tab_down.load();
     if (device == RETRO_DEVICE_ANALOG && index < 2 && id < 2)
         return axes[port * 4 + index * 2 + id].load();
@@ -347,7 +352,7 @@ int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
     }
     const auto applied = port ? 513u : applied_controller.load();
     if (index || (device != RETRO_DEVICE_JOYPAD && device != applied)) return 0;
-    return static_cast<int16_t>((port ? second_latch : input_latch).read(id, id == RETRO_DEVICE_ID_JOYPAD_MASK));
+    return static_cast<int16_t>(latches[port].read(id, id == RETRO_DEVICE_ID_JOYPAD_MASK));
 }
 std::string jstringValue(JNIEnv* env, jstring str) {
     if (!str) return {};
@@ -407,7 +412,9 @@ std::string run(ANativeWindow* window, const std::string& root,
     host_stage.store(1);
     const auto initial_controller = requested_controller.load();
     session.core.set_controller(0, initial_controller);
-    session.core.set_controller(1, 513u); // Wii U Pro Controller
+    unsigned bound_ports = requested_ports.load();
+    for (unsigned i = 1; i < latches.size(); ++i)
+        session.core.set_controller(i, i < bound_ports ? 513u : RETRO_DEVICE_NONE);
     applied_controller.store(initial_controller);
     retro_game_info game{};
     game.path = session.disc.c_str();
@@ -495,8 +502,9 @@ std::string run(ANativeWindow* window, const std::string& root,
                 pointer_down.store(false);
                 tab_down.store(true);
             }
-            input_latch.beginFrame();
-            second_latch.beginFrame();
+            while (bound_ports < requested_ports.load())
+                session.core.set_controller(bound_ports++, 513u);
+            for (auto& pad : latches) pad.beginFrame();
             session.core.run();
             const auto elapsed = WiiuMetrics::nowUs() - runStart;
             WiiuMetrics::last_run_us.store(elapsed);
@@ -577,14 +585,24 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeButto
     JNIEnv*, jobject, jint id, jboolean pressed) {
     // ABI-compatible cancellation sentinel; old rollback hosts ignore it.
     if (id == -1) { clearPads(); return; }
+    if (id <= -2 && id >= -5) {
+        const unsigned port = -2 - id;
+        latches[port].clear();
+        for (unsigned i = 0; i < 4; ++i) axes[port * 4 + i].store(0);
+        return;
+    }
+    if (id == 66 || id == 67) {
+        if (requested_ports.load() < unsigned(id - 63)) requested_ports.store(id - 63);
+        return;
+    }
     if (id < 0 || frontend_paused.load() || stop_requested.load()) return;
-    if (id < 32) (id < 16 ? input_latch : second_latch).button(static_cast<unsigned>(id % 16), pressed);
+    if (id < 64) latches[id / 16].button(static_cast<unsigned>(id % 16), pressed);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeAxis(
     JNIEnv*, jobject, jint axis, jint value) {
-    if (axis >= 0 && axis < 8 && value >= -32767 && value <= 32767)
+    if (axis >= 0 && axis < 16 && value >= -32767 && value <= 32767)
         axes[axis].store(static_cast<int16_t>(value));
 }
 extern "C" JNIEXPORT void JNICALL
@@ -625,7 +643,7 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     // UI prepares before starting the VM thread. A subsequent stop must never
     // be erased by a late-starting nativeRun after Surface destruction/pause.
     clearPads();
-    for (auto& axis : axes) axis.store(0);
+    requested_ports.store(2);
     pointer_down.store(false);
     requested_resolution.store(0);
     session_control.prepare();
@@ -699,7 +717,8 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeRepor
         "\nscreen_switch_pending=" + std::to_string(screen_requests.load()) +
         "\ncontroller_device_pending=" + std::to_string(requested_controller.load()) +
         "\ncontroller_device_applied=" + std::to_string(applied_controller.load()) +
-        input_latch.report() +
+        latches[0].report() + "\nP2" + latches[1].report() +
+        "\nP3" + latches[2].report() + "\nP4" + latches[3].report() +
         "\nhost_paused=" + std::to_string(frontend_paused.load()) +
         "\nnative_error=" + native_error + session_control.report() + WiiuMetrics::report() + "\n" + gpu_diagnostics + "\ngameplay=UNVERIFIED";
     return env->NewStringUTF(out.c_str());

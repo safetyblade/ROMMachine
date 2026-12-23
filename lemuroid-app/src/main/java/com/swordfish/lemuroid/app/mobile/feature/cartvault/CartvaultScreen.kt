@@ -84,6 +84,7 @@ internal fun CartvaultScreen(
     onOpenCartridge: (Game) -> Unit = onOpenGuest,
     onOpenSafeSave: (() -> Unit)? = null,
     onOpenHelp: ((String) -> Unit)? = null,
+    restartModified: ((Game) -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
     LaunchedEffect(initialPage) {
@@ -283,6 +284,7 @@ internal fun CartvaultScreen(
                                 onOpenConsoleManager,
                                 authoriseVita,
                             ) { page = it }
+                        "checksum" -> DiscVerification(authoriseVita, enabled)
                         "rii" ->
                             com.swordfish.lemuroid.app.mobile.feature.main.WiiManagement(
                                 games,
@@ -290,6 +292,7 @@ internal fun CartvaultScreen(
                                 enabled,
                                 authoriseVita,
                                 onOpenGuest,
+                                restartModified,
                             )
                         "vita" -> {
                             VitaManagement(
@@ -500,6 +503,7 @@ private fun ManagedStorage(
             "Keep the original Wii game for every modification. Back up saves and installation sources.",
     )
     Text("Wait for installations to finish before clearing cache. Never use Android Clear Storage or Clear Data.")
+    SystemToolRow("Check disc image", "Calculate or compare checksums for one file") { navigate("checksum") }
     SystemToolRow("Wii — Riivolution", "Review or remove a modification and retain saves") { navigate("rii") }
     if (NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)) {
         SystemToolRow("PlayStation Vita", "Games · Uninstall and keep saves") { navigate("vita") }

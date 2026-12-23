@@ -41,7 +41,13 @@ int main() {
     input.onKeyEvent(0, 0, AKEYCODE_BUTTON_A);
     assert(input.getInputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A));
     input.onMotionEvent(-1, 4, 1, 1);
-    input.onMotionEvent(4, 4, 1, 1);
-    input.onKeyEvent(4, 0, AKEYCODE_BUTTON_L2);
-    assert(pressure(4, RETRO_DEVICE_ID_JOYPAD_L2) == 0);
+    for (int port=4; port<8; ++port) {
+        input.onKeyEvent(port,0,AKEYCODE_BUTTON_A);
+        input.onMotionEvent(port,4,0.5f,0);
+        assert(pressure(port, RETRO_DEVICE_ID_JOYPAD_L2) == 16383);
+        assert(input.getInputState(port, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A));
+    }
+    input.onMotionEvent(8, 4, 1, 1);
+    input.onKeyEvent(8, 0, AKEYCODE_BUTTON_L2);
+    assert(pressure(8, RETRO_DEVICE_ID_JOYPAD_L2) == 0);
 }

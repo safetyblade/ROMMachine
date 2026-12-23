@@ -142,7 +142,7 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
             val archiveMemberGroups =
                 members.mapNotNull { (name, uriText) ->
                     val uri = Uri.parse(uriText)
-                    val entryName = ArchiveReader.entryName(uri, name)
+                    val entryName = ArchiveReader.entryName(context, uri, name)
                     entryName?.let { Triple(name, uri, it) }
                 }.groupBy { ArchiveEntryUri.source(it.second) }
             val archiveMemberSizes = mutableMapOf<String, Long>()
@@ -155,7 +155,7 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
             val sources =
                 members.associate { (name, uriText) ->
                     val uri = Uri.parse(uriText)
-                    val entryName = ArchiveReader.entryName(uri, name)
+                    val entryName = ArchiveReader.entryName(context, uri, name)
                     if (entryName != null) {
                         val metadata = ArchiveReader.sourceMetadata(context, uri)
                         val expectedSize = archiveMemberSizes["${ArchiveEntryUri.source(uri)}|$entryName"] ?: 0L
@@ -187,7 +187,7 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
             )
         }
 
-        val archiveEntry = ArchiveReader.entryName(originalUri, game.fileName)
+        val archiveEntry = ArchiveReader.entryName(context, originalUri, game.fileName)
         if (archiveEntry != null) {
             return RomFiles.Standard(
                 listOf(ArchiveReader.stageEntry(context, originalUri, archiveEntry, cacheFile)),
@@ -240,7 +240,7 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
             )
 
         val uri = Uri.parse(dataFile.fileUri)
-        val entryName = ArchiveReader.entryName(uri, dataFile.fileName)
+        val entryName = ArchiveReader.entryName(context, uri, dataFile.fileName)
         if (entryName != null) {
             return ArchiveReader.stageEntry(context, uri, entryName, cacheFile)
         }
@@ -266,7 +266,7 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
     ): File {
         val cacheFile = GameCacheUtils.getCacheFileForGame(SAF_CACHE_SUBFOLDER, context, game)
         val uri = Uri.parse(game.fileUri)
-        val entryName = ArchiveReader.entryName(uri, game.fileName)
+        val entryName = ArchiveReader.entryName(context, uri, game.fileName)
         if (entryName != null) return ArchiveReader.stageEntry(context, uri, entryName, cacheFile)
 
         val expectedBytes = originalDocument.length().coerceAtLeast(0)
@@ -286,7 +286,7 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
     }
 
     override fun getInputStream(baseStorageFile: BaseStorageFile): InputStream? {
-        val entryName = ArchiveReader.entryName(baseStorageFile.uri, baseStorageFile.name)
+        val entryName = ArchiveReader.entryName(context, baseStorageFile.uri, baseStorageFile.name)
         return if (entryName != null) {
             ArchiveReader.openEntry(context, baseStorageFile.uri, entryName)
         } else {

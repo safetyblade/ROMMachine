@@ -30,6 +30,22 @@ The Chromium test reports elapsed navigation to matched selection, change in col
 
 For owner and Marcus QA, upgrade over build 93854739 without clearing data. Verify profiles, layouts, saves, existing pins and settings. Compare the same device, game scene and control sequence for 60 seconds before opening, while a native card is pinned and after dismissal. Record CARTDECK frame timing, process PSS using adb shell dumpsys meminfo, renderer CPU and request activity. Check rotation, controller and touch in docked, floating and full screen. Repeat offline. Verify PokéDeck and FIGHTDEX including their previous shortcuts. In CARTVAULT verify the Deluxe success screen, report, return, launch and storage actions and a genuine dependency failure.
 
+## SplitRecord SR-01
+
+The built-in companion packages the reference entry from [safetyblade/splitrecord at 9a91ef0](https://github.com/safetyblade/splitrecord/tree/9a91ef00028ea2ff8817e3afb3272b239fd9dabf), version 1.0.0-rc.1. The source manifest fixes the HTTPS origin to splitrecord.vercel.app. The public manifest and cartlink-reference.html both returned 404 during integration. The Android host intercepts the entry and eight reviewed dependencies locally and denies other paths. No production deployment, remote installation or website fallback is required. The standalone logbook and guest sample store are excluded. Licenses accompany the packaged assets.
+
+The six games are Super Mario 64, Kirby’s Dream Land, NES Open Tournament Golf, The Legend of Zelda: A Link to the Past, Celeste and Minecraft Java Edition. Only the four matching console editions receive automatic context. Manual choice remains available for all six. Explore Games, Categories, Routes, Runs and PBs. Test manual override, no results, keyboard focus, touch, orientation and both parts of the 120 Star route. Confirm native checklists survive reopening and remain scoped to this cartridge. A PB requires reviewing and explicitly sharing one exported run for this session. Do not assume access to the standalone site's storage.
+
+Use a clean checkout of the pin above. Run `npm ci`, `npm run lint`, `npm test`, `npm run build` and `node tests/production.mjs` there. Then from ROMMachine run
+
+```sh
+python3 scripts/qa/cartlink/splitrecord.py /path/to/splitrecord
+python3 scripts/qa/cartlink/splitrecord_browser.py
+./gradlew :lemuroid-app:testFreeBundleDebugUnitTest --tests '*CartlinkCatalogueTest'
+```
+
+The packaging script gives the compiled reference resources stable filenames. The host-owned navigation.js adds directional focus inside the document. Browser checks use an intercepted origin and real MessageChannel. Android tests validate the captured result and checklist messages against the native parser and pin store. Physical WebView and gameplay checks remain required.
+
 ## Website delivery dependencies
 
-SplitRecord at https://splitrecord.vercel.app (safetyblade/splitrecord@c0fd18373e7340e99328592460f9ec3a2c13c218) exports a selected personal run. The website programme still needs to supply a consented browsing bridge or public reference catalogue. No guest samples or backup files are used as reference data. WORLDMAP needs a confirmed repository, deployment origin, supported games, icon and prepared adapter. Neither is registered. Verify the artifacts and origin before enabling either.
+The website programme still owns public promotion of SR-01. WORLDMAP still needs a confirmed repository, deployment origin, supported games, icon and prepared adapter.

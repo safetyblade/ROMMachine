@@ -191,6 +191,7 @@ object SessionDiagnostics {
             diagnostic =
                 buildString {
                     appendLine("requestedEngine=${requested ?: SupportReport.NOT_CAPTURED}")
+                    if (record != null) CompanionObservation.latest?.let { appendLine("CARTLINK ${it.describe()}") }
                     if (record != null) append(checkpoint.describe(record))
                     diagnostic?.let { appendLine(it) }
                 },
@@ -248,6 +249,7 @@ object SessionDiagnostics {
             diagnostic =
                 buildString {
                     appendLine("requestedEngine=$cleanEngine")
+                    if (record != null) CompanionObservation.latest?.let { appendLine("CARTLINK ${it.describe()}") }
                     if (record != null) append(checkpoint.describe(record))
                     appendLine("failureReason=$failureReason")
                     appendLine("launchStage=$resolvedStage")

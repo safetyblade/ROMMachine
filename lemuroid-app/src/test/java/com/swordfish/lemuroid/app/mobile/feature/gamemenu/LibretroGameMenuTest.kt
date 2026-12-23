@@ -169,6 +169,22 @@ class LibretroGameMenuTest {
         assertEquals(dpad, store.read(game, "PSP:dpad"))
     }
 
+    @Test fun resetConnectionsIsReachableAndDoesNotResetTheGame() {
+        val request = request(SystemID.WII)
+        compose.setContent {
+            GameMenuTheme(ShelfAppearance()) {
+                GameMenuControlsScreen(rememberNavController(), request, ::onResult)
+            }
+        }
+        compose.onNodeWithText("Physical controller · Map and test").performScrollTo().performClick()
+        compose.onNodeWithText("Reset Controller Connections").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertTrue(result!!.getBooleanExtra(GameMenuContract.RESULT_RESET_CONNECTIONS, false))
+            assertTrue(!result!!.hasExtra(GameMenuContract.RESULT_RESET))
+            assertTrue(!result!!.hasExtra(GameMenuContract.RESULT_CHANGE_WII_CONTROLLER))
+        }
+    }
+
     @Test fun wiiControlsRetainAllFourNativeChoicesAndCartridgeResult() {
         val request = request(SystemID.WII)
         val controllers = request.coreConfig.controllerConfigs.getValue(0)

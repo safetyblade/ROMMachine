@@ -106,6 +106,10 @@ public final class NativeApp {
     public static native void pause();
     public static native void resume();
     public static native void shutdown();
+    public static native void setPadButtonForPort(int port, int index, int range, boolean pressed);
+    public static native void enablePad2();
+    public static native void setMultitap(int port, boolean enabled);
+    public static native boolean hasActiveVM();
     public static native void setPadButton(int index, int range, boolean pressed);
 
     // JNI callbacks cached by pinned native-lib.cpp during initialise.

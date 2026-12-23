@@ -35,6 +35,63 @@ class ArchiveReaderTest {
         get() = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun opaqueDocumentIdResolvesByDisplayNameWithoutRewritingIdentity() {
+        val uri = Uri.parse("content://opaque/document/186")
+        val provider =
+            object : android.content.ContentProvider() {
+                override fun onCreate() = true
+
+                override fun getType(uri: Uri) = "application/octet-stream"
+
+                override fun query(
+                    uri: Uri,
+                    projection: Array<out String>?,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                    sortOrder: String?,
+                ): android.database.Cursor {
+                    val cursor = android.database.MatrixCursor(arrayOf(android.provider.OpenableColumns.DISPLAY_NAME))
+                    cursor.addRow(arrayOf("Pack.7Z"))
+                    return cursor
+                }
+
+                override fun insert(
+                    uri: Uri,
+                    values: android.content.ContentValues?,
+                ): Uri? = null
+
+                override fun delete(
+                    uri: Uri,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                ) = 0
+
+                override fun update(
+                    uri: Uri,
+                    values: android.content.ContentValues?,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                ) = 0
+            }
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("opaque", provider)
+        assertEquals(uri, ArchiveReader.memberUri(uri, "Journey.gba", true))
+        assertEquals("Journey.gba", ArchiveReader.entryName(context, uri, "Journey.gba"))
+        assertEquals(null, ArchiveReader.entryName(context, uri, "Pack.7Z"))
+        assertEquals(null, ArchiveReader.entryName(context, uri, "../escape.gba"))
+    }
+
+    @Test
+    fun wrapperLookupIsDistinctFromCacheNameAndRejectsUnsafeSegments() {
+        val source = Uri.parse("content://provider/document/123")
+        val path = "Folder #1/100% ready/Journey.gba"
+        val selected = ArchiveReader.memberUri(source, path, false)
+        assertEquals(path, ArchiveReader.entryName(selected, "Journey.gba"))
+        for (bad in listOf("/abs.gba", "a/../bad.gba", "a//bad.gba", "a/C:/bad.gba", "a/b\\c.gba")) {
+            assertThrows(IllegalArgumentException::class.java) { ArchiveReader.memberUri(source, bad, false) }
+        }
+    }
+
+    @Test
     fun rawSafArchiveIsNotMistakenForItsOwnMember() {
         val uri =
             Uri.parse(

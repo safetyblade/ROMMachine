@@ -88,6 +88,11 @@ class ControllerProfileStore(private val root: File) {
             if (override == null) device else device.copy(buttons = override.buttons ?: device.buttons)
         }
 
+    fun preferredPorts(descriptors: List<String>): Map<String, Int> =
+        descriptors.distinct().mapNotNull { descriptor ->
+            runCatching { read(descriptor).playerPort }.getOrNull()?.let { descriptor to it }
+        }.toMap()
+
     fun hasOverride(
         descriptor: String,
         cartridge: String,

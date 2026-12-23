@@ -13,10 +13,42 @@ internal object CartlinkCatalogue {
             "arcade-scores" to "arcade-scores.vercel.app",
             "trackrecords" to "trackrecords-iota.vercel.app",
             "deckbench" to "deckbench-five.vercel.app",
+            "splitrecord" to "splitrecord.vercel.app",
         )
     val hosts get() = origins.values
 
     fun contains(id: String) = id in origins
+
+    private const val SPLIT_ENTRY = "/cartlink-reference.html"
+    private val splitAssets =
+        setOf(
+            "/icon.svg",
+            "/summit.svg",
+            "/provider.js",
+            "/reference.js",
+            "/reference.css",
+            "/mono.woff2",
+            "/sans.woff2",
+            "/navigation.js",
+        )
+
+    fun assetPath(
+        id: String,
+        path: String?,
+        main: Boolean,
+    ): String? {
+        if (id == "splitrecord") {
+            val permitted = if (main) path == SPLIT_ENTRY else path in splitAssets
+            return if (permitted) "splitrecord$path" else null
+        }
+        if (main) return "index.html".takeIf { path == "/cartlink/index.html" }
+        return when (path) {
+            "/cartlink/data.json" -> "$id.json"
+            "/cartlink/view.js" -> "view.js"
+            "/cartlink/view.css" -> "view.css"
+            else -> null
+        }
+    }
 
     private val suffix = Regex("""\s*[\[(].*$""")
     private val separators = Regex("[^a-z0-9]")
@@ -28,7 +60,17 @@ internal object CartlinkCatalogue {
 
     private val index by lazy {
         CARTLINK_CATALOGUE_INDEX.lineSequence().filter(String::isNotBlank).map { it.split('|') }
-            .groupBy({ it[0] }, { Entry(it[1], it[2], key(it[3])) })
+            .groupBy({ it[0] }, { Entry(it[1], it[2], key(it[3])) }) +
+            (
+                "splitrecord" to
+                    listOf(
+                        Entry("sm64", "n64", key("Super Mario 64")),
+                        Entry("kirby", "gb", key("Kirby’s Dream Land")),
+                        Entry("nes-golf", "nes", key("NES Open Tournament Golf")),
+                        Entry("alttp", "snes", key("The Legend of Zelda: A Link to the Past")),
+                        Entry("alttp", "snes", key("Legend of Zelda, The - A Link to the Past")),
+                    )
+            )
     }
 
     fun match(
@@ -57,7 +99,7 @@ internal object CartlinkCatalogue {
         return CartlinkCompanionSpec(
             id = id, displayName = name, summary = summary, iconRes = icon,
             trustedOrigin = "https://$host/",
-            entryUrl = "https://$host/cartlink/index.html",
+            entryUrl = "https://$host" + if (id == "splitrecord") SPLIT_ENTRY else "/cartlink/index.html",
             allowedSubresourceHosts = emptyMap(),
             capabilities =
                 setOf(
@@ -100,6 +142,12 @@ internal object CartlinkCatalogue {
                 "Deck limits, format rules and RPG systems for 132 games.",
                 R.drawable.cartlink_deck,
             ),
+            spec(
+                "splitrecord",
+                "SplitRecord",
+                "Speedrun categories, routes, split checklists and reference runs for six games.",
+                R.drawable.cartlink_splitrecord,
+            ),
         )
 
     // Intercept even the main frame. A missing asset must never fall through to the public website.
@@ -109,17 +157,7 @@ internal object CartlinkCatalogue {
         uri: Uri,
         main: Boolean,
     ): WebResourceResponse {
-        val asset =
-            if (main) {
-                "index.html"
-            } else {
-                when (uri.encodedPath) {
-                    "/cartlink/data.json" -> "${spec.id}.json"
-                    "/cartlink/view.js" -> "view.js"
-                    "/cartlink/view.css" -> "view.css"
-                    else -> null
-                }
-            }
+        val asset = assetPath(spec.id, uri.encodedPath, main)
         val stream =
             asset?.let { runCatching { context.assets.open("cartlink/$it") }.getOrNull() }
                 ?: return WebResourceResponse(
@@ -130,11 +168,13 @@ internal object CartlinkCatalogue {
                 "js" -> "application/javascript"
                 "json" -> "application/json"
                 "css" -> "text/css"
+                "svg" -> "image/svg+xml"
+                "woff2" -> "font/woff2"
                 else -> "text/html"
             }
         return WebResourceResponse(
             type,
-            "UTF-8",
+            if (type == "font/woff2") null else "UTF-8",
             200,
             "OK",
             mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),

@@ -16,6 +16,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSetting
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.app.shared.game.viewmodel.ControllerPlan
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -36,12 +37,9 @@ open class ControllerSettingsActivity : ComponentActivity() {
         val controller =
             config?.controllerConfigs?.get(0)?.firstOrNull()?.touchControllerID
                 ?: game?.let { nativePreviewController(GameSystem.findById(it.systemId).id) }
-        val capacity =
-            controllerPortCapacity(
-                engine?.host,
-                config?.controllerConfigs?.keys.orEmpty(),
-                game != null,
-            )
+        val system = game?.let { GameSystem.findById(it.systemId).id }
+        val ports = config?.let { (0 until ControllerPlan.capacity(it.coreID, system)).toSet() }.orEmpty()
+        val capacity = controllerPortCapacity(engine?.host, ports, game != null)
         session =
             NativeControllerMappingSession(
                 this, lifecycleScope, controller, game?.cartridgeId,
@@ -137,8 +135,10 @@ internal fun controllerPortCapacity(
 ): Int =
     when (host) {
         NativeEngineRegistry.Host.ARMSX3_ANDROID, NativeEngineRegistry.Host.RPCS3_LIBRETRO -> 7
-        NativeEngineRegistry.Host.CEMU_VULKAN -> 2
-        NativeEngineRegistry.Host.LIBRETRO -> ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 16)
-        null -> if (hasGame) ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 16) else 16
+        NativeEngineRegistry.Host.HAKUX_SDL3, NativeEngineRegistry.Host.XENIA_ANDROID -> 4
+        NativeEngineRegistry.Host.ARMSX2_ANDROID -> 8
+        NativeEngineRegistry.Host.CEMU_VULKAN -> 4
+        NativeEngineRegistry.Host.LIBRETRO -> ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 8)
+        null -> if (hasGame) ((declared.maxOrNull() ?: 0) + 1).coerceIn(1, 8) else 16
         else -> 1 // Current native JNI adapters expose a single attached gameplay pad.
     }

@@ -76,6 +76,7 @@ class GameLoader(
         systemCoreConfig: SystemCoreConfig,
         directLoad: Boolean,
         profileRuntime: ProfileRuntimeSaves? = null,
+        explicitRestart: Boolean = false,
     ): Flow<LoadingState> =
         flow {
             try {
@@ -206,7 +207,9 @@ class GameLoader(
                                     it,
                                 )
                             }
-                            throw it
+                            if (it is Error || it is GameLoaderException) throw it
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            throw GameLoaderException(MediaStageFailure.classify(it), it)
                         }
                     }
 
@@ -228,15 +231,19 @@ class GameLoader(
 
                 val quickSaveData =
                     runCatching {
-                        val shouldDiscardSave =
-                            !activeCoherency.shouldDiscardAutoSaveState(
-                                game,
-                                systemCoreConfig.coreID,
-                                saveRAM.timestampOverride,
-                                systemCoreConfig.stateNamespace,
-                            )
+                        if (modified && explicitRestart && !loadSave) {
+                            activeStates.preserveWiiResume(game, systemCoreConfig.stateNamespace)
+                        }
+                        val canResume =
+                            loadSave && systemCoreConfig.statesSupported &&
+                                !activeCoherency.shouldDiscardAutoSaveState(
+                                    game,
+                                    systemCoreConfig.coreID,
+                                    saveRAM.timestampOverride,
+                                    systemCoreConfig.stateNamespace,
+                                )
 
-                        if (systemCoreConfig.statesSupported && loadSave && shouldDiscardSave) {
+                        if (canResume) {
                             activeStates.getAutoSave(game, systemCoreConfig.coreID, systemCoreConfig.stateNamespace)
                         } else {
                             null

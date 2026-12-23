@@ -10,6 +10,7 @@ patches=(
     "$root/scripts/ci/patches/play-android-private-storage-gles.patch"
     "$root/scripts/ci/patches/play-java-vm-host-bridge.patch"
     "$root/scripts/ci/patches/play-libretro-audio-queue.patch"
+    "$root/scripts/ci/patches/play-two-pads.patch"
 )
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
@@ -33,6 +34,7 @@ for patch_file in "${patches[@]}"; do
     fi
 done
 bash "$root/scripts/ci/test_play_libretro_audio.sh" "$src"
+bash "$root/scripts/ci/test_play_two_pads.sh" "$src"
 # Do not build a tree containing untracked source patches without recording them.
 git -C "$src" diff --binary > "$out/source.patch"
 sha256sum "${patches[@]}" "$out/source.patch" > "$out/patch-sha256.txt"

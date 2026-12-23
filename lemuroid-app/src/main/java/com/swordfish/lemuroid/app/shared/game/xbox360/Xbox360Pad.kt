@@ -4,6 +4,38 @@ import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 
 /** Exact pinned AndroidInputDriver 24-entry ABI. Opposing stick directions keep signed values. */
 internal object Xbox360Pad {
+    /** Offset 24 is a connection edge. Skip unchanged ports once the guest is ready. */
+    class Ports {
+        private val streams = Array(4) { Dispatch() }
+        var sentMask = -1
+            private set
+
+        fun invalidate() {
+            sentMask = -1
+            streams.forEach { it.invalidate() }
+        }
+
+        fun send(
+            mask: Int,
+            pads: Array<XboxPadState>,
+            touch: XboxPadState,
+            submit: (Int, Int) -> Unit,
+        ) {
+            for (port in streams.indices) {
+                val bit = 1 shl port
+                val active = mask and bit != 0
+                if (sentMask == -1 || (sentMask xor mask) and bit != 0) {
+                    submit(port * 32 + 24, if (active) 1 else 0)
+                    streams[port].invalidate()
+                }
+                if (!active) continue
+                val snapshot = if (port == 0) merged(pads[0], touch) else values(pads[port])
+                streams[port].send(snapshot) { index, value -> submit(port * 32 + index, value) }
+            }
+            sentMask = mask
+        }
+    }
+
     /** Cache only submissions that completed; invalidate on lifecycle/input reset. */
     class Dispatch {
         private val sent = IntArray(24)

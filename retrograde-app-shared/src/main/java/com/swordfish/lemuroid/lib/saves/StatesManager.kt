@@ -40,6 +40,15 @@ class StatesManager(
         setSaveState(game, getSlotSaveFileName(game, index), namespace, saveState)
     }
 
+    suspend fun preserveWiiResume(
+        game: Game,
+        namespace: String,
+    ): Boolean {
+        require(com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(game))
+        val state = getStateFile(game, getAutoSaveFileName(game), namespace)
+        return com.swordfish.lemuroid.lib.game.rii.WiiResumeRecovery.preserve(state, game.cartridgeId)
+    }
+
     suspend fun getAutoSaveInfo(
         game: Game,
         coreID: CoreID,

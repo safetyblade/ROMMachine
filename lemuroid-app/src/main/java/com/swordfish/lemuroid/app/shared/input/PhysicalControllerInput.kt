@@ -276,5 +276,9 @@ internal class ControllerDigitalAxisState {
         return (previous - next).map { Edge(it, false) } + (next - previous).map { Edge(it, true) }
     }
 
+    fun release(port: Int) {
+        pressed.remove(port)
+    }
+
     fun clear() = pressed.clear()
 }

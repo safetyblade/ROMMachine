@@ -41,6 +41,55 @@ class DiscTimingPreferences(
         context.getSharedPreferences("cartdeck_disc_timing_v1", Context.MODE_PRIVATE),
     )
 
+    data class Request(val timing: DiscSpeedProfile = DiscSpeedProfile.ACCURATE_TIMING, val readAhead: Boolean = false)
+
+    // Numeric rows can be reused on reindex. The legacy store has no owner receipt.
+    // Only an independently verified row-to-cartridge mapping permits migration.
+    private fun prefix(
+        system: SystemID,
+        cartridgeId: String,
+    ): String {
+        require(cartridgeId.isNotBlank())
+        return "v2_${system.dbname}_${cartridgeId}_"
+    }
+
+    fun requested(
+        system: SystemID,
+        cartridgeId: String,
+    ): Request {
+        val key = prefix(system, cartridgeId)
+        return Request(
+            storedProfile(key + "profile") ?: DiscSpeedProfile.ACCURATE_TIMING,
+            storedBoolean(key + "ahead") ?: false,
+        )
+    }
+
+    fun store(
+        system: SystemID,
+        cartridgeId: String,
+        request: Request,
+    ): Boolean {
+        val key = prefix(system, cartridgeId)
+        return preferences.edit().putString(key + "profile", request.timing.name)
+            .putBoolean(key + "ahead", request.readAhead).commit()
+    }
+
+    fun migrateVerified(
+        system: SystemID,
+        row: Int,
+        cartridgeId: String,
+        previousOwner: String?,
+    ): Boolean {
+        if (previousOwner != cartridgeId || row <= 0) return false
+        val key = prefix(system, cartridgeId)
+        if (preferences.contains(key + "profile") || preferences.contains(key + "ahead")) return false
+        val profile = storedProfile(gamePreferenceKey(system, row))
+        val ahead = storedBoolean(gameReadAheadKey(system, row))
+        if (profile == null && ahead == null) return false
+        return store(system, cartridgeId, Request(profile ?: DiscSpeedProfile.ACCURATE_TIMING, ahead ?: false))
+    }
+
+    // v1 compatibility only. Do not use row IDs or inherited acceleration on the launch path.
     fun discSpeedProfile(
         systemId: SystemID,
         gameId: Int,

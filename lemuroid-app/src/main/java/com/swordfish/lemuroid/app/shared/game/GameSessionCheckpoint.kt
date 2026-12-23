@@ -86,6 +86,7 @@ internal class GameSessionCheckpoint(
                     ?.processName
             }
         if (process == record.getProperty("process") && record.getProperty("pid") == null) {
+            CompanionObservation.latest = null
             write(
                 record.apply {
                     setProperty("pid", pid.toString())

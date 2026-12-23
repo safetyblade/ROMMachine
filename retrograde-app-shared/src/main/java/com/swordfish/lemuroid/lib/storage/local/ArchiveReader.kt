@@ -63,6 +63,34 @@ object ArchiveReader {
         return isArchiveName(Uri.decode(source.lastPathSegment.orEmpty()))
     }
 
+    // The SAF document ID can be opaque. Discovery already uses DISPLAY_NAME.
+    // Re-resolve it for legacy single-member URIs and after the size cache is evicted.
+    private fun sourceName(
+        context: Context,
+        source: Uri,
+    ): String {
+        val segment = source.lastPathSegment.orEmpty()
+        if (source.scheme != "content" || isArchiveName(segment)) return segment
+        return DocumentFile.fromSingleUri(context, source)?.name ?: segment
+    }
+
+    fun entryName(
+        context: Context,
+        uri: Uri,
+        fallbackName: String,
+    ): String? {
+        entryName(uri, fallbackName)?.let { return it }
+        val source = ArchiveEntryUri.source(uri)
+        if (source.scheme != "content" || isArchiveUri(source) || isArchiveName(fallbackName)) return null
+        if (source.authority == "com.android.externalstorage.documents" &&
+            source.lastPathSegment?.substringAfter(':')?.substringAfterLast('/') == fallbackName
+        ) {
+            return null
+        }
+        val name = sourceName(context, source)
+        return fallbackName.takeIf { isArchiveName(name) && ArchiveEntryUri.isSafeMemberName(it) }
+    }
+
     fun entryName(
         uri: Uri,
         fallbackName: String,
@@ -152,9 +180,9 @@ object ArchiveReader {
         uri: Uri,
         entryName: String,
     ): InputStream {
-        require(ArchiveEntryUri.isSafeMemberName(entryName)) { "Unsafe archive member name" }
+        require(ArchiveEntryUri.isSafeLookup(entryName)) { "Unsafe archive member name" }
         val source = ArchiveEntryUri.source(uri)
-        val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
+        val extension = sourceName(context, source).substringAfterLast('.', "").lowercase()
         if (extension !in setOf(ZIP, SEVEN_ZIP)) throw IOException("Unsupported archive format")
         val archiveFile = sourceFile(context, source, extension)
 
@@ -175,7 +203,8 @@ object ArchiveReader {
         destination: File,
     ): File {
         val source = ArchiveEntryUri.source(uri)
-        val extension = Uri.decode(source.lastPathSegment.orEmpty()).substringAfterLast('.', "").lowercase()
+        val extension = sourceName(context, source).substringAfterLast('.', "").lowercase()
+        if (extension !in setOf(ZIP, SEVEN_ZIP)) throw IOException("Unsupported archive format")
         val archiveFile = sourceFile(context, source, extension)
         val metadata = sourceMetadata(context, source)
         val expectedBytes =
@@ -201,7 +230,7 @@ object ArchiveReader {
         val metadata = sourceMetadata(context, source)
         val missing = memberNames.filter { memberSizeCache[memberCacheKey(source, metadata, it)] == null }
         if (missing.isNotEmpty()) {
-            val sourceName = Uri.decode(source.lastPathSegment.orEmpty())
+            val sourceName = sourceName(context, source)
             val base = BaseStorageFile(sourceName, metadata.size, source, source.path)
             val extensions = missing.map { it.substringAfterLast('.', "").lowercase() }.toSet()
             scanArchive(context, base, extensions) { _, _ -> null }
@@ -297,6 +326,7 @@ object ArchiveReader {
         val session = openSession(archiveFile, extension)
         try {
             val members = mutableListOf<Member>()
+            val wrapped = mutableListOf<Member>()
             var entryCount = 0
             var totalBytes = 0L
             while (true) {
@@ -340,17 +370,21 @@ object ArchiveReader {
                     Archive.readDataSkip(session.archive)
                     continue
                 }
-                if (topLevel && extensionForEntry in supportedExtensions) {
+                // Keep previously indexed top-level files authoritative. For a
+                // wrapped 7z use only a single sibling group, never a flattened tree.
+                if ((topLevel || extension == SEVEN_ZIP) && extensionForEntry in supportedExtensions) {
+                    if (!ArchiveEntryUri.isSafeLookup(name)) throw IOException("Unsafe archive member name")
                     val memberBase =
                         BaseStorageFile(
-                            name = name,
+                            name = name.substringAfterLast('/'),
                             size = size,
                             uri = baseStorageFile.uri,
                             path = baseStorageFile.path,
                         )
                     val input = ArchiveEntryInputStream(session, closeSessionOnClose = false)
                     val parsed = parseMember(memberBase, input)
-                    members += Member(name, size, parsed)
+                    val group = if (topLevel) members else wrapped
+                    group += Member(name, size, parsed)
                 }
 
                 Archive.readDataSkip(session.archive)
@@ -359,7 +393,13 @@ object ArchiveReader {
             if (Archive.readHasEncryptedEntries(session.archive) > 0) {
                 throw IOException("Encrypted archive entries are not supported")
             }
-            return members
+            if (members.isNotEmpty() || wrapped.isEmpty()) return members
+            val parent = wrapped.first().name.substringBeforeLast('/')
+            if (wrapped.any { it.name.substringBeforeLast('/') != parent }) return emptyList()
+            if (wrapped.distinctBy { it.name.lowercase() }.size != wrapped.size) {
+                throw IOException("Duplicate archive member names")
+            }
+            return wrapped
         } catch (error: ArithmeticException) {
             throw IOException("Archive expands beyond the supported size limit", error)
         } finally {

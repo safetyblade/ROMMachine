@@ -151,7 +151,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         pivotGate.onNeutralized = motionArc::gateCleared
     }
 
-    private val hardware = XboxPadState()
+    private val pads = Array(4) { XboxPadState() }
     private var emulator: XeniaEmulator? = null
     private lateinit var engine: XboxEngineStore.Selection
     private lateinit var surface: SurfaceView
@@ -176,7 +176,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
     private var message by mutableStateOf("Preparing Xbox 360 content. Open the menu to cancel.")
     private var failed = false
     private var physicalConnected by mutableStateOf(false)
-    private val presence by lazy { GameplayControllerPresence(this) }
+    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 4) }
     private lateinit var profile: Xbox360Profiles.Selection
     private var arcadeProfiles by mutableStateOf<List<String>>(emptyList())
     private var arcadeProfileStatus by mutableStateOf<String?>(null)
@@ -291,7 +291,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     val flags = Regex("stages=0x([0-9a-fA-F]+)").find(native)?.groupValues?.get(1)?.toIntOrNull(16) ?: 0
                     if (flags and 2 != 0 && !subsystemsReady) {
                         subsystemsReady = true
-                        inputDispatch.invalidate()
+                        streams.invalidate()
                         syncPause()
                         if (foreground && !menuOpen && !leaving && !failed) sendInputs()
                     }
@@ -658,6 +658,14 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 if (leaving) return@launch
                 val packageIdentity = staged.packageIdentity
+                val sourceGame = intent.getSerializableExtra("cartdeck.game") as? Game
+                if (sourceGame?.customName == null) {
+                    Xbox360ContentIdentity.displayTitle(
+                        intent.getStringExtra("cartdeck.gameTitle"),
+                        packageIdentity,
+                    )
+                        ?.let { intent.putExtra("cartdeck.gameTitle", it) }
+                }
                 val key = arcadeProfileKey()
                 val requestedProfile = key?.let { arcadeProfilePreferences.getString(it, null) }
                 arcadeProfileOverride = requestedProfile != null && requestedProfile != "DEFAULT"
@@ -854,13 +862,15 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
-            releaseInputs()
-            physicalConnected = devices.isNotEmpty()
-            if (physicalConnected) {
+            presence.changedPorts.forEach {
+                pads[it].clear()
+            }
+            physicalConnected = devices.any { presence.port(it.id) == 0 }
+            if (0 in presence.changedPorts) {
                 pivotGate.clear()
                 touch.clear()
-                sendInputs()
             }
+            sendInputs()
         }
         syncPause()
     }
@@ -923,7 +933,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
         val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
         touch.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
-        hardware.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier)
+        pads.forEach { it.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier) }
     }
 
     private fun closeMenu() {
@@ -964,24 +974,21 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         )
     }
 
-    private val inputDispatch = Xbox360Pad.Dispatch()
+    private val streams = Xbox360Pad.Ports()
 
     private fun releaseInputs() {
         pivotGate.clear()
         touch.clear()
-        hardware.clear()
-        inputDispatch.invalidate()
+        pads.forEach { it.clear() }
+        streams.invalidate()
         if (booted) sendInputs()
     }
 
     private fun sendInputs() {
         if (!booted) return
         val target = emulator ?: return
-        val values = Xbox360Pad.merged(hardware, touch)
-        // Before the guest input subsystem is ready, JNI may ignore events.
-        // Keep sending full snapshots until readiness is confirmed.
-        if (!subsystemsReady) inputDispatch.invalidate()
-        inputDispatch.send(values) { index, value ->
+        if (!subsystemsReady) streams.invalidate()
+        streams.send(presence.mask, pads, touch) { index, value ->
             target.key_event(index, value != 0, value)
         }
     }
@@ -1014,11 +1021,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                         "cartdeck.game",
                     ) as? com.swordfish.lemuroid.lib.library.db.entity.Game
                 )?.cartridgeId,
-        ) { device ->
-            presence.port(device.id)?.takeIf {
-                it == 0
-            }
-        }
+            portCapacity = 4,
+        ) { device -> presence.port(device.id) }
     }
 
     private val menuEdge = ControllerMenuEdge()
@@ -1027,7 +1031,11 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         if (event.isCanceled) {
             menuEdge.clear()
             physicalMapping.cancelInput()
-            releaseInputs()
+            presence.port(event.deviceId)?.let { port ->
+                pads[port].clear()
+
+                sendInputs()
+            }
             return true
         }
         if (physicalMapping.shortcut(event, {
@@ -1055,7 +1063,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         if (menuOpen && physicalMapping.captureKey(event)) return true
         if (!menuOpen && !physicalMapping.acceptsGameplay(event)) return true
         if (menuOpen || !foreground) return super.dispatchKeyEvent(event)
-        if (hardware.key(mappedKey, event.action == KeyEvent.ACTION_DOWN)) {
+        if (pads[presence.port(event.deviceId) ?: 0].key(mappedKey, event.action == KeyEvent.ACTION_DOWN)) {
             sendInputs()
             return true
         }
@@ -1069,7 +1077,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
         }
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menuOpen && foreground && event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) {
-            hardware.motion({ physicalMapping.axis(event, it) }, event.device)
+            pads[presence.port(event.deviceId) ?: 0].motion({ physicalMapping.axis(event, it) }, event.device)
             sendInputs()
             return true
         }
@@ -1148,6 +1156,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             appendLine(if (native != null) "snapshot=LIVE_REQUEST" else "snapshot=NATIVE_UNAVAILABLE")
             appendLine("requestedEngine=xenia")
             appendLine("host=Xenia Android")
+            appendLine(presence.report("XInput", "sentMask=${streams.sentMask} ready=$subsystemsReady"))
             appendLine("processName=${android.app.Application.getProcessName()}")
             appendLine("pid=${Process.myPid()}")
             if (::engine.isInitialized) {
@@ -1208,7 +1217,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     if (record != null) append(checkpoint.describe(record))
                     if (!failureReason.isNullOrBlank()) appendLine("failureReason=$failureReason")
                 },
-            gameTitle = game?.displayName() ?: intent.getStringExtra("cartdeck.gameTitle"),
+            gameTitle = game?.customName ?: intent.getStringExtra("cartdeck.gameTitle") ?: game?.displayName(),
             system = "Xbox 360",
             engine = actualEngine ?: "Xenia",
             session = record?.getProperty("session"),

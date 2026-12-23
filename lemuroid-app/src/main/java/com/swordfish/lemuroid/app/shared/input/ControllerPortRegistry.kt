@@ -7,25 +7,48 @@ class ControllerPortRegistry(private val capacity: Int) {
     private data class Slot(val descriptor: String, var deviceId: Int?)
 
     private val slots = mutableMapOf<Int, Slot>()
+    private val ambiguous = mutableSetOf<String>()
 
     @Synchronized
     fun update(devices: List<Device>): Map<Int, Int> {
-        val ids = devices.map { it.id }.toSet()
-        slots.values.filter { it.deviceId !in ids }.forEach { it.deviceId = null }
         // Retain only an exact identity match, even when Android reuses an ID.
         slots.values.forEach { slot ->
             if (devices.none { it.id == slot.deviceId && it.descriptor == slot.descriptor }) slot.deviceId = null
         }
-        devices.forEach { device ->
+        // A newly attached pad must not take a returning player's only slot when
+        // Android reports both in one enumeration at capacity.
+        val returning = slots.values.filter { it.deviceId == null }.map { it.descriptor }.toSet()
+        devices.sortedByDescending { it.descriptor in returning }.forEach { device ->
             if (slots.values.any { it.deviceId == device.id }) return@forEach
             val port =
                 slots.entries.firstOrNull { it.value.deviceId == null && it.value.descriptor == device.descriptor }?.key
-                    ?: (0 until capacity).firstOrNull { it !in slots }
-                    ?: slots.entries.firstOrNull { it.value.deviceId == null }?.key
+                    // Fill a vacant seat before opening another port. Live owners never move.
+                    ?: (0 until capacity).firstOrNull { slots[it]?.deviceId == null }
                     ?: return@forEach
             slots[port] = Slot(device.descriptor, device.id)
         }
         return slots.mapNotNull { (port, slot) -> slot.deviceId?.let { it to port } }.toMap()
+    }
+
+    /** Apply only unique, routable preferences in the same transaction as discovery. */
+    @Synchronized
+    fun resolve(
+        devices: List<Device>,
+        preferred: Map<String, Int>,
+    ): Map<Int, Int> {
+        update(devices)
+        // A duplicate descriptor does not become a safe persisted identity when
+        // one of the twins leaves. Keep the surviving player in their seat.
+        ambiguous += devices.groupingBy { it.descriptor }.eachCount().filterValues { it > 1 }.keys
+        val requests =
+            devices.filter { device ->
+                device.descriptor !in ambiguous
+            }.mapNotNull { device ->
+                preferred[device.descriptor]?.takeIf { it in 0 until capacity }?.let { device.id to it }
+            }
+        requests.filter { request -> requests.count { it.second == request.second } == 1 }
+            .forEach { (device, port) -> assign(device, port) }
+        return update(devices)
     }
 
     @Synchronized
@@ -44,5 +67,8 @@ class ControllerPortRegistry(private val capacity: Int) {
     }
 
     @Synchronized
-    fun clear() = slots.clear()
+    fun clear() {
+        slots.clear()
+        ambiguous.clear()
+    }
 }

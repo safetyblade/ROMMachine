@@ -216,11 +216,12 @@ internal class NativeControllerMappingSession(
     fun gameplayKey(event: KeyEvent): Int {
         // A previous menu binding must not close the editor while learning its replacement.
         if (pending != null || guidedSwap || pressAssignment.active) return event.keyCode
+        val source = ControllerHardwareProfile.normalizeBindableKey(event)
         return heldOutputs.key(
             event.deviceId,
-            event.keyCode,
+            source,
             event.action == KeyEvent.ACTION_DOWN,
-            liveBindings(event.device)[InputKey(event.keyCode)]?.keyCode,
+            liveBindings(event.device)[InputKey(source)]?.keyCode,
         )
     }
 

@@ -1,0 +1,267 @@
+[
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "11111111-1111-4111-8111-111111111111",
+    "query": "",
+    "kind": "all",
+    "kinds": [
+      {
+        "id": "all",
+        "label": "All"
+      },
+      {
+        "id": "games",
+        "label": "Games"
+      },
+      {
+        "id": "categories",
+        "label": "Categories"
+      },
+      {
+        "id": "routes",
+        "label": "Routes"
+      },
+      {
+        "id": "runs",
+        "label": "Runs"
+      },
+      {
+        "id": "pbs",
+        "label": "PBs"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "11111111-1111-4111-8111-111111111111",
+    "query": "",
+    "kind": "all",
+    "kinds": [
+      {
+        "id": "all",
+        "label": "All"
+      },
+      {
+        "id": "games",
+        "label": "Games"
+      },
+      {
+        "id": "categories",
+        "label": "Categories"
+      },
+      {
+        "id": "routes",
+        "label": "Routes"
+      },
+      {
+        "id": "runs",
+        "label": "Runs"
+      },
+      {
+        "id": "pbs",
+        "label": "PBs"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "11111111-1111-4111-8111-111111111111",
+    "query": "",
+    "kind": "all",
+    "kinds": [
+      {
+        "id": "all",
+        "label": "All"
+      },
+      {
+        "id": "games",
+        "label": "Games"
+      },
+      {
+        "id": "categories",
+        "label": "Categories"
+      },
+      {
+        "id": "routes",
+        "label": "Routes"
+      },
+      {
+        "id": "runs",
+        "label": "Runs"
+      },
+      {
+        "id": "pbs",
+        "label": "PBs"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "11111111-1111-4111-8111-111111111111",
+    "query": "",
+    "kind": "all",
+    "kinds": [
+      {
+        "id": "all",
+        "label": "All"
+      },
+      {
+        "id": "games",
+        "label": "Games"
+      },
+      {
+        "id": "categories",
+        "label": "Categories"
+      },
+      {
+        "id": "routes",
+        "label": "Routes"
+      },
+      {
+        "id": "runs",
+        "label": "Runs"
+      },
+      {
+        "id": "pbs",
+        "label": "PBs"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-results",
+    "nonce": "11111111-1111-4111-8111-111111111111",
+    "requestId": 7,
+    "query": "120 star",
+    "kind": "routes",
+    "offset": 0,
+    "total": 1,
+    "results": [
+      {
+        "id": "sm64-route",
+        "title": "Super Mario 64 · 120 Star route"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "11111111-1111-4111-8111-111111111111",
+    "companionId": "splitrecord",
+    "title": "Super Mario 64 · 120 Star route · 1–16",
+    "body": "18 checkpoints in source order",
+    "subtitle": "Nintendo 64 · LiveSplit",
+    "items": [
+      "BOB (3)",
+      "CCM (10)",
+      "Key1 (11)",
+      "JRB (19)",
+      "Slides/BOB2 (26)",
+      "VC/BBH (34)",
+      "DDD(42)/Key2",
+      "HMC (52)"
+    ],
+    "interactive": {
+      "id": "sm64-route-0",
+      "kind": "checklist",
+      "entries": [
+        {
+          "id": "s0",
+          "label": "BOB (3)"
+        },
+        {
+          "id": "s1",
+          "label": "CCM (10)"
+        },
+        {
+          "id": "s2",
+          "label": "Key1 (11)"
+        },
+        {
+          "id": "s3",
+          "label": "JRB (19)"
+        },
+        {
+          "id": "s4",
+          "label": "Slides/BOB2 (26)"
+        },
+        {
+          "id": "s5",
+          "label": "VC/BBH (34)"
+        },
+        {
+          "id": "s6",
+          "label": "DDD(42)/Key2"
+        },
+        {
+          "id": "s7",
+          "label": "HMC (52)"
+        },
+        {
+          "id": "s8",
+          "label": "SSL (60)"
+        },
+        {
+          "id": "s9",
+          "label": "LLL (67)"
+        },
+        {
+          "id": "s10",
+          "label": "WF (74)"
+        },
+        {
+          "id": "s11",
+          "label": "WDW (81)"
+        },
+        {
+          "id": "s12",
+          "label": "THI (88)"
+        },
+        {
+          "id": "s13",
+          "label": "TTM (96)"
+        },
+        {
+          "id": "s14",
+          "label": "SL (103)"
+        },
+        {
+          "id": "s15",
+          "label": "TTC (112)"
+        }
+      ]
+    }
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "11111111-1111-4111-8111-111111111111",
+    "companionId": "splitrecord",
+    "title": "Super Mario 64 · 120 Star route · 17–18",
+    "body": "18 checkpoints in source order",
+    "subtitle": "Nintendo 64 · LiveSplit",
+    "items": [
+      "RR (119)",
+      "Done"
+    ],
+    "interactive": {
+      "id": "sm64-route-16",
+      "kind": "checklist",
+      "entries": [
+        {
+          "id": "s16",
+          "label": "RR (119)"
+        },
+        {
+          "id": "s17",
+          "label": "Done"
+        }
+      ]
+    }
+  }
+]

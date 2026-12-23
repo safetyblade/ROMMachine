@@ -8,7 +8,7 @@ cartridge-specific key first, then a valid existing console key, then the first
 registered profile (Sideways). Other platforms retain their original keys.
 
 The new key extends the established controller preference namespace with a
-SHA-256 of system and exact cartridge URI. It survives display-name/record-ID
+SHA-256 of system and permanent cartridge UUID (legacy URI read fallback). It survives display-name/record-ID
 changes on refresh and does not expose game paths. No preference migration,
 player data deletion or console-default rewrite occurs. Unknown profile names
 fall through to a compatible existing choice; they are not erased during rollback.
@@ -25,12 +25,12 @@ supported Wii games only.
 ## Validation
 
 Synthetic preference tests check two independent Wii cartridges, fresh-manager
-reopen, all four real device IDs (513 Sideways, 1025 Classic, 769 Nunchuk, 1
-GameCube), default choice, legacy console fallback without writes, invalid-choice
+reopen, all four real device IDs (513 Sideways, 1025 Classic, 769 Nunchuk, 1537
+GameCube on Wii), default choice, legacy console fallback without writes, invalid-choice
 rejection and stable opaque keys after rename/reindex. Existing standalone
-GameCube profile/device mapping tests remain intact. Android UI execution is
-blocked locally by the retained workspace Robolectric-download restriction; no
-Android interface or phone test is claimed from Kotlin compilation alone.
+GameCube profile/device mapping tests remain intact. Standalone GameCube uses ID 1.
+On Wii that ID selects an upright remote. See [the input matrix](PERFSUP-04-controllers.md)
+for ARM64 guest results and remaining physical gates.
 
 ## Phone acceptance (Jonathan/Marcus)
 

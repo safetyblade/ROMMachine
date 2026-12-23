@@ -70,8 +70,10 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.GameplayAudio
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioFocus
 import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
+import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.SessionDiagnostics
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
+import com.swordfish.lemuroid.app.shared.game.VitaPadContacts
 import com.swordfish.lemuroid.app.shared.game.vita.VitaDependencies
 import com.swordfish.lemuroid.app.shared.game.vita.VitaGameData
 import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
@@ -82,6 +84,7 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.game.vita.VitaRearPadView
 import com.swordfish.lemuroid.app.shared.game.vita.VitaStartup
 import com.swordfish.lemuroid.app.shared.game.vita.VitaTitleFiles
+import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
@@ -257,6 +260,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         }
                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
                         diagnosticStage = "GUEST_DEPENDENCIES"
+                        GameSessionCheckpoint(this@VitaRuntimeGateActivity).observe("VITA_GUEST_DEPENDENCIES")
                         VitaDependencies.prepare(nativeRoot, titleId)
                         if (titleId == VitaGameData.DOUBLE_DRAGON) {
                             VitaGameData.verify(nativeRoot, titleId)
@@ -311,6 +315,32 @@ class VitaRuntimeGateActivity : ComponentActivity() {
         check(root.toPath().startsWith(filesDir.canonicalFile.toPath()))
         check(root.isDirectory || root.mkdirs()) { "Cannot create Vita storage." }
         diagnosticStage = "NATIVE_LIBRARY"
+        val checkpoint = GameSessionCheckpoint(this)
+        checkpoint.current()?.getProperty("session")?.let { session ->
+            checkpoint.observe("VITA_NATIVE_LIBRARY", expectedSession = session)
+            val binary = File(applicationInfo.nativeLibraryDir, "libVita3K.so")
+            lifecycleScope.launch(Dispatchers.IO) {
+                val digest = LibretroEngineReport.sha256(binary)
+                val manifest =
+                    runCatching {
+                        assets.open("cartdeck/vita3k.properties").use { stream ->
+                            java.util.Properties().apply {
+                                load(stream)
+                                setProperty("core.sha256", getProperty("library.libVita3K.so.sha256", ""))
+                            }
+                        }
+                    }.getOrNull()
+                val revision = LibretroEngineReport.verifiedRevision(digest, manifest)
+                checkpoint.observe(
+                    fields =
+                        mapOf(
+                            "selectedEngineSHA256" to (digest ?: "NOT_CAPTURED"),
+                            "selectedEngineVersion" to (revision?.let { "Vita3K $it" } ?: "NOT_CAPTURED"),
+                        ),
+                    expectedSession = session,
+                )
+            }
+        }
         System.loadLibrary("Vita3K")
         diagnosticStage = "SDL_ENVIRONMENT"
         SDLActivity.nativeSetenv("SDL_ANDROID_ALLOW_RECREATE_ACTIVITY", "0")
@@ -697,7 +727,7 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                 system = "PlayStation Vita",
                 requestedEngine = "Vita3K",
                 failureReason = message,
-                launchStage = "VITA_RUNTIME_GATE",
+                launchStage = "VITA_RUNTIME_GATE_$diagnosticStage",
                 diagnostic = message,
                 game = game,
             ),
@@ -1085,6 +1115,7 @@ class VitaGameplayActivity : Emulator() {
             startActivityForResult(
                 Intent(this, VitaCartdeckMenuActivity::class.java)
                     .putExtra("cartlink.open", consult)
+                    .putExtra("cartdeck.ports", arcPresence.report("Vita SDL", "running=$arcNativeRunning"))
                     .putExtra("cartdeck.game", intent.getSerializableExtra("cartdeck.game")),
                 913,
             )
@@ -1151,7 +1182,10 @@ class VitaGameplayActivity : Emulator() {
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU ||
-            (event.keyCode == KeyEvent.KEYCODE_BACK && !NativeLib.isImeActive())
+            (
+                event.keyCode == KeyEvent.KEYCODE_BACK &&
+                    !ControllerHardwareProfile.isGamepadBack(event) && !NativeLib.isImeActive()
+            )
         ) {
             val allowed = !controller || VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)
             if (allowed && event.action == KeyEvent.ACTION_UP && !event.isCanceled) openPauseMenuFromController()
@@ -1161,6 +1195,21 @@ class VitaGameplayActivity : Emulator() {
         if (!controller) return super.dispatchKeyEvent(event)
         if (!gameplayControlsVisible() || !VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)) {
             return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
+            val mapped =
+                event.device?.let {
+                        device ->
+                    bindings?.invoke(device)?.entries?.firstOrNull { it.key.keyCode == event.keyCode }?.value?.keyCode
+                }
+            if (mapped == null || VitaControlContract.nativeAndroidKey(mapped) == null) {
+                contacts.key(
+                    event.keyCode == KeyEvent.KEYCODE_BUTTON_R2,
+                    event.action == KeyEvent.ACTION_DOWN && !event.isCanceled,
+                    ::publishContact,
+                )
+                return true
+            }
         }
         val identity = event.deviceId to event.keyCode
         if (event.action == android.view.KeyEvent.ACTION_UP) {
@@ -1175,7 +1224,11 @@ class VitaGameplayActivity : Emulator() {
             existing?.keyCode ?: run {
                 val device = event.device ?: return true
                 val resolver = bindings ?: return true
-                val mapped = resolver(device).entries.firstOrNull { it.key.keyCode == event.keyCode }?.value?.keyCode
+                val source = ControllerHardwareProfile.normalizeBindableKey(event)
+                val mapped =
+                    resolver(device).entries.firstOrNull {
+                        it.key.keyCode == source
+                    }?.value?.keyCode ?: if (ControllerHardwareProfile.isGamepadBack(event)) source else null
                 VitaControlContract.nativeAndroidKey(mapped ?: return true) ?: return true
             }
         val outgoing = translated(event, target)
@@ -1184,7 +1237,19 @@ class VitaGameplayActivity : Emulator() {
         return true
     }
 
+    // Vita3K 7546104e uses R2 for front and L2 for rear. Use the assigned
+    // controller's calibrated stick and retain existing button overrides.
+    private val contacts = VitaPadContacts()
+
+    private fun publishContact(
+        action: Int,
+        id: Int,
+        x: Float,
+        y: Float,
+    ): Boolean = getmOverlay()?.cartdeckRearTouch(action, id, x, y) == true
+
     private fun releaseControllerKeys() {
+        contacts.clear(::publishContact)
         val held = pressedControllerKeys.values.toList()
         pressedControllerKeys.clear()
         held.forEach { down ->
@@ -1282,6 +1347,42 @@ class VitaGameplayActivity : Emulator() {
         val resolver = bindings ?: return true
         val device = event.device ?: return true
         if (resolver(device).isEmpty()) return true
+        val calibration = controllerManager.calibration(device)
+        val ranges = PhysicalControllerInput.eventRanges(event)
+
+        fun sample(axis: Int) =
+            PhysicalControllerInput.sampleAxis(
+                { event.getAxisValue(it) },
+                ranges,
+                axis,
+                calibration,
+            )
+
+        fun reserved(code: Int) =
+            resolver(device).entries.any {
+                it.key.keyCode == code && VitaControlContract.nativeAndroidKey(it.value.keyCode) != null
+            }
+        contacts.motion(
+            sample(MotionEvent.AXIS_Z),
+            sample(MotionEvent.AXIS_RZ),
+            if (reserved(
+                    KeyEvent.KEYCODE_BUTTON_R2,
+                )
+            ) {
+                0f
+            } else {
+                maxOf(sample(MotionEvent.AXIS_RTRIGGER), sample(MotionEvent.AXIS_GAS))
+            },
+            if (reserved(
+                    KeyEvent.KEYCODE_BUTTON_L2,
+                )
+            ) {
+                0f
+            } else {
+                maxOf(sample(MotionEvent.AXIS_LTRIGGER), sample(MotionEvent.AXIS_BRAKE))
+            },
+            ::publishContact,
+        )
         val outgoing = calibratedJoystick(event, neutral = false)
         try {
             lastJoystickEvents.put(event.deviceId, MotionEvent.obtain(event))?.recycle()
@@ -1294,6 +1395,7 @@ class VitaGameplayActivity : Emulator() {
     }
 
     private fun releaseJoystickAxes() {
+        contacts.clear(::publishContact)
         val held = lastJoystickEvents.values.toList()
         lastJoystickEvents.clear()
         for (event in held) {
@@ -1390,7 +1492,6 @@ class VitaGameplayActivity : Emulator() {
             GameSessionCheckpoint(this).observe(
                 "VITA_FIRST_FRAME",
                 mapOf(
-                    "selectedEngineVersion" to "Vita3K d9c2be18",
                     "actualEngine" to "vita3k",
                     "nativePresentation" to "Vulkan guest present ${surface.width}x${surface.height}",
                     "renderer" to "Vulkan",
@@ -1413,6 +1514,11 @@ class VitaGameplayActivity : Emulator() {
                 if (isFinishing || isDestroyed || quitRequested) return
                 val active = NativeLib.isAppRunning()
                 val running = active && NativeLib.cartdeckGuestRunning()
+                if (firstFrame && running != arcNativeRunning && arcResumed && !cartdeckMenuOpen) {
+                    GameSessionCheckpoint(this@VitaGameplayActivity).observe(
+                        fields = mapOf("nativeState" to "after present active=$active guestRunning=$running"),
+                    )
+                }
                 if (!running && arcNativeRunning) {
                     arcNativeRunning = false
                     releaseGameplayInputs()
@@ -1727,6 +1833,7 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                     title = game.displayName(),
                     system = "PlayStation Vita",
                     requestedEngine = "Vita3K",
+                    diagnostic = intent.getStringExtra("cartdeck.ports"),
                     game = game,
                 ),
             )

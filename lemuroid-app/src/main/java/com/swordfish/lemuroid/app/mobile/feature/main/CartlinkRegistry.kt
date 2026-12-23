@@ -210,12 +210,7 @@ internal object CartlinkRegistry {
         if (uri.scheme != "https" || method != "GET") return false
         if (CartlinkCatalogue.contains(spec.id)) {
             if (!isTrustedOrigin(spec, uri)) return false
-            return if (isMainFrame) {
-                uri.encodedPath == "/cartlink/index.html"
-            } else {
-                uri.encodedPath in
-                    setOf("/cartlink/view.js", "/cartlink/view.css", "/cartlink/data.json")
-            }
+            return CartlinkCatalogue.assetPath(spec.id, uri.encodedPath, isMainFrame) != null
         }
         if (spec.externalWeb &&
             (uri.encodedAuthority != spec.originUri.host || uri.userInfo != null || uri.port != -1)

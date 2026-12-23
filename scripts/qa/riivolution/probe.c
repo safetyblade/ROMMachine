@@ -42,9 +42,13 @@ static bool env(unsigned cmd, void *data) {
   }
 }
 static void poll(void) {}
+#ifdef PORT_TEST
+#include "ports.h"
+#else
 static int16_t input(unsigned a, unsigned b, unsigned c, unsigned d) {
   return 0;
 }
+#endif
 static size_t audio(const int16_t *a, size_t n) { return n; }
 static void video(const void *a, unsigned b, unsigned c, size_t d) {}
 extern int pthread_create(long *, void *, void *(*)(void *), void *),
@@ -66,6 +70,9 @@ static void *watch(void *arg) {
         dprintf(2, "fst: %02x%02x%02x%02x%02x%02x%02x%02x\n", name[0], name[1],
                 name[2], name[3], name[4], name[5], name[6], name[7]);
         dprintf(2, "race: %.4s\n", p + 16);
+#ifdef PORT_TEST
+        if (i < 10 || !read_ports(p - 0x123450)) continue;
+#endif
         _exit(0);
       }
     }
@@ -90,6 +97,10 @@ void _start(void) {
   retro_get_system_av_info(&av);
   long id;
   pthread_create(&id, 0, watch, 0);
+#ifdef PORT_TEST
+  for (unsigned port = 0; port < 4; ++port)
+    retro_set_controller_port_device(port, getenv("OLD") ? 1 : 1537);
+#endif
   for (;;)
     retro_run();
 }

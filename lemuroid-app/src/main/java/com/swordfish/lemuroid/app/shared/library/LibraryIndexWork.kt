@@ -126,6 +126,8 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     "removed" to summary.removed,
                     "skipped" to summary.skipped,
                     "discProblems" to summary.discProblems,
+                    "unrecognizedSevenZip" to summary.unrecognizedSevenZip,
+                    "excludedByPolicy" to summary.excludedByPolicy,
                 ),
             )
         } catch (cancelled: CancellationException) {

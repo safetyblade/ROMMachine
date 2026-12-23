@@ -130,6 +130,44 @@ class GameViewModelRetroGameView(
 
     @Volatile
     private var resetTiming = true
+    private var launchStarted = 0L
+    private var attachedMs: Long? = null
+    private var coreFrameMs: Long? = null
+    private var portChanges = 0
+    private var padCount = 0
+    private var firstKeyDispatchMs: Long? = null
+
+    // Android event to host submission only. No guest or display latency is inferred.
+    fun recordKeyDispatch(eventTime: Long) {
+        if (firstKeyDispatchMs != null || eventTime <= 0) return
+        firstKeyDispatchMs = (android.os.SystemClock.uptimeMillis() - eventTime).takeIf { it >= 0 }
+    }
+
+    private var bootLayout: String? = null
+    private var resumeRoute = "unknown"
+
+    @Volatile var controllerBindings = "pending"
+    var controllerDevices = "none"
+
+    fun recordPortChange(
+        count: Int,
+        change: Boolean,
+    ) {
+        firstKeyDispatchMs = null
+        padCount = count
+        if (change) portChanges++
+    }
+
+    private fun launchEvidence(): String {
+        val view = retroGameView
+        val glass = dualGlass.value
+        val viewport = glass?.let { "${it.width.toInt()}x${it.height.toInt()} landscape=${it.landscape}" }
+        return "mode=$resumeRoute attachedMs=${attachedMs ?: "unknown"} coreFrameMs=${coreFrameMs ?: "unknown"} " +
+            "view=${view?.width}x${view?.height} pads=$padCount portChanges=$portChanges " +
+            "keySubmitMs=${firstKeyDispatchMs ?: "unknown"} layout=${bootLayout ?: "default"} " +
+            "viewport=${viewport ?: "unknown"}"
+    }
+
     private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
     private val perfProbe = com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe()
 
@@ -138,6 +176,8 @@ class GameViewModelRetroGameView(
         reportSession?.copy(
             coreFrameObserved = reportCoreFrameObserved,
             graphics = reportGraphics,
+            launchEvidence = launchEvidence(),
+            controllerEvidence = "$controllerDevices $controllerBindings",
             reportedOptions = LibretroEngineReport.safeOptions(options.map { it.key to it.value }),
             coreVideoTiming =
                 if (timingCount > 1) {
@@ -338,6 +378,7 @@ class GameViewModelRetroGameView(
         if (currentState != GameState.Uninitialized) return
         launchedGame = game
 
+        launchStarted = android.os.SystemClock.elapsedRealtime()
         val autoSaveEnabled = settingsManager.autoSave()
         val launchDisplay =
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -375,6 +416,7 @@ class GameViewModelRetroGameView(
                         systemCoreConfig,
                         directLoad,
                         profileRuntime = profileRuntime,
+                        explicitRestart = !requestLoadSave,
                     ),
                 )
             }
@@ -406,7 +448,10 @@ class GameViewModelRetroGameView(
                     } else {
                         ""
                     }
-                val code = if (it is GameLoaderException) it.error.javaClass.simpleName else it.javaClass.simpleName
+                val failure = (it as? GameLoaderException)?.error
+                val code =
+                    (failure as? GameLoaderError.Staging)?.reason ?: failure?.javaClass?.simpleName
+                        ?: it.javaClass.simpleName
                 GameSessionCheckpoint(applicationContext).observe(fields = mapOf("nativeState" to "LOAD_FAILURE_$code"))
                 if (systemCoreConfig.coreID == CoreID.PLAY_MODERN) {
                     PS2LaunchJournal(applicationContext).failure(code)
@@ -463,6 +508,13 @@ class GameViewModelRetroGameView(
                                 }
                             } else {
                                 null
+                            }
+                        bootLayout = dual?.value?.replace('/', '-')
+                        resumeRoute =
+                            when {
+                                !requestLoadSave -> "restart"
+                                gameData.quickSaveData != null -> "auto-available"
+                                else -> "cold"
                             }
                         val priorityOverrides =
                             listOfNotNull(
@@ -540,7 +592,9 @@ class GameViewModelRetroGameView(
         val mod = currentState.gameData.game.takeIf(Riivolution::installed)
         val mediaRoute =
             when (currentState.gameData.gameFiles) {
-                is RomFiles.Standard -> if (mod != null) "Riivolution v1 • isolated NAND" else "standard file path"
+                is RomFiles.Standard -> {
+                    if (mod != null) "Riivolution v1 • isolated NAND • $resumeRoute" else "standard file path"
+                }
                 is RomFiles.Virtual -> "virtual file descriptors"
             }
         reportSession =
@@ -604,9 +658,18 @@ class GameViewModelRetroGameView(
             }
         }
 
+        result.addOnAttachStateChangeListener(
+            object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) {
+                    if (attachedMs == null) attachedMs = android.os.SystemClock.elapsedRealtime() - launchStarted
+                }
+
+                override fun onViewDetachedFromWindow(v: android.view.View) = Unit
+            },
+        )
         lifecycle.lifecycle.addObserver(result)
 
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEBUG && system.id != SystemID.NDS) {
             runCatching {
                 printRetroVariables(result)
             }
@@ -638,7 +701,13 @@ class GameViewModelRetroGameView(
             result.getGLRetroEvents()
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
+            coreFrameMs = android.os.SystemClock.elapsedRealtime() - launchStarted
             reportCoreFrameObserved = true
+            val firstFrameFields =
+                buildMap {
+                    put("actualEngine", systemCoreConfig.coreID.coreName)
+                    if (system.id == SystemID.NDS) put("runtimeReceipt", launchEvidence())
+                }
             withContext(Dispatchers.IO) {
                 if (mod != null) {
                     Riivolution.report(
@@ -649,7 +718,7 @@ class GameViewModelRetroGameView(
                     )
                 }
                 checkpointSession?.let {
-                    checkpoint.observe("CORE_FRAME", mapOf("actualEngine" to systemCoreConfig.coreID.coreName), it)
+                    checkpoint.observe("CORE_FRAME", firstFrameFields, it)
                 }
             }
             // One GL-thread snapshot after the existing core-frame event. No per-frame sampling.
@@ -957,7 +1026,12 @@ class GameViewModelRetroGameView(
         try {
             waitRetroGameViewInitialized()
             val view = retroGameViewFlow()
-            if (system.id == SystemID.NDS || system.id == SystemID.NINTENDO_3DS) {
+            if (system.id == SystemID.NDS) {
+                // A direct landscape launch can publish the view before the first
+                // measured panel. Never apply the unmeasured fallback a second time.
+                dualGlass.filterNotNull().filter { it.measured }
+                    .collect { applyCoreVariablesFromRuntime(view.getVariables()) }
+            } else if (system.id == SystemID.NINTENDO_3DS) {
                 dualGlass.collect { applyCoreVariablesFromRuntime(view.getVariables()) }
             } else {
                 applyCoreVariablesFromRuntime(view.getVariables())
@@ -986,6 +1060,7 @@ class GameViewModelRetroGameView(
             withContext(Dispatchers.IO) {
                 DisplaySettingsStore(appContext).readSafely(launchedGame?.cartridgeId)
             }
+        if (system.id == SystemID.NDS && dualGlass.value?.measured != true) return
         val display = snapshot.effective
         val dual =
             dualGlass.value?.let {
@@ -1116,6 +1191,7 @@ class GameViewModelRetroGameView(
                         }
                     appContext.getString(message)
                 }
+                is GameLoaderError.Staging -> gameError.recovery
                 is GameLoaderError.DiscFamily -> gameError.recovery
                 is GameLoaderError.Generic -> {
                     appContext.getString(R.string.game_loader_error_generic)

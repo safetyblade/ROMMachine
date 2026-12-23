@@ -58,6 +58,34 @@ class Xbox360ContentTest {
         assertFalse(probe("bad.xcp", xex()))
     }
 
+    @Test fun stfsTitleUsesBoundedMetadataOnlyForOpaqueNames() {
+        val file = File.createTempFile("package", ".xcp")
+        try {
+            val bytes = ByteArray(0x1800)
+            "LIVE".toByteArray().copyInto(bytes)
+            ByteBuffer.wrap(bytes).putInt(0x348, 2).putInt(0x360, 0x12345678)
+
+            fun name(current: String): String? {
+                file.writeBytes(bytes)
+                val result = file.inputStream().channel.use { Xbox360ContentIdentity.probe("game.xcp", it) }
+                return Xbox360ContentIdentity.displayTitle(current, result.packageIdentity)
+            }
+            val hash = "0123456789ABCDEF0123456789ABCDEF"
+            assertNull(name(hash))
+            "Example game".toByteArray(Charsets.UTF_16BE).copyInto(bytes, 0x411)
+            assertEquals("Example game", name(hash))
+            "Official title".toByteArray(Charsets.UTF_16BE).copyInto(bytes, 0x1691)
+            assertEquals("Official title", name(hash))
+            assertNull(name("My cartridge"))
+            bytes[0x1692] = 10
+            bytes[0x1694] = 9
+            bytes[0x1696] = 0
+            assertEquals("Example game", name(hash))
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun extensionlessFilesAreIdentifiedByTheirStfsHeaderOnly() {
         // XBLA dumps are usually a single extensionless STFS file; the header
         // is the only evidence available, so it has to be a valid package.

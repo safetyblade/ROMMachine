@@ -84,3 +84,16 @@ choices. To override, supply a whitespace-separated `choices.txt` in XML and
 option order (zero disables an option). Review options.txt, warnings.txt
 and any combined test failure. Use separate directories for each selection.
 Keep owner data and generated descriptors out of source control.
+
+## Optional controller proof
+
+After check.sh in the same isolated directory, set LIBRETRODROID_SOURCE_DIR
+to the patched host source and HOST_INPUT_TEST_DIR to the output of
+scripts/ci/test_libretrodroid_input.sh. Run "$qa/ports.sh". It generates a
+separate synthetic disc which loops over the four Wii SI channels, copies the
+high and low words to MEM1 and preserves the existing BASE/MOD! check.
+The desktop host samples are replayed under QEMU. Only the guest writes
+these results. The negative control uses ID 1 and expects no GC input.
+Two positive runs use ID 1537 and check A, four buttons with independent
+stick and trigger values, P1 release and P1 Start while P2–4 remain held.
+This does not exercise the Android activity or a commercial game.

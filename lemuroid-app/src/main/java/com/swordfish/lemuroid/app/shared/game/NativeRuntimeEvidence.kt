@@ -101,6 +101,16 @@ internal object NativeRuntimeEvidence {
             }
         }
 
+    fun beforeCemuMenu(
+        report: String,
+        foreground: Boolean,
+        surface: Boolean,
+    ): String {
+        val paused = value(report, "host_paused", flag) ?: "unknown"
+        val callbacks = value(report, "presented_image_callbacks", count) ?: "unknown"
+        return "paused:$paused callbacks:$callbacks foreground:$foreground surface:$surface"
+    }
+
     fun cemu(report: String): Map<String, String> =
         buildMap {
             value(report, "presented_image_callbacks", count)?.let {
@@ -118,7 +128,26 @@ internal object NativeRuntimeEvidence {
                     value(report, "renderer_ready", flag)?.let { "renderer_ready=$it" },
                     value(report, "host_paused", flag)?.let { "host_paused=$it" },
                 ).joinToString(" | ")
-            if (state.isNotBlank()) put("nativeState", state)
+            val before =
+                value(
+                    report,
+                    "before_menu",
+                    Regex(
+                        "paused:(true|false|0|1|unknown) callbacks:([0-9]{1,18}|unknown) " +
+                            "foreground:(true|false) surface:(true|false)",
+                    ),
+                )
+            if (state.isNotBlank() || before != null) {
+                put(
+                    "nativeState",
+                    listOfNotNull(
+                        state.takeIf {
+                            it.isNotBlank()
+                        },
+                        before?.let { "before menu $it" },
+                    ).joinToString(" | "),
+                )
+            }
             nativeAudio(report)?.let { put("diagnosticTail", it) }
         }
 
