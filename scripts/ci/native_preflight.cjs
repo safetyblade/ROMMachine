@@ -118,12 +118,21 @@ async function writeInventory({github,context,core}) {
   fs.writeFileSync('work/native-inventory.json', JSON.stringify(candidates)+'\n');
 }
 
+// Prefer an exact base artifact over a more recent rebuild in the continuous
+// performance lane. All producer, provenance and current recipe checks still run.
+function orderedCandidates(all, engine, pr) {
+  const base = pr?.head?.ref === 'engineering/performance-continuous' ? pr.base?.sha : null;
+  const rank = a => Number(base && suffix(engine, a) === base);
+  return all.filter(a => validName(engine,a)).sort((a,b) =>
+    rank(b) - rank(a) || new Date(b.created_at) - new Date(a.created_at));
+}
+
 async function preflight({github,context,core,engine}) {
   if (!ENGINES.includes(engine)) throw new Error('Unknown native component');
   const {spawnSync} = require('node:child_process');
   const fs = require('node:fs');
   const all = JSON.parse(fs.readFileSync('work/native-inventory.json','utf8'));
-  const candidates = all.filter(a => validName(engine,a)).sort((a,b) => new Date(b.created_at)-new Date(a.created_at));
+  const candidates = orderedCandidates(all,engine,context.payload?.pull_request);
   const directory = 'work/native-preflight/' + engine;
   const started = Date.now();
   let checked = 0, bytes = 0, selection = null;
@@ -198,4 +207,4 @@ async function selectForAssembly({github,context,core,engine,manifest}) {
   core.setOutput(engine+'_run',String(runId));
   core.setOutput(engine+'_name',artifact.name);
 }
-module.exports = {ENGINES,trusted,historical,listWithRateLimitRetry,writeInventory,preflight,selectForAssembly};
+module.exports = {orderedCandidates,ENGINES,trusted,historical,listWithRateLimitRetry,writeInventory,preflight,selectForAssembly};

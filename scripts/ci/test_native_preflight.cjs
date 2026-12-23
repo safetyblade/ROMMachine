@@ -85,3 +85,12 @@ test('stacked product receipts require the same approved PR and both exact paren
   assert.equal(await verify(product,base,head),false);
   assert.equal(await verify(product,pinned,base),false);
 });
+test('performance branch prefers unexpired base components without changing other lanes',()=>{
+  const {orderedCandidates} = require('./native_preflight.cjs');
+  const pr={head:{ref:'engineering/performance-continuous'},base:{sha:base}};
+  const older={...artifact,name:'native-ci01-cemu-'+base,created_at:'2026-01-01'};
+  const newer={...artifact,created_at:'2026-02-01'};
+  assert.deepEqual(orderedCandidates([newer,older],'cemu',pr),[older,newer]);
+  assert.deepEqual(orderedCandidates([older,newer],'cemu'),[newer,older]);
+  assert.deepEqual(orderedCandidates([newer,{...older,expired:true}],'cemu',pr),[newer]);
+});
