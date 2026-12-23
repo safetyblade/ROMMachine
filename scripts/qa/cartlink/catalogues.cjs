@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const pins = {
   'arcade-scores': '99e773359bb6031141a3a698204fbd722dbc5e18',
   trackrecords: 'baacc90fbb4838ca239a4ec9a25cddea3dd00c6b',
-  deckbench: '0cd12c6b86f18de40603691b24fe97a8aa71ccdb'
+  deckbench: '2703117a236192ccf9a45d923acef00cc19d4665'
 };
 const out = 'lemuroid-app/src/main/';
 const index = [];
@@ -53,22 +53,18 @@ for (const [site, revision] of Object.entries(pins)) {
     }
     continue;
   }
-  assert.equal(git('rev-parse','HEAD'), revision);
-  assert.equal(git('diff','HEAD','--','js'), '');
-  const load = name => require(path.join(cwd, 'js', name+'.js'));
-  const store = load('store').createStore({getItem:()=>null, setItem:()=>{}});
-  const feed = load('cartlink').buildFeed(store);
-  assert.equal(feed.site, site);
-  assert.equal(feed.adapterVersion, 1);
-  const games = feed.games.map(({id,title,note,scoreUnit,direction,modes,consoleId,category,year,players,format,rules,platforms,styleTags}) => {
-    return {id,title,note,scoreUnit,direction,modes,consoleId,category,year,players,format,rules,platforms,styleTags};
-  });
-  const {tracks,cars,referenceBests,consoles} = feed;
-  const data = {site,revision,games,tracks,cars,referenceBests,consoles};
-  fs.writeFileSync(out+'assets/cartlink/'+site+'.json',JSON.stringify(data)+'\n');
-  for (const game of games) {
-    assert.ok(!/[|$"\n\\]/.test(game.title));
-    index.push([site,game.id,systemIds[game.consoleId] || game.consoleId || '',game.title].join('|'));
+  const raw=git('show',revision+':cartlink/data.json');
+  const data=JSON.parse(raw);
+  assert.equal(data.site,site);
+  assert.equal(data.version,1);
+  fs.writeFileSync(out+'assets/cartlink/'+site+'.json',raw+'\n');
+  for(const file of ['view.js','view.css'])
+    fs.writeFileSync(out+'assets/cartlink/'+file,git('show',revision+':cartlink/'+file)+'\n');
+  for(const game of data.games) {
+    for(const title of [game.title,...game.aliases]){
+      assert.ok(!/[|$"\n\\]/.test(title));
+      index.push([site,game.id,game.system,title].join('|'));
+    }
   }
 }
 const dir = out+'java/com/swordfish/lemuroid/app/mobile/feature/main/';

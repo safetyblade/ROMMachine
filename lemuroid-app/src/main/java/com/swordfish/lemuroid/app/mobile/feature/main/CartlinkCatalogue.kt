@@ -116,6 +116,7 @@ internal object CartlinkCatalogue {
                 when (id) {
                     "splitrecord" -> ToolV1.entries.toSet()
                     "arcade-scores" -> arcadeTools.values.toSet()
+                    "deckbench" -> deckTools.values.toSet()
                     "trackrecords" -> raceTools.values.toSet()
                     else -> emptySet()
                 },
@@ -161,7 +162,7 @@ internal object CartlinkCatalogue {
             spec(
                 "deckbench",
                 "DeckBench",
-                "Deck limits, format rules and RPG systems for 132 games.",
+                "Card and RPG workshops, manual tools and guides for 277 games.",
                 R.drawable.cartlink_deck,
             ),
             spec(

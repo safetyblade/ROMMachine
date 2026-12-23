@@ -35,3 +35,4 @@ body[data-site=trackrecords]{--bg:#111317;--panel:#1f2228;--ink:#ff615d;--line:#
 body[data-site=trackrecords] .tool:has(select){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:12px;align-items:end}
 body[data-site=trackrecords] .tool select{display:block;width:100%;margin-top:4px;background:var(--bg)}
 body[data-site=trackrecords] .tool label{min-width:0}
+body[data-site=deckbench]{--bg:#171421;--panel:#2a223c;--ink:#d4aeff;--line:#514365;--muted:#e8c486}

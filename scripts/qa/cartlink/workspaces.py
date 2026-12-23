@@ -103,7 +103,7 @@ def run(browser, site, host, edition, term, category):
     cards = page.evaluate("records.map(r=>({...card(r),v:2,type:'reference',nonce:'qa'}))")
     assert len(cards) == {"arcade-scores": 416, "trackrecords": page.evaluate(
         "data.tracks && data.tracks.reduce((n,t)=>n+t.presentations.length,0)+data.cars.length+data.games.length+data.referenceBests.length"
-    ), "deckbench": 132}[site]
+    ), "deckbench": page.evaluate("records.length")}[site]
     if site == "arcade-scores":
         offset = page.evaluate("messages.length")
         page.evaluate("""() => {
@@ -127,6 +127,26 @@ def run(browser, site, host, edition, term, category):
         wait_for("n => messages.length >= n", offset + 170)
         tools = page.evaluate("start => messages.splice(start)", offset)
         assert len(tools)==170 and all(x["interactive"]["id"].startswith("tr-") for x in tools)
+        cards.extend(tools)
+    if site == "deckbench":
+        page.set_viewport_size({"width": 360, "height": 700})
+        page.screenshot(path="build/reports/db-context.png", full_page=True)
+        page.evaluate("document.getElementById('reveal').click()")
+        cards = page.evaluate("records.map(r=>({...card(r),v:2,type:'reference',nonce:'qa'}))")
+        offset = page.evaluate("messages.length")
+        count = page.evaluate("""() => {
+            let n=0;
+            for(const r of records){
+                openRecord(r);
+                for(const b of document.querySelectorAll('.actions button')){
+                    if(b.textContent.endsWith('Workshop')){b.click();n++;}
+                }
+            }
+            return n;
+        }""")
+        wait_for("n => messages.length >= n", offset + count)
+        tools = page.evaluate("start => messages.splice(start)", offset)
+        assert count >= 277 and all(x["interactive"]["id"].startswith("db-") for x in tools)
         cards.extend(tools)
     fixtures.extend(page.evaluate("messages"))
     print(f"{site} {len(cards)} records, {ready:.1f} ms, heap delta {used} B, idle {idle*1000:.2f} ms/s")

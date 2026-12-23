@@ -6,7 +6,7 @@ The three sites expose version 1 reference feeds. Their standalone pages do not 
 | --- | --- | --- | --- |
 | Arcade Scores | https://arcade-scores.vercel.app | arcade-scores@99e773359bb6031141a3a698204fbd722dbc5e18 | 104 partial guides, 416 searchable references and 104 tool pins |
 | TrackRecords | https://trackrecords-iota.vercel.app | trackrecords@baacc90fbb4838ca239a4ec9a25cddea3dd00c6b | 170 games and variants, 549 presentations, 322 vehicles, 16 reference times |
-| DeckBench | https://deckbench-five.vercel.app | deckbench@0cd12c6b86f18de40603691b24fe97a8aa71ccdb | 59 card games, 73 RPGs |
+| DeckBench | https://deckbench-five.vercel.app | deckbench@2703117a236192ccf9a45d923acef00cc19d4665 | 72 card games, 205 RPGs |
 
 At the original #329 review, each production origin returned HTTP 200. The deployed js/cartlink.js and js/store.js files and Arcade Scores js/guides.js matched the pinned source byte for byte. The generator builds from an empty store. Personal decks, scores and runs are excluded. Updates require a reviewed snapshot and an app update.
 
@@ -59,3 +59,11 @@ The browser harness covers 1,057 references and 170 Race Engineer requests. Run 
 The local workspace uses the existing nonce and MessagePort protocol. Only the selection is sent to the pin. Choose instruments to enable the native tools. Results contains explicit file exchange. Track markers use unit coordinates and the real circuit layer of the shared map tool. Lap and sector events reference ToolClock marks. Refuelling, tyre condition, position and achievements are manual. Refer to the site's Coverage.md for remaining roster and source gaps.
 
 On shared Linux Chromium, five isolated offline opens measured 349.1 ms median to game context, 2,345,144 bytes median collected heap increase and 1.87 ms median task duration over an idle second. This captures the cost of the larger catalogue. Actual phone launch time, emulator performance and controller passthrough require the connected build and hardware.
+
+## DeckBench DB-02
+
+The reviewed public snapshot is identical to the catalogue served by the website PR. The v1 web descriptor can advertise 100 titles. The offline index carries all 277 editions. Select a game or a card, character, spell or equipment reference and pin the corresponding workshop. Choose instruments controls visibility in the existing pin. Keep retains individual entries beside the active list. Choosing another edition opens its own local data. Android never reads game memory.
+
+The workspace browser test creates 2,721 DeckBench reference payloads and 2,772 workshop requests including both modes for hybrids. The controller test exercises browser focus keys. It does not certify a physical controller. Run both CartlinkCatalogueTest and CartlinkToolsTest. The latter exercises the native counter, deck, party and manual checklist, reads a website sample and emits build/reports/deck.json inside lemuroid-app for the website import test.
+
+Export a copy before importing. The deckbench.session v1 envelope replaces one matching edition. Clock settings transfer but a running Android monotonic clock stays local. Unknown construction rules remain incomplete. Existing save paths, controller routing, dock measurements and other providers are unchanged. Verify on hardware with a previous profile, portrait and landscape, dual-screen layouts, process death, offline cold launch and simultaneous overlays before release.

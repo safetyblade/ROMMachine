@@ -11,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -178,6 +179,131 @@ class CartlinkToolsTest {
         assertEquals(null, raceFuel(2.0, 0.0, 1.0, 2))
         assertEquals("gtpsp", CartlinkCatalogue.match("trackrecords", "psp", "Gran Turismo"))
         assertEquals("gt3", CartlinkCatalogue.match("trackrecords", "ps2", "GT3"))
+    }
+
+    @Test
+    fun browserDeckExchange() {
+        val file = requireNotNull(javaClass.getResourceAsStream("/cartlink/browser-deck.json"))
+        val doc = file.bufferedReader().use { JSONObject(it.readText()) }
+        val imported = JSONObject(deckImport("pokemon-tcg-gbc", doc))
+        assertEquals(2, imported.getJSONArray("decks").length())
+        val cards = imported.getJSONArray("decks").getJSONObject(0).getJSONArray("cards")
+        assertEquals(56, cards.getJSONObject(1).getInt("count"))
+        assertEquals(1, imported.getJSONObject("owned").getInt("Bulbasaur"))
+        assertEquals("Bulbasaur", imported.getJSONArray("wishlist").getString(0))
+        assertTrue(runCatching { deckImport("pokemon-tcg-gbc", doc.put("version", 2)) }.isFailure)
+    }
+
+    @Test
+    fun deckOfflinePinAndSession() {
+        val prefs = compose.activity.getSharedPreferences("deck-test", 0)
+        prefs.edit().clear().commit()
+        val card =
+            CartlinkCard.Checklist(
+                "db-pokemon-tcg-gbc",
+                listOf(CartlinkCard.Entry("mode", "card"), CartlinkCard.Entry("ref", "Bulbasaur")),
+            )
+        compose.setContent {
+            CompositionLocalProvider(LocalCartlinkCardPreferences provides prefs) {
+                MaterialTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        DeckTools(card, deckTools.values.toSet())
+                    }
+                }
+            }
+        }
+
+        fun tap(label: String) {
+            compose.onNodeWithText(label).performScrollTo().performClick()
+        }
+
+        fun captureDeck(name: String) {
+            val view = compose.activity.window.decorView
+            val format = android.graphics.Bitmap.Config.ARGB_8888
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, format)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/reports/$name.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+
+        compose.waitUntil(15000) { compose.onAllNodesWithText("New deck").fetchSemanticsNodes().isNotEmpty() }
+        tap("New deck")
+        tap("Add Bulbasaur")
+        tap("Keep Bulbasaur")
+        tap("Choose instruments")
+        tap("Pin Status")
+        tap("Pin Checklist")
+        tap("Done")
+        tap("Add status")
+        tap("Track Bulbasaur")
+        tap("○ Bulbasaur")
+        tap("Next turn")
+        compose.onNodeWithText("Expired").assertExists()
+        val start = System.nanoTime()
+        repeat(4) { tap("− Life") }
+        compose.waitForIdle()
+        val elapsed = (System.nanoTime() - start) / 1000000
+        compose.runOnIdle {
+            captureDeck("deck")
+            val saved = ToolStore(prefs, "deck.v1.pokemon-tcg-gbc.")["data"]
+            val doc = JSONObject(saved)
+            assertEquals(16, doc.getJSONObject("tools").getJSONObject("life").getInt("value"))
+            assertTrue(doc.getJSONArray("checks").getJSONObject(0).getBoolean("done"))
+            assertTrue(runCatching { deckImport("wrong-game", doc) }.isFailure)
+            java.io.File("build/reports/deck.json").writeText(deckImport("pokemon-tcg-gbc", doc))
+            java.io.File(
+                "build/reports/deck-time.txt",
+            ).writeText("4 scroll and click actions with idle wait: $elapsed ms")
+        }
+    }
+
+    @Test
+    fun deckRpgOfflineParty() {
+        val prefs = compose.activity.getSharedPreferences("rpg-test", 0)
+        prefs.edit().clear().commit()
+        val card =
+            CartlinkCard.Checklist(
+                "db-golden-sun",
+                listOf(CartlinkCard.Entry("mode", "rpg"), CartlinkCard.Entry("ref", "member-0")),
+            )
+        compose.setContent {
+            CompositionLocalProvider(LocalCartlinkCardPreferences provides prefs) {
+                MaterialTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        DeckTools(card, deckTools.values.toSet())
+                    }
+                }
+            }
+        }
+
+        fun tap(label: String) {
+            compose.onNodeWithText(label).performScrollTo().performClick()
+        }
+
+        fun captureDeck(name: String) {
+            val view = compose.activity.window.decorView
+            val format = android.graphics.Bitmap.Config.ARGB_8888
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, format)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/reports/$name.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+
+        compose.waitUntil(15000) { compose.onAllNodesWithText("New party").fetchSemanticsNodes().isNotEmpty() }
+
+        tap("New party")
+        tap("Set Party")
+        tap("Keep Isaac")
+        compose.onNodeWithText("1 / 4 active").performScrollTo()
+        compose.runOnIdle {
+            captureDeck("db-party")
+            val doc = JSONObject(ToolStore(prefs, "deck.v1.golden-sun.")["data"])
+            assertEquals("member-0", doc.getJSONArray("references").getString(0))
+            val party = doc.getJSONArray("decks").getJSONObject(0)
+            assertEquals("Isaac", party.getJSONObject("fields").getString("Active"))
+        }
     }
 
     @Test
