@@ -7,6 +7,12 @@ int main() {
     WiiuInputLatch pad;
     auto t = WiiuInputLatch::Time{} + 1s;
     // Concurrent players must be independently readable and releasable.
+    std::array<WiiuInputLatch, 4> pads;
+    for (unsigned i=0;i<4;i++) pads[i].button(i,true,t);
+    for (auto& p : pads) p.beginFrame(t);
+    pads[0].clear();
+    assert(!pads[0].read(0,true));
+    for (unsigned i=1;i<4;i++) assert(pads[i].read(0,true)==(1u<<i));
     WiiuInputLatch first, second;
     first.button(0, true, t);
     second.button(1, true, t);

@@ -39,6 +39,21 @@ class GameplayControllerPresence(
     private val slots = ControllerPortRegistry(maxPorts.coerceAtLeast(1))
     private var ports = emptyMap<Int, Int>()
 
+    private var owners = emptyMap<Int, Pair<Int, String>>()
+    var changedPorts = emptySet<Int>()
+        private set
+    private var transitions = 0
+    private var lastTransition = "none"
+    val mask: Int get() = owners.keys.fold(1) { bits, port -> bits or (1 shl port) }
+
+    fun report(
+        type: String,
+        status: String,
+    ): String =
+        "controller_limit=$maxPorts type=$type bindings=" +
+            owners.entries.joinToString { (port, owner) -> "device#${owner.first}→P${port + 1}/guest[$port]" } +
+            " transitions=$transitions last=$lastTransition submission=$status"
+
     fun port(deviceId: Int): Int? = ports[deviceId]
 
     fun start(onChanged: (List<InputDevice>) -> Unit) {
@@ -85,6 +100,26 @@ class GameplayControllerPresence(
                 devices.map { ControllerPortRegistry.Device(it.id, it.descriptor) },
                 profileStore.preferredPorts(devices.map { it.descriptor }),
             )
+        val next =
+            devices.mapNotNull {
+                    device ->
+                ports[device.id]?.let { it to (device.id to device.descriptor) }
+            }.toMap()
+        changedPorts = (owners.keys + next.keys).filterTo(mutableSetOf()) { owners[it] != next[it] }
+        if (changedPorts.isNotEmpty()) {
+            transitions++
+            lastTransition =
+                changedPorts.joinToString { port ->
+                    val action =
+                        when {
+                            port !in next -> "disconnected"
+                            port !in owners -> "connected"
+                            else -> "reassigned"
+                        }
+                    "P${port + 1} $action"
+                }
+        }
+        owners = next
         listener?.invoke(devices)
     }
 

@@ -173,11 +173,11 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         pivotGate.onNeutralized = motionArc::gateCleared
     }
 
-    private val hardware = XboxPadState()
-    private val secondPad = XboxPadState()
+    private val pads = Array(4) { XboxPadState() }
+    private val hardware get() = pads[0]
     private val grip = XboxPadState()
     private val gripSlots = mutableMapOf<Int, Set<Int>>()
-    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 2) }
+    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 4) }
 
     // Reuse the established Nintendo Classic controls without changing Wii preferences.
     private val settings by lazy {
@@ -728,7 +728,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         val source = properties?.getProperty("upstream.revision", "UNKNOWN")
         return "apk_version_code=${com.swordfish.lemuroid.BuildConfig.VERSION_CODE}\nengine=${selection?.id}\n" +
             "core_sha256=$loadedCoreSha256\ncore_build_id=$buildId\ncore_source=$source\n" +
-            "before_menu=$beforeMenu\n$native"
+            presence.report(if (proController) "Pro/Pro" else "GamePad/Pro", "started=$started") +
+            "\nbefore_menu=$beforeMenu\n$native"
     }
 
     private fun startIfReady() {
@@ -842,14 +843,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         sendInput()
     }
 
-    private var padOwners = emptyMap<Int, Pair<Int, String>>()
-
-    private fun physicalPad(deviceId: Int): XboxPadState? =
-        when (presence.port(deviceId)) {
-            0 -> hardware
-            1 -> secondPad
-            else -> null
-        }
+    private fun physicalPad(deviceId: Int): XboxPadState? = presence.port(deviceId)?.let { pads[it] }
 
     private fun sendInput() {
         if (!loaded || !started) return
@@ -860,7 +854,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                 24,
             ) { if (kotlin.math.abs(base[it]) >= kotlin.math.abs(accessory[it])) base[it] else accessory[it] }
         sendPort(0, merged)
-        sendPort(1, Xbox360Pad.values(secondPad))
+        for (port in 1..3) {
+            if (presence.mask and (1 shl port) != 0) {
+                if (port >= 2) nativeButton(64 + port, true)
+                sendPort(port, Xbox360Pad.values(pads[port]))
+            }
+        }
     }
 
     private fun sendPort(
@@ -879,8 +878,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private fun releaseInput() {
         pivotGate.clear()
         touch.clear()
-        hardware.clear()
-        secondPad.clear()
+        pads.forEach { it.clear() }
         grip.clear()
         gripSlots.clear()
         clearGamePadPointer()
@@ -973,10 +971,10 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             lifecycleScope,
             TouchControllerID.WII_CLASSIC,
             cartridge = game?.cartridgeId,
-            portCapacity = 2,
+            portCapacity = 4,
         ) { device ->
             presence.port(device.id)?.takeIf {
-                it in 0..1
+                it in pads.indices
             }
         }
     }
@@ -987,7 +985,11 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         if (event.isCanceled) {
             menuEdge.clear()
             physicalMapping.cancelInput()
-            releaseInput()
+            presence.port(event.deviceId)?.let { port ->
+                pads[port].clear()
+                if (loaded && started) nativeButton(-2 - port, false)
+                sendInput()
+            }
             return true
         }
         if (physicalMapping.shortcut(event, {
@@ -996,7 +998,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         ) {
             return true
         }
-        if (showLoadingScreen && !failed) {
+        if (showLoadingScreen && !failed && (!started || physicalPad(event.deviceId) == null)) {
             if (event.keyCode in setOf(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_MODE)) {
                 if (menuEdge.handle(event)) leave()
                 return true
@@ -1070,21 +1072,18 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
-            val next =
-                devices.mapNotNull { device ->
-                    presence.port(device.id)?.let { it to (device.id to device.descriptor) }
-                }.toMap()
-            if (padOwners[0] != next[0]) {
-                hardware.clear()
+            presence.changedPorts.forEach { port ->
+                pads[port].clear()
+                if (loaded && started) nativeButton(-2 - port, false)
+            }
+            if (0 in presence.changedPorts) {
                 touch.clear()
                 pivotGate.clear()
                 grip.clear()
                 gripSlots.clear()
                 clearGamePadPointer()
             }
-            if (padOwners[1] != next[1]) secondPad.clear()
-            padOwners = next
-            physicalConnected = 0 in next
+            physicalConnected = devices.any { presence.port(it.id) == 0 }
             sendInput()
         }
         syncPause()

@@ -143,7 +143,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private val gameplayAudio by lazy {
         NativeGameplayAudio(this, SystemID.PLAYSTATION_2, game?.cartridgeId, NativeApp::setAudioVolume)
     }
-    private val hardware = XboxPadState()
+    private val pads = Array(8) { XboxPadState() }
+    private val hardware get() = pads[0]
     private val touch = XboxPadState()
     private val pivotGate =
         PivotArcHeldInputGate { action, code ->
@@ -177,7 +178,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private val grip = XboxPadState()
     private val slots = mutableMapOf<Int, Set<Int>>()
-    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 1) }
+    private val presence by lazy { GameplayControllerPresence(this, maxPorts = 8) }
     private val settings by lazy {
         TouchControllerSettingsManager(getSharedPreferences("armsx2-controller-layout", MODE_PRIVATE))
     }
@@ -710,6 +711,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 }
             }, "cartdeck-armsx2-vm").also { it.start() }
+        bindPorts()
     }
 
     private fun touchInput(events: List<InputEvent>) {
@@ -729,6 +731,36 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         sendInput()
     }
 
+    private var portJob: kotlinx.coroutines.Job? = null
+    private var attached = 1
+    private var submitted = false
+
+    // The pinned implementation parks the EE before rebuilding SIO controllers.
+    // Serialize topology changes and replay current values after the rebuild.
+    private fun bindPorts() {
+        if (!started || leaving || portJob?.isActive == true) return
+        portJob =
+            lifecycleScope.launch {
+                while (!leaving && !failed && started && !NativeApp.hasActiveVM()) delay(100)
+                while (!leaving && !failed && started && NativeApp.hasActiveVM()) {
+                    val wanted = presence.mask
+                    val old = attached
+                    if (wanted == old) break
+                    withContext(Dispatchers.IO) {
+                        if (wanted and 2 != 0 && old and 2 == 0) NativeApp.enablePad2()
+                        // PS2 direct slots 0/1. Multitap B/C/D use slots 2..4 and 5..7.
+                        listOf(28, 224).forEachIndexed { port, group ->
+                            if ((wanted and group != 0) != (old and group != 0)) {
+                                NativeApp.setMultitap(port, wanted and group != 0)
+                            }
+                        }
+                    }
+                    attached = wanted
+                }
+                if (!leaving && !failed && started) sendInput()
+            }
+    }
+
     private fun sendInput() {
         if (!ready || !started) return
         val base = Xbox360Pad.merged(hardware, touch)
@@ -737,6 +769,17 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             IntArray(
                 24,
             ) { if (kotlin.math.abs(base[it]) >= kotlin.math.abs(accessory[it])) base[it] else accessory[it] }
+        sendPort(0, pad)
+        for (port in 1..7) {
+            if ((attached or presence.mask) and (1 shl port) != 0) sendPort(port, Xbox360Pad.values(pads[port]))
+        }
+        submitted = true
+    }
+
+    private fun sendPort(
+        port: Int,
+        pad: IntArray,
+    ) {
         val keys =
             intArrayOf(
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -749,20 +792,20 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             Armsx2PadMapping.button(
                 code,
                 pad[index] != 0,
-            )?.let { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
+            )?.let { NativeApp.setPadButtonForPort(port, it.nativeCode, it.range, it.pressed) }
         }
-        val left = Armsx2PadMapping.mergeTrigger(pad[14], coupledLeftTrigger, false)
-        val right = Armsx2PadMapping.mergeTrigger(pad[15], coupledRightTrigger, true)
+        val left = Armsx2PadMapping.mergeTrigger(pad[14], if (port == 0) coupledLeftTrigger else 0f, false)
+        val right = Armsx2PadMapping.mergeTrigger(pad[15], if (port == 0) coupledRightTrigger else 0f, true)
         val values =
             listOf(left, right) +
                 Armsx2PadMapping.stick((pad[16] + pad[18]) / 32767f, -(pad[17] + pad[19]) / 32767f, false) +
                 Armsx2PadMapping.stick((pad[20] + pad[22]) / 32767f, -(pad[21] + pad[23]) / 32767f, true)
-        values.forEach { NativeApp.setPadButton(it.nativeCode, it.range, it.pressed) }
+        values.forEach { NativeApp.setPadButtonForPort(port, it.nativeCode, it.range, it.pressed) }
     }
 
     private fun releaseInput() {
         pivotGate.clear()
-        hardware.clear()
+        pads.forEach { it.clear() }
         touch.clear()
         coupledLeftTrigger = 0f
         coupledRightTrigger = 0f
@@ -810,7 +853,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
         touch.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
         grip.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
-        hardware.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier)
+        pads.forEach { it.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier) }
     }
 
     private fun closeMenu() {
@@ -828,11 +871,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             lifecycleScope,
             TouchControllerID.PSX_DUALSHOCK,
             cartridge = game?.cartridgeId,
-        ) { device ->
-            presence.port(device.id)?.takeIf {
-                it == 0
-            }
-        }
+            portCapacity = 8,
+        ) { device -> presence.port(device.id) }
     }
 
     private val menuEdge = ControllerMenuEdge()
@@ -841,7 +881,11 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (event.isCanceled) {
             menuEdge.clear()
             physicalMapping.cancelInput()
-            releaseInput()
+            presence.port(event.deviceId)?.let { port ->
+                pads[port].clear()
+
+                sendInput()
+            }
             return true
         }
         if (physicalMapping.shortcut(event, {
@@ -869,7 +913,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (menu && physicalMapping.captureKey(event)) return true
         if (!menu && !physicalMapping.acceptsGameplay(event)) return true
         if (!menu && hostForeground && event.action in setOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) &&
-            hardware.key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
+            pads[presence.port(event.deviceId) ?: 0].key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
         ) {
             sendInput()
             return true
@@ -884,7 +928,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menu && hostForeground && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            hardware.motion({ physicalMapping.axis(event, it) }, event.device)
+            pads[presence.port(event.deviceId) ?: 0].motion({ physicalMapping.axis(event, it) }, event.device)
             sendInput()
             return true
         }
@@ -922,8 +966,14 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         presence.start { devices ->
             menuEdge.retainDevices(devices.map { it.id }.toSet())
             physicalMapping.retainDevices(devices.map { it.id }.toSet())
-            releaseInput()
-            connected = devices.isNotEmpty()
+            presence.changedPorts.forEach { pads[it].clear() }
+            connected = devices.any { presence.port(it.id) == 0 }
+            if (0 in presence.changedPorts) {
+                pivotGate.clear()
+                touch.clear()
+            }
+            bindPorts()
+            sendInput()
         }
         syncPause()
         startIfReady()
@@ -948,7 +998,12 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
         ).setPrimaryClip(
             ClipData.newPlainText(
                 "CARTDECK ARMSX2",
-                (report + "\n" + viewportAudit.summary()).take(16384),
+                (
+                    presence.report("DualShock2", "submitted=$submitted requestedMask=$attached") +
+                        "\n" + report + "\n" + viewportAudit.summary()
+                ).take(
+                    16384,
+                ),
             ),
         )
     }

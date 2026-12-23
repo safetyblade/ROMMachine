@@ -63,9 +63,9 @@ class ProductCompletionRegressionTest {
     }
 
     @Test
-    fun wiiUHostExposesSimultaneousTwoPlayerControllerCapacity() {
+    fun wiiUHostExposesSimultaneousFourPlayerControllerCapacity() {
         assertEquals(
-            2,
+            4,
             controllerPortCapacity(
                 host = NativeEngineRegistry.Host.CEMU_VULKAN,
                 declared = setOf(0, 1),

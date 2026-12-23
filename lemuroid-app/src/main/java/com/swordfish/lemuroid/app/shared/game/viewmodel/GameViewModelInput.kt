@@ -145,7 +145,7 @@ class GameViewModelInput(
             ControllerPlan.touchFallback(ports.values.map { it.port })
         }.distinctUntilChanged()
     private val digital = ControllerDigitalAxisState()
-    private val cutoff = LongArray(4)
+    private val cutoff = LongArray(ControllerPlan.capacity(systemCoreConfig.coreID, system.id))
     private val mappedPorts =
         owners.map { snapshot ->
             { device: InputDevice? ->
@@ -418,6 +418,9 @@ class GameViewModelInput(
                 }
             }
             (previous.keys - planned.keys).forEach { port -> view.setControllerType(port, 0) }
+            val limit = ControllerPlan.capacity(systemCoreConfig.coreID, system.id)
+            val types = applied.entries.joinToString { (port, config) -> "guest[$port]=${config.libretroId}" }
+            retroGameView.controllerBindings = "limit=$limit submitted=$types missing=${planned.keys - applied.keys}"
             lastTypes = applied
             if (0 in applied) appliedReset = reset
             appliedEpoch = epoch
@@ -481,6 +484,10 @@ class GameViewModelInput(
                                 retroGameView.cartlinkInput.reset()
                             }
                         }
+                        retroGameView.controllerDevices =
+                            ports.entries.joinToString { (id, binding) ->
+                                "device#$id=P${binding.port + 1}"
+                            }.ifEmpty { "touch" }
                         owners.value = ports
                         bindingGeneration.value++
                         retroGameView.recordPortChange(ports.size, initialized)
@@ -621,9 +628,19 @@ class GameViewModelInput(
                 val action = event.action
                 val keyCode = event.keyCode
                 if (event.isCanceled) {
-                    releasePhysicalInputs()
-                    releaseHeld()
-                    menuEdge.clear()
+                    val port = currentPorts[device.id]?.port ?: return@safeCollect
+                    neutralize(setOf(port))
+                    forwarded.keys.removeAll { it.first == device.id }
+                    pressedByDevice.remove(device.id)
+                    activeChords.remove(device.id)
+                    val remaining = activeIds - device.id
+                    menuEdge.retainDevices(remaining)
+                    captureChord.retainDevices(remaining)
+                    menuChord.retainDevices(remaining)
+                    if (port == 0) {
+                        pivotArcHoldGate.clear()
+                        retroGameView.cartlinkInput.reset()
+                    }
                     return@safeCollect
                 }
                 val pressedKeys = pressedByDevice.getOrPut(device.id) { mutableSetOf() }

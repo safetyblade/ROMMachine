@@ -72,7 +72,20 @@ class ControllerPlanTest {
         (GameSystem.all() + NativeGameSystems.configurations()).distinctBy { it.id }.forEach { system ->
             system.systemCoreConfigs.forEach { core ->
                 val count = ControllerPlan.capacity(core.coreID, system.id)
-                assertTrue(count in 1..4)
+                assertTrue(count in 1..8)
+                if (core.coreID == CoreID.MEDNAFEN_PCE_FAST) assertEquals(5, count)
+                if (core.coreID == CoreID.SNES9X) {
+                    val primary = core.controllerConfigs.getValue(0).first()
+                    val profiles = mapOf(0 to primary)
+                    val two = ControllerPlan.types(core.coreID, profiles, setOf(0, 1))
+                    val five = ControllerPlan.types(core.coreID, profiles, (0..4).toSet())
+                    val eight = ControllerPlan.types(core.coreID, profiles, (0..7).toSet())
+                    assertEquals(primary, two[1])
+                    assertEquals(primary, five[0])
+                    assertEquals(257, five[1]?.libretroId)
+                    assertEquals(257, eight[0]?.libretroId)
+                    assertEquals(257, eight[1]?.libretroId)
+                }
                 val primary = core.controllerConfigs.getValue(0).first()
                 val plan = ControllerPlan.types(core.coreID, mapOf(0 to primary), (0..15).toSet(), system.id)
                 assertEquals((0 until count).toSet(), plan.keys)

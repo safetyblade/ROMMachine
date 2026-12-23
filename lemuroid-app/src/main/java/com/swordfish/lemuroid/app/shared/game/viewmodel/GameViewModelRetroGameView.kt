@@ -146,6 +146,9 @@ class GameViewModelRetroGameView(
     private var bootLayout: String? = null
     private var resumeRoute = "unknown"
 
+    @Volatile var controllerBindings = "pending"
+    var controllerDevices = "none"
+
     fun recordPortChange(
         count: Int,
         change: Boolean,
@@ -174,6 +177,7 @@ class GameViewModelRetroGameView(
             coreFrameObserved = reportCoreFrameObserved,
             graphics = reportGraphics,
             launchEvidence = launchEvidence(),
+            controllerEvidence = "$controllerDevices $controllerBindings",
             reportedOptions = LibretroEngineReport.safeOptions(options.map { it.key to it.value }),
             coreVideoTiming =
                 if (timingCount > 1) {

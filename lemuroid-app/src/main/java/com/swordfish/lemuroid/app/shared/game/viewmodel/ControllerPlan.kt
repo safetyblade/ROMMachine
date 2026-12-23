@@ -15,10 +15,11 @@ internal object ControllerPlan {
             else ->
                 when (core) {
                     CoreID.DOLPHIN_MODERN, CoreID.FLYCAST_MODERN, CoreID.MUPEN64_PLUS_NEXT,
-                    CoreID.FBNEO, CoreID.MAME2003PLUS, CoreID.MEDNAFEN_PCE_FAST,
-                    CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN, CoreID.SNES9X,
+                    CoreID.FBNEO, CoreID.MAME2003PLUS,
                     CoreID.GENESIS_PLUS_GX, CoreID.FCEUMM,
                     -> 4
+                    CoreID.MEDNAFEN_PCE_FAST -> 5
+                    CoreID.PCSX_REARMED, CoreID.PCSX_REARMED_MODERN, CoreID.SNES9X -> 8
                     CoreID.PLAY_MODERN, CoreID.STELLA, CoreID.PROSYSTEM -> 2
                     else -> 1
                 }
@@ -52,6 +53,16 @@ internal object ControllerPlan {
         val primary = profiles[0] ?: return emptyMap()
         val count = capacity(core, system)
         val configured = profiles.keys
-        return (connected + configured).filter { it in 0 until count }.associateWith { profiles[it] ?: primary }
+        val plan =
+            (connected + configured).filter {
+                it in 0 until count
+            }.associateWith { profiles[it] ?: primary }.toMutableMap()
+        // Snes9x exposes two sockets. Subclass 257 enables four serial pads per socket.
+        if (core == CoreID.SNES9X && connected.any { it in 2..7 }) {
+            val tap = primary.copy(libretroId = 257, libretroDescriptor = "Multitap")
+            plan[1] = tap
+            if (connected.any { it in 5..7 }) plan[0] = tap
+        }
+        return plan
     }
 }

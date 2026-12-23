@@ -86,15 +86,21 @@ struct TouchState {
 #ifdef __ANDROID__
         {
             std::lock_guard<std::mutex> guard(touch.cartdeck_rear_mutex);
-            auto &rear = buffers[SCE_TOUCH_PORT_BACK];
-            for (uint8_t i = 0; i < touch.cartdeck_rear_count && rear.reportNum < SCE_TOUCH_MAX_REPORT; ++i) {
+            // Finger IDs 33/34 are reserved for the assigned controller's R2/L2.
+            // Merge independently of the touchscreen and rear panel view.
+            for (uint8_t i = 0; i < touch.cartdeck_rear_count; ++i) {
                 const auto &finger = touch.cartdeck_rear_fingers[i];
-                auto &report = rear.report[rear.reportNum++];
+                const auto port = finger.fingerID == 33 ? SCE_TOUCH_PORT_FRONT : SCE_TOUCH_PORT_BACK;
+                auto &panel = buffers[port];
+                if (panel.reportNum >= SCE_TOUCH_MAX_REPORT)
+                    continue;
+                auto &report = panel.report[panel.reportNum++];
                 report = {};
                 report.id = static_cast<uint8_t>(finger.touchID);
-                report.force = touch.force_touch_enabled[SCE_TOUCH_PORT_BACK] ? 128 : 0;
+                report.force = touch.force_touch_enabled[port] ? 128 : 0;
                 report.x = to_panel_units(finger.x, 1920.0f);
-                report.y = 108 + to_panel_units(finger.y, 781.0f);
+                report.y = port == SCE_TOUCH_PORT_FRONT ? to_panel_units(finger.y, 1088.0f)
+                                                        : 108 + to_panel_units(finger.y, 781.0f);
             }
         }
 #endif"""),
@@ -140,7 +146,7 @@ struct TouchState {
 JNIEXPORT jboolean JNICALL
 Java_org_vita3k_emulator_overlay_InputOverlay_cartdeckRearTouch(JNIEnv *, jobject, jint action, jint id, jfloat x, jfloat y) {
     auto *controller = get_app_session_controller();
-    if (!controller || !controller->has_active_session() || id < 0 || id > 31 ||
+    if (!controller || !controller->has_active_session() || id < 0 || id > 33 ||
         !std::isfinite(x) || !std::isfinite(y))
         return JNI_FALSE;
     SDL_Event event{};

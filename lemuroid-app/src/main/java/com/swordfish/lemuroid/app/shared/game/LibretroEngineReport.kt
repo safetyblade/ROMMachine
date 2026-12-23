@@ -28,6 +28,7 @@ data class LibretroReportSession(
     val sessionId: String? = null,
     val audioPerformance: String? = null,
     val launchEvidence: String? = null,
+    val controllerEvidence: String? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -171,6 +172,7 @@ object LibretroEngineReport {
             appendLine("android_sdk=$androidSdk")
             appendLine("device=${safeField(device)}")
             appendLine("media_format=${safeField(mediaFormat)}")
+            session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }
             session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
             appendLine("media_route=${safeField(session?.mediaRoute)}")
             appendLine("graphics=${safeField(session?.graphics)}")

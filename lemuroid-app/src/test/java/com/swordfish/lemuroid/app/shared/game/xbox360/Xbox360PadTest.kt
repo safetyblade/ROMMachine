@@ -9,6 +9,40 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class Xbox360PadTest {
+    @Test fun fourNativeSlotsStayIndependentAcrossRemovalAndRebind() {
+        val pads = Array(4) { XboxPadState() }
+        val touch = XboxPadState()
+        val ports = Xbox360Pad.Ports()
+        val events = mutableMapOf<Int, Int>()
+
+        fun send(mask: Int) {
+            events.clear()
+            ports.send(mask, pads, touch) { index, value -> events[index] = value }
+        }
+        pads.forEachIndexed { i, pad ->
+            pad.key(KeyEvent.KEYCODE_BUTTON_A, true)
+            pad.direction(1, if (i % 2 == 0) -1f else 1f, 0f)
+        }
+        send(15)
+        assertEquals(100, events.size)
+        assertEquals(-32767, events[16])
+        assertEquals(32767, events[50])
+        pads[0].clear()
+        pads[2].clear()
+        send(11)
+        assertEquals(0, events[88])
+        assertEquals(0, events[4])
+        assertFalse(events.keys.any { it in 32..63 || it >= 96 })
+        touch.key(KeyEvent.KEYCODE_BUTTON_SELECT, true)
+        send(1)
+        assertEquals(1, events[8])
+        assertEquals(0, events[56])
+        ports.invalidate()
+        send(1)
+        assertEquals(0, events[88])
+        assertEquals(1, events[8])
+    }
+
     @Test fun nativeOrderBumpersTriggersAndSignedSticks() {
         val pad = XboxPadState()
         pad.key(KeyEvent.KEYCODE_BUTTON_A, true)

@@ -90,7 +90,7 @@ index 9f4a06c..158d948 100644
      bool useStencil = false;
      bool bottomLeftOrigin = false;
 diff --git a/libretrodroid/src/main/cpp/input.cpp b/libretrodroid/src/main/cpp/input.cpp
-index f52cec7..fae72ce 100644
+index f52cec7..42a899d 100644
 --- a/libretrodroid/src/main/cpp/input.cpp
 +++ b/libretrodroid/src/main/cpp/input.cpp
 @@ -18,6 +18,7 @@
@@ -101,6 +101,15 @@ index f52cec7..fae72ce 100644
 
  #include <android/input.h>
  #include <android/keycodes.h>
+@@ -27,7 +28,7 @@
+ namespace libretrodroid {
+
+ int16_t Input::getInputState(unsigned port, unsigned device, unsigned index, unsigned id) {
+-    if (port >= 4 || port < 0) return 0;
++    if (port >= MAX_PORTS || port < 0) return 0;
+
+     switch (device) {
+         case RETRO_DEVICE_JOYPAD: {
 @@ -72,6 +73,10 @@ int16_t Input::getInputState(unsigned port, unsigned device, unsigned index, uns
                      );
                      return axis || buttons;
@@ -130,7 +139,7 @@ index f52cec7..fae72ce 100644
  }
 
  void Input::onKeyEvent(unsigned int port, int action, int keyCode) {
-+    if (port >= 4) return;
++    if (port >= MAX_PORTS) return;
      int retroKeyCode = convertAndroidToLibretroKey(keyCode);
      if (retroKeyCode == UNKNOWN_KEY) {
          return;
@@ -138,7 +147,7 @@ index f52cec7..fae72ce 100644
  }
 
  void Input::onMotionEvent(int port, int motionSource, float xAxis, float yAxis) {
-+    if (port < 0 || port >= 4) return;
++    if (port < 0 || port >= MAX_PORTS) return;
      switch (motionSource) {
          case Input::MOTION_SOURCE_DPAD:
              pads[port].dpadXAxis = (int) round(xAxis);
@@ -155,7 +164,7 @@ index f52cec7..fae72ce 100644
              pads[port].pointerScreenXAxis = xAxis;
              pads[port].pointerScreenYAxis = yAxis;
 diff --git a/libretrodroid/src/main/cpp/input.h b/libretrodroid/src/main/cpp/input.h
-index 9d7c44b..9641af9 100644
+index 9d7c44b..6bbe648 100644
 --- a/libretrodroid/src/main/cpp/input.h
 +++ b/libretrodroid/src/main/cpp/input.h
 @@ -36,6 +36,8 @@ private:
@@ -175,6 +184,16 @@ index 9d7c44b..9641af9 100644
      static constexpr int MAX_RANGE_MOTION = 0x7fff;
 
      static constexpr int RETRO_DEVICE_ID_JOYPAD_UP_LEFT = 50;
+@@ -65,7 +68,8 @@ private:
+     bool anyPressed(unsigned int port, unsigned int id) const;
+     int convertAndroidToLibretroKey(int keyCode) const;
+
+-    GamePadState pads[4];
++    static constexpr unsigned MAX_PORTS = 8;
++    GamePadState pads[MAX_PORTS];
+ };
+
+ }
 diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/main/cpp/libretrodroid.cpp
 index 60640c4..dbfbbd9 100644
 --- a/libretrodroid/src/main/cpp/libretrodroid.cpp

@@ -127,7 +127,7 @@ class NativeCoreActivity : SDLActivity() {
     }
     private val menuShowing get() = menuOpen || recoveryDialog?.isShowing == true
     private val main = Handler(Looper.getMainLooper())
-    private val hardware = XboxPadState(stickDeadzone = 0f)
+    private val pads = Array(4) { XboxPadState(stickDeadzone = 0f) }
     private val physicalMapping: NativeControllerMappingSession by lazy {
         NativeControllerMappingSession(
             this,
@@ -151,11 +151,12 @@ class NativeCoreActivity : SDLActivity() {
             clearLegacyOverride = { device ->
                 check(xboxBindings.reset(device, registryGame()?.fileUri?.toString()))
             },
-        ) { device -> gameplayControllers.port(device.id)?.takeIf { it == 0 } }
+            portCapacity = 4,
+        ) { device -> gameplayControllers.port(device.id) }
     }
-    private val gameplayControllers by lazy { GameplayControllerPresence(this, maxPorts = 1) }
+    private val gameplayControllers by lazy { GameplayControllerPresence(this, maxPorts = 4) }
     private val xboxBindings by lazy { XboxButtonBindingStore(this) }
-    private val hardwareOwners = XboxHardwareKeyRouter()
+    private val routers = Array(4) { XboxHardwareKeyRouter() }
     private var physicalPadConnected by mutableStateOf(false)
     private var controllerDevices by mutableStateOf<List<android.view.InputDevice>>(emptyList())
     private var captureMappingTarget by mutableStateOf<Int?>(null)
@@ -380,7 +381,7 @@ class NativeCoreActivity : SDLActivity() {
     override fun getArguments(): Array<String> =
         arrayOf(
             disc, File(filesDir, "native/xbox/hdd").absolutePath,
-            "aspect=auto", "scale=1", "pads=1", "asyncpipe=1",
+            "aspect=auto", "scale=1", "pads=${gameplayControllers.mask.toString(16)}", "asyncpipe=1",
         ) + com.swordfish.lemuroid.app.shared.game.NativeSmartVisual.hakuxArgs(this, registryGame()?.cartridgeId) +
             if (intent.getBooleanExtra("cartdeck.relaunch", false)) {
                 arrayOf("relaunch")
@@ -402,8 +403,8 @@ class NativeCoreActivity : SDLActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         layoutEpoch++
         releaseTouch()
-        hardware.clear()
-        hardwareOwners.clear()
+        pads.forEach { it.clear() }
+        routers.forEach { it.clear() }
         if (ready) sendHardware()
         mSurface?.requestLayout()
         super.onConfigurationChanged(newConfig)
@@ -470,21 +471,17 @@ class NativeCoreActivity : SDLActivity() {
                 captureMappingTarget = null
                 mappingProbe.clear()
             }
-            val orphaned = hardwareOwners.removeDisconnected(activeIds)
-            if (orphaned.isNotEmpty()) {
-                orphaned.forEach { (code, down) -> hardware.key(code, down) }
-                sendHardware()
+            gameplayControllers.changedPorts.forEach { port ->
+                routers[port].clear()
+                pads[port].clear()
+                if (ready) sendHardware(port)
             }
-            val connected = devices.isNotEmpty()
+            val connected = devices.any { gameplayControllers.port(it.id) == 0 }
             if (physicalPadConnected != connected) {
                 physicalPadConnected = connected
                 releaseTouch()
-                if (!connected) {
-                    hardwareOwners.clear()
-                    hardware.clear()
-                    sendHardware()
-                }
             }
+            if (ready) nativeSetPads(gameplayControllers.mask)
         }
         onBackPressedDispatcher.addCallback(
             this,
@@ -500,7 +497,7 @@ class NativeCoreActivity : SDLActivity() {
                 }
             },
         )
-        nativeSetPads(1)
+        nativeSetPads(gameplayControllers.mask)
         val controls =
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -691,8 +688,8 @@ class NativeCoreActivity : SDLActivity() {
         lastPoll = 0L
         main.removeCallbacks(poll)
         releaseTouch()
-        hardware.clear()
-        hardwareOwners.clear()
+        pads.forEach { it.clear() }
+        routers.forEach { it.clear() }
         captureMappingTarget = null
         if (ready) {
             sendHardware()
@@ -728,6 +725,7 @@ class NativeCoreActivity : SDLActivity() {
             .filterNotNull().filter { it.isNotBlank() }.forEach { safeReason = safeReason.replace(it, "[content]") }
         viewportAudit.observe(mSurface?.width ?: 0, mSurface?.height ?: 0)
         return "Xbox launch: $safeReason\n" +
+            gameplayControllers.report("Xbox", "ready=$ready mask=${gameplayControllers.mask}") + "\n" +
             "Engine: ${engine.id}\n" +
             "Device: ${android.os.Build.MODEL}; Android ${android.os.Build.VERSION.SDK_INT}\n" +
             "Stage: ${watchdog.stage}; guest frame presented: ${watchdog.presented}\n" +
@@ -921,8 +919,8 @@ class NativeCoreActivity : SDLActivity() {
     private fun showMenu() {
         if (!ready || leaving || menuShowing) return
         releaseTouch()
-        hardwareOwners.clear()
-        hardware.clear()
+        routers.forEach { it.clear() }
+        pads.forEach { it.clear() }
         sendHardware()
         captureMappingTarget = null
         menuOpen = true
@@ -934,7 +932,7 @@ class NativeCoreActivity : SDLActivity() {
         val left = pressure.limit(KeyEvent.KEYCODE_BUTTON_L2)
         val right = pressure.limit(KeyEvent.KEYCODE_BUTTON_R2)
         touch.setTriggerLimits(left.touch, right.touch, left.modifier, right.modifier)
-        hardware.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier)
+        pads.forEach { it.setTriggerLimits(left.physical, right.physical, left.modifier, right.modifier) }
     }
 
     private fun closeMenu() {
@@ -1011,7 +1009,7 @@ class NativeCoreActivity : SDLActivity() {
         if (menuOpen && physicalMapping.captureKey(event)) return true
         val systemBack =
             event.keyCode == KeyEvent.KEYCODE_BACK &&
-                !event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD)
+                !ControllerHardwareProfile.isGamepadBack(event)
         if (systemBack || event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU) {
             if (menuEdge.handle(event)) {
                 if (awaitingFirstFrame && startupFailure == null) {
@@ -1082,12 +1080,21 @@ class NativeCoreActivity : SDLActivity() {
             return true
         }
         if (event.device?.let(ControllerHardwareProfile::isGameplayPad) == true &&
-            (controllerDevices.none { it.id == event.deviceId } || gameplayControllers.port(event.deviceId) != 0)
+            (controllerDevices.none { it.id == event.deviceId } || gameplayControllers.port(event.deviceId) == null)
         ) {
             return true
         }
+        val port = gameplayControllers.port(event.deviceId) ?: 0
+        val source = ControllerHardwareProfile.normalizeBindableKey(event)
+        if (event.isCanceled) {
+            routers[port].clear()
+            pads[port].clear()
+            sendHardware(port)
+            return true
+        }
+        val hardware = pads[port]
         if (event.device?.let(ControllerHardwareProfile::isGameplayPad) == true &&
-            event.keyCode in XboxButtonBindingStore.editableKeys
+            source in XboxButtonBindingStore.editableKeys
         ) {
             val cartridge = registryGame()?.fileUri?.toString()
             val useShared =
@@ -1100,20 +1107,20 @@ class NativeCoreActivity : SDLActivity() {
                 if (useShared) {
                     physicalMapping.gameplayKey(event)
                 } else {
-                    xboxBindings.output(event.device, event.keyCode, cartridge)
+                    xboxBindings.output(event.device, source, cartridge)
                 }
             val emitted =
-                hardwareOwners.route(
+                routers[port].route(
                     event.deviceId,
-                    event.keyCode,
+                    source,
                     event.action == KeyEvent.ACTION_DOWN,
                     mapped,
                 )
-            if (emitted != null && hardware.key(emitted.first, emitted.second)) sendHardware()
+            if (emitted != null && hardware.key(emitted.first, emitted.second)) sendHardware(port)
             return true
         }
-        if (hardware.key(event.keyCode, event.action == KeyEvent.ACTION_DOWN)) {
-            sendHardware()
+        if (hardware.key(source, event.action == KeyEvent.ACTION_DOWN)) {
+            sendHardware(port)
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -1130,15 +1137,17 @@ class NativeCoreActivity : SDLActivity() {
         }
         if (menuShowing || paused || leaving) return true
         if (event.device?.let(ControllerHardwareProfile::isGameplayPad) == true &&
-            (controllerDevices.none { it.id == event.deviceId } || gameplayControllers.port(event.deviceId) != 0)
+            (controllerDevices.none { it.id == event.deviceId } || gameplayControllers.port(event.deviceId) == null)
         ) {
             return true
         }
+        val port = gameplayControllers.port(event.deviceId) ?: 0
+        val hardware = pads[port]
         if (ready && event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) &&
             event.device?.let(ControllerHardwareProfile::isGameplayPad) == true
         ) {
             hardware.motion({ axis -> physicalMapping.axis(event, axis) }, event.device)
-            sendHardware()
+            sendHardware(port)
             return true
         }
         return super.dispatchGenericMotionEvent(event)
@@ -1184,9 +1193,12 @@ class NativeCoreActivity : SDLActivity() {
         )
     }
 
-    private fun sendHardware() =
+    private fun sendHardware() = pads.indices.forEach { sendHardware(it) }
+
+    private fun sendHardware(port: Int) {
+        val hardware = pads[port]
         nativeSetPad(
-            0,
+            port,
             hardware.buttons,
             hardware.analog,
             hardware.lx,
@@ -1194,6 +1206,7 @@ class NativeCoreActivity : SDLActivity() {
             hardware.rx,
             hardware.ry,
         )
+    }
 
     private var restartRequested = false
 
@@ -1245,7 +1258,7 @@ class NativeCoreActivity : SDLActivity() {
     override fun onDestroy() {
         gameplayAudio.close()
         gameplayControllers.stop()
-        hardwareOwners.clear()
+        routers.forEach { it.clear() }
         main.removeCallbacksAndMessages(null)
         releaseTouch()
         // SDL sends QUIT; upstream currently terminates its dedicated process rather than draining the core thread.
