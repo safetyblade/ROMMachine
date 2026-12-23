@@ -18,14 +18,14 @@ from resolve_native_artifacts import resolve_component
 SPECS = {
     "hakux": dict(sha="a7cdb5a975e31730d488c47f6f10440b16c1e6f4", script="build_hakux_native.py", api=28, version="hakux-android"),
     "xenia": dict(sha="779680ade075d2d2a4c589c6a8d57a8e26c116c0", script="build_xbox360_native.py", api=29, version="xenia-arm64-vulkan"),
-    "armsx2": dict(sha="1a505bd7714a6a675752fd4a3c32a4aaf78a4eee", script="ps2_next_armsx2.py", api=28, version="armsx2-dual-page"),
+    "armsx2": dict(sha="7a999782377e61fb96eca65e476b5ec0d182058e", script="ps2_next_armsx2.py", api=28, version="armsx2-dual-page"),
     "cemu": dict(sha="444c585202302a7f4b319bafb4cf72156a8cac8b", script="build_wiiu_cemu_arm64.sh", api=28, version="cemu-vulkan"),
     "libretrodroid": dict(sha="8835c3098514390a271e36983957f7bb5f40abf1", script="build_libretrodroid_host.sh", api=21, version="0.14.0-cartdeck3"),
 }
 EXTRA_SCRIPTS = {
     "hakux": ["scripts/ci/build_hakux_native.sh", "scripts/ci/verify_hakux_native.py"],
     "xenia": ["scripts/ci/xbox360_native_abi.py", "scripts/ci/verify_gamecube_core.py"],
-    "armsx2": ["scripts/ci/package_ps2_runtime_support.py", "scripts/ci/check_ipu.py",
+    "armsx2": ["scripts/ci/package_ps2_runtime_support.py",
                "scripts/ci/ps2_rust_notices.py", "scripts/ci/ps2_sdl_contract.py"],
     "cemu": ["scripts/ci/wiiu_notices.py", "scripts/ci/wiiu_cemu_contract.py",
              "scripts/ci/wiiu_cemu_contract.py", "scripts/ci/rebuild_wiiu_host.py"],
@@ -60,7 +60,6 @@ BUILD_FLAGS = {
     "libretrodroid": "arm64-v8a;compileSdk=35;ndkVersion=29.0.14206865;cFlags=-g;cppFlags=-g;publishRelease",
 }
 PATCHES = {
-    "armsx2": ["armsx2-ipu.patch"],
     "hakux": [
         "hakux-libslirp-4.7-ssize.patch", "hakux-vulkan-loader-version.patch",
         "hakux-confirmed-presentation.patch", "hakux-gpu-report.patch",

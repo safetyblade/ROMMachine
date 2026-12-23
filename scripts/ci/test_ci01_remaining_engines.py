@@ -11,7 +11,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from ci01_remaining_engines import SPECS, build_recipe_files, expected, prepare, verify
+from ci01_current_engines import SPECS, build_recipe_files, expected, prepare, verify
 
 
 class RemainingNativeTests(unittest.TestCase):
@@ -29,6 +29,15 @@ class RemainingNativeTests(unittest.TestCase):
                 (root / "old.pyc").write_bytes(b"legacy bytecode")
                 self.assertEqual(build_recipe_files(engine), before)
                 self.assertIn((root / "source.cpp").as_posix(), before)
+
+    def test_independent_armsx2_recipe(self):
+        from ps2_next_armsx2 import SOURCE_SHA
+        self.assertEqual(expected("armsx2")["source_commit"], SOURCE_SHA)
+        for engine in SPECS:
+            files = build_recipe_files(engine)
+            self.assertIn("scripts/ci/ci01_remaining_engines.py", files)
+            self.assertEqual(engine == "armsx2", "scripts/ci/ci01_current_engines.py" in files)
+            self.assertEqual(engine == "armsx2", "scripts/ci/check_ipu.py" in files)
 
     def test_five_distinct_pinned_components(self):
         self.assertEqual(set(SPECS), {"hakux", "xenia", "armsx2", "cemu", "libretrodroid"})
@@ -74,7 +83,7 @@ class RemainingNativeTests(unittest.TestCase):
                 "revision=" + SPECS["libretrodroid"]["sha"] + chr(10) +
                 hashlib.sha256(aar.read_bytes()).hexdigest() + "  " + str(aar) + chr(10))
             output = root / "retained"
-            from ci01_remaining_engines import produce
+            from ci01_current_engines import produce
             produce("libretrodroid", source, output)
             self.assertIn("receipt.json", {p.name for p in output.iterdir()})
             self.assertIn(

@@ -584,7 +584,7 @@ jobs:
           set -euo pipefail
           for engine in hakux xenia armsx2 cemu libretrodroid; do
             echo "Verifying native receipt: $engine"
-            python3 scripts/ci/ci01_remaining_engines.py \
+            python3 scripts/ci/ci01_current_engines.py \
               --engine "$engine" --directory "work/connected/ci01-native/$engine"
             case "$engine" in
               hakux|armsx2|xenia)
@@ -642,7 +642,7 @@ jobs:
           set -euo pipefail
           for engine in hakux xenia armsx2 cemu libretrodroid; do
             source="work/connected/ci01-native/$engine"
-            python3 scripts/ci/ci01_remaining_engines.py --engine "$engine" --directory "$source"
+            python3 scripts/ci/ci01_current_engines.py --engine "$engine" --directory "$source"
             case "$engine" in
               libretrodroid) target=work/connected/host ;;
               *) target="work/connected/$engine" ;;
@@ -650,7 +650,7 @@ jobs:
             test ! -e "$target"
             mkdir -p "$(dirname "$target")"
             cp -a "$source" "$target"
-            python3 scripts/ci/ci01_remaining_engines.py --engine "$engine" --directory "$target"
+            python3 scripts/ci/ci01_current_engines.py --engine "$engine" --directory "$target"
           done
       - name: Rebuild Cemu with guest-alignment-safe atomics
         if: steps.inputs.outputs.reuse == 'true' && inputs.use_ci01_all_native != true
@@ -676,7 +676,7 @@ jobs:
         run: |
           set -euo pipefail
           for engine in hakux xenia armsx2 cemu libretrodroid; do
-            python3 scripts/ci/ci01_remaining_engines.py --engine "$engine" --directory "work/connected/ci01-native/$engine"
+            python3 scripts/ci/ci01_current_engines.py --engine "$engine" --directory "work/connected/ci01-native/$engine"
           done
       - name: Connect the real engines to one CARTDECK payload
         shell: bash
