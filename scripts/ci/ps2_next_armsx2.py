@@ -60,7 +60,7 @@ ANDROID_SYSTEM_LIBRARIES = frozenset({
     "libEGL.so", "libGLESv1_CM.so", "libGLESv2.so", "libGLESv3.so", "libvulkan.so",
     "libz.so", "libjnigraphics.so", "libmediandk.so", "libOpenSLES.so",
     "libaaudio.so", "libnativewindow.so", "libbinder_ndk.so",
-    "libsync.so",
+    "libsync.so", "libcamera2ndk.so",  # Camera2 NDK is supplied by Android since API 24.
 })
 # Upstream Android Java loads these optional UI runtimes by name, not DT_NEEDED.
 # They still require actual Android ELF validation before a private APK is built.

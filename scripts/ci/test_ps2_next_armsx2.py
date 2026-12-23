@@ -133,6 +133,17 @@ class NativeGuardTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     candidate.needed_libraries("Shared library: [" + bad + "]")
 
+    def test_platform_camera_is_not_a_private_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            with patch.object(candidate, "UPSTREAM_LOAD_LIBRARY_EXTRAS", ()), patch.object(
+                candidate, "inspect_dependency", return_value={"needed": ["libcamera2ndk.so", "libmediandk.so"]}
+            ):
+                self.assertEqual({}, candidate.stage_dependency_closure(
+                    root, root, root / "libemucore.so", root / "output", "llvm-readelf",
+                ))
+            self.assertNotIn("libcamera_client.so", candidate.ANDROID_SYSTEM_LIBRARIES)
+
     def test_native_dependency_closure_fails_closed_without_output_libraries(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
