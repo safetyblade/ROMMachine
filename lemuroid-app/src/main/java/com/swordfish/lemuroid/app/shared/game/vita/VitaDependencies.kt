@@ -80,6 +80,11 @@ internal object VitaDependencies {
         module: Module,
     ) = runCatching { validate(path(root, module.path), module) }.isSuccess
 
+    internal fun validBridge(
+        root: File,
+        relative: String,
+    ) = runCatching { validate(path(root, relative), bridge) }.isSuccess
+
     private fun custom(root: File) = listOf("ux0", "ur0").any { path(root, "$it/tai/config.txt").exists() }
 
     fun managed(root: File) = !custom(root) && valid(root, bridge)

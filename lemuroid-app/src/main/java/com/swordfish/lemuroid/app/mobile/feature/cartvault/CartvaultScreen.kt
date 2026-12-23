@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -39,8 +39,6 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.console.ReadinessStatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
-import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
-import com.swordfish.lemuroid.app.mobile.feature.gamemenu.nativePreviewController
 import com.swordfish.lemuroid.app.mobile.feature.settings.bios.VitaManagement
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
 import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
@@ -100,122 +98,55 @@ internal fun CartvaultScreen(
     val context = LocalContext.current
     com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
         Surface(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
             if (page == "controllers") {
-                Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SystemToolRow("Back to Console Management", "CARTVAULT") { page = "home" }
-                    Text("Controller Management", style = MaterialTheme.typography.titleLarge)
-                    Text("Console List · Choose a default mapping for this player.")
-                    com.swordfish.lemuroid.lib.library.GameSystem.all().filter {
-                        NativeGameSystems.active(it.id.dbname) &&
-                            (it.systemCoreConfigs.isNotEmpty() || nativePreviewController(it.id) != null)
-                    }.sortedBy { context.getString(it.titleResId) }.forEach {
-                            system ->
-                        SystemToolRow(context.getString(system.titleResId), "Edit console mapping") {
-                            context.startActivity(
-                                android.content.Intent(
-                                    context,
-                                    ControllerSettingsActivity::class.java,
-                                ).putExtra(
-                                    "cartdeck.console",
-                                    system.id.dbname,
-                                ).putExtra("cartdeck.mapping_only", true),
-                            )
-                        }
-                    }
-                }
+                ControllerLibrary { page = "home" }
                 return@Surface
             }
             if (page == "screenshots") {
                 ScreenshotGallery { page = "home" }
                 return@Surface
             }
+            val scroll = rememberScrollState()
+            LaunchedEffect(page) { scroll.scrollTo(0) }
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                Modifier.fillMaxWidth().verticalScroll(scroll).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (page == "home") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "CARTVAULT",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "Games, console setup, storage and recovery",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (onOpenHelp != null) {
-                            OutlinedButton(
-                                onClick = { onOpenHelp("supported_consoles") },
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) {
-                                Text("Help")
-                            }
-                        }
-                    }
-
-                    Text(
-                        "Library & sources",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    VaultSection("Library")
                     VaultDestinationRow(
                         VaultDestination(
-                            "ROM Library",
-                            "Folder selection and library refresh",
+                            "Game Library",
+                            "Folders, sources and refresh",
                             R.drawable.cartdeck_brand_shelf,
                             "library",
                         ),
                         VaultDestination(
-                            "Sources",
-                            "Browse source folders",
-                            R.drawable.cartdeck_action_search,
-                            "sources",
-                        ),
-                    ) { page = it }
-
-                    VaultDestinationRow(
-                        VaultDestination(
                             "Screenshots",
-                            "Game pictures for this player",
+                            "Pictures for this player",
                             R.drawable.ic_menu_image,
                             "screenshots",
                         ),
-                        visibility?.let {
-                            VaultDestination(
-                                "Recovery",
-                                "Hidden and deleted cartridges",
-                                R.drawable.cartdeck_action_refresh,
-                                "recovery",
-                            )
-                        },
                     ) { page = it }
-
-                    Text(
-                        "Console management",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    SystemToolRow(
-                        "Controller Management",
-                        "Console defaults and controller testing",
-                    ) { page = "controllers" }
+                    VaultSection("Console Management")
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "Consoles",
+                            "Readiness, visibility and storage",
+                            R.drawable.cartdeck_brand_cartvault,
+                            "consoles",
+                        ),
+                        VaultDestination(
+                            "Controller Management",
+                            "Saved controllers and mappings",
+                            R.drawable.cartdeck_action_controller,
+                            "controllers",
+                        ),
+                    ) { page = it }
                     val vitaEnabled = NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)
                     val ps3Enabled = ExperimentalConsoles.allowed(context, SystemID.PLAYSTATION_3.dbname)
                     VaultDestinationRow(
@@ -249,60 +180,56 @@ internal fun CartvaultScreen(
                             null,
                         ) { page = it }
                     }
-                    Text(
-                        "System & storage tools",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        onOpenDeviceFit?.let { open ->
-                            SystemToolRow(
-                                title = "DeviceFit",
-                                subtitle = "Hardware capability and compatibility recommendations",
-                                onClick = open,
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "CARTPATCH",
+                            "Create offline editions",
+                            R.drawable.cartdeck_action_edit,
+                            "patch",
+                        ),
+                        onOpenVitaFirmware?.let {
+                            VaultDestination(
+                                "BIOS & Firmware",
+                                "System files and setup",
+                                R.drawable.cartdeck_brand_settings,
+                                "bios",
                             )
-                        }
-                        onOpenDeviceSetup?.let { open ->
-                            SystemToolRow(
-                                title = "Device Setup",
-                                subtitle = "Required and recommended CARTDECK configuration",
-                                onClick = open,
+                        },
+                    ) { if (it == "bios") onOpenVitaFirmware?.invoke() else page = it }
+                    VaultSection("Device & Storage")
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "Storage Management",
+                            "Files, checksums and cache",
+                            R.drawable.cartdeck_action_folder,
+                            "managed",
+                        ),
+                        visibility?.let {
+                            VaultDestination(
+                                "Recovery",
+                                "Hidden and deleted cartridges",
+                                R.drawable.cartdeck_action_undo,
+                                "recovery",
                             )
-                        }
-                        onOpenSystemManagement?.let { open ->
-                            SystemToolRow(
-                                title = "System Management",
-                                subtitle = "Control console visibility and Shelf access",
-                                onClick = open,
-                            )
-                        }
-                        onOpenConsoleManager?.let { open ->
-                            SystemToolRow(
-                                title = "Console Manager",
-                                subtitle = "Authoritative console volumes, inventory and readiness",
-                                onClick = open,
-                            )
-                        }
-                        onOpenVitaFirmware?.let { open ->
-                            SystemToolRow(
-                                title = "BIOS Management",
-                                subtitle = "Classic system-file requirements and setup entry points",
-                                onClick = open,
-                            )
-                        }
-                        SystemToolRow(
-                            title = "Storage Management",
-                            subtitle = "Installed games, patch files, saves and disposable cache",
-                            onClick = { page = "managed" },
-                        )
-                        onOpenStorageBrowser?.let { open ->
-                            SystemToolRow(
-                                title = "Storage Browser",
-                                subtitle = "Inspect file locations, storage usage and safe cache",
-                                onClick = open,
-                            )
-                        }
+                        },
+                    ) { page = it }
+                    if (onOpenDeviceFit != null) {
+                        VaultDestinationRow(
+                            VaultDestination(
+                                "DeviceFit",
+                                "Hardware and compatibility",
+                                R.drawable.cartdeck_action_search,
+                                "fit",
+                            ),
+                            onOpenDeviceSetup?.let {
+                                VaultDestination(
+                                    "Device Setup",
+                                    "Configuration",
+                                    R.drawable.cartdeck_brand_settings,
+                                    "setup",
+                                )
+                            },
+                        ) { if (it == "fit") onOpenDeviceFit() else onOpenDeviceSetup?.invoke() }
                     }
                 } else {
                     TextButton(
@@ -312,6 +239,33 @@ internal fun CartvaultScreen(
                         Text("‹ Back to CARTVAULT")
                     }
                     when (page) {
+                        "patch" ->
+                            Cartpatch(
+                                games,
+                                titleDatabase,
+                                enabled,
+                                authoriseVita,
+                                onOpenGuest,
+                                onOpenCartridge,
+                                onOpenShelf,
+                            )
+                        "consoles" -> {
+                            VaultSection("Consoles")
+                            onOpenConsoleManager?.let {
+                                SystemToolRow(
+                                    "Inventory and readiness",
+                                    "Console storage, installed content and requirements",
+                                    it,
+                                )
+                            }
+                            onOpenSystemManagement?.let {
+                                SystemToolRow(
+                                    "Enablement and visibility",
+                                    "Choose which consoles appear on Shelf",
+                                    it,
+                                )
+                            }
+                        }
                         "managed" ->
                             ManagedStorage(
                                 onOpenStorageBrowser,
@@ -358,8 +312,8 @@ internal fun CartvaultScreen(
                                     onOpenHelp = onOpenHelp,
                                 )
                             }
-                        "library" -> {
-                            Text("ROM Library", style = MaterialTheme.typography.titleLarge)
+                        "library", "sources" -> {
+                            Text("Game Library", style = MaterialTheme.typography.titleLarge)
                             Text(
                                 "Choose your local ROM directory or refresh Shelf without altering manual sections.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -379,8 +333,7 @@ internal fun CartvaultScreen(
                             ) {
                                 Text("Refresh library")
                             }
-                        }
-                        "sources" -> {
+
                             VaultSourceBrowser(enabled = enabled)
                         }
                         "recovery" -> {
@@ -408,7 +361,7 @@ private fun VaultDestinationRow(
     second: VaultDestination?,
     onOpen: (String) -> Unit,
 ) {
-    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultDestinationTile(first, Modifier.weight(1f).fillMaxHeight(), onOpen)
         if (second != null) {
             VaultDestinationTile(second, Modifier.weight(1f).fillMaxHeight(), onOpen)
@@ -425,13 +378,13 @@ private fun VaultDestinationTile(
     onOpen: (String) -> Unit,
 ) {
     Surface(
-        modifier = modifier.heightIn(min = 118.dp),
+        modifier = modifier.heightIn(min = 104.dp),
         onClick = { onOpen(destination.page) },
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Icon(
                 painterResource(destination.icon),
                 contentDescription = null,
@@ -441,7 +394,7 @@ private fun VaultDestinationTile(
                     } else {
                         MaterialTheme.colorScheme.primary
                     },
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(22.dp),
             )
             Text(
                 destination.title,
@@ -462,7 +415,7 @@ private fun VaultDestinationTile(
 }
 
 @Composable
-private fun SystemToolRow(
+internal fun SystemToolRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -537,6 +490,7 @@ private fun ManagedStorage(
             "Keep the original Wii game for every modification. Back up saves and installation sources.",
     )
     Text("Wait for installations to finish before clearing cache. Never use Android Clear Storage or Clear Data.")
+    SystemToolRow("CARTPATCH", "Verify or remove editions") { navigate("patch") }
     SystemToolRow("Check disc image", "Calculate or compare checksums for one file") { navigate("checksum") }
     SystemToolRow("Wii — Riivolution", "Review or remove a modification and retain saves") { navigate("rii") }
     if (NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)) {
@@ -599,4 +553,14 @@ private fun ManagedStorage(
             }
         }
     }
+}
+
+@Composable
+internal fun VaultSection(label: String) {
+    Text(
+        label,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+    )
 }

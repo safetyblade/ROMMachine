@@ -424,6 +424,87 @@ class Stage3BTo3DVerificationTest {
     }
 
     @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun cartvaultCompactEditor() = cartvaultEditor("landscape")
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun cartvaultPortraitEditor() = cartvaultEditor("portrait")
+
+    private fun cartvaultEditor(layout: String) {
+        val ctx = compose.activity
+        val pad =
+            com.swordfish.lemuroid.app.shared.input.SavedPad(
+                "demo-gamepad",
+                "Wireless Controller",
+                com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile.Family.XBOX,
+                mapOf(96 to 96, 97 to 97, 99 to 99, 100 to 100),
+            )
+        com.swordfish.lemuroid.app.shared.input.SavedPads(ctx).remember(pad)
+        val system = com.swordfish.lemuroid.lib.library.GameSystem.findById("wii")
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.mobile.feature.cartvault.ConsoleEditor(
+                    system,
+                    system.systemCoreConfigs.firstOrNull()?.controllerConfigs?.get(0)?.firstOrNull()?.touchControllerID
+                        ?: com.swordfish.lemuroid.app.mobile.feature.gamemenu.nativePreviewController(
+                            system.id,
+                        ),
+                    {
+                    },
+                    {},
+                )
+            }
+        }
+        compose.onNodeWithText("Inherited · Offline").assertExists()
+        capture("cartvault-editor-$layout")
+        compose.onNodeWithText("Guided mapping").performClick()
+        compose.onNodeWithText("Stop mapping").assertExists()
+        capture("cartvault-edit-$layout")
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun cartvaultNavigation() {
+        val db =
+            androidx.room.Room.inMemoryDatabaseBuilder(
+                compose.activity,
+                com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase::class.java,
+            ).allowMainThreadQueries().build()
+        try {
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true, games = sampleGames(), onOpenGuest = {
+                        }, onOpenShelf = {
+                        }, titleDatabase = db, onOpenVitaFirmware = {
+                        }, onOpenDeviceFit = {
+                        }, onOpenDeviceSetup = {
+                        },
+                        visibility =
+                            com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility(
+                                compose.activity,
+                            ),
+                    )
+                }
+            }
+            capture("cartvault-tablet")
+            compose.onNodeWithText("CARTPATCH").performClick()
+            compose.onNodeWithText("Create patched cartridge").assertExists()
+            capture("cartvault-patch")
+            compose.onNodeWithText("Create patched cartridge").performClick()
+            compose.onNodeWithText("Choose base file").assertExists()
+            capture("cartvault-create")
+            compose.onNodeWithText("‹ Back to CARTVAULT").performClick()
+            compose.onNodeWithText("Controller Management").performClick()
+            compose.onNodeWithText("Console List").assertExists()
+            capture("cartvault-controllers")
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w393dp-h852dp-port")
     fun cartvaultHomeRetainsConsoleAndLibraryActions() {
         compose.setContent {
@@ -433,10 +514,17 @@ class Stage3BTo3DVerificationTest {
                     games = sampleGames(),
                     onOpenGuest = {},
                     onOpenShelf = {},
+                    onOpenVitaFirmware = {},
+                    onOpenDeviceFit = {},
+                    onOpenDeviceSetup = {},
+                    visibility = com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility(compose.activity),
                 )
             }
         }
-        compose.onNodeWithText("ROM Library").assertExists()
+        compose.onNodeWithText("Game Library").assertExists()
+        compose.onNodeWithText("Controller Management").assertExists()
+        compose.onNodeWithText("CARTPATCH").assertExists()
+        compose.onNodeWithText("Device & Storage").assertExists()
         compose.onNodeWithText("PlayStation Vita").assertExists()
         compose.onNodeWithText("Supported").assertExists()
         compose.onNodeWithText("Experimental", substring = true).assertDoesNotExist()

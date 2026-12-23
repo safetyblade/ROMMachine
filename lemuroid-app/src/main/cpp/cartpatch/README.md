@@ -1,0 +1,1 @@
+Unmodified decoder sources from https://github.com/jmacd/xdelta/tree/3422850e9f60639e9bc4c70d081430967550ad1d/xdelta3 under Apache-2.0. See upstream/LICENSE. No command line, encoder, external compression or LZMA.

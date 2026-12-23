@@ -554,6 +554,10 @@ class LemuroidLibrary(
             retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
                 .filterNot {
                     com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(it) ||
+                        (
+                            it.fileName.startsWith("edition-${it.cartridgeId}.") &&
+                                it.fileUri.contains("/cartpatch/${it.cartridgeId}/")
+                        ) ||
                         it.systemId == SystemID.PLAYSTATION_VITA.dbname &&
                         it.fileUri.startsWith("cartdeck-vita://title/")
                 }

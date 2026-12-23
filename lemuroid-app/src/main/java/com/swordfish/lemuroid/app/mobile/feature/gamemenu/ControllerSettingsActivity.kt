@@ -26,6 +26,8 @@ import kotlinx.coroutines.launch
 
 /** Settings and cartridge entry points use the same editor, tester and store as native hosts. */
 open class ControllerSettingsActivity : ComponentActivity() {
+    private var editorMotion: ((MotionEvent) -> Unit)? = null
+    private var editorKey: ((KeyEvent) -> Boolean)? = null
     private lateinit var session: NativeControllerMappingSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,6 +85,14 @@ open class ControllerSettingsActivity : ComponentActivity() {
             )
         val mappingOnly = intent.getBooleanExtra("cartdeck.mapping_only", false)
         setContent {
+            if (console != null && mappingOnly) {
+                com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.ConsoleEditor(console, controller, {
+                        editorKey = it
+                    }, { finish() }, { editorMotion = it })
+                }
+                return@setContent
+            }
             GameMenuTheme {
                 GameMenuPanel(
                     title = game?.displayName() ?: console?.let { getString(it.titleResId) } ?: "CARTDECK",
@@ -128,21 +138,25 @@ open class ControllerSettingsActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        session.start()
+        if (::session.isInitialized) session.start()
     }
 
     override fun onPause() {
-        session.stop()
+        editorMotion = null
+        editorKey = null
+        if (::session.isInitialized) session.stop()
         super.onPause()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (editorKey?.invoke(event) == true) return true
         if (::session.isInitialized && session.captureKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (::session.isInitialized) {
+            editorMotion?.invoke(event)
             session.observeMotion(event)
             if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return true
         }

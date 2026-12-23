@@ -1,0 +1,124 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartvault
+
+import android.net.Uri
+import androidx.room.Room
+import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.zip.CRC32
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class CartpatchTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun ips() = "PATCH".toByteArray() + byteArrayOf(0, 0, 1, 0, 1, 90) + "EOF".toByteArray()
+
+    @Test fun bpsChecksEveryChecksumAndDiscardsIncompleteOutput() {
+        val original = temp.newFile().apply { writeText("ABC") }
+
+        fun crc(bytes: ByteArray): ByteArray {
+            val n = CRC32().apply { update(bytes) }.value
+            return ByteArray(4) { (n shr (8 * it)).toByte() }
+        }
+        val body =
+            "BPS1".toByteArray() +
+                byteArrayOf(-125, -125, -128, -119) +
+                "XYZ".toByteArray() +
+                crc(original.readBytes()) +
+                crc("XYZ".toByteArray())
+        val delta = temp.newFile().apply { writeBytes(body + crc(body)) }
+        val output = File(temp.root, "copy")
+        PatchDecoder().decode(original, delta, output) { true }
+        assertEquals("XYZ", output.readText())
+        check(output.delete())
+
+        fun reject(
+            limit: Long = 99,
+            go: Boolean = true,
+        ) {
+            assertTrue(runCatching { PatchDecoder(limit).decode(original, delta, output) { go } }.isFailure)
+            assertFalse(output.exists())
+        }
+        reject(2)
+        reject(go = false)
+        delta.writeBytes(body + ByteArray(4))
+        reject()
+        delta.writeBytes(ips().dropLast(1).toByteArray())
+        reject()
+        assertEquals("ABC", original.readText())
+        val ups =
+            "UPS1".toByteArray() + byteArrayOf(-125, -125, -127, 24, 0) +
+                crc(original.readBytes()) + crc("AZC".toByteArray())
+        delta.writeBytes(ups + crc(ups))
+        PatchDecoder().decode(original, delta, output) { true }
+        assertEquals("AZC", output.readText())
+    }
+
+    @Test fun stagedCartridgeSurvivesRecoveryAndDuplicateInstall() =
+        runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val db =
+                Room.inMemoryDatabaseBuilder(
+                    context,
+                    RetrogradeDatabase::class.java,
+                ).allowMainThreadQueries().build()
+            try {
+                val editions = Editions(context, db)
+                val original = temp.newFile().apply { writeText("ABC") }
+                val delta = temp.newFile().apply { writeBytes(ips()) }
+                val console = GameSystem.all().first { "gba" in it.supportedExtensions }.id.dbname
+
+                suspend fun publish() =
+                    editions.publish(
+                        Uri.fromFile(
+                            original,
+                        ),
+                        Uri.fromFile(delta), "gba", console, "Edition", null, null, {
+                            File(it.path!!).inputStream()
+                        }, {},
+                    )
+                editions.recover()
+                val game = publish()
+                assertEquals("AZC", editions.file(game).readText())
+                assertTrue(runCatching { publish() }.isFailure)
+                val dir = editions.file(game).parentFile!!
+                check(dir.renameTo(File(dir.path + ".old")))
+                editions.recover()
+                assertEquals("AZC", editions.file(game).readText())
+                assertEquals("ABC", original.readText())
+                assertEquals(game, db.gameDao().selectByCartridgeId(game.cartridgeId))
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test fun abbreviations() {
+        assertTrue(consoleMatch("ps2", "PlayStation 2"))
+        assertTrue(consoleMatch("gc", "Nintendo GameCube"))
+        assertFalse(consoleMatch("wii", "Nintendo DS"))
+    }
+
+    @Test fun archiveDisguiseAndLargeSparseSource() {
+        val original = temp.newFile()
+        original.writeBytes(byteArrayOf(80, 75, 3, 4))
+        assertTrue(runCatching { checkRaw(original) }.isFailure)
+        java.io.RandomAccessFile(original, "rw").use { it.setLength(3L shl 30) }
+        val output = File(temp.root, "out")
+        val patch = temp.newFile().apply { writeBytes(ips()) }
+        assertTrue(runCatching { PatchDecoder(1024).decode(original, patch, output) { true } }.isFailure)
+        assertFalse(output.exists())
+        assertEquals(3L shl 30, original.length())
+    }
+}

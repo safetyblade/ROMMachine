@@ -197,7 +197,7 @@ class CartridgeExperienceTest {
             compose.onNodeWithText("Original Wii game").performScrollTo().performClick()
             compose.onNodeWithText("Import Riivolution ZIP").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("‹ Back to CARTVAULT").performScrollTo().performClick()
-            compose.onNodeWithText("CARTVAULT").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Game Library").performScrollTo().assertIsDisplayed()
         } finally {
             db.close()
         }
