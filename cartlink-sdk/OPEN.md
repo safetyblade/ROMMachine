@@ -81,3 +81,7 @@ Provide one fighter or species per selection. Fields and row lengths must fit th
 In cartlink-sdk run `npm test` and `npm run build:creator`. With four sibling production builds and Playwright installed by DeckBench, run `node export/browser.mjs ../.. /tmp/cartlink-check` with CHROME set to Chromium. Run `python export/schema_check.py /tmp/cartlink-check` with jsonschema 4. The browser uses routed local bytes and a simulated v2 port. CartlinkOpenTest consumes captured files on Robolectric. Repeat installation and actual play on a supported device before acceptance.
 
 For a disconnected production check run `node ROMMachine/cartlink-sdk/export/offline.cjs` from the sibling repositories’ parent directory. Chromium visits each build on loopback and waits for service worker control before disconnecting and opening the exporter.
+
+## Optional CARTLINK-MINI-01 presentation
+
+Existing panels work unchanged. For new packs the first tool supplies the default presentation and order determines the primary tool. Optional instrument fields are `shortLabel` (1–18 characters), `icon` (time, health, score, goal), `group` (A, B, C), `compact` (actions, read), and `presentation` (micro, mini, expanded). Omit these fields for older hosts with strict field validation. The current Android host ignores unrecognized presentation choices and excludes these fields from operating identity. An author preference never grants permissions. Installers still validate the full tool, approved type set, record and provider origin.

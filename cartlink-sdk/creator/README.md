@@ -35,3 +35,9 @@ Try the preview at different widths. Browser timing and dice are illustrations. 
 Import the JSON file in CARTLINK management. Review and approve the individual instruments. Assign to a cartridge from Game Menu and open CARTLINK during play. Search for the record and pin it. Tap the heading to collapse a tool or choose Arrange instruments to move, remove or restore it. See [instrument settings and updates](../OPEN.md).
 
 Build both standalone HTML and a static index with npm run build:creator in cartlink-sdk. Serve creator/dist as a static root or open the downloaded HTML in a modern browser. No server code, tracking, login or API keys are required.
+
+## Mini previews
+
+Select Driver Dashboard to try a countdown, two counters, notes, a checklist and a calculator. In Preview choose Micro strip, Portrait Mini, Landscape Mini, Floating, a dock or Full card. The arrow buttons change pages. Preview actions have their own temporary state and leave starting values intact.
+
+Choose Make primary to put an instrument first. Earlier and Later adjust its order. In Mini presentation you can give each tool a short label, icon, group and read-only preference. Set Preferred view on the first instrument. The player can change the presentation in Card settings and adjust grouping, visibility and controls under Arrange instruments. Leave preferences automatic for a pack without Mini-specific fields.

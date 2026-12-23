@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,7 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.util.Locale
@@ -91,7 +94,15 @@ internal fun ToolButton(
     label: String,
     action: () -> Unit,
 ) {
-    TextButton(onClick = action) { Text(label) }
+    if (miniMode) {
+        TextButton(
+            onClick = action,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(3.dp),
+            modifier = androidx.compose.ui.Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        ) { Text(label) }
+    } else {
+        TextButton(onClick = action) { Text(label) }
+    }
 }
 
 @Composable
@@ -248,6 +259,45 @@ internal fun ToolPanel(
 
     val map = remember { ToolStore(store.prefs, "map.v1.tide.") }
     Column {
+        if (miniMode) {
+            MiniPages(tools.filter(::pinned).map { it.name }, store) { id ->
+                val tool = ToolV1.valueOf(id)
+                Text(tool.label)
+                when (tool) {
+                    ToolV1.SPLIT, ToolV1.PRACTICE -> {
+                        val timer = ToolClock.read(store[id])
+                        Text(route.points[if (tool == ToolV1.SPLIT)current else practice])
+                        ClockReadout(timer)
+                        if (!LocalGlance.current) {
+                            FlowRow {
+                                ToolButton(
+                                    if (!timer.running) {
+                                        "Start"
+                                    } else if (tool == ToolV1.SPLIT) {
+                                        "Split"
+                                    } else {
+                                        "Finish"
+                                    },
+                                ) {
+                                    step(tool)
+                                }
+                                if (timer.marks.isNotEmpty()) {
+                                    ToolButton("Undo") {
+                                        store[id] = timer.copy(marks = timer.marks.dropLast(1)).encode()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ToolV1.MAP, ToolV1.MARKER -> ToolMap(map, tool == ToolV1.MARKER)
+                    ToolV1.CHECKPOINT -> Text(route.points[current])
+                    ToolV1.SEGMENT -> ClockReadout(clock, clock.marks.lastOrNull() ?: 0)
+                    ToolV1.COUNTDOWN, ToolV1.STOPWATCH, ToolV1.LAP, ToolV1.SECTOR -> SimpleClock(store, tool)
+                    else -> Text(route.title + " · More for details")
+                }
+            }
+            return@Column
+        }
         Text(route.title + " · " + route.category)
         ToolButton(if (setup) "Done" else "Pin tools") { setup = !setup }
         if (setup) {
@@ -393,11 +443,25 @@ internal fun ClockReadout(
     limit: Long? = null,
 ) {
     var now by remember(clock) { mutableStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(clock, limit) {
-        while (clock.running && (limit == null || clock.time(now) < limit)) {
-            delay(100)
+    val glance = LocalGlance.current
+    val mini = miniMode
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(clock, limit, glance, mini, owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             now = SystemClock.elapsedRealtime()
-            if (!clock.valid(now, System.currentTimeMillis() - now)) break
+            while (clock.running && (limit == null || clock.time(now) < limit)) {
+                delay(
+                    if (glance) {
+                        500L
+                    } else if (mini) {
+                        200L
+                    } else {
+                        100L
+                    },
+                )
+                now = SystemClock.elapsedRealtime()
+                if (!clock.valid(now, System.currentTimeMillis() - now)) break
+            }
         }
     }
     val ms = clock.time(now) - subtract
@@ -411,7 +475,8 @@ internal fun ClockReadout(
             "Clock interrupted"
         },
         fontFamily = FontFamily.Monospace,
-        fontSize = 22.sp,
+        fontSize = if (mini)17.sp else 22.sp,
+        maxLines = 1,
     )
 }
 
@@ -424,7 +489,7 @@ internal fun SimpleClock(
 ) {
     val clock = ToolClock.read(store[tool.name])
     val limit = if (tool == ToolV1.COUNTDOWN) (store["seconds"].toLongOrNull() ?: preset.toLong()) * 1000 else null
-    if (limit != null && !clock.running && !publicMode) {
+    if (!miniMode && limit != null && !clock.running && !publicMode) {
         OutlinedTextField(
             store["seconds"],
             { value -> store["seconds"] = value.filter(Char::isDigit).take(6) },
@@ -432,6 +497,44 @@ internal fun SimpleClock(
         )
     }
     ClockReadout(clock, limit = limit)
+    if (LocalGlance.current) {
+        Text(
+            if (limit != null && clock.time(SystemClock.elapsedRealtime()) >= limit) {
+                "Complete"
+            } else if (clock.running) {
+                "Running"
+            } else if (clock.base > 0) {
+                "Paused"
+            } else {
+                "Ready"
+            },
+        )
+        return
+    }
+    if (miniMode) {
+        androidx.compose.foundation.layout.Row {
+            ToolButton(
+                if (clock.running) {
+                    "Pause"
+                } else if (clock.base > 0) {
+                    "Resume"
+                } else {
+                    "Start"
+                },
+            ) {
+                val now = SystemClock.elapsedRealtime()
+                val boot = System.currentTimeMillis() - now
+                if (clock.valid(now, boot)) store[tool.name] = clock.toggle(now, boot).encode()
+            }
+            if (clock.running && (tool == ToolV1.LAP || tool == ToolV1.SECTOR)) {
+                ToolButton(tool.label) {
+                    if (clock.marks.size < 100)store[tool.name] = clock.mark(SystemClock.elapsedRealtime()).encode()
+                }
+            }
+            MiniReset { store[tool.name] = "" }
+        }
+        return
+    }
     ToolButton(if (clock.running) "Pause" else "Start") {
         val now = SystemClock.elapsedRealtime()
         val boot = System.currentTimeMillis() - now

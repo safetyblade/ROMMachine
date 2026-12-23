@@ -90,6 +90,8 @@ export interface ArcadeScoreV1 extends ArcadeRowV1 {
 
 export interface InstrumentBase {
  id:string; label:string; revision?:number; scope?:"cartridge"; collapsed?:boolean; reset?:"initial"|"confirm";
+ shortLabel?:string; icon?:"time"|"health"|"score"|"goal"; group?:"A"|"B"|"C";
+ compact?:"read"|"actions"; presentation?:"micro"|"mini"|"expanded";
 }
 type RangeConfig = {initial:number; min:number; max:number; step:number; down?:number; unit?:string; target?:number};
 export type PublicInstrument = InstrumentBase & (

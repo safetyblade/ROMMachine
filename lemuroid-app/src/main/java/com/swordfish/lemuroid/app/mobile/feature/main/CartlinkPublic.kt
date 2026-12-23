@@ -28,7 +28,8 @@ internal object PublicTools {
             "dice" to setOf("sides", "count", "modifier"), "checklist" to setOf("points"),
             "calculator" to setOf("operation", "unit"),
         )
-    private val common = setOf("id", "type", "label", "revision", "scope", "collapsed", "reset")
+    private val hints = setOf("shortLabel", "icon", "group", "compact", "presentation")
+    private val common = hints + setOf("id", "type", "label", "revision", "scope", "collapsed", "reset")
     private val slug = Regex("[a-z0-9][a-z0-9-]{0,63}")
 
     fun declarations(o: JSONObject): Set<String> {
@@ -143,7 +144,7 @@ internal object PublicTools {
         panel: CartlinkCard.Panel,
         x: JSONObject,
     ): String {
-        val keys = x.keys().asSequence().filter { it != "collapsed" && it != "label" }.sorted()
+        val keys = x.keys().asSequence().filter { it != "collapsed" && it != "label" && it !in hints }.sorted()
         val stable = keys.joinToString { it + ":" + JSONObject.quote(x.get(it).toString()) }
         return "public." + CartlinkCardState.key(provider, panel, stable) + "."
     }
@@ -194,6 +195,10 @@ internal fun PublicPanel(
     if (layout.full) Text("Panel storage full. Reset unused instruments.")
     val tools = panel.tools.associateBy { it.getString("id") }
     val order = (layout["order"].split(",").filter { it in tools } + tools.keys).distinct()
+    if (miniMode) {
+        CompactPanel(identity, panel, layout, order)
+        return
+    }
     var edit by remember { mutableStateOf(false) }
     ToolButton(if (edit) "Done" else "Arrange instruments") { edit = !edit }
     order.forEachIndexed { i, id ->
@@ -222,6 +227,26 @@ internal fun PublicPanel(
                 if (edit) {
                     FlowRow {
                         ToolButton(if (hidden) "Restore" else "Remove") { layout.toggle("hide$id") }
+                        ToolButton("Make primary") {
+                            move(-i)
+                            layout["miniAnchor"] = id
+                        }
+                        val group =
+                            layout["group$id"].ifEmpty {
+                                x.optString("group").takeIf { it in setOf("A", "B", "C") } ?: "A"
+                            }
+                        ToolButton("Group $group") {
+                            layout["group$id"] =
+                                when (group) {
+                                    "A" -> "B"
+                                    "B" -> "C"
+                                    else -> "A"
+                                }
+                        }
+                        val read = layout["mode$id"].ifEmpty { x.optString("compact") } == "read"
+                        ToolButton(if (read)"Enable Mini actions" else "Read only in Mini") {
+                            layout["mode$id"] = if (read)"actions" else "read"
+                        }
                         if (i > 0) ToolButton("Earlier") { move(-1) }
                         if (i < order.lastIndex) ToolButton("Later") { move(1) }
                     }
@@ -247,23 +272,37 @@ internal fun PublicPanel(
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun PublicInstrument(
+internal fun PublicInstrument(
     x: JSONObject,
     s: ToolStore,
 ) {
     val type = x.getString("type")
     val label = x.getString("label")
+    val mini = miniMode
+    val glance = LocalGlance.current
     when (type) {
         "counter", "resource", "health", "score" -> {
             val names = if (type == "score") x.labels("players") else listOf(label)
             val values = names.indices.map { s["v$it"].toIntOrNull() ?: x.getInt("initial") }
+            val player = s["player"].toIntOrNull()?.takeIf { it in names.indices } ?: 0
+            if (mini && names.size > 1) Text(values.joinToString(" · "))
             names.forEachIndexed { i, name ->
+                if (mini && i != player) return@forEachIndexed
                 val v = values[i]
                 val step = x.getInt("step")
                 val down = x.optInt("down", step)
                 val unit = x.optString("unit")
-                val target = if (x.has("target")) " / " + x.getInt("target") else ""
-                Text("$name · $v$target $unit".trim())
+                val target =
+                    if (x.has("target")) {
+                        " / " + x.getInt("target")
+                    } else if (mini && type in setOf("resource", "health")) {
+                        " / " + x.getInt("max")
+                    } else {
+                        ""
+                    }
+                val prefix = if (mini && names.size == 1)"" else "$name · "
+                Text("$prefix$v$target $unit".trim())
+                if (glance) return@forEachIndexed
 
                 fun change(delta: Int) {
                     s["last$i"] = v.toString()
@@ -272,7 +311,7 @@ private fun PublicInstrument(
                 FlowRow {
                     ToolButton("−$down") { change(-down) }
                     ToolButton("+$step") { change(step) }
-                    if (s["last$i"].isNotEmpty()) {
+                    if (!mini && s["last$i"].isNotEmpty()) {
                         ToolButton("Undo") {
                             s["v$i"] = s["last$i"]
                             s["last$i"] = ""
@@ -280,7 +319,12 @@ private fun PublicInstrument(
                     }
                 }
             }
-            if (type == "score") {
+            if (mini && !glance && names.size > 1) {
+                ToolButton("Switch player") {
+                    s["player"] = ((player + 1) % names.size).toString()
+                }
+            }
+            if (!mini && type == "score") {
                 val best = values.maxOrNull()
                 Text("Leading · " + names.filterIndexed { i, _ -> values[i] == best }.joinToString())
                 val round = s["round"].toIntOrNull() ?: 1
@@ -296,6 +340,7 @@ private fun PublicInstrument(
                 val players = x.labels("players")
                 Text("Turn $v · Round ${1 + (v - 1) / players.size} · " + players[(v - 1) % players.size])
             }
+            if (glance) return
             FlowRow {
                 ToolButton(if (status) "Advance effect" else "Previous") {
                     s["value"] = (v - 1).coerceAtLeast(if (status)0 else 1).toString()
@@ -305,25 +350,61 @@ private fun PublicInstrument(
                 ) { s["value"] = (v + 1).coerceAtMost(1000000).toString() }
             }
         }
-        "notes" -> OutlinedTextField(s["text"], { s["text"] = it.take(600) }, label = { Text("Personal notes") })
-        "dice" -> {
-            ToolButton("Roll") {
-                val rolls = List(x.getInt("count")) { (1..x.getInt("sides")).random() }
-                val mod = x.getInt("modifier")
-                s["result"] = "$rolls + ($mod) = ${rolls.sum() + mod}"
+        "notes" ->
+            if (mini) {
+                val lines = s["text"].lines().filter { it.isNotBlank() }
+                val index = s["note"].toIntOrNull()?.takeIf { it in lines.indices } ?: 0
+                if (glance) {
+                    Text("${lines.size} notes")
+                } else {
+                    Text(lines.getOrNull(index)?.take(96) ?: "Add a note in More")
+                    MiniNav(index, lines.size, "note") { s["note"] = it.toString() }
+                }
+            } else {
+                OutlinedTextField(s["text"], { s["text"] = it.take(600) }, label = { Text("Personal notes") })
             }
-            Text(s["result"])
+        "dice" -> {
+            if (mini) Text("${x.getInt("count")}d${x.getInt("sides")} + ${x.getInt("modifier")}")
+            if (!glance) {
+                ToolButton("Roll") {
+                    val rolls = List(x.getInt("count")) { (1..x.getInt("sides")).random() }
+                    val mod = x.getInt("modifier")
+                    s["result"] = "$rolls + ($mod) = ${rolls.sum() + mod}"
+                }
+            }
+            Text(if (mini)s["result"].substringAfterLast(" = ") else s["result"])
         }
         "checklist" ->
-            x.labels("points").forEachIndexed { i, line ->
-                ToolButton((if (s["point$i"] == "yes") "✓ " else "○ ") + line) { s.toggle("point$i") }
+            if (mini) {
+                val lines = x.labels("points")
+                val index = s["objective"].toIntOrNull()?.takeIf { it in lines.indices } ?: 0
+                Text("${lines.indices.count { s["point$it"] == "yes" }}/${lines.size} complete")
+                if (!glance) {
+                    ToolButton(
+                        (if (s["point$index"] == "yes")"✓ " else "○ ") + lines[index],
+                    ) { s.toggle("point$index") }
+                    MiniNav(index, lines.size, "objective") { s["objective"] = it.toString() }
+                }
+            } else {
+                x.labels("points").forEachIndexed { i, line ->
+                    ToolButton((if (s["point$i"] == "yes") "✓ " else "○ ") + line) { s.toggle("point$i") }
+                }
             }
         "calculator" -> {
             val op = x.getString("operation")
             val unit = x.optString("unit")
-            for (k in listOf("Left", "Right")) OutlinedTextField(s[k], { s[k] = it.take(16) }, label = { Text(k) })
-            val a = s["Left"].toDoubleOrNull()
-            val b = s["Right"].toDoubleOrNull()
+            if (mini) {
+                if (!glance) {
+                    MiniOperands(s["Left"], s["Right"], op) { a, b ->
+                        s["Left"] = a
+                        s["Right"] = b
+                    }
+                }
+            } else {
+                for (k in listOf("Left", "Right")) OutlinedTextField(s[k], { s[k] = it.take(16) }, label = { Text(k) })
+            }
+            val a = s["Left"].ifBlank { if (mini)"0" else "" }.toDoubleOrNull()
+            val b = s["Right"].ifBlank { if (mini)"0" else "" }.toDoubleOrNull()
             if (a != null && b != null) {
                 Text(CartlinkCardContract.calculate(op, a, b)?.let { "$it $unit" } ?: "Check values")
             }
@@ -331,7 +412,7 @@ private fun PublicInstrument(
         "stopwatch" -> SimpleClock(s, ToolV1.STOPWATCH, publicMode = true)
         "countdown" -> {
             val presets = x.getJSONArray("presets")
-            if (!ToolClock.read(s["COUNTDOWN"]).running) {
+            if (!mini && !ToolClock.read(s["COUNTDOWN"]).running) {
                 FlowRow {
                     repeat(presets.length()) {
                         val sec = presets.getInt(it)
@@ -349,7 +430,9 @@ private fun PublicInstrument(
             val points = if (type == "lap") emptyList() else x.labels("points")
             val i = clock.marks.size
             val complete = if (points.isEmpty()) i >= 100 else i >= points.size
-            ClockReadout(clock)
+            if (mini) Text(if (complete)"Complete" else points.getOrNull(i) ?: "Lap ${i + 1}")
+            ClockReadout(clock, if (mini && type == "lap") clock.marks.lastOrNull() ?: 0L else 0L)
+            if (glance) return
 
             fun applyClock(mark: Boolean) {
                 val now = SystemClock.elapsedRealtime()
@@ -364,11 +447,30 @@ private fun PublicInstrument(
                     }
             }
             if (!complete) {
-                ToolButton(if (clock.running) "Pause" else "Start") { applyClock(false) }
-                if (clock.running) ToolButton(points.getOrNull(i) ?: "Lap") { applyClock(true) }
+                FlowRow {
+                    ToolButton(if (clock.running) "Pause" else "Start") { applyClock(false) }
+                    if (clock.running) {
+                        ToolButton(
+                            if (mini) {
+                                type.replaceFirstChar {
+                                    it.uppercase()
+                                }
+                            } else {
+                                points.getOrNull(i) ?: "Lap"
+                            },
+                        ) { applyClock(true) }
+                    }
+                }
             }
             val segments = clock.marks.mapIndexed { j, v -> v - (clock.marks.getOrNull(j - 1) ?: 0) }
             if (type == "lap" && i > 0) Text("Best · " + duration(segments.minOrNull()!!))
+            if (mini) {
+                FlowRow {
+                    if (i > 0) ToolButton("Undo") { s["clock"] = clock.copy(marks = clock.marks.dropLast(1)).encode() }
+                    MiniReset { s.clearInstrument() }
+                }
+                return
+            }
             segments.forEachIndexed { j, v ->
                 Text((points.getOrNull(j) ?: "Lap ${j + 1}") + " · " + duration(v) + " / " + duration(clock.marks[j]))
             }

@@ -101,6 +101,7 @@ internal fun adjust(
     val value = s[k].toLongOrNull() ?: start
     val label = k.substringBefore(" ")
     Text("$label  $value", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+    if (LocalGlance.current)return
     FlowRow {
         for (n in listOf(-step, step)) {
             ToolButton(if (n > 0) "+$n" else n.toString()) {
@@ -114,9 +115,11 @@ internal fun adjust(
                 s["undo$k"] = ""
             }
         }
-        ToolButton("Reset $label") {
-            s[k] = ""
-            s["undo$k"] = ""
+        if (!miniMode) {
+            ToolButton("Reset $label") {
+                s[k] = ""
+                s["undo$k"] = ""
+            }
         }
     }
 }
@@ -260,6 +263,28 @@ private fun ArcadePanel(
         }
 
     fun pinned(k: String) = s["pin$k"].let { it == "yes" || it == "" && k in defaults }
+    if (miniMode) {
+        MiniPages(visible.filter(::pinned), s) { k ->
+            when (k) {
+                "Countdown", "Stopwatch" -> SimpleClock(s, if (k == "Countdown")ToolV1.COUNTDOWN else ToolV1.STOPWATCH)
+                "Multiplayer" -> {
+                    val n = (s["count"].toIntOrNull() ?: 2).coerceIn(2, 4)
+                    val i = s["activePlayer"].toIntOrNull()?.coerceIn(1, n) ?: 1
+                    Text((1..n).joinToString(" · ") { s["P$it"].ifBlank { "0" } })
+                    Text(s["name$i"].ifEmpty { "Player $i" })
+                    adjust(s, "P$i", step = s.step())
+                    if (!LocalGlance.current)ToolButton("Switch player") { s["activePlayer"] = (i % n + 1).toString() }
+                }
+                "Score" -> adjust(s, k, step = s.step())
+                "Lives" -> adjust(s, k, s["start"].toLongOrNull() ?: 3)
+                "Continues" -> adjust(s, k)
+                "Counter" -> adjust(s, k, step = s.step("increment"))
+                "Personal best" -> Text("$player · ${best?.optDouble("score") ?: "—"}")
+                else -> Text("$k · $player · $score · More for details")
+            }
+        }
+        return
+    }
     var setup by remember { mutableStateOf(false) }
     ToolButton(if (setup) "Done" else "Choose pins") { setup = !setup }
     if (setup) {

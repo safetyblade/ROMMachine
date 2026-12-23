@@ -307,9 +307,9 @@ private fun RacePanel(
         )
 
     fun pinned(k: String) = s["pin$k"].let { it == "on" || it.isEmpty() && k in defaults }
-    Text("Race Engineer · ${r.platform} ${r.layout}")
-    ToolButton(if (setup) "Done" else "Choose instruments") { setup = !setup }
-    if (setup) {
+    if (!miniMode) Text("Race Engineer · ${r.platform} ${r.layout}")
+    if (!miniMode) ToolButton(if (setup) "Done" else "Choose instruments") { setup = !setup }
+    if (!miniMode && setup) {
         Text("Record type")
         FlowRow {
             listOf("lap", "trial", "stage", "practice").forEach { kind ->
@@ -332,10 +332,10 @@ private fun RacePanel(
             }
         }
     }
-    if (r.car == null) input(s, "customCar", "Vehicle")
-    if (r.track == null) input(s, "customTrack", "Circuit or stage")
+    if (!miniMode && r.car == null) input(s, "customCar", "Vehicle")
+    if (!miniMode && r.track == null) input(s, "customTrack", "Circuit or stage")
     val kind = s["kind"].ifEmpty { "lap" }
-    Text("Recording · $kind")
+    if (!miniMode) Text("Recording · $kind")
     val clock = remember(s["race"]) { ToolClock.read(s["race"]) }
     val events = s["events"]
     val laps = remember(clock, events) { raceLaps(clock, events) }
@@ -417,6 +417,57 @@ private fun RacePanel(
                 status = "Saved ${laps.size} laps"
             }
         }
+    }
+    if (miniMode) {
+        if (status.isNotEmpty())Text(status)
+        MiniPages(available.filter(::pinned), s) { k ->
+            val glance = LocalGlance.current
+            when (k) {
+                "Lap timer", "Sector timer" -> {
+                    Text("Lap ${completed + 1} · " + (last?.let(::duration) ?: "—"))
+                    ClockReadout(clock, if (k == "Lap timer")start else clock.marks.lastOrNull() ?: 0L)
+                    if (!glance) {
+                        FlowRow {
+                            val toggle = if (clock.running)"Pause" else "Start"
+                            ToolButton(toggle) { control(toggle) }
+                            if (clock.running) {
+                                ToolButton("Lap") { control("Lap") }
+                                if ("Sector timer" in available) ToolButton("Sector") { control("Sector") }
+                            }
+                            if (events.isNotEmpty())ToolButton("Undo") { control("Undo") }
+                        }
+                    }
+                }
+                "Countdown" -> SimpleClock(s, ToolV1.COUNTDOWN)
+                "Lap counter" -> {
+                    Text("$completed complete · $left left")
+                    if (!glance) {
+                        FlowRow {
+                            ToolButton(
+                                "− lap",
+                            ) { if (completed > 0)s["offset"] = (completed - 1 - laps.size).toString() }
+                            ToolButton("+ lap") { s["offset"] = (completed + 1 - laps.size).toString() }
+                        }
+                    }
+                }
+                "Fuel", "Pit window" -> {
+                    val rate = s.number("rate")
+                    val fuel = s.number("starting") + s.number("refuel") - completed * rate
+                    val estimate = raceFuel(fuel, rate, s.number("reserve"), left)
+                    if (estimate == null || s.number("capacity") < fuel || s.number("distance") <= 0) {
+                        Text("Set fuel in More")
+                    } else {
+                        Text("Fuel · ${estimate.first} laps")
+                    }
+                }
+                "Diagram", "Point" -> ToolMap(s, k == "Point", r.line)
+                "Last lap" -> Text("Last · " + (last?.let(::duration) ?: "—"))
+                "Best lap" -> Text("Best · " + (best?.let(::duration) ?: "—"))
+                "Personal best" -> Text("PB · " + (pb?.let(::duration) ?: "—"))
+                else -> Text("$k · ${r.layout} · More for details")
+            }
+        }
+        return
     }
     Text(status)
     for (k in available.filter { pinned(it) }) {
