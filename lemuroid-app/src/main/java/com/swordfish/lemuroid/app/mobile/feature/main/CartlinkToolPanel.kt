@@ -368,7 +368,7 @@ private fun Counter(
 }
 
 @Composable
-private fun ClockReadout(
+internal fun ClockReadout(
     clock: ToolClock,
     subtract: Long = 0,
     limit: Long? = null,

@@ -54,10 +54,13 @@ function build() {
       for(const t of tracks) {
         const benchmarks=times.filter(b=>b.trackId===t.track.id);
         add('tracks',t.name,g.title,t.track.canonicalName,[['Layouts',t.layouts],['Reference times',benchmarks.map(b=>b.label+' · '+b.time)]]);
-        for(const b of benchmarks) add('bests',t.name,g.title,b.label+' · '+b.time,
+        records[records.length-1].trackId=t.track.id;
+        for(const b of benchmarks) {add('bests',t.name,g.title,b.label+' · '+b.time,
           [['Source',[b.source]]],[['Reference',b.time],['Type',b.kind],['Car',b.carName],['Layout',b.layout]].filter(row=>row[1]),b.timeMs);
+          Object.assign(records[records.length-1],{trackId:t.track.id,carId:b.carId,layout:b.layout});
+        }
       }
-      for(const c of cars) add('cars',c.name,g.title,[c.class,system].filter(Boolean).join(' · '),[['Circuits in this game',tracks.map(t=>t.name)]]);
+      for(const c of cars) {add('cars',c.name,g.title,[c.class,system].filter(Boolean).join(' · '),[['Circuits in this game',tracks.map(t=>t.name)]]);records[records.length-1].carId=c.id;}
     } else {
       const f=g.format;
       const stats=[['Platform',system],['Players',g.players],['Year',g.year],['Minimum cards',f.deckMin],['Maximum cards',f.deckMax],['Copies per card',f.maxCopies]];
@@ -163,6 +166,36 @@ function openRecord(r) {
   }
   host.append(actions,node('h1',r.title),node('small',r.sub),node('p',r.body));
   if(data.site==="arcade-scores"&&r.game.status)host.append(node("small",r.game.status));
+  if(data.site==='trackrecords'&&data.version===1){
+    const g=r.game, box=node('section',null,'tool');
+    function select(title,items,value){
+      const label=node('label',title), list=node('select');
+      for(const [key,text] of items)list.add(new Option(text,key));
+      if(value)list.value=value;
+      label.append(list);box.append(label);return list;
+    }
+    const tracks=data.tracks.filter(t=>g.trackIds.includes(t.id));
+    const track=select('Circuit',tracks.map(t=>[t.id,t.canonicalName]),r.trackId);
+    const car=select('Vehicle',data.cars.filter(c=>c.gameId===g.id).map(c=>[c.id,c.name]),r.carId);
+    track.add(new Option('Other circuit','custom'));
+    car.add(new Option('Other vehicle','custom'));
+    const platform=select('Platform',g.platforms.map(name=>[name,name]));
+    const layout=select('Layout',[]);
+    track.onchange=()=>{
+      const options=tracks.find(t=>t.id===track.value)?.presentations.find(p=>p.gameId===g.id).layouts||[];
+      layout.replaceChildren();
+      for(const name of options)layout.add(new Option(name,name));
+      layout.parentElement.hidden=!options.length;
+    };
+    track.onchange();if(r.layout)layout.value=r.layout;
+    if(!tracks.length||car.length===1)box.append(node('p','Partial roster. Enter missing names in the pin.'));
+    box.append(action('Pin Race Engineer',()=>send('reference',{
+      companionId:data.site,title:short(g.title,80),subtitle:short(track.selectedOptions[0]?.text||'Race Engineer',80),
+      body:short(car.selectedOptions[0]?.text||'Manual race session',180),
+      interactive:{kind:'checklist',id:'tr-'+g.id,entries:[['track',track],['car',car],['platform',platform],['layout',layout]].map(([id,s])=>({id,label:s.value||'custom'}))}
+    }),'primary'));
+    host.append(box,node('p',g.guide));
+  }
   tool(r,host);
   if(r.stats.length){
     const table=node('table');
@@ -181,7 +214,7 @@ function openRecord(r) {
 game.onchange=()=>{navigated=true;query.value='';offset=0;filter='all';showList();};
 query.oninput=()=>{navigated=true;offset=0;showList();};
 document.addEventListener('keydown',e=>{
-  if(e.target===game && ['ArrowLeft','ArrowRight'].includes(e.key))return;
+  if(e.target.tagName==='SELECT' && ['ArrowLeft','ArrowRight'].includes(e.key))return;
   if(e.target.tagName==='INPUT'&&['ArrowLeft','ArrowRight'].includes(e.key))return;
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   const items=Array.from(document.querySelectorAll('input,button,select')).filter(n=>n.offsetWidth);

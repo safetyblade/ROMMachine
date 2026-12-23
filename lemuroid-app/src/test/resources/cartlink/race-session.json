@@ -1,0 +1,901 @@
+{
+  "gameId": "gran-turismo-7",
+  "trackId": "monza",
+  "carId": "gt7-mazda-787b",
+  "layout": null,
+  "platform": "PlayStation 4",
+  "version": 1,
+  "format": "trackrecords.session",
+  "game": {
+    "id": "gran-turismo-7",
+    "title": "Gran Turismo 7",
+    "platforms": [
+      "PlayStation 4",
+      "PlayStation 5"
+    ],
+    "styleTags": [
+      "simulation"
+    ],
+    "year": 2022,
+    "sources": [
+      "https://en.wikipedia.org/wiki/Gran_Turismo_(series)"
+    ],
+    "franchise": "GT",
+    "systems": [
+      "ps4",
+      "ps5"
+    ],
+    "aliases": [
+      "GT7"
+    ],
+    "editions": [
+      {
+        "id": "gran-turismo-7@ps4",
+        "system": "ps4",
+        "platform": "PlayStation 4",
+        "region": null,
+        "edition": null
+      },
+      {
+        "id": "gran-turismo-7@ps5",
+        "system": "ps5",
+        "platform": "PlayStation 5",
+        "region": null,
+        "edition": null
+      }
+    ],
+    "tools": [
+      "lap",
+      "sector",
+      "last",
+      "best",
+      "pb",
+      "delta",
+      "counter",
+      "countdown",
+      "fuel",
+      "window",
+      "strategy",
+      "stint",
+      "position",
+      "map",
+      "marker",
+      "vehicle",
+      "setup",
+      "challenge",
+      "results"
+    ],
+    "timing": [
+      "manual",
+      "game",
+      "browser",
+      "cartlink"
+    ],
+    "modes": [],
+    "developer": "Polyphony Digital",
+    "publisher": null,
+    "guide": "Choose a fixed braking marker at the end of a straight. Repeat the corner in one gear, releasing the brake progressively. Compare exit speed before moving the marker.",
+    "trackIds": [
+      "laguna-seca",
+      "nurburgring-nordschleife",
+      "spa-francorchamps",
+      "monza",
+      "suzuka",
+      "circuit-de-la-sarthe",
+      "brands-hatch",
+      "fuji-speedway",
+      "daytona",
+      "grand-valley",
+      "trial-mountain",
+      "deep-forest"
+    ],
+    "carIds": [
+      "gt7-mazda-787b",
+      "gt7-porsche-919-hybrid",
+      "gt7-nissan-gtr-nismo-gt3",
+      "gt7-porsche-911-rsr",
+      "gt7-subaru-wrx-grb-rally",
+      "gt7-toyota-gr-supra-rz",
+      "gt7-nissan-skyline-gtr-nur"
+    ]
+  },
+  "track": {
+    "id": "monza",
+    "canonicalName": "Autodromo Nazionale Monza",
+    "real": true,
+    "presentations": [
+      {
+        "gameId": "gran-turismo-7",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/Gran_Turismo_(series)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "assetto-corsa",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/Assetto_Corsa",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-2021",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_2021_(video_game)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "gt5",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/Gran_Turismo_5",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "gt6",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/Gran_Turismo_6",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "gts",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/Gran_Turismo_(series)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "shift2",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/Need_for_Speed",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-2010",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_2010_(video_game)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-2011",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_2011_(video_game)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-2012",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_2012_(video_game)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-2013",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_2013_(video_game)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-2014",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_2014_(video_game)",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-23",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_23",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-24",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_24",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      },
+      {
+        "gameId": "f1-25",
+        "name": "Autodromo Nazionale Monza",
+        "layouts": [],
+        "source": "https://en.wikipedia.org/wiki/F1_25",
+        "direction": null,
+        "sectors": null,
+        "corners": []
+      }
+    ],
+    "map": {
+      "country": "Italy",
+      "location": "Monza",
+      "name": "Autodromo Nazionale Monza",
+      "meters": 5793,
+      "source": "https://github.com/bacinger/f1-circuits/blob/fda4a2f74728fa033c81ba8d3b628966a4a095d2/circuits/it-1922.geojson",
+      "line": [
+        [
+          0.26707,
+          0.61622
+        ],
+        [
+          0.28154,
+          0.44617
+        ],
+        [
+          0.2881,
+          0.37488
+        ],
+        [
+          0.28881,
+          0.37197
+        ],
+        [
+          0.29085,
+          0.37029
+        ],
+        [
+          0.29338,
+          0.36989
+        ],
+        [
+          0.29649,
+          0.37029
+        ],
+        [
+          0.29942,
+          0.37051
+        ],
+        [
+          0.30213,
+          0.37029
+        ],
+        [
+          0.30398,
+          0.36884
+        ],
+        [
+          0.30543,
+          0.36676
+        ],
+        [
+          0.3058,
+          0.36491
+        ],
+        [
+          0.3058,
+          0.36284
+        ],
+        [
+          0.29557,
+          0.32395
+        ],
+        [
+          0.29412,
+          0.31337
+        ],
+        [
+          0.29356,
+          0.3038
+        ],
+        [
+          0.2943,
+          0.2934
+        ],
+        [
+          0.29813,
+          0.2427
+        ],
+        [
+          0.29961,
+          0.23441
+        ],
+        [
+          0.30142,
+          0.22669
+        ],
+        [
+          0.30417,
+          0.2184
+        ],
+        [
+          0.30781,
+          0.20945
+        ],
+        [
+          0.312,
+          0.20072
+        ],
+        [
+          0.3182,
+          0.19094
+        ],
+        [
+          0.32458,
+          0.18287
+        ],
+        [
+          0.33319,
+          0.1737
+        ],
+        [
+          0.3425,
+          0.16558
+        ],
+        [
+          0.35289,
+          0.15813
+        ],
+        [
+          0.36402,
+          0.1517
+        ],
+        [
+          0.37661,
+          0.14544
+        ],
+        [
+          0.38922,
+          0.14107
+        ],
+        [
+          0.40309,
+          0.13715
+        ],
+        [
+          0.41879,
+          0.13441
+        ],
+        [
+          0.43486,
+          0.13296
+        ],
+        [
+          0.49746,
+          0.12758
+        ],
+        [
+          0.57412,
+          0.12299
+        ],
+        [
+          0.57868,
+          0.1226
+        ],
+        [
+          0.58106,
+          0.12132
+        ],
+        [
+          0.58306,
+          0.11925
+        ],
+        [
+          0.58559,
+          0.1103
+        ],
+        [
+          0.5867,
+          0.10783
+        ],
+        [
+          0.58852,
+          0.10615
+        ],
+        [
+          0.59163,
+          0.10514
+        ],
+        [
+          0.60202,
+          0.10324
+        ],
+        [
+          0.61334,
+          0.10077
+        ],
+        [
+          0.62941,
+          0.09557
+        ],
+        [
+          0.70113,
+          0.07145
+        ],
+        [
+          0.70733,
+          0.07
+        ],
+        [
+          0.71319,
+          0.07
+        ],
+        [
+          0.71883,
+          0.07106
+        ],
+        [
+          0.72284,
+          0.07269
+        ],
+        [
+          0.7267,
+          0.07498
+        ],
+        [
+          0.73034,
+          0.0775
+        ],
+        [
+          0.7349,
+          0.08248
+        ],
+        [
+          0.73746,
+          0.0864
+        ],
+        [
+          0.73928,
+          0.09121
+        ],
+        [
+          0.7402,
+          0.09659
+        ],
+        [
+          0.74329,
+          0.13067
+        ],
+        [
+          0.74915,
+          0.18886
+        ],
+        [
+          0.74896,
+          0.19407
+        ],
+        [
+          0.74804,
+          0.19742
+        ],
+        [
+          0.74659,
+          0.20033
+        ],
+        [
+          0.74421,
+          0.2024
+        ],
+        [
+          0.73983,
+          0.20531
+        ],
+        [
+          0.69293,
+          0.23066
+        ],
+        [
+          0.65479,
+          0.25204
+        ],
+        [
+          0.63104,
+          0.26514
+        ],
+        [
+          0.61954,
+          0.2718
+        ],
+        [
+          0.60659,
+          0.28092
+        ],
+        [
+          0.59728,
+          0.28802
+        ],
+        [
+          0.58926,
+          0.29507
+        ],
+        [
+          0.54763,
+          0.33083
+        ],
+        [
+          0.51809,
+          0.35764
+        ],
+        [
+          0.45564,
+          0.41248
+        ],
+        [
+          0.41805,
+          0.44555
+        ],
+        [
+          0.41293,
+          0.45075
+        ],
+        [
+          0.41093,
+          0.45406
+        ],
+        [
+          0.41056,
+          0.45737
+        ],
+        [
+          0.41056,
+          0.46133
+        ],
+        [
+          0.41185,
+          0.47006
+        ],
+        [
+          0.41222,
+          0.47483
+        ],
+        [
+          0.41222,
+          0.4817
+        ],
+        [
+          0.41167,
+          0.48545
+        ],
+        [
+          0.41019,
+          0.49021
+        ],
+        [
+          0.408,
+          0.49581
+        ],
+        [
+          0.40436,
+          0.50145
+        ],
+        [
+          0.39943,
+          0.50727
+        ],
+        [
+          0.39378,
+          0.51204
+        ],
+        [
+          0.38922,
+          0.51556
+        ],
+        [
+          0.38684,
+          0.5183
+        ],
+        [
+          0.38502,
+          0.522
+        ],
+        [
+          0.38336,
+          0.52888
+        ],
+        [
+          0.37954,
+          0.56027
+        ],
+        [
+          0.37553,
+          0.59373
+        ],
+        [
+          0.3445,
+          0.8938
+        ],
+        [
+          0.34321,
+          0.9046
+        ],
+        [
+          0.34194,
+          0.90963
+        ],
+        [
+          0.33939,
+          0.91479
+        ],
+        [
+          0.3359,
+          0.91898
+        ],
+        [
+          0.33189,
+          0.92273
+        ],
+        [
+          0.32625,
+          0.92643
+        ],
+        [
+          0.32005,
+          0.92872
+        ],
+        [
+          0.31293,
+          0.93
+        ],
+        [
+          0.30688,
+          0.92956
+        ],
+        [
+          0.30124,
+          0.92832
+        ],
+        [
+          0.29467,
+          0.92581
+        ],
+        [
+          0.28829,
+          0.9229
+        ],
+        [
+          0.28354,
+          0.91959
+        ],
+        [
+          0.27787,
+          0.91523
+        ],
+        [
+          0.27148,
+          0.90835
+        ],
+        [
+          0.2671,
+          0.90214
+        ],
+        [
+          0.26328,
+          0.89548
+        ],
+        [
+          0.25998,
+          0.88759
+        ],
+        [
+          0.2569,
+          0.87886
+        ],
+        [
+          0.25452,
+          0.86991
+        ],
+        [
+          0.25341,
+          0.86224
+        ],
+        [
+          0.25215,
+          0.8506
+        ],
+        [
+          0.25196,
+          0.83896
+        ],
+        [
+          0.25178,
+          0.82793
+        ],
+        [
+          0.25122,
+          0.80611
+        ],
+        [
+          0.25085,
+          0.78698
+        ],
+        [
+          0.25122,
+          0.76621
+        ],
+        [
+          0.2536,
+          0.73901
+        ],
+        [
+          0.26254,
+          0.65294
+        ],
+        [
+          0.26707,
+          0.61622
+        ]
+      ]
+    },
+    "country": "Italy",
+    "location": "Monza",
+    "meters": 5793,
+    "surface": "Asphalt",
+    "type": "Circuit"
+  },
+  "car": {
+    "id": "gt7-mazda-787b",
+    "gameId": "gran-turismo-7",
+    "name": "Mazda 787B",
+    "class": "Gr.1",
+    "type": "Vehicle",
+    "source": "https://en.wikipedia.org/wiki/Gran_Turismo_(series)",
+    "model": "787B",
+    "generation": null,
+    "year": null,
+    "manufacturer": "Mazda",
+    "gameStats": {},
+    "realSpecs": {}
+  },
+  "config": {
+    "kind": "lap",
+    "distance": "10",
+    "starting": "12",
+    "rate": "2",
+    "reserve": "1",
+    "capacity": "30",
+    "stops": "4, 8",
+    "loss": "20",
+    "life": "6",
+    "setup": "Dry copy · 6614f8d8-c67e-43db-b917-4a506c0be595",
+    "objective": "Three clean laps within one second"
+  },
+  "dashboard": {
+    "preset": "Endurance",
+    "pins": null
+  },
+  "times": [
+    {
+      "gameId": "gran-turismo-7",
+      "trackId": "monza",
+      "carId": "gt7-mazda-787b",
+      "layout": null,
+      "platform": "PlayStation 4",
+      "rules": "",
+      "edition": "",
+      "vehicleClass": "",
+      "assists": null,
+      "weather": null,
+      "compound": "",
+      "setup": "",
+      "notes": "",
+      "customTrack": "",
+      "customCar": "",
+      "method": "browser",
+      "kind": "lap",
+      "date": "2026-12-23",
+      "timeMs": 1433,
+      "sectors": [
+        564,
+        869
+      ],
+      "sessionId": "42521626-6d65-42f1-b4b3-54d8be127788",
+      "lapNumber": 1,
+      "id": "time-mxzoq9lr-ggzs5",
+      "createdAt": "2026-12-23T05:21:19.647Z"
+    }
+  ],
+  "personalBests": [
+    {
+      "gameId": "gran-turismo-7",
+      "trackId": "monza",
+      "carId": "gt7-mazda-787b",
+      "layout": null,
+      "platform": "PlayStation 4",
+      "rules": "",
+      "edition": "",
+      "vehicleClass": "",
+      "assists": null,
+      "weather": null,
+      "compound": "",
+      "setup": "",
+      "notes": "",
+      "customTrack": "",
+      "customCar": "",
+      "method": "browser",
+      "kind": "lap",
+      "date": "2026-12-23",
+      "timeMs": 1433,
+      "sectors": [
+        564,
+        869
+      ],
+      "sessionId": "42521626-6d65-42f1-b4b3-54d8be127788",
+      "lapNumber": 1,
+      "id": "time-mxzoq9lr-ggzs5",
+      "createdAt": "2026-12-23T05:21:19.647Z"
+    }
+  ],
+  "markers": [
+    {
+      "id": "c8629905-3e85-403c-b786-a4f4578ea480",
+      "x": 0.5000000127156575,
+      "y": 0.5,
+      "name": "T1",
+      "category": "Corner",
+      "note": "Check exit speed"
+    }
+  ],
+  "setups": [
+    {
+      "gameId": "gran-turismo-7",
+      "trackId": "monza",
+      "carId": "gt7-mazda-787b",
+      "layout": null,
+      "platform": "PlayStation 4",
+      "id": "97b3a3ab-2214-4665-a345-fdcaf961a388",
+      "name": "Dry",
+      "notes": "Final drive 3.9"
+    },
+    {
+      "gameId": "gran-turismo-7",
+      "trackId": "monza",
+      "carId": "gt7-mazda-787b",
+      "layout": null,
+      "platform": "PlayStation 4",
+      "id": "6614f8d8-c67e-43db-b917-4a506c0be595",
+      "name": "Dry copy",
+      "notes": "Final drive 3.9"
+    }
+  ],
+  "challenges": [
+    {
+      "id": "58365006-0b91-4b7d-ab5b-956058b228f7",
+      "title": "Three clean laps within one second",
+      "type": "Consistency",
+      "done": true,
+      "date": "2026-12-23"
+    }
+  ],
+  "stints": [
+    {
+      "id": "eb57af67-559e-4c21-8ffc-3d0bd2b6f17c",
+      "compound": "",
+      "condition": "",
+      "laps": 0,
+      "ms": 0
+    }
+  ]
+}

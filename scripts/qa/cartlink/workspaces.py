@@ -84,6 +84,10 @@ def run(browser, site, host, edition, term, category):
     page.get_by_text(category, exact=True).tap()
     page.locator("#results button").first.tap()
     assert "undefined" not in page.inner_text("body") and "[object" not in page.inner_text("body")
+    if site == "trackrecords":
+        assert page.locator(".tool select").first.input_value() == "monza"
+        page.locator(".tool select").nth(1).select_option("gt7-mazda-787b")
+        page.screenshot(path="build/reports/racing-workspace.png", full_page=True)
     page.set_viewport_size({"width": 640, "height": 280})
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     if site == "arcade-scores":
@@ -111,6 +115,18 @@ def run(browser, site, host, edition, term, category):
         wait_for("n => messages.length >= n", offset + 104)
         tools = page.evaluate("start => messages.splice(start)", offset)
         assert len(tools) == 104 and all(x["interactive"]["id"].startswith("as-") for x in tools)
+        cards.extend(tools)
+    if site == "trackrecords":
+        offset = page.evaluate("messages.length")
+        page.evaluate("""() => {
+            for(const r of records.filter(r => r.kind==='games')){
+                openRecord(r);
+                [...document.querySelectorAll('#detail button')].find(b=>b.textContent==='Pin Race Engineer').click();
+            }
+        }""")
+        wait_for("n => messages.length >= n", offset + 170)
+        tools = page.evaluate("start => messages.splice(start)", offset)
+        assert len(tools)==170 and all(x["interactive"]["id"].startswith("tr-") for x in tools)
         cards.extend(tools)
     fixtures.extend(page.evaluate("messages"))
     print(f"{site} {len(cards)} records, {ready:.1f} ms, heap delta {used} B, idle {idle*1000:.2f} ms/s")

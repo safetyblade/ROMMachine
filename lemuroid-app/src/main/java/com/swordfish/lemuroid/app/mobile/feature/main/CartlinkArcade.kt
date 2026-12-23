@@ -92,7 +92,7 @@ private fun field(
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun adjust(
+internal fun adjust(
     s: ToolStore,
     k: String,
     start: Long = 0,

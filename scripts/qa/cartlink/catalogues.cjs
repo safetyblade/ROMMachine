@@ -6,7 +6,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const pins = {
   'arcade-scores': '99e773359bb6031141a3a698204fbd722dbc5e18',
-  trackrecords: '2b3bcc1584a0bef40f0aace94da7dd0b02119618',
+  trackrecords: 'baacc90fbb4838ca239a4ec9a25cddea3dd00c6b',
   deckbench: '0cd12c6b86f18de40603691b24fe97a8aa71ccdb'
 };
 const out = 'lemuroid-app/src/main/';
@@ -15,15 +15,22 @@ const systemIds = {gamecube:'gc', dreamcast:'dc', genesis:'md', pcengine:'pce'};
 for (const [site, revision] of Object.entries(pins)) {
   const cwd = path.resolve(process.argv[2], site);
   const git = (...args) => execFileSync('git', args, {cwd, encoding:'utf8'}).trim();
-  if (site === 'arcade-scores') {
+  if (site === 'arcade-scores' || site === 'trackrecords') {
     const raw = git('show', revision+':cartlink/data.json');
     const data = JSON.parse(raw);
     assert.equal(data.site, site);
     assert.equal(data.version, 1);
     fs.writeFileSync(out+'assets/cartlink/'+site+'.json', raw+'\n');
+    if(site==="trackrecords") {
+      for(const file of ["view.js","view.css","geometry-license.txt"])
+        fs.writeFileSync(out+"assets/cartlink/"+file,git("show",revision+":cartlink/"+file)+"\n");
+    }
     const seen = new Map();
     for (const g of data.games) {
-      assert.ok(g.guide.play.length && g.challenges.length);
+      if(site==='trackrecords'){
+        assert.ok(g.guide && g.editions.length);
+        if(data.games.indexOf(g)<9)index.push([site,g.id,'',g.title].join('|'));
+      }else assert.ok(g.guide.play.length && g.challenges.length);
       for (const system of g.systems) {
         for (const name of [g.title, ...g.aliases]) {
           assert.ok(!/[|$"\n\\]/.test(name));
@@ -31,6 +38,11 @@ for (const [site, revision] of Object.entries(pins)) {
           const key = system+'|'+name.replace(/\s*[\[(].*$/, '').toLowerCase()
             .normalize('NFD').replace(/[^a-z0-9]/g, '');
           if (seen.has(key)) {
+            // Title-only context must remain ambiguous for both Most Wanted releases.
+            if(site==='trackrecords' && seen.get(key)!==g.id){
+              index.push([site,g.id,system,name].join('|'));
+              continue;
+            }
             assert.equal(seen.get(key), g.id, 'Conflicting title '+key);
             continue;
           }

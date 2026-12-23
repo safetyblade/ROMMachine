@@ -162,14 +162,359 @@ arcade-scores|puzzle-link|ngc|Puzzle Link
 arcade-scores|gunpey|ws|Gunpey
 arcade-scores|gunpey-ex|wsc|Gunpey EX
 trackrecords|gran-turismo||Gran Turismo
+trackrecords|gran-turismo|psx|Gran Turismo
 trackrecords|gran-turismo-2||Gran Turismo 2
+trackrecords|gran-turismo-2|psx|Gran Turismo 2
 trackrecords|gran-turismo-4||Gran Turismo 4
+trackrecords|gran-turismo-4|ps2|Gran Turismo 4
+trackrecords|gran-turismo-4|ps2|GT4
 trackrecords|gran-turismo-7||Gran Turismo 7
+trackrecords|gran-turismo-7|ps4|Gran Turismo 7
+trackrecords|gran-turismo-7|ps4|GT7
+trackrecords|gran-turismo-7|ps5|Gran Turismo 7
+trackrecords|gran-turismo-7|ps5|GT7
 trackrecords|mario-kart-64||Mario Kart 64
+trackrecords|mario-kart-64|n64|Mario Kart 64
 trackrecords|mario-kart-8-deluxe||Mario Kart 8 Deluxe
+trackrecords|mario-kart-8-deluxe|switch|Mario Kart 8 Deluxe
 trackrecords|forza-motorsport||Forza Motorsport
+trackrecords|forza-motorsport|xbox|Forza Motorsport
 trackrecords|assetto-corsa||Assetto Corsa
+trackrecords|assetto-corsa|pc|Assetto Corsa
+trackrecords|assetto-corsa|ps4|Assetto Corsa
+trackrecords|assetto-corsa|xboxone|Assetto Corsa
 trackrecords|f1-2021||F1 2021
+trackrecords|f1-2021|pc|F1 2021
+trackrecords|f1-2021|ps4|F1 2021
+trackrecords|f1-2021|ps5|F1 2021
+trackrecords|f1-2021|xboxone|F1 2021
+trackrecords|f1-2021|xs|F1 2021
+trackrecords|gt3|ps2|Gran Turismo 3: A-Spec
+trackrecords|gt3|ps2|GT3
+trackrecords|gt4p|ps2|Gran Turismo 4 Prologue
+trackrecords|gtpsp|psp|Gran Turismo (PSP)
+trackrecords|gt5p|ps3|Gran Turismo 5 Prologue
+trackrecords|gt5|ps3|Gran Turismo 5
+trackrecords|gt5|ps3|GT5
+trackrecords|gt6|ps3|Gran Turismo 6
+trackrecords|gt6|ps3|GT6
+trackrecords|gts|ps4|Gran Turismo Sport
+trackrecords|fm2|xbox360|Forza Motorsport 2
+trackrecords|fm3|xbox360|Forza Motorsport 3
+trackrecords|fm4|xbox360|Forza Motorsport 4
+trackrecords|fm5|xboxone|Forza Motorsport 5
+trackrecords|fm6|xboxone|Forza Motorsport 6
+trackrecords|fm7|xboxone|Forza Motorsport 7
+trackrecords|fm7|pc|Forza Motorsport 7
+trackrecords|fh|xbox360|Forza Horizon
+trackrecords|fh2|xboxone|Forza Horizon 2
+trackrecords|fh2-360|xbox360|Forza Horizon 2 (Xbox 360)
+trackrecords|fh3|xboxone|Forza Horizon 3
+trackrecords|fh3|pc|Forza Horizon 3
+trackrecords|fh4|xboxone|Forza Horizon 4
+trackrecords|fh4|pc|Forza Horizon 4
+trackrecords|fh5|xboxone|Forza Horizon 5
+trackrecords|fh5|pc|Forza Horizon 5
+trackrecords|nfs|psx|The Need for Speed
+trackrecords|nfs|pc|The Need for Speed
+trackrecords|nfs2|psx|Need for Speed II
+trackrecords|nfs2|pc|Need for Speed II
+trackrecords|nfs3|psx|Need for Speed III: Hot Pursuit
+trackrecords|nfs3|pc|Need for Speed III: Hot Pursuit
+trackrecords|nfs4|psx|Need for Speed: High Stakes
+trackrecords|nfs4|pc|Need for Speed: High Stakes
+trackrecords|nfsp|psx|Need for Speed: Porsche Unleashed
+trackrecords|nfsp|pc|Need for Speed: Porsche Unleashed
+trackrecords|nfshp2|ps2|Need for Speed: Hot Pursuit 2
+trackrecords|nfsu|ps2|Need for Speed: Underground
+trackrecords|nfsu|ps2|NFS Underground
+trackrecords|nfsu|xbox|Need for Speed: Underground
+trackrecords|nfsu|xbox|NFS Underground
+trackrecords|nfsu|gc|Need for Speed: Underground
+trackrecords|nfsu|gc|NFS Underground
+trackrecords|nfsu|pc|Need for Speed: Underground
+trackrecords|nfsu|pc|NFS Underground
+trackrecords|nfsu2|ps2|Need for Speed: Underground 2
+trackrecords|nfsu2|xbox|Need for Speed: Underground 2
+trackrecords|nfsu2|gc|Need for Speed: Underground 2
+trackrecords|nfsu2|pc|Need for Speed: Underground 2
+trackrecords|nfsmw|ps2|Need for Speed: Most Wanted (2005)
+trackrecords|nfsmw|ps2|NFS Most Wanted
+trackrecords|nfsmw|xbox|Need for Speed: Most Wanted (2005)
+trackrecords|nfsmw|xbox|NFS Most Wanted
+trackrecords|nfsmw|xbox360|Need for Speed: Most Wanted (2005)
+trackrecords|nfsmw|xbox360|NFS Most Wanted
+trackrecords|nfsmw|gc|Need for Speed: Most Wanted (2005)
+trackrecords|nfsmw|gc|NFS Most Wanted
+trackrecords|nfsmw|pc|Need for Speed: Most Wanted (2005)
+trackrecords|nfsmw|pc|NFS Most Wanted
+trackrecords|nfsc|ps2|Need for Speed: Carbon
+trackrecords|nfsc|ps3|Need for Speed: Carbon
+trackrecords|nfsc|xbox|Need for Speed: Carbon
+trackrecords|nfsc|xbox360|Need for Speed: Carbon
+trackrecords|nfsc|gc|Need for Speed: Carbon
+trackrecords|nfsc|wii|Need for Speed: Carbon
+trackrecords|nfsc|pc|Need for Speed: Carbon
+trackrecords|nfsps|ps2|Need for Speed: ProStreet
+trackrecords|nfsps|ps3|Need for Speed: ProStreet
+trackrecords|nfsps|xbox360|Need for Speed: ProStreet
+trackrecords|nfsps|wii|Need for Speed: ProStreet
+trackrecords|nfsps|pc|Need for Speed: ProStreet
+trackrecords|nfsuc|ps3|Need for Speed: Undercover
+trackrecords|nfsuc|xbox360|Need for Speed: Undercover
+trackrecords|nfsuc|pc|Need for Speed: Undercover
+trackrecords|nfss|ps3|Need for Speed: Shift
+trackrecords|nfss|xbox360|Need for Speed: Shift
+trackrecords|nfss|pc|Need for Speed: Shift
+trackrecords|nfshp|ps3|Need for Speed: Hot Pursuit (2010)
+trackrecords|nfshp|xbox360|Need for Speed: Hot Pursuit (2010)
+trackrecords|nfshp|pc|Need for Speed: Hot Pursuit (2010)
+trackrecords|shift2|ps3|Shift 2: Unleashed
+trackrecords|shift2|xbox360|Shift 2: Unleashed
+trackrecords|shift2|pc|Shift 2: Unleashed
+trackrecords|nfsrun|ps3|Need for Speed: The Run
+trackrecords|nfsrun|xbox360|Need for Speed: The Run
+trackrecords|nfsrun|pc|Need for Speed: The Run
+trackrecords|nfsmw12|ps3|Need for Speed: Most Wanted (2012)
+trackrecords|nfsmw12|xbox360|Need for Speed: Most Wanted (2012)
+trackrecords|nfsmw12|vita|Need for Speed: Most Wanted (2012)
+trackrecords|nfsmw12|pc|Need for Speed: Most Wanted (2012)
+trackrecords|nfsr|ps3|Need for Speed Rivals
+trackrecords|nfsr|xbox360|Need for Speed Rivals
+trackrecords|nfsr|ps4|Need for Speed Rivals
+trackrecords|nfsr|xboxone|Need for Speed Rivals
+trackrecords|nfsr|pc|Need for Speed Rivals
+trackrecords|rr||Ridge Racer
+trackrecords|rr|psx|Ridge Racer
+trackrecords|rrr|psx|Ridge Racer Revolution
+trackrecords|rage|psx|Rage Racer
+trackrecords|r4|psx|R4: Ridge Racer Type 4
+trackrecords|rr5|ps2|Ridge Racer V
+trackrecords|rr64|n64|Ridge Racer 64
+trackrecords|rrpsp|psp|Ridge Racer (PSP)
+trackrecords|rrpsp|psp|Ridge Racers
+trackrecords|rr6|xbox360|Ridge Racer 6
+trackrecords|rr7|ps3|Ridge Racer 7
+trackrecords|rr3d|3ds|Ridge Racer 3D
+trackrecords|rrvita|vita|Ridge Racer (Vita)
+trackrecords|daytona-usa||Daytona USA
+trackrecords|daytona-dc|dc|Daytona USA 2001
+trackrecords|segarally||Sega Rally Championship
+trackrecords|segarally2||Sega Rally 2
+trackrecords|segarally2|dc|Sega Rally 2
+trackrecords|cmr|psx|Colin McRae Rally
+trackrecords|cmr|pc|Colin McRae Rally
+trackrecords|cmr2|psx|Colin McRae Rally 2.0
+trackrecords|cmr2|pc|Colin McRae Rally 2.0
+trackrecords|cmr3|ps2|Colin McRae Rally 3
+trackrecords|cmr3|xbox|Colin McRae Rally 3
+trackrecords|cmr3|pc|Colin McRae Rally 3
+trackrecords|cmr4|ps2|Colin McRae Rally 04
+trackrecords|cmr4|xbox|Colin McRae Rally 04
+trackrecords|cmr4|pc|Colin McRae Rally 04
+trackrecords|cmr5|ps2|Colin McRae Rally 2005
+trackrecords|cmr5|xbox|Colin McRae Rally 2005
+trackrecords|cmr5|pc|Colin McRae Rally 2005
+trackrecords|dirt|ps3|Colin McRae: DiRT
+trackrecords|dirt|xbox360|Colin McRae: DiRT
+trackrecords|dirt|pc|Colin McRae: DiRT
+trackrecords|dirt2|ps3|Colin McRae: DiRT 2
+trackrecords|dirt2|xbox360|Colin McRae: DiRT 2
+trackrecords|dirt2|pc|Colin McRae: DiRT 2
+trackrecords|dirt3|ps3|DiRT 3
+trackrecords|dirt3|xbox360|DiRT 3
+trackrecords|dirt3|pc|DiRT 3
+trackrecords|dr|pc|DiRT Rally
+trackrecords|dr|ps4|DiRT Rally
+trackrecords|dr|xboxone|DiRT Rally
+trackrecords|grid|ps3|Race Driver: GRID
+trackrecords|grid|xbox360|Race Driver: GRID
+trackrecords|grid|pc|Race Driver: GRID
+trackrecords|grid2|ps3|GRID 2
+trackrecords|grid2|xbox360|GRID 2
+trackrecords|grid2|pc|GRID 2
+trackrecords|grida|ps3|GRID Autosport
+trackrecords|grida|xbox360|GRID Autosport
+trackrecords|grida|pc|GRID Autosport
+trackrecords|toca|psx|TOCA Touring Car Championship
+trackrecords|toca|pc|TOCA Touring Car Championship
+trackrecords|toca2|psx|TOCA 2 Touring Cars
+trackrecords|toca2|pc|TOCA 2 Touring Cars
+trackrecords|rd|ps2|TOCA Race Driver
+trackrecords|rd|xbox|TOCA Race Driver
+trackrecords|rd|pc|TOCA Race Driver
+trackrecords|rd2|ps2|TOCA Race Driver 2
+trackrecords|rd2|xbox|TOCA Race Driver 2
+trackrecords|rd2|pc|TOCA Race Driver 2
+trackrecords|rd3|ps2|TOCA Race Driver 3
+trackrecords|rd3|xbox|TOCA Race Driver 3
+trackrecords|rd3|pc|TOCA Race Driver 3
+trackrecords|f1-2010|ps3|F1 2010
+trackrecords|f1-2010|xbox360|F1 2010
+trackrecords|f1-2010|pc|F1 2010
+trackrecords|f1-2011|ps3|F1 2011
+trackrecords|f1-2011|xbox360|F1 2011
+trackrecords|f1-2011|pc|F1 2011
+trackrecords|f1-2012|ps3|F1 2012
+trackrecords|f1-2012|xbox360|F1 2012
+trackrecords|f1-2012|pc|F1 2012
+trackrecords|f1-2013|ps3|F1 2013
+trackrecords|f1-2013|xbox360|F1 2013
+trackrecords|f1-2013|pc|F1 2013
+trackrecords|f1-2014|ps3|F1 2014
+trackrecords|f1-2014|xbox360|F1 2014
+trackrecords|f1-2014|pc|F1 2014
+trackrecords|f1-23|ps4|F1 23
+trackrecords|f1-23|xboxone|F1 23
+trackrecords|f1-23|pc|F1 23
+trackrecords|f1-24|ps4|F1 24
+trackrecords|f1-24|xboxone|F1 24
+trackrecords|f1-24|pc|F1 24
+trackrecords|f1-25|pc|F1 25
+trackrecords|f1-25|ps5|F1 25
+trackrecords|motogp|ps2|MotoGP (Namco)
+trackrecords|motogp3|ps2|MotoGP 3 (Namco)
+trackrecords|motogp13|ps3|MotoGP 13
+trackrecords|motogp13|xbox360|MotoGP 13
+trackrecords|motogp13|vita|MotoGP 13
+trackrecords|motogp13|pc|MotoGP 13
+trackrecords|motogp14|ps3|MotoGP 14
+trackrecords|motogp14|xbox360|MotoGP 14
+trackrecords|motogp14|vita|MotoGP 14
+trackrecords|motogp14|pc|MotoGP 14
+trackrecords|tt|ps2|Tourist Trophy
+trackrecords|wrc|ps2|World Rally Championship
+trackrecords|wrc2|ps2|WRC II Extreme
+trackrecords|wrc3|ps2|WRC 3
+trackrecords|wrc4|ps2|WRC 4
+trackrecords|wrc5|ps2|WRC: Rally Evolved
+trackrecords|burnout|ps2|Burnout
+trackrecords|burnout|gc|Burnout
+trackrecords|burnout|xbox|Burnout
+trackrecords|burnout2|ps2|Burnout 2: Point of Impact
+trackrecords|burnout2|gc|Burnout 2: Point of Impact
+trackrecords|burnout2|xbox|Burnout 2: Point of Impact
+trackrecords|burnout3|ps2|Burnout 3: Takedown
+trackrecords|burnout3|xbox|Burnout 3: Takedown
+trackrecords|revenge|ps2|Burnout Revenge
+trackrecords|revenge|xbox|Burnout Revenge
+trackrecords|revenge|xbox360|Burnout Revenge
+trackrecords|legends|psp|Burnout Legends
+trackrecords|dominator|psp|Burnout Dominator
+trackrecords|dominator|ps2|Burnout Dominator
+trackrecords|paradise|ps3|Burnout Paradise
+trackrecords|paradise|xbox360|Burnout Paradise
+trackrecords|paradise|pc|Burnout Paradise
+trackrecords|smk|snes|Super Mario Kart
+trackrecords|mksc|gba|Mario Kart: Super Circuit
+trackrecords|mkdd|gc|Mario Kart: Double Dash!!
+trackrecords|mkds|nds|Mario Kart DS
+trackrecords|mkw|wii|Mario Kart Wii
+trackrecords|mkw|wii|MKWii
+trackrecords|mk7|3ds|Mario Kart 7
+trackrecords|mk8|wiiu|Mario Kart 8
+trackrecords|ctr|psx|Crash Team Racing
+trackrecords|ctr|psx|CTR
+trackrecords|cnk|ps2|Crash Nitro Kart
+trackrecords|cnk|xbox|Crash Nitro Kart
+trackrecords|cnk|gc|Crash Nitro Kart
+trackrecords|wo|psx|Wipeout
+trackrecords|wo|pc|Wipeout
+trackrecords|wo2|psx|Wipeout 2097
+trackrecords|wo2|psx|Wipeout XL
+trackrecords|wo64|n64|Wipeout 64
+trackrecords|wo3|psx|Wipeout 3
+trackrecords|wof|ps2|Wipeout Fusion
+trackrecords|wop|psp|Wipeout Pure
+trackrecords|wopl|psp|Wipeout Pulse
+trackrecords|wohd|ps3|Wipeout HD
+trackrecords|wo2048|vita|Wipeout 2048
+trackrecords|fz|snes|F-Zero
+trackrecords|fzx|n64|F-Zero X
+trackrecords|fzmv|gba|F-Zero: Maximum Velocity
+trackrecords|fzgx|gc|F-Zero GX
+trackrecords|fzgp|gba|F-Zero: GP Legend
+trackrecords|fzc|gba|F-Zero Climax
+trackrecords|td2|md|The Duel: Test Drive II
+trackrecords|td2|snes|The Duel: Test Drive II
+trackrecords|td4|psx|Test Drive 4
+trackrecords|td4|pc|Test Drive 4
+trackrecords|td5|psx|Test Drive 5
+trackrecords|td5|pc|Test Drive 5
+trackrecords|td6|psx|Test Drive 6
+trackrecords|td6|dc|Test Drive 6
+trackrecords|td6|pc|Test Drive 6
+trackrecords|tdu|xbox360|Test Drive Unlimited
+trackrecords|tdu|pc|Test Drive Unlimited
+trackrecords|tdu2|ps3|Test Drive Unlimited 2
+trackrecords|tdu2|xbox360|Test Drive Unlimited 2
+trackrecords|tdu2|pc|Test Drive Unlimited 2
+trackrecords|msr|dc|Metropolis Street Racer
+trackrecords|pgr|xbox|Project Gotham Racing
+trackrecords|pgr2|xbox|Project Gotham Racing 2
+trackrecords|pgr3|xbox360|Project Gotham Racing 3
+trackrecords|pgr4|xbox360|Project Gotham Racing 4
+trackrecords|mc|ps2|Midnight Club: Street Racing
+trackrecords|mc2|ps2|Midnight Club II
+trackrecords|mc2|xbox|Midnight Club II
+trackrecords|mc2|pc|Midnight Club II
+trackrecords|mc3|ps2|Midnight Club 3: DUB Edition
+trackrecords|mc3|xbox|Midnight Club 3: DUB Edition
+trackrecords|mc3|psp|Midnight Club 3: DUB Edition
+trackrecords|mcla|ps3|Midnight Club: Los Angeles
+trackrecords|mcla|xbox360|Midnight Club: Los Angeles
+trackrecords|idas||Initial D Arcade Stage
+trackrecords|idss|ps2|Initial D Special Stage
+trackrecords|ids|psp|Initial D Street Stage
+trackrecords|idext|ps3|Initial D Extreme Stage
+trackrecords|dkr|n64|Diddy Kong Racing
+trackrecords|eb|nes|Excitebike
+trackrecords|pole||Pole Position
+trackrecords|pole|atari2600|Pole Position
+trackrecords|pole2||Pole Position II
+trackrecords|pole2|atari7800|Pole Position II
+trackrecords|outrun||Out Run
+trackrecords|outrun|sms|Out Run
+trackrecords|outrun|gg|Out Run
+trackrecords|outrun|md|Out Run
+trackrecords|outrun|pce|Out Run
+trackrecords|vr||Virtua Racing
+trackrecords|vr|md|Virtua Racing
+trackrecords|sho||Super Hang-On
+trackrecords|sho|md|Super Hang-On
+trackrecords|sprint||Super Sprint
+trackrecords|sprint|nes|Super Sprint
+trackrecords|enduro|atari2600|Enduro
+trackrecords|hard||Hard Drivin'
+trackrecords|hard|lynx|Hard Drivin'
+trackrecords|hard|md|Hard Drivin'
+trackrecords|f1race|gb|F-1 Race
+trackrecords|mr|pce|Moto Roader
+trackrecords|micro|nes|Micro Machines
+trackrecords|micro|gb|Micro Machines
+trackrecords|micro|gg|Micro Machines
+trackrecords|micro|md|Micro Machines
+trackrecords|micro|sms|Micro Machines
+trackrecords|vrally|psx|V-Rally
+trackrecords|vrally|gbc|V-Rally
+trackrecords|vrally2|psx|V-Rally 2
+trackrecords|vrally2|dc|V-Rally 2
+trackrecords|wave|n64|Wave Race 64
+trackrecords|tm|nds|TrackMania DS
+trackrecords|sonicr|pc|Sonic R
+trackrecords|sd|gg|Sonic Drift
+trackrecords|sd2|gg|Sonic Drift 2
+trackrecords|sr|gc|Sonic Riders
+trackrecords|sr|ps2|Sonic Riders
+trackrecords|sr|xbox|Sonic Riders
+trackrecords|sr|pc|Sonic Riders
+trackrecords|sasrt|wiiu|Sonic & All-Stars Racing Transformed
+trackrecords|sasrt|xbox360|Sonic & All-Stars Racing Transformed
+trackrecords|sasrt|ps3|Sonic & All-Stars Racing Transformed
+trackrecords|sasrt|vita|Sonic & All-Stars Racing Transformed
+trackrecords|sasrt|pc|Sonic & All-Stars Racing Transformed
+trackrecords|neo||Neo Drift Out: New Technology
+trackrecords|ctgp-r|wii|CTGP Revolution
 deckbench|pokemon-tcg-gbc|gbc|Pokémon Trading Card Game
 deckbench|pokemon-card-gb2|gbc|Pokémon Card GB2: Here Comes Team GR!
 deckbench|yugioh-dark-duel-stories|gbc|Yu-Gi-Oh! Dark Duel Stories
