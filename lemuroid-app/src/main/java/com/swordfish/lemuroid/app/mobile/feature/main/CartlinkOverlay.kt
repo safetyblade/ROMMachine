@@ -255,7 +255,18 @@ internal class CompanionState {
                     val array = JSONArray(raw)
                     (0 until minOf(array.length(), 8)).mapNotNull {
                         CartlinkReference.fromJson(array.optString(it))
-                    }.filter { it.companionId == assigned }
+                    }.filter { it.companionId == assigned }.let { saved ->
+                        val pack = CartlinkPackStore.find(context, assigned)
+                        saved.mapNotNull { ref ->
+                            if (ref.packRecordId == null) {
+                                ref
+                            } else {
+                                pack?.records?.find {
+                                    it.id == ref.packRecordId && ref.toolOrigin == pack.provider
+                                }?.let { pack.reference(it) }
+                            }
+                        }
+                    }
                 }.getOrDefault(emptyList())
             }
         index = (workspace?.getInt("index", 0) ?: 0).coerceAtMost(cards.lastIndex).coerceAtLeast(0)

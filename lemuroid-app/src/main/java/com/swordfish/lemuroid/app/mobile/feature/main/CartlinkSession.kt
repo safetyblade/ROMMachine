@@ -1051,11 +1051,19 @@ internal fun Consult(
                                     }
                                     null -> Unit
                                 }
+                                val liveSpec =
+                                    if (currentSpec.externalWeb) {
+                                        CartlinkWebStore.find(context, currentSpec.id)?.spec()
+                                            ?.takeIf { it.trustedOrigin == currentSpec.trustedOrigin }
+                                            ?: return reject("Provider approval changed.")
+                                    } else {
+                                        currentSpec
+                                    }
                                 val parsed =
                                     CartlinkProtocol.parseMessage(
                                         raw = payload,
                                         nonce = nonce,
-                                        spec = currentSpec,
+                                        spec = liveSpec,
                                         profileAllowed = activeProfileMayUseCompanion(context),
                                     ) ?: return reject("Card invalid or too large. Reopen the record.")
                                 if (requiresSearch &&

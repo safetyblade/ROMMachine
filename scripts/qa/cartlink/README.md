@@ -48,7 +48,7 @@ The packaging script gives the compiled reference resources stable filenames. Th
 
 ## Website delivery dependencies
 
-The website programme still owns public promotion of SR-01. WORLDMAP still needs a confirmed repository, deployment origin, supported games, icon and prepared adapter.
+The website programme still owns public promotion of SR-01. WORLDMAP is retired by owner decision. WM-01 is cancelled. Shared schematics, markers and TrackRecords maps remain supported.
 
 ## TrackRecords TR-02
 

@@ -1,4 +1,4 @@
-import {validateInteractive} from "../cartlink.mjs";
+import {validateInteractive,newInstrument,instrumentNames} from "../cartlink.mjs";
 
 export const MAX_BYTES=2*1024*1024;
 export const cardKinds=["reference","combo","checklist","map","progress","calculator","comparison"];
@@ -19,6 +19,7 @@ export function nextId(records,seed="record"){
 }
 export function newInteractive(kind,id){
   switch(kind){
+    case "panel":return {id,kind,tools:[newInstrument("counter")]};
     case "reference":return undefined;
     case "combo":return {id,kind,steps:[{input:"A",note:"First input"}]};
     case "checklist":return {id,kind,entries:[{id:"task-1",label:"First objective"}]};
@@ -32,17 +33,24 @@ export function newInteractive(kind,id){
 export function validatePack(pack,{draft=false}={}){
   const errors=[];
   const check=(ok,where,message)=>{if(!ok)errors.push({where,message})};
-  if(!exact(pack,["schemaVersion","type","id","name","version","games","license","records"]))return [{where:"Pack",message:"Unknown fields or invalid pack object."}];
+  if(!exact(pack,["schemaVersion","type","id","name","version","games","license","records","description","release","instruments"]))return [{where:"Pack",message:"Unknown fields or invalid pack object."}];
   check(pack.schemaVersion===1&&pack.type==="data","Pack","Expected data schema version 1.");
   check(typeof pack.id==="string"&&/^pack-[a-z0-9][a-z0-9-]{1,47}$/.test(pack.id),"Pack ID","Use pack- followed by 2–48 lowercase letters, digits or hyphens.");
   for(const [key,max] of [["name",64],["version",32],["license",160]])check(safe(pack[key],max),key,"Required plain text; maximum "+max+" characters.");
   check(Array.isArray(pack.games)&&pack.games.length>=1&&pack.games.length<=100&&pack.games.every(g=>safe(g,100)),"Games","Provide 1–100 exact game titles, each at most 100 characters.");
   if(!Array.isArray(pack.records))return [...errors,{where:"Records",message:"Expected an array."}];
   check(pack.records.length<=(5000)&&(draft||pack.records.length>0),"Records","A pack requires 1–5,000 records.");
+  if("description"in pack)check(safe(pack.description,240),"Description","Use 1–240 characters.")
+  if("release"in pack){
+    const m=pack.release
+    check(exact(m,["provider","exportedAt","minimumContract","sourceRevision"])&&safe(m.provider,64)&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(m.provider)&&m.minimumContract==="CL-OPEN-01"&&safe(m.sourceRevision,80)&&safe(m.exportedAt,40)&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/.test(m.exportedAt)&&Number.isFinite(Date.parse(m.exportedAt)),"Release","Check provider, revision, contract and UTC export time.")
+  }
+  const used=new Set()
   const ids=new Set(),cardIds=new Set();
   for(const [i,r] of pack.records.entries()){
     const at="Record "+(i+1);
-    if(!exact(r,["id","category","title","body","attributes","interactive"])){errors.push({where:at,message:"Unknown fields or invalid record."});continue}
+    if(!exact(r,["id","category","title","body","attributes","interactive","gameId","editionId"])){errors.push({where:at,message:"Unknown fields or invalid record."});continue}
+    for(const k of ["gameId","editionId"])if(k in r)check(safe(r[k],100),at,"Invalid "+k);
     check(typeof r.id==="string"&&/^[-a-z0-9]{1,100}$/.test(r.id),at,"Invalid record ID.");
     check(!ids.has(r.id),at,"Duplicate record ID: "+r.id);ids.add(r.id);
     for(const [key,max] of [["category",32],["title",80],["body",400]])check(safe(r[key],max),at+" "+key,"Required plain text; maximum "+max+" characters.");
@@ -50,11 +58,13 @@ export function validatePack(pack,{draft=false}={}){
     if(r.interactive!==undefined){
       try{
         const card=validateInteractive(r.interactive);
+        if(card.kind==="panel")card.tools.forEach(t=>used.add(t.type));
         check(!cardIds.has(card.id),at,"Duplicate interactive card ID: "+card.id);cardIds.add(card.id);
         check(bytes(JSON.stringify(r.interactive))<=3000,at,"Interactive payload exceeds 3,000 bytes.");
       }catch{errors.push({where:at,message:"Invalid interactive card. Check required fields, ID uniqueness and numeric limits."})}
     }
   }
+  if(used.size||"instruments"in pack)check(Array.isArray(pack.instruments)&&used.size>0&&used.size===pack.instruments.length&&new Set(pack.instruments).size===used.size&&pack.instruments.every(k=>used.has(k)&&instrumentNames.includes(k)),"Permissions","Declare exactly the panel instruments used.")
   check(bytes(JSON.stringify(pack))<=MAX_BYTES,"Pack size","Export exceeds 2 MiB.");
   return errors;
 }
@@ -119,4 +129,38 @@ export function duplicateRecord(record,records){
 export function calculate(operation,a,b){
   if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>1e6||Math.abs(b)>1e6)return null;
   switch(operation){case "add":return a+b;case "subtract":return a-b;case "multiply":return a*b;case "divide":return b===0?null:a/b;case "percent":return a*b/100;default:return null}
+}
+
+export const templates={
+ "General companion":["notes","counter"],
+ "Fighting combos":"combo",
+ "RPG battle":["health","resource","turn","status","checklist"],
+ "Card game":["health","resource","dice","turn"],
+ "Racing":["lap","sector","counter","calculator","notes"],
+ "Speedrunning":["stopwatch","countdown","split","counter","notes"],
+ "Arcade scorekeeper":["score","counter","stopwatch","countdown"],
+ "Collectible tracker":"progress",
+ "Achievement checklist":"checklist",
+ "Strategy guide":"reference",
+ "Custom calculator":"calculator",
+ "Schematic map":"map"
+}
+export function templateRecord(name,records=[]){
+ const r=newRecord(nextId(records,name)),types=templates[name]
+ if(!types)throw Error("Choose a template")
+ r.title=name;r.category=Array.isArray(types)?"Panel":"Guide";r.body="Illustrative example · edit these settings for your game."
+ if(Array.isArray(types)){
+  r.interactive={kind:"panel",id:r.id,tools:types.map(type=>newInstrument(type,type,({resource:"Mana",health:"Health",turn:"Turn",checklist:"Encounter",split:"Route splits",lap:"Lap timer",score:"Scorekeeper"})[type]))}
+ }else if(types!=="reference")r.interactive=newInteractive(types,r.id)
+ return r
+}
+export function declareTools(p){
+ const tools=[...new Set(p.records.flatMap(r=>r.interactive?.kind==="panel"?r.interactive.tools.map(t=>t.type):[]))]
+ if(tools.length)p.instruments=tools;else delete p.instruments
+ return p
+}
+export function releasePack(p){
+ const next=declareTools(JSON.parse(JSON.stringify(p)))
+ next.release={provider:p.release?.provider||p.id,sourceRevision:p.release?.sourceRevision||p.version,exportedAt:new Date().toISOString(),minimumContract:"CL-OPEN-01"}
+ return next
 }

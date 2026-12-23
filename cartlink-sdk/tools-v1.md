@@ -1,5 +1,7 @@
 # Native tools v1
 
+See [Public instruments](OPEN.md) for manager-approved panels available to data and web plugins. Bundled session exchange remains provider-specific.
+
 A bundled provider may declare a cartlink-tools.json companion descriptor alongside its existing web manifest. See the public SDK types in cartlink.d.ts. An empty registry grant is the default. The trusted host intersects declared capabilities with the bundled provider grant. A remote site cannot opt itself into these controls. Existing v2 handshakes and 4096-byte reference messages remain unchanged.
 
 SplitRecord maps a validated checklist ID of the form `<edition>-route-<offset>` to a local, reviewed template in reference-v1.json. Groups of 16 share one native session. Older hosts continue to render the individual checklist. Once pinned, choose **Pin tools** in the overlay. Multiple sections can be visible concurrently and can be independently collapsed or removed.

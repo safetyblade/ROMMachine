@@ -1,4 +1,5 @@
 export type InteractiveCard =
+  | {id:string;kind:"panel";tools:PublicInstrument[]}
   | {id:string;kind:"combo";steps:Array<{input:string;note?:string}>}
   | {id:string;kind:"checklist";entries:Array<{id:string;label:string}>}
   | {id:string;kind:"map";region:string;markers:Array<{id:string;label:string;x:number;y:number}>}
@@ -85,4 +86,38 @@ export interface ArcadeScoreV1 extends ArcadeRowV1 {
   platform?: string | null;
   edition?: string | null;
   rules?: string | null;
+}
+
+export interface InstrumentBase {
+ id:string; label:string; revision?:number; scope?:"cartridge"; collapsed?:boolean; reset?:"initial"|"confirm";
+}
+type RangeConfig = {initial:number; min:number; max:number; step:number; down?:number; unit?:string; target?:number};
+export type PublicInstrument = InstrumentBase & (
+ | {type:"stopwatch"|"lap"|"notes"}
+ | {type:"countdown";presets:number[]}
+ | {type:"split"|"sector"|"checklist";points:string[]}
+ | ({type:"health"|"resource"|"counter"} & RangeConfig)
+ | ({type:"score";players:string[]} & RangeConfig)
+ | {type:"turn"; players:string[]}
+ | {type:"dice";sides:number;count:number;modifier:number}
+ | {type:"status";turns:number;targetName:string}
+ | {type:"calculator";operation:"add"|"subtract"|"multiply"|"divide"|"percent";unit?:string}
+);
+export type PublicType = PublicInstrument["type"];
+export const instrumentNames:PublicType[];
+export const instrumentFields:Record<PublicType,object>;
+export function validateTool(value:unknown):PublicInstrument;
+export function newInstrument(type:PublicType,id?:string,label?:string):PublicInstrument;
+export interface DataPlugin {
+ schemaVersion:1;type:"data";id:string;name:string;games:string[];version:string;license:string;
+ instruments?:PublicType[];description?:string;
+ release?:{provider:string;sourceRevision:string;exportedAt:string;minimumContract:"CL-OPEN-01"};
+ records:Array<{id:string;gameId?:string;editionId?:string;category:string;title:string;body:string;attributes?:Array<{k:string;v:string}>;interactive?:InteractiveCard}>;
+}
+
+/** Requested instrument names do not grant any permissions. */
+export interface WebPlugin {
+ schemaVersion:1;type:"web";id:string;name:string;version:string;entryUrl:string;
+ games:string[];capabilities:("search"|"pin"|"reference"|"commands")[];
+ instruments?:PublicType[];license:string;
 }

@@ -58,6 +58,7 @@ internal data class CartlinkCompanionSpec(
     val entryUrl: String = trustedOrigin,
     val externalWeb: Boolean = false,
     val webCapabilities: Set<String> = emptySet(),
+    val publicTools: Set<String> = emptySet(),
     val toolsV1: Set<ToolV1> = emptySet(),
 ) {
     val originUri: Uri get() = Uri.parse(trustedOrigin)
@@ -246,6 +247,8 @@ internal data class CartlinkReference(
     val tags: List<String> = emptyList(),
     val protocolVersion: Int = CartlinkRegistry.PROTOCOL_VERSION_V1,
     val interactiveCard: String? = null,
+    val packRecordId: String? = null,
+    val toolOrigin: String? = null,
 ) {
     constructor(title: String, body: String) : this(
         companionId = CartlinkRegistry.POKEDECK_ID,
@@ -256,6 +259,8 @@ internal data class CartlinkReference(
     fun toJson(): String {
         val obj = JSONObject()
         obj.put("companionId", companionId)
+        packRecordId?.let { obj.put("packRecordId", it) }
+        toolOrigin?.let { obj.put("toolOrigin", it) }
         obj.put("title", title)
         obj.put("body", body)
         subtitle?.let { obj.put("subtitle", it) }
@@ -327,6 +332,8 @@ internal data class CartlinkReference(
                 }
                 CartlinkReference(
                     companionId = obj.optString("companionId", CartlinkRegistry.POKEDECK_ID),
+                    packRecordId = obj.optString("packRecordId").takeIf { it.isNotBlank() },
+                    toolOrigin = obj.optString("toolOrigin").takeIf { it.isNotBlank() },
                     title = title,
                     body = body,
                     subtitle = obj.optString("subtitle").takeIf { it.isNotBlank() },
@@ -499,6 +506,9 @@ internal object CartlinkProtocol {
                         if (obj.has("interactive")) {
                             obj.getJSONObject("interactive").toString().also {
                                 val parsed = requireNotNull(CartlinkCardContract.parse(it))
+                                if (parsed is CartlinkCard.Panel) {
+                                    require(spec.externalWeb && spec.publicTools.containsAll(parsed.types))
+                                }
                                 require(
                                     spec.id == CartlinkRegistry.FIGHTDEX_ID ||
                                         (
@@ -529,6 +539,7 @@ internal object CartlinkProtocol {
                         tags = tags,
                         protocolVersion = CartlinkRegistry.PROTOCOL_VERSION_V2,
                         interactiveCard = interactive,
+                        toolOrigin = if (spec.externalWeb)spec.trustedOrigin else null,
                     )
                 }
 

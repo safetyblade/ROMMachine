@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CARTLINK example provider</title><h1>Example provider</h1><p>Original sample data, not a real game guide.</p><input id="query" placeholder="Search sample records"><div id="results"></div><h2 id="title"></h2><p id="body"></p><button id="pin" disabled>Pin selected record</button><script type="module">
-import {createProvider} from './cartlink.mjs';
-const records=[{id:'practice-one',title:'Practice routine',body:'Repeat an example input.'},{id:'practice-two',title:'Review progress',body:'Record your observations.'}];
+import {createProvider,newInstrument} from './cartlink.mjs';
+const records=[{id:'practice-one',title:'Practice routine',body:'Repeat an example input.',interactive:{kind:"panel",id:"practice",tools:[newInstrument("counter","reps","Attempts")]}},{id:'practice-two',title:'Review progress',body:'Record your observations.'}];
 let selected;const byId=id=>document.getElementById(id);
 function select(id){selected=records.find(r=>r.id===id);if(!selected)return;byId('title').textContent=selected.title;byId('body').textContent=selected.body;byId('pin').disabled=!provider.connected;}
 function search({query,offset,limit}){const rows=records.filter(r=>r.title.toLowerCase().includes(query.toLowerCase()));return {total:rows.length,results:rows.slice(offset,offset+limit).map(({id,title})=>({id,title}))};}

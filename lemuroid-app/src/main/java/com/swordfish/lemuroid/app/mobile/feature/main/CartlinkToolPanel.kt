@@ -36,10 +36,21 @@ internal class ToolStore(val prefs: SharedPreferences, val prefix: String) {
 
     operator fun get(name: String) = state(name).value
 
+    var full by mutableStateOf(false)
+        private set
+
     operator fun set(
         name: String,
         value: String,
     ) {
+        if ((prefix.startsWith("public.") || prefix.startsWith("layout.")) &&
+            !prefs.contains(prefix + name) &&
+            prefs.all.keys.count { it.startsWith("public.") || it.startsWith("layout.") } >= 1024
+        ) {
+            full = true
+            return
+        }
+        full = false
         state(name).value = value
         prefs.edit().putString(prefix + name, value).apply()
     }
@@ -51,6 +62,14 @@ internal class ToolStore(val prefs: SharedPreferences, val prefix: String) {
         state("session").value = session
         state(clock).value = ""
         prefs.edit().putString(prefix + "session", session).remove(prefix + clock).apply()
+    }
+
+    fun clearInstrument() {
+        full = false
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(prefix) }.forEach { editor.remove(it) }
+        values.values.forEach { it.value = "" }
+        editor.apply()
     }
 
     fun toggle(name: String) {
@@ -378,6 +397,7 @@ internal fun ClockReadout(
         while (clock.running && (limit == null || clock.time(now) < limit)) {
             delay(100)
             now = SystemClock.elapsedRealtime()
+            if (!clock.valid(now, System.currentTimeMillis() - now)) break
         }
     }
     val ms = clock.time(now) - subtract
@@ -399,10 +419,12 @@ internal fun ClockReadout(
 internal fun SimpleClock(
     store: ToolStore,
     tool: ToolV1,
+    publicMode: Boolean = false,
+    preset: Int = 60,
 ) {
     val clock = ToolClock.read(store[tool.name])
-    val limit = if (tool == ToolV1.COUNTDOWN) (store["seconds"].toLongOrNull() ?: 60) * 1000 else null
-    if (limit != null && !clock.running) {
+    val limit = if (tool == ToolV1.COUNTDOWN) (store["seconds"].toLongOrNull() ?: preset.toLong()) * 1000 else null
+    if (limit != null && !clock.running && !publicMode) {
         OutlinedTextField(
             store["seconds"],
             { value -> store["seconds"] = value.filter(Char::isDigit).take(6) },
@@ -416,12 +438,17 @@ internal fun SimpleClock(
         if (clock.valid(now, boot)) store[tool.name] = clock.toggle(now, boot).encode()
     }
     if (tool == ToolV1.LAP || tool == ToolV1.SECTOR || tool == ToolV1.STOPWATCH) {
-        ToolButton("Mark") { store[tool.name] = clock.mark(SystemClock.elapsedRealtime()).encode() }
+        ToolButton("Mark") {
+            val now = SystemClock.elapsedRealtime()
+            if (!publicMode || clock.marks.size < 100 && clock.valid(now, System.currentTimeMillis() - now)) {
+                store[tool.name] = clock.mark(now).encode()
+            }
+        }
         clock.marks.forEachIndexed { i, ms ->
             val last = clock.marks.getOrNull(i - 1) ?: 0
             if (tool == ToolV1.STOPWATCH) Text("Split " + duration(ms))
             Text("${i + 1} · " + duration(if (tool == ToolV1.LAP) ms else ms - last))
         }
     }
-    ToolButton("Reset") { store[tool.name] = "" }
+    if (!publicMode)ToolButton("Reset") { store[tool.name] = "" }
 }

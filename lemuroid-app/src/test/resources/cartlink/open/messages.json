@@ -1,0 +1,62 @@
+[
+  {
+    "v": 2,
+    "type": "search-state",
+    "nonce": "01234567-0123-0123-0123-012345678901",
+    "query": "",
+    "kind": "training",
+    "kinds": [
+      {
+        "id": "training",
+        "label": "Training"
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "type": "search-results",
+    "nonce": "01234567-0123-0123-0123-012345678901",
+    "requestId": 1,
+    "query": "practice",
+    "kind": "training",
+    "offset": 0,
+    "total": 1,
+    "results": [
+      {
+        "id": "practice-one",
+        "title": "Practice routine"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "v": 2,
+    "type": "reference",
+    "nonce": "01234567-0123-0123-0123-012345678901",
+    "companionId": "example-provider",
+    "title": "Practice routine",
+    "body": "Repeat an example input.",
+    "interactive": {
+      "id": "practice",
+      "kind": "panel",
+      "tools": [
+        {
+          "id": "reps",
+          "type": "counter",
+          "label": "Attempts",
+          "revision": 1,
+          "scope": "cartridge",
+          "reset": "initial",
+          "collapsed": false,
+          "initial": 0,
+          "min": 0,
+          "max": 9999,
+          "step": 1,
+          "down": 1,
+          "target": 100,
+          "unit": "points"
+        }
+      ]
+    }
+  }
+]

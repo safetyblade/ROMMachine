@@ -16,6 +16,8 @@ internal data class CartlinkWebManifest(
     val games: List<String>,
     val capabilities: Set<String>,
     val license: String,
+    val instruments: Set<String> = emptySet(),
+    val approved: Set<String> = emptySet(),
 ) {
     val host: String get() = URI(entryUrl).host
 
@@ -49,6 +51,7 @@ internal data class CartlinkWebManifest(
                 )
             },
             entryUrl = entryUrl,
+            publicTools = approved.intersect(instruments),
             externalWeb = true,
             webCapabilities = capabilities,
         )
@@ -83,7 +86,7 @@ internal object CartlinkWebStore {
         require(raw.toByteArray().size <= MAX_BYTES)
         val obj = JSONObject(raw)
         require(
-            obj.keys().asSequence().toSet() ==
+            obj.keys().asSequence().toSet() - "instruments" ==
                 setOf(
                     "schemaVersion", "type", "id", "name", "version", "entryUrl", "games", "capabilities", "license",
                 ),
@@ -120,6 +123,7 @@ internal object CartlinkWebStore {
             (0 until games.length()).map { clean(games.getString(it), 100) },
             capabilities,
             clean(obj.getString("license"), 160),
+            PublicTools.declarations(obj),
         )
     }
 
@@ -154,10 +158,17 @@ internal object CartlinkWebStore {
 
     private fun directory(context: Context) = File(context.filesDir, "cartdeck/cartlink-web")
 
+    private fun authorised(
+        context: Context,
+        m: CartlinkWebManifest,
+    ) = m.copy(approved = PublicTools.approved(context, m.id, m.instruments))
+
     fun list(context: Context): List<CartlinkWebManifest> {
         if (!CartlinkPackStore.allowed(context)) return emptyList()
         return directory(context).listFiles().orEmpty().filter { it.name.endsWith(".json") && it.length() <= MAX_BYTES }
-            .take(32).mapNotNull { runCatching { parse(it.readText()) }.getOrNull() }.sortedBy { it.name }
+            .take(
+                32,
+            ).mapNotNull { runCatching { authorised(context, parse(it.readText())) }.getOrNull() }.sortedBy { it.name }
     }
 
     fun find(
@@ -167,7 +178,7 @@ internal object CartlinkWebStore {
         if (!CartlinkPackStore.allowed(context) || id == null || !idPattern.matches(id)) return null
         val file = File(directory(context), "$id.json")
         if (!file.isFile || file.length() > MAX_BYTES) return null
-        return runCatching { parse(file.readText()) }.getOrNull()
+        return runCatching { authorised(context, parse(file.readText())) }.getOrNull()
     }
 
     fun isInstalled(
@@ -180,6 +191,7 @@ internal object CartlinkWebStore {
     fun install(
         context: Context,
         raw: String,
+        approved: Set<String> = emptySet(),
     ): CartlinkWebManifest {
         require(CartlinkPackStore.allowed(context))
         val manifest = parse(raw)
@@ -190,6 +202,8 @@ internal object CartlinkWebStore {
         }
         val file = File(directory(context).apply { mkdirs() }, "${manifest.id}.json")
         require(!file.exists())
+        require(manifest.instruments.containsAll(approved))
+        PublicTools.grant(context, manifest.id, emptySet(), emptySet())
         val atomic = AtomicFile(file)
         val stream = atomic.startWrite()
         try {
@@ -199,7 +213,8 @@ internal object CartlinkWebStore {
             atomic.failWrite(stream)
             throw e
         }
-        return manifest
+        PublicTools.grant(context, manifest.id, manifest.instruments, approved)
+        return authorised(context, manifest)
     }
 
     fun remove(
@@ -207,6 +222,7 @@ internal object CartlinkWebStore {
         id: String,
     ) {
         require(CartlinkPackStore.allowed(context) && idPattern.matches(id))
+        PublicTools.grant(context, id, emptySet(), emptySet())
         AtomicFile(File(directory(context), "$id.json")).delete()
     }
 }
