@@ -21,7 +21,7 @@ SPECS = {
     "psp": ("fa50bb1976065c4f8b1b47af227d367fe9771555", 24,
             "build_psp_upstream_core.sh", "ppsspp-modern.properties",
             "libppsspp_modern_libretro_android.so", "PPSSPP_UPSTREAM_LICENSE",
-            "ppsspp-modern", [], "APP_ABI=arm64-v8a;APP_PLATFORM=android-24;16KB"),
+            "ppsspp-modern", ["scripts/ci/patches/ppsspp-stability.patch", "scripts/ci/check_ppsspp.py"], "APP_ABI=arm64-v8a;APP_PLATFORM=android-24;16KB"),
     "dc": ("1b7c7d63b73ea6987fb23f9334a7d597401a50f8", 28,
            "build_dreamcast_upstream_core.sh", "flycast.properties",
            "libflycast_libretro_android.so", "FLYCAST_LICENSE",

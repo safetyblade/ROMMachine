@@ -1,0 +1,186 @@
+diff --git a/Common/GPU/Vulkan/VulkanRenderManager.cpp b/Common/GPU/Vulkan/VulkanRenderManager.cpp
+index 10abc5c..820852d 100644
+--- a/Common/GPU/Vulkan/VulkanRenderManager.cpp
++++ b/Common/GPU/Vulkan/VulkanRenderManager.cpp
+@@ -276,6 +276,10 @@ class CreateMultiPipelinesTask : public Task {
+ 
+ 	void Run() override {
+ 		for (auto &task : tasks_) {
++			if (cancel_.load()) {
++				task.pipeline->pipeline[(size_t)task.rpType]->Post(VK_NULL_HANDLE);
++				continue;
++			}
+ 			task.pipeline->Create(vulkan_, task.compatibleRenderPass, task.rpType, task.sampleCount, task.scheduleTime, task.countToCompile);
+ 		}
+ 		tasksInFlight_.fetch_sub(1);
+@@ -289,6 +293,9 @@ class CreateMultiPipelinesTask : public Task {
+ 	// Returns the maximum value of tasks in flight seen during the wait.
+ 	static int WaitForAll();
+ 	static std::atomic<int> tasksInFlight_;
++	// Set while shutting down: the compiles left in the queue are skipped. On PowerVR they run one at a time,
++	// and waiting for all of them has been slow enough to ANR.
++	static std::atomic<bool> cancel_;
+ };
+ 
+ int CreateMultiPipelinesTask::WaitForAll() {
+@@ -304,6 +311,7 @@ int CreateMultiPipelinesTask::WaitForAll() {
+ }
+ 
+ std::atomic<int> CreateMultiPipelinesTask::tasksInFlight_;
++std::atomic<bool> CreateMultiPipelinesTask::cancel_;
+ 
+ VulkanRenderManager::VulkanRenderManager(VulkanContext *vulkan, bool useThread, HistoryBuffer<FrameTimeData, FRAME_TIME_HISTORY_LENGTH> &frameTimeHistory)
+ 	: vulkan_(vulkan), queueRunner_(vulkan),
+@@ -437,7 +445,7 @@ void VulkanRenderManager::StartThreads() {
+ }
+ 
+ // MUST be called from emuthread!
+-void VulkanRenderManager::StopThreads() {
++void VulkanRenderManager::StopThreads(bool cancelPendingCompiles) {
+ 	INFO_LOG(Log::G3D, "VulkanRenderManager::StopThreads");
+ 	// Make sure we don't have an open non-backbuffer render pass
+ 	if (curRenderStep_ && curRenderStep_->render.framebuffer != nullptr) {
+@@ -482,7 +490,11 @@ void VulkanRenderManager::StopThreads() {
+ 	}
+ 
+ 	INFO_LOG(Log::G3D, "Vulkan compiler thread joined. Now wait for any straggling compile tasks. runCompileThread_ = %d", (int)runCompileThread_);
++	if (cancelPendingCompiles) {
++		CreateMultiPipelinesTask::cancel_ = true;
++	}
+ 	CreateMultiPipelinesTask::WaitForAll();
++	CreateMultiPipelinesTask::cancel_ = false;
+ 
+ 	{
+ 		std::unique_lock<std::mutex> lock(compileQueueMutex_);
+diff --git a/Common/GPU/Vulkan/VulkanRenderManager.h b/Common/GPU/Vulkan/VulkanRenderManager.h
+index d4885a8..af816d7 100644
+--- a/Common/GPU/Vulkan/VulkanRenderManager.h
++++ b/Common/GPU/Vulkan/VulkanRenderManager.h
+@@ -541,7 +541,9 @@ class VulkanRenderManager {
+ 	void ResetStats();
+ 
+ 	void StartThreads();
+-	void StopThreads();
++	// cancelPendingCompiles skips the queued pipeline compiles (they're left null). Only for when every pipeline is
++	// about to be destroyed anyway, since a null one is never compiled again.
++	void StopThreads(bool cancelPendingCompiles = false);
+ 
+ 	size_t GetNumSteps() const {
+ 		return steps_.size();
+diff --git a/GPU/Common/TextureReplacer.cpp b/GPU/Common/TextureReplacer.cpp
+index e0add5a..41d21a0 100644
+--- a/GPU/Common/TextureReplacer.cpp
++++ b/GPU/Common/TextureReplacer.cpp
+@@ -17,6 +17,7 @@
+ 
+ #include "ppsspp_config.h"
+ 
++#include <atomic>
+ #include <cstring>
+ #include <memory>
+ #include <png.h>
+@@ -32,6 +33,7 @@
+ #include "Common/File/VFS/ZipFileReader.h"
+ #include "Common/File/FileUtil.h"
+ #include "Common/File/VFS/VFS.h"
++#include "Common/LogReporting.h"
+ #include "Common/StringUtils.h"
+ #include "Common/System/OSD.h"
+ #include "Common/Thread/ThreadManager.h"
+@@ -685,12 +687,29 @@ ReplacedTexture *TextureReplacer::FindReplacement(u64 cachekey, u32 hash, int w,
+ 	return texture;
+ }
+ 
++// Bytes held by save tasks that haven't finished. Saving is slow (PNG compression, and Android storage), so a game
++// that keeps making new textures can queue them faster than they're written, until memory runs out.
++static std::atomic<size_t> g_saveQueuedBytes;
++static const size_t MAX_SAVE_QUEUED_BYTES = 128 * 1024 * 1024;
++
++// Returns false if the queue is full. The texture then isn't marked saved, so it's saved the next time it's decoded.
++// An empty queue takes any size.
++static bool SaveQueueHasRoom(size_t bytes) {
++	size_t queued = g_saveQueuedBytes.load();
++	if (queued != 0 && (queued >= MAX_SAVE_QUEUED_BYTES || bytes > MAX_SAVE_QUEUED_BYTES - queued)) {
++		WARN_LOG_N_TIMES(savequeuefull, 5, Log::TexReplacement, "Too many textures waiting to be saved, skipping one for now");
++		return false;
++	}
++	return true;
++}
++
+ // We save textures on threadpool tasks since it's a fire-and-forget task, and both I/O and png compression
+ // can be pretty slow.
+ class SaveTextureTask : public Task {
+ public:
+ 	// malloc'd
+ 	u8 *rgbaData = nullptr;
++	size_t size = 0;
+ 
+ 	int w = 0;
+ 	int h = 0;
+@@ -700,9 +719,12 @@ class SaveTextureTask : public Task {
+ 
+ 	u32 replacedInfoHash = 0;
+ 
+-	SaveTextureTask(u8 *_rgbaData) : rgbaData(_rgbaData) {}
++	SaveTextureTask(u8 *_rgbaData, size_t bytes) : rgbaData(_rgbaData), size(bytes) {
++		g_saveQueuedBytes += size;
++	}
+ 	~SaveTextureTask() {
+ 		free(rgbaData);
++		g_saveQueuedBytes -= size;
+ 	}
+ 
+ 	// This must be set to I/O blocking because of Android storage (so we attach the thread to JNI), while being CPU heavy too.
+@@ -822,7 +844,10 @@ void TextureReplacer::NotifyTextureDecoded(ReplacedTexture *texture, const Repla
+ 	}
+ 
+ 
+-	size_t saveBufSize = w * h * 4;
++	const size_t saveBufSize = (size_t)w * h * 4;
++	if (!SaveQueueHasRoom(saveBufSize)) {
++		return;
++	}
+ 	u8 *saveBuf = (u8 *)malloc(saveBufSize);
+ 	if (!saveBuf) {
+ 		ERROR_LOG(Log::TexReplacement, "Failed to allocated %d bytes of memory for saving a texture", (int)saveBufSize);
+@@ -832,10 +857,10 @@ void TextureReplacer::NotifyTextureDecoded(ReplacedTexture *texture, const Repla
+ 	// Copy data to a buffer so we can send it to the thread. Might as well compact-away the pitch
+ 	// while we're at it.
+ 	for (int y = 0; y < h; y++) {
+-		memcpy(saveBuf + y * w * 4, (const u8 *)data + y * srcPitch, w * 4);
++		memcpy(saveBuf + (size_t)y * w * 4, (const u8 *)data + (size_t)y * srcPitch, (size_t)w * 4);
+ 	}
+ 
+-	SaveTextureTask *task = new SaveTextureTask(std::move(saveBuf));
++	SaveTextureTask *task = new SaveTextureTask(saveBuf, saveBufSize);
+ 
+ 	task->filename = basePath_ / hashfile;
+ 	task->saveFilename = newTextureDir_ / hashfile;
+diff --git a/GPU/Vulkan/GPU_Vulkan.cpp b/GPU/Vulkan/GPU_Vulkan.cpp
+index a36f54c..660e40a 100644
+--- a/GPU/Vulkan/GPU_Vulkan.cpp
++++ b/GPU/Vulkan/GPU_Vulkan.cpp
+@@ -438,7 +438,8 @@ void GPU_Vulkan::DeviceLost() {
+ 	Draw::DrawContext *draw = draw_;
+ 	if (draw) {
+ 		VulkanRenderManager *rm = (VulkanRenderManager *)draw->GetNativeObject(Draw::NativeObject::RENDER_MANAGER);
+-		rm->StopThreads();
++		// pipelineManager_->DeviceLost below destroys every pipeline, so there's no point finishing the compiles.
++		rm->StopThreads(true);
+ 	}
+ 
+ 	if (shaderCachePath_.Valid()) {
+diff --git a/UI/BackgroundAudio.cpp b/UI/BackgroundAudio.cpp
+index 63f1ed8..7e74ede 100644
+--- a/UI/BackgroundAudio.cpp
++++ b/UI/BackgroundAudio.cpp
+@@ -330,7 +330,8 @@ bool BackgroundAudio::Play() {
+ 	double now = time_now_d();
+ 	int sz = 44100 / 60;
+ 	if (lastPlaybackTime_ > 0.0 && lastPlaybackTime_ <= now) {
+-		sz = (int)((now - lastPlaybackTime_) * 44100);
++		// Clamp before converting: after a long gap the count doesn't fit in an int, and x86 turns it into INT_MIN.
++		sz = (int)std::min((now - lastPlaybackTime_) * 44100.0, (double)(BUFSIZE / 2));
+ 	}
+ 
+ 	sz = std::min(BUFSIZE / 2, sz);
